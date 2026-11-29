@@ -11,6 +11,8 @@ export interface SidebarThread {
   running: boolean;
 }
 export interface SidebarSnapshot {
+  /** Account-wide total supplied with a paginated directory snapshot. */
+  unreadCount?: number;
   grouping?: import('../chat/groups/model').Grouping;
   revision: number;
   pins?: string[];
@@ -19,6 +21,10 @@ export interface SidebarSnapshot {
   readState: Record<string, ThreadReadReceipt>;
 }
 export const emptySidebar = (): SidebarSnapshot => ({ revision: -1, threads: {}, readState: {} });
+
+export function unreadConversationCount(sidebar: Pick<SidebarSnapshot, 'readState' | 'unreadCount'>): number {
+  return sidebar.unreadCount ?? Object.values(sidebar.readState).filter(receipt => receipt.unread).length;
+}
 
 export function threadPresentation(thread: Thread, sidebar: SidebarSnapshot, translate = defaultText) {
   const entry = sidebar.threads[thread.id];

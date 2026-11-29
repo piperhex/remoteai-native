@@ -4,6 +4,7 @@ import { AppState } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import type { AuthSession } from '../types';
 import { prepareChatNotifications } from './chatNotifications';
+import { refreshAppBadge } from '../notifications/appBadge';
 import { useChatPush } from './useChatPush';
 import { chatAccountKey, notificationId, parseChatNotification, type ChatNotificationTarget } from './notificationTarget';
 
@@ -39,6 +40,7 @@ export function useChatNotificationNavigation(session: AuthSession | null, openC
       checking = true;
       try {
         const granted = await prepareChatNotifications();
+        if (granted && !cancelled) void refreshAppBadge();
         if (!cancelled) setError(granted ? '' : t("client.mobile.enableNotificationsToBeAlertedWhenRepliesFinish"));
       } catch { if (!cancelled) setError(t("client.mobile.notificationsUnavailableCheckSystemNotificationSettings")); }
       finally { checking = false; }

@@ -1,0 +1,12 @@
+// Exercise the production unread hooks and Android bridge without replacing the installed user app.
+gradle.afterProject { project ->
+    if (project.path == ':app') {
+        def sourceRoot = new File(project.rootDir, '..')
+        project.layout.buildDirectory.set(new File(project.projectDir, 'build-app-badge'))
+        project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.appbadgetest'
+        def react = project.extensions.getByName('react')
+        react.root.set(sourceRoot)
+        react.entryFile = new File(sourceRoot, 'e2e/AppBadgeFixture.tsx')
+        react.debuggableVariants = []
+    }
+}

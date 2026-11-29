@@ -26,8 +26,9 @@ it('delivers one clickable notification for repeated completion events', async (
   expect(mocks.schedule).toHaveBeenCalledOnce();
   expect(mocks.schedule).toHaveBeenCalledWith(expect.objectContaining({
     content: expect.objectContaining({ title: 'Codex 回复完成', body: '工作计划', data: target }),
-    trigger: { channelId: 'chat-completed' },
+    trigger: { channelId: 'chat-completed-no-badge' },
   }));
+  expect(mocks.channel).toHaveBeenCalledWith('chat-completed-no-badge', expect.objectContaining({ showBadge: false }));
 });
 
 it('does not ask for permission while backgrounded and does not post when denied', async () => {

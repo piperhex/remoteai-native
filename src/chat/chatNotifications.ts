@@ -3,7 +3,8 @@ import { AppState, Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { notificationId, parseChatNotification, type ChatNotificationTarget } from './notificationTarget';
 
-const COMPLETION_CHANNEL = 'chat-completed';
+// A new channel is required: Android does not let apps change an existing channel's badge setting.
+const COMPLETION_CHANNEL = 'chat-completed-no-badge';
 const MAX_NOTICES = 512;
 const delivered = new Set<string>();
 let askedPermission = false;
@@ -23,7 +24,7 @@ async function prepareChannel() {
   if (Platform.OS !== 'android') return;
   await Notifications.setNotificationChannelAsync(COMPLETION_CHANNEL, {
     name: t("client.mobile.chatReplyCompleted"), description: t("client.mobile.notifyWhenCodexFinishesReplyingOnYourComputer"),
-    importance: Notifications.AndroidImportance.HIGH, sound: 'default',
+    importance: Notifications.AndroidImportance.HIGH, sound: 'default', showBadge: false,
     vibrationPattern: [0, 200, 100, 200], lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
   });
 }

@@ -1,11 +1,12 @@
 import type { Thread } from '../../conversation/types';
-import { emptySidebar, type SidebarSnapshot, type SidebarThread, type ThreadReadReceipt } from '../../remote-chat/sidebar';
+import { emptySidebar, unreadConversationCount, type SidebarSnapshot,
+  type SidebarThread, type ThreadReadReceipt } from '../../remote-chat/sidebar';
 import { emptyGrouping, type ChatGroup } from '../groups/model';
 import { threadSummary } from './summary';
 
 export interface DirectoryQuery { archived: boolean; search: string; groupId?: string }
 export type ChatDirectoryEntry =
-  | { key: '@metadata'; kind: 'metadata'; revision: number }
+  | { key: '@metadata'; kind: 'metadata'; revision: number; unreadCount?: number }
   | { key: string; kind: 'thread'; value: Thread }
   | { key: string; kind: 'presentation'; id: string; value: SidebarThread }
   | { key: string; kind: 'read'; id: string; value: ThreadReadReceipt }
@@ -42,7 +43,7 @@ export function sidebarThreadEntries(sidebar: SidebarSnapshot, id: string): Chat
 }
 
 export function sidebarEntries(sidebar: SidebarSnapshot, ids: Set<string>, icon: (source: string) => string) {
-  const entries: ChatDirectoryEntry[] = [{ key: '@metadata', kind: 'metadata', revision: sidebar.revision }];
+  const entries: ChatDirectoryEntry[] = [sidebarMetadata(sidebar)];
   for (const id of ids) entries.push(...sidebarThreadEntries(sidebar, id));
   sidebar.pins?.forEach((id, value) => entries.push({ key: `pin:${id}`, kind: 'pin', id, value }));
   sidebar.pinnedProjects?.forEach((id, value) => entries.push({ key: `projectPin:${id}`, kind: 'projectPin', id, value }));
@@ -54,6 +55,11 @@ export function sidebarEntries(sidebar: SidebarSnapshot, ids: Set<string>, icon:
   return entries;
 }
 
+export function sidebarMetadata(sidebar: SidebarSnapshot): Extract<ChatDirectoryEntry, { kind: 'metadata' }> {
+  return { key: '@metadata', kind: 'metadata', revision: sidebar.revision,
+    unreadCount: unreadConversationCount(sidebar) };
+}
+
 export function projectDirectory(entries: ChatDirectoryEntry[], icon: (reference: string) => string | undefined) {
   const threads: Thread[] = [];
   const sidebar: SidebarSnapshot = { ...emptySidebar(), grouping: emptyGrouping() };
@@ -62,7 +68,7 @@ export function projectDirectory(entries: ChatDirectoryEntry[], icon: (reference
   let cursor: string | null = null;
   for (const entry of entries) {
     switch (entry.kind) {
-      case 'metadata': sidebar.revision = entry.revision; break;
+      case 'metadata': sidebar.revision = entry.revision; sidebar.unreadCount = entry.unreadCount; break;
       case 'thread': threads.push(entry.value); break;
       case 'presentation': sidebar.threads[entry.id] = entry.value; break;
       case 'read': sidebar.readState[entry.id] = entry.value; break;
@@ -85,7 +91,8 @@ export function validChatDirectoryEntry(value: unknown): value is ChatDirectoryE
   if (!value || typeof value !== 'object') return false;
   const entry = value as ChatDirectoryEntry;
   if (typeof entry.key !== 'string') return false;
-  if (entry.kind === 'metadata') return entry.key === '@metadata' && Number.isSafeInteger(entry.revision);
+  if (entry.kind === 'metadata') return entry.key === '@metadata' && Number.isSafeInteger(entry.revision)
+    && (entry.unreadCount === undefined || Number.isSafeInteger(entry.unreadCount) && entry.unreadCount >= 0);
   if (entry.kind === 'page') return entry.key === '@page' && typeof entry.complete === 'boolean'
     && (entry.cursor === null || typeof entry.cursor === 'string');
   if (!('value' in entry)) return false;

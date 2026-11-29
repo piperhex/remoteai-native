@@ -90,6 +90,8 @@ import { useNativeLounge } from './src/lounge/useNativeLounge';
 import { isDiscoveryPage } from './vendor/shared/navigation/discovery';
 import { usePageStyles as useTotpPageStyles } from './src/totp/pageStyles';
 import { ChatPage } from './src/chat/ChatPage';
+import { useUnreadBadge } from './vendor/shared/notifications/useUnreadBadge';
+import { useAppBadge } from './src/notifications/useAppBadge';
 import { ProjectBrowserWindowHost } from './src/chat/ProjectBrowserWindow';
 import { SshPage } from './src/discovery/SshPage';
 import { useDirectSsh } from './src/ssh/useDirectSsh';
@@ -1192,6 +1194,8 @@ function AppContent() {
   }, []);
 
   const lounge = useNativeLounge(session);
+  const unreadBadge = useUnreadBadge(session ? JSON.stringify([session.baseUrl, session.email]) : '', lounge.state);
+  useAppBadge(initializing ? undefined : unreadBadge.count);
   const directSsh = useDirectSsh(session);
   const handleBrowserActiveChange = useCallback((active: boolean) => {
     setActivePage(page => active ? 'browser' : page === 'browser' ? 'discover' : page);
@@ -1220,7 +1224,7 @@ function AppContent() {
       chat: activePage === 'token-summary' ? styles.app : styles.chatCanvas,
       accounts: accountStyles.page, discover: styles.discoveryCanvas, settings: styles.settingsCanvas,
     }} pages={{
-    chat: <ChatPage session={session} devices={devices}
+    chat: <ChatPage session={session} devices={devices} reportChatUnread={unreadBadge.reportChatUnread}
       deviceDesktop={activePage === 'devices' && desktopDeviceId
         ? { deviceId: desktopDeviceId, close: () => setDesktopDeviceId(undefined) } : undefined}
       acceptDownload={activePage === 'downloads'}

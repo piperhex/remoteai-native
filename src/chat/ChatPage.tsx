@@ -43,6 +43,8 @@ import { TaskReviewProvider } from '../../vendor/shared/remote-chat/TaskReviewCo
 import { ChatRetryProvider } from '../../vendor/shared/remote-chat/ChatRetryProvider';
 import { ChatTools } from './ChatTools';
 import { useChat } from './useChat';
+import { useReportChatUnread } from '../../vendor/shared/notifications/useUnreadBadge';
+import type { ReportChatUnread } from '../../vendor/shared/notifications/unreadBadge';
 import { useRetainedChatDevices } from '../../vendor/shared/remote-chat/useRetainedChatDevices';
 import { useDownloadConnection } from '../downloads/useDownloadConnection';
 import { useChatDevice } from './useChatDevice';
@@ -62,6 +64,7 @@ import { CliConversation } from './cli/CliConversation';
 import { engineNames } from './cli/engine';
 
 interface Props {
+  reportChatUnread?: ReportChatUnread;
   session: AuthSession; devices: RemoteDevice[]; devicesLoaded: boolean; active: boolean;
   notification: ChatNotificationTarget | null; notificationError: string;
   notificationHandled: (id: string) => void;
@@ -111,6 +114,8 @@ type ConnectedProps = Props & {
 
 function ConnectedChat(props: ConnectedProps) {
   const chat = useChat(props.session, props.device?.deviceId ?? '', props.active);
+  useReportChatUnread({ deviceId: props.device?.deviceId ?? '', sidebar: chat.state.sidebar,
+    report: props.reportChatUnread });
   return <CliGuiProvider transport={chat.controller.cliGui} createMessageId={randomUUID}
     enabled={chat.state.ready && props.active && chat.foreground && !props.tokenSummary}>
     <ConnectedChatContent {...props} chat={chat} />

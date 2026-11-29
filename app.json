@@ -89,6 +89,7 @@
         }
       ],
       "./plugins/withChatBackground.cjs",
+      "./plugins/withAppBadge.cjs",
       "./plugins/withComposerShortcut.cjs",
       "./plugins/withChatTextSelection.cjs",
       "./plugins/withChatScroll.cjs",
