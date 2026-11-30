@@ -7,6 +7,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { verifyBrowserTabClosing } from './verify-browser-tab-close-android.mjs';
+import { verifyBrowserRetention } from './verify-browser-retention-android.mjs';
+import { enterBrowserText, prepareBrowserInput } from './browser-test-input-android.mjs';
 
 const run = promisify(execFile);
 const serial = process.env.ANDROID_SERIAL;
@@ -76,44 +78,12 @@ async function screenshot(name) {
   await adb('pull', '/sdcard/browser-tabs-screen.png', path.join(output, `${name}.png`));
 }
 const back = () => adb('shell', 'input', 'keyevent', '4');
-const input = value => adb('shell', 'input', 'text', value);
+const input = value => budgetOnly ? enterBrowserText(adb, value) : adb('shell', 'input', 'text', value);
 async function visit(name) {
-  await tap('访问地址'); await input(`http://127.0.0.1:${port}/${name}`);
+  const url = `http://127.0.0.1:${port}/${name}`;
+  await tap('访问地址'); await input(url);
+  assert.equal((await find('访问地址')).text, url, 'The test keyboard must enter the exact fixture URL');
   await adb('shell', 'input', 'keyevent', '66'); await find(`Page ${name}`);
-}
-async function checkRendererBudget() {
-  const initial = (await nodes()).find(node => /^管理标签页（\d+）$/.test(node['content-desc']));
-  const count = Number(initial?.['content-desc'].match(/\d+/)?.[0]);
-  assert.ok(count > 0);
-  const address = (await find('访问地址')).text;
-  const reuseBlank = count === 1 && (!address || address === '搜索或输入网址');
-  const suffix = Date.now().toString(36).slice(-4);
-  const names = ['one', 'two', 'three', 'four'].map(name => count === 1 && reuseBlank ? name : name + '-' + suffix);
-  for (const name of names) {
-    if (!reuseBlank || name !== names[0]) await tap('新标签页');
-    await visit(name);
-  }
-  const manage = `管理标签页（${count + names.length - Number(reuseBlank)}）`;
-  await tap(manage); await find('搜索标签页');
-  await screenshot('android-budget-four-tabs');
-  const select = async name => {
-    await tap('搜索标签页'); await input(name); await back();
-    await tap(`Page ${name}`); await find(`Page ${name}`);
-  };
-  await select(names[2]);
-  assert.equal(reports.filter(entry => entry.page === names[2]).length, 1);
-  await tap(manage); await select(names[0]);
-  await delay(900);
-  assert.equal(reports.filter(entry => entry.page === names[0]).length, 2);
-  assert.ok((await find('访问地址')).text.endsWith('/' + names[0]));
-  await screenshot('android-budget-restored-tab');
-  const before = reports.length;
-  await adb('shell', 'am', 'start', '-W', '-S', '-n', activity);
-  await find('发现'); await openInitialBrowser(); await find(`Page ${names[0]}`);
-  await delay(900);
-  assert.deepEqual(reports.slice(before).map(entry => entry.page), [names[0]]);
-  await find(manage);
-  console.log('Four tab records survived eviction and restart; only the selected page reloaded on restore.');
 }
 async function checkSwipeDismissal() {
   await tap('管理标签页（2）'); await find('搜索标签页');
@@ -154,6 +124,7 @@ const server = createServer((request, response) => {
     viewport:document.querySelector('meta[name="viewport"]').content,scale:visualViewport.scale})});},400);</script>`);
 });
 await mkdir(output, { recursive: true });
+if (budgetOnly) await prepareBrowserInput({ adb, output });
 await new Promise(resolve => server.listen(port, '127.0.0.1', resolve));
 const originalScale = await adb('shell', 'settings', 'get', 'system', 'font_scale');
 try {
@@ -166,7 +137,7 @@ try {
   if (swipeOnly) await tap('Dark');
   await openInitialBrowser(); await find('访问地址');
   if (budgetOnly) {
-    await checkRendererBudget();
+    await verifyBrowserRetention({ adb, find, tap, nodes, screenshot, visit, back, activity, reports, input });
   } else if (closeOnly) {
     await verifyBrowserTabClosing({ adb, find, tap, nodes, screenshot, visit, back, activity });
   } else if (swipeOnly) {

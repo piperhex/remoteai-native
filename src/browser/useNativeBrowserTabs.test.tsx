@@ -10,22 +10,36 @@ vi.mock('expo-sqlite/kv-store', () => ({ default: storage }));
 vi.mock('../chat/portMapping/useMappingBrowser', () => ({ mappingBrowserUrl: (url: string) => url }));
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
 
-it('mounts restored pages lazily and drops background renderers under memory pressure', () => {
+it('retains the five most recently used pages while hidden and releases them only under memory pressure', () => {
   const root = createRoot(document.createElement('div'));
   let renderers!: ReturnType<typeof useMobileBrowserRenderers>;
-  function Harness({ id, visible }: { id: string; visible: boolean }) {
-    renderers = useMobileBrowserRenderers(id, visible); return null;
+  const tabs = ['restored', 'one', 'two', 'three', 'four', 'five', 'six'].map(id => ({ id }));
+  function Harness({ id, visible, closed }: { id: string; visible: boolean; closed?: string }) {
+    renderers = useMobileBrowserRenderers(id, visible, tabs.filter(tab => tab.id !== closed)); return null;
   }
-  const show = (id: string, visible = true) => act(() => root.render(<Harness id={id} visible={visible} />));
+  const show = (id: string, visible = true, closed?: string) => act(() => {
+    root.render(<Harness id={id} visible={visible} closed={closed} />);
+  });
   show('restored', false); expect(renderers.resident).toEqual([]);
-  for (const id of ['one', 'two', 'three', 'one', 'four']) show(id);
-  expect(renderers.resident).toEqual(['four', 'one', 'three']);
+  for (const id of ['one', 'two', 'three', 'four', 'five']) show(id);
+  expect(renderers.resident).toEqual(['five', 'four', 'three', 'two', 'one']);
+  show('five', false);
+  expect(renderers.resident).toEqual(['five', 'four', 'three', 'two', 'one']);
+  show('one'); show('six');
+  expect(renderers.resident).toEqual(['six', 'one', 'five', 'four', 'three']);
+  show('six', false); show('six');
+  expect(renderers.resident).toEqual(['six', 'one', 'five', 'four', 'three']);
   act(() => renderers.releaseBackground());
-  expect(renderers.resident).toEqual(['four']);
-  show('four', false); act(() => renderers.releaseBackground());
+  expect(renderers.resident).toEqual(['six']);
+  show('six', false); act(() => renderers.releaseBackground());
   expect(renderers.resident).toEqual([]);
   show('two', false); expect(renderers.resident).toEqual([]);
   show('two'); expect(renderers.resident).toEqual(['two']);
+  for (const id of ['one', 'three', 'four', 'five']) show(id);
+  show('five', false, 'three');
+  expect(renderers.resident).toEqual(['five', 'four', 'one', 'two']);
+  show('six', true, 'three');
+  expect(renderers.resident).toEqual(['six', 'five', 'four', 'one', 'two']);
   act(() => root.unmount());
 });
 

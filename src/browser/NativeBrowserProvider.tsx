@@ -37,11 +37,10 @@ export function NativeBrowserProvider({ scope, channel, children, devices = [], 
   const [requestedVisible, setVisible] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const visible = active ?? requestedVisible;
-  const { resident, releaseBackground } = useMobileBrowserRenderers(browser.activeId, visible);
+  const { resident, releaseBackground } = useMobileBrowserRenderers(browser.activeId, visible, browser.tabs);
   useEffect(() => {
     const pressure = AppState.addEventListener('memoryWarning', releaseBackground);
-    const background = AppState.addEventListener('change', state => { if (state === 'background') releaseBackground(); });
-    return () => { pressure.remove(); background.remove(); };
+    return () => pressure.remove();
   }, [releaseBackground]);
   useEffect(() => { if (!visible) setFullscreen(false); }, [visible]);
   const [manager, setManager] = useState(false);

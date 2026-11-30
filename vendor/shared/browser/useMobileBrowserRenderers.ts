@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useState } from 'react';
 
-const MOBILE_RENDERER_LIMIT = 3;
+const MOBILE_RENDERER_LIMIT = 5;
 
-function recentRenderers(previous: string[], activeId: string) {
-  if (!activeId || previous[0] === activeId) return previous;
-  return [activeId, ...previous.filter(id => id !== activeId)].slice(0, MOBILE_RENDERER_LIMIT);
+function recentRenderers(previous: string[], activeId: string, tabs: readonly { id: string }[]) {
+  const candidates = activeId ? [activeId, ...previous.filter(id => id !== activeId)] : previous;
+  const next = candidates.filter(id => tabs.some(tab => tab.id === id)).slice(0, MOBILE_RENDERER_LIMIT);
+  return next.length === previous.length && next.every((id, index) => id === previous[index]) ? previous : next;
 }
 
-/** Keep the current page and two recently viewed pages warm. Restored tabs load on first selection. */
-export function useMobileBrowserRenderers(activeId: string, visible: boolean) {
+/** Keep the five most recently viewed pages warm, including while hidden. Restore other tabs lazily. */
+export function useMobileBrowserRenderers(activeId: string, visible: boolean, tabs: readonly { id: string }[]) {
   const [recent, setRecent] = useState<string[]>([]);
   const releaseBackground = useCallback(() => {
     setRecent(visible && activeId ? [activeId] : []);
   }, [visible, activeId]);
   useEffect(() => {
-    if (visible) setRecent(previous => recentRenderers(previous, activeId));
-    else setRecent(previous => previous.slice(0, 1));
-  }, [activeId, visible]);
-  return { resident: visible ? recentRenderers(recent, activeId) : recent, releaseBackground };
+    setRecent(previous => recentRenderers(previous, visible ? activeId : '', tabs));
+  }, [activeId, visible, tabs]);
+  return { resident: recentRenderers(recent, visible ? activeId : '', tabs), releaseBackground };
 }
