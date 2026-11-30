@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "efb66ec4b82b724dc417b013844b6388258b0cac",
+  "revision": "ab9a4098166b17105a02cea673f56168da03ee0a",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "7fe6c2d9b5fbfe7a956fd1c24120aa793f8aeb8f"
+    "revision": "f7361480eb979baadfcebdce4603478dd49c7852"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.49/remoteai-i18n-0.1.49.tgz",
   "files": {
@@ -654,7 +654,7 @@
     "shared/project-browser/editorGroups.ts": "62104b56c296864a150770d158248d020271ec26c868a39aa0e32823f0bf8ccc",
     "shared/terminal/TerminalLaunchContext.ts": "57f4d7bb84efed0d43235c37e8ebf9f332b4abc20f235e65bea2d9835aed57e7",
     "shared/chat/messageQueueSettings.ts": "d6af990a6cba84c51692acc9e5e2c887939242ddead044a35d8dfcfa8d1253e2",
-    "shared/remote-chat/skills.ts": "a85afa78d3b761a167b31c33b3e115cfbe32dead085edd31a481bdc35bd96232",
+    "shared/remote-chat/skills.ts": "f3f462cad46060048ef495b7ad5b5889088ddc703868e53b0236d158142021c6",
     "shared/terminal/sshHostTrust.ts": "eb6c95475f58fd50bba06c6c912ff47aab95158cb52fe697bb644bfc2075faf6",
     "shared/terminal/verifySshHost.ts": "1fbd30ed45ac75d26ff9c3300c558bd8fafaf246a786ea7a1b6756fe49612975",
     "shared/terminal/sshUpload.ts": "8d6428fc71f977490a520d8cf65fc43d927f405c595430459821c0d3c917e4dd",
@@ -676,11 +676,11 @@
     "shared/remote-chat/hotLink.ts": "fcd78563f3a279f07a026ca6fc5be3fdee078c3bfa4be896cbe0aa4d31592403",
     "shared/remote-chat/views/types.ts": "85fca8c9b14d01b430c2449021140c149a733a291ab2af7047f77d83901971be",
     "shared/remote-chat/downloadRetry.ts": "50e58c8db3514b4a5ae8577a68992254a0d4356bcceab83673448906bbf55758",
-    "shared/downloads/saveDownload.ts": "35acfbd131749374bac366d3b15431274104d7da922174d56074d44501e04855",
+    "shared/downloads/saveDownload.ts": "79023672a5f2017e77b8e90ac0a5733dd15d34cad49d0687503a7e4caff9c8e0",
     "shared/downloads/openDownload.ts": "644ae86729513f161b373d6d39eca9552c1831092e4f89050bda39c1b0f72458",
     "shared/downloads/shareDownload.ts": "3936477611030eee22e7af35fa7dcbd05e0202d318f0c8d720252cd2c6cbd353",
-    "shared/downloads/storage.ts": "7b23988d013bcdf99679c589255f3156ee58f0e81d1bcef69252e9de85c17040",
-    "shared/downloads/transfer.ts": "bca3b9a9d99041974973b104f8aa2c208379db092874719641bc41a584260c64",
+    "shared/downloads/storage.ts": "dd2522f7f508e5da03c820cad45d364b0dffc729f883443d435050a6b8f8a467",
+    "shared/downloads/transfer.ts": "56214aa735d367907dd371b666508fae0aef90c7796b1d11cb736f3aeb888b5f",
     "shared/downloads/monitorDownloadSpeed.ts": "26c5436d791ff29c5f2510a980a3eba870c65f0446899a79adb99b8569e28b5d",
     "shared/downloads/types.ts": "35bf209e4f3ab87ee562bbadf66a2299e21becf3791e49b5660197b90285f8dd",
     "shared/terminal/sshDownloadClient.ts": "2b32c0ff8486ab9a305f80cde6ca709ad37ac10573352a535fa38be5c01d8b6e",
@@ -764,9 +764,11 @@
     "shared/remote-chat/filePeer.ts": "4605d9747af2c9a753e986d496dbbae7fd685259a5ea0f9b99cf46fcb3b05859",
     "shared/remote-chat/directPackets.ts": "35126c4a8ff4f3e84f5171c34536c00c3659f523c7fc9e3f0ae38c72f4e8a655",
     "shared/remote-chat/peerEndpointObservation.ts": "0ab7730f8ddbacf2fc4ca41e4757c0725a6f7d9e28118547d682b6e00c5167e0",
+    "shared/downloads/backend.ts": "447ec8ffe9939b576bf71f2bceb6a27cc04d6223f9966192d5ba5b09c25525cb",
     "shared/remote-chat/views/fileDownloadTarget.ts": "2b9dcee9f201ae88bc85059076bb9a12fd3e9add37b74d2fa8f63224911969e1",
     "shared/downloads/downloadWorker.ts": "ab544f023ac1ee9dd465fdaa36b5ba16d9d7d1e61c7a32536b64b6238927cf10",
     "shared/localization/browserClient.ts": "edfe67ee326418d475637a69159122443242e41d681a6b79b67cd023ef45d126",
+    "shared/downloads/browserStorage.ts": "7b23988d013bcdf99679c589255f3156ee58f0e81d1bcef69252e9de85c17040",
     "shared/downloads/bulkTransfer.ts": "fcf54ef7cbaf3368bfdeef49d1c8cf4adfaeb4d6f82e440d31cafa8cd5f0f298",
     "shared/downloads/downloadSpeed.ts": "cf2eecf7951d34e84e2d0566d4fa1583b743548d094f1630ee3f24e72a0ea625",
     "shared/conversation/sync/taskTypes.ts": "a5ce355ad5af7bdab685aaa5a4006804115f0683ff76032739d5b77e64a9cbe4",

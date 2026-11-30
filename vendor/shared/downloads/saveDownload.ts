@@ -1,3 +1,4 @@
+import { downloadBackend } from './backend';
 import { DownloadCancelled } from '../remote-chat/fileDownload';
 import { downloadBlob } from '../remote-chat/views/fileDownloadTarget';
 import { downloadContent, readStoredBlock } from './storage';
@@ -24,6 +25,8 @@ export async function verifySnapshot(task: DownloadTask, blob: Blob) {
 
 /** An anchor download cannot report completion. Only a successful writable close confirms the final save. */
 export async function saveDownload(task: DownloadTask, update: (received: number) => void): Promise<boolean> {
+  const backend = downloadBackend();
+  if (backend) return backend.save(task);
   const metrics = new DownloadMetrics();
   try { return await metrics.measure('saveMs', () => publishDownload(task, update)); }
   finally { metrics.record(); }

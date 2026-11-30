@@ -1,3 +1,4 @@
+import { downloadBackend } from './backend';
 import { DownloadCancelled, transferFileChunks, validateFileInfo }
   from '../remote-chat/fileDownload';
 import type { DownloadClient } from '../remote-chat/downloads';
@@ -15,6 +16,8 @@ const checkCancelled = (signal: AbortSignal) => { if (signal.aborted) throw new 
 
 /** Resume only when both size and revision match, so edits cannot mix old and new file contents. */
 export async function transferDownload({ task, client, signal, update, mode }: Options) {
+  const backend = downloadBackend();
+  if (backend) return backend.transfer({ task, client, signal, update, mode });
   checkCancelled(signal);
   const { scope, threadId, cwd, path, preview, gitCommit, attachment } = task.source;
   const info = await client.open({ scope, threadId, cwd, path, preview, gitCommit, attachment, transferId: task.id }, {
