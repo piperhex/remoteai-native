@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "873966646f4585ff84c6d4e8538c6fa110ebaedf",
+  "revision": "c854746066526ae972c337a08a2410d2e3ec7f6e",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "43b65f685e728fa5b9ccce78a4986c4d4caaa5a7"
+    "revision": "1ef8b6b4e303e15d19af838503f9532d8648a825"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.49/remoteai-i18n-0.1.49.tgz",
   "files": {
@@ -11,7 +11,7 @@
     "apps/desktop/src-tauri/icons/32x32.png": "f1ef425afd70853a3f0b4abd58163ef5614d707d7e5e210f27e7077b352c02b0",
     "apps/desktop/src-tauri/icons/128x128.png": "7bddfd1a2388c61fc938654c7693453b737b609fe3646e6af34ee9c3cef1e132",
     "shared/localization/testLocale.ts": "6ca4daa3a6a5d9442013a8b5861803edfafebf20d2bd875d6a2608158dc53e35",
-    "shared/project-browser/nativeEntry.tsx": "36ebeb83aeb39261b89da2cd91d45e43105b10648c954c5b1b47d504b99e2be4",
+    "shared/project-browser/nativeEntry.tsx": "c9bf715996328f857ad958a91fa2aedb68d1cc98f29010d42e11109c3798d545",
     "shared/lounge/nativeDocumentEntry.tsx": "e73ae55430a55b9bf17afc4b185f625e9484b5204c9eef6829c8ce08802c61a9",
     "shared/file-preview/nativeHtmlPreparation.ts": "258563994ed04b2e4b51877a7c1ed31df704a73bb1bbacd2ddc13a2db6f53501",
     "shared/remote-desktop/ime.ts": "3c8aedce3227e109e94b7ec191c57f1ab71770c3691878db5a38f732a49bcaab",
@@ -324,8 +324,9 @@
     "shared/chat/mathMarkdown.ts": "8c02442fbd0b4933273ca7bff39fca49a1f9fd9f8fbce8e24ef404327dcc4164",
     "shared/remote-chat/rpc.ts": "8851ea63a2305d1bd211493eee1eae6488326944bab74f7d26f776366f2f86f3",
     "shared/remote-chat/client/guiAccounts.ts": "8ab2db77b0cb8c7aeeb81d51c42a127f8c1887e0d421309a4845eb83e3ea8fe6",
-    "shared/project-browser/nativeBridge.ts": "feb1b941b58bc9008943e96a0d04b4a2326d55e1c05c3f6d8706a50b6148e962",
+    "shared/project-browser/nativeBridge.ts": "12c8a18c74ea116da8091aca24faa23bdebde0d70d920ec1fc8eccd7c28a5964",
     "shared/project-browser/nativeScripts.ts": "14ec5e0e646e62d3085cd87ac6eb78c46a71c8ef8a0d8997d1f7d610f7e80e73",
+    "shared/project-browser/nativeSnapshots.ts": "291e7c5d7c36bc175341cb9baa49b95985e3d11be5dda18cedc62fe0cace8d24",
     "shared/remote-chat/client/offlineImages.ts": "7a7f6ed3793bea80ad709efccbf6adb5e8519a276051c26aea41a428996d7f05",
     "shared/chat/directory/storage.ts": "42aa228d5f8cedff6a8a832186c7361215d816af46cdb51eb6e7de89b717383e",
     "shared/remote-chat/nativePacketCompression.ts": "bc85790eeffb868c62a83a688893cd7eef710d48a72e236a47a10dfb5083f0db",

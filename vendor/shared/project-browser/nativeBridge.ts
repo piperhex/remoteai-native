@@ -32,7 +32,8 @@ export interface BrowserSettings {
     mode: import('../remote-chat/protocol').ConnectionMode };
 }
 export interface BrowserReply { type: 'reply'; id: number; data?: unknown; error?: string }
-export type BrowserHostMessage = BrowserSettings | BrowserReply | { type: 'close' };
+export type BrowserHostMessage = BrowserSettings | BrowserReply | { type: 'close' }
+  | { type: 'snapshotAck'; id: number };
 
 function object(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)

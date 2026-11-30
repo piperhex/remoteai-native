@@ -78,6 +78,48 @@ it('retains the directory connection and pauses autosave while hidden', () => {
   }
 });
 
+function updateEffects(api: ProjectBrowserClient, active: boolean) {
+  vi.mocked(useEffect).mockClear();
+  const view = render(api, vi.fn(), active);
+  for (const [effect, dependencies] of vi.mocked(useEffect).mock.calls) {
+    if (dependencies?.length) effect();
+  }
+  return view;
+}
+
+it('does not resend checkpoints or unchanged settings when a retained chat rerenders', () => {
+  const api = client();
+  const view = render(api, vi.fn(), false);
+  const snapshot = { tabs: [], activePath: 'x'.repeat(512 * 1024) };
+  receive(view, { type: 'snapshot', cwd: '/project', snapshot });
+  receive(view, { type: 'ready' });
+  expect(runtime.inject).toHaveBeenLastCalledWith(expect.stringContaining(JSON.stringify(snapshot)));
+  runtime.inject.mockClear();
+  for (let index = 0; index < 60; index++) updateEffects(api, false);
+  expect(runtime.inject).not.toHaveBeenCalled();
+  updateEffects(api, true);
+  expect(runtime.inject).toHaveBeenCalledOnce();
+  expect(runtime.inject).toHaveBeenLastCalledWith(expect.stringContaining('"autoSaveDelay":1000'));
+  expect(runtime.inject).not.toHaveBeenLastCalledWith(expect.stringContaining('"snapshot"'));
+  expect(readBrowserSession(api, '/project')).toEqual(snapshot);
+});
+
+it('acknowledges stored checkpoints and ignores callbacks from an older renderer', () => {
+  const api = client();
+  const view = render(api);
+  const snapshot = { tabs: [], activePath: '/project/draft.ts' };
+  receive(view, { type: 'snapshot', cwd: '/project', id: 7, snapshot });
+  expect(readBrowserSession(api, '/project')).toEqual(snapshot);
+  expect(runtime.inject).toHaveBeenLastCalledWith(expect.stringContaining('"snapshotAck","id":7'));
+  view.props.onRenderProcessGone!({} as Parameters<NonNullable<WebViewProps['onRenderProcessGone']>>[0]);
+  const replacement = render(api);
+  runtime.inject.mockClear();
+  receive(view, { type: 'snapshot', cwd: '/project', id: 8, snapshot: { tabs: [] } });
+  receive(replacement, { type: 'snapshot', cwd: '/other', id: 8, snapshot: { tabs: [] } });
+  expect(runtime.inject).not.toHaveBeenCalled();
+  expect(readBrowserSession(api, '/project')).toEqual(snapshot);
+});
+
 it('keeps one loading indicator until the project content mounts', () => {
   const api = client();
   const view = render(api);

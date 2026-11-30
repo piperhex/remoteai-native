@@ -69,6 +69,7 @@ export function ProjectBrowser({ client, cwd, connected, active, onClose, onHide
   const [fullscreen, setFullscreen] = useState(false);
   const [generation, setGeneration] = useState(0);
   const currentGeneration = useRef(generation);
+  const previousSettings = useRef('');
   const recover = () => { setRenderState('loading'); setFullscreen(false); setGeneration(++currentGeneration.current); };
   const mode = useThemeMode();
   const source = useWebviewSource(html, { mode, background: color('#fff', 'surface'),
@@ -93,18 +94,25 @@ export function ProjectBrowser({ client, cwd, connected, active, onClose, onHide
     });
     return () => { cancelled = true; };
   }, []);
-  const update = () => emit({ type: 'settings', language, cwd, themeMode: mode,
-    pdfPreview: { policy, mode: previewMode },
-    connected: browserConnected && preferences.ready,
-    autoSaveDelay: active ? preferences.delay : 0, snapshot: readBrowserSession(client, cwd),
-    scripts: scripts && !ssh ? nativeScriptState(scripts) : undefined,
-    ssh: ssh?.settings, capabilities: { entryActions: host.entryActions, downloadDirectory: host.downloadDirectory,
-      reference: !!host.reference, quoteSelection: !!host.quoteSelection, blame: !!client.blame },
-    labels: Object.fromEntries(messageKeys.map(text => [text, displayText(text)])),
-    theme: { '--ink': color('#202c29', 'ink'), '--muted': color('#718078', 'muted'),
-      '--panel': color('#fff', 'surface'), '--bg': color('#f5f8f6', 'canvas'),
-      '--line': color('#dfe5e1', 'border'), '--green': color('#138475', 'accent'),
-      '--browser-on-accent': color('#fff', 'canvas') } });
+  const update = (restore = false) => {
+    const settings: BrowserSettings = { type: 'settings', language, cwd, themeMode: mode,
+      pdfPreview: { policy, mode: previewMode },
+      connected: browserConnected && preferences.ready,
+      autoSaveDelay: active ? preferences.delay : 0,
+      scripts: scripts && !ssh ? nativeScriptState(scripts) : undefined,
+      ssh: ssh?.settings, capabilities: { entryActions: host.entryActions, downloadDirectory: host.downloadDirectory,
+        reference: !!host.reference, quoteSelection: !!host.quoteSelection, blame: !!client.blame },
+      labels: Object.fromEntries(messageKeys.map(text => [text, displayText(text)])),
+      theme: { '--ink': color('#202c29', 'ink'), '--muted': color('#718078', 'muted'),
+        '--panel': color('#fff', 'surface'), '--bg': color('#f5f8f6', 'canvas'),
+        '--line': color('#dfe5e1', 'border'), '--green': color('#138475', 'accent'),
+        '--browser-on-accent': color('#fff', 'canvas') } };
+    // Parent chat renders recreate callbacks and script panels even when their bridge data is unchanged.
+    const serialized = JSON.stringify(settings);
+    if (!restore && serialized === previousSettings.current) return;
+    previousSettings.current = serialized;
+    emit(restore ? { ...settings, snapshot: readBrowserSession(client, cwd) } : settings);
+  };
   useEffect(() => { if (ready) update(); },
     [ready, active, browserConnected, cwd, language, color, mode, preferences, host, ssh, scripts, policy, previewMode]);
   const preparing = !!onPrepared;
@@ -122,7 +130,7 @@ export function ProjectBrowser({ client, cwd, connected, active, onClose, onHide
         connected: connected && active })) { setError(''); return; }
     } catch (error) { setError(displayError(error)); return; }
     if (isNativeSshBrowserAction(message)) { ssh?.onAction(message); return; }
-    if (message.type === 'ready') { update(); return; }
+    if (message.type === 'ready') { update(true); return; }
     if (message.type === 'painted') { setRenderState('painted'); return; }
     if (message.type === 'fullscreen' && 'active' in message && typeof message.active === 'boolean') {
       setFullscreen(message.active); return;
@@ -136,6 +144,9 @@ export function ProjectBrowser({ client, cwd, connected, active, onClose, onHide
       // The first checkpoint is posted after the file browser has mounted with its initial settings.
       if (message.type === 'snapshot') {
         setRenderState(state => state === 'loading' ? 'mounted' : state);
+        if ('id' in message && typeof message.id === 'number' && Number.isSafeInteger(message.id)) {
+          emit({ type: 'snapshotAck', id: message.id });
+        }
         return;
       }
       const focus = focusAfterClose.current;

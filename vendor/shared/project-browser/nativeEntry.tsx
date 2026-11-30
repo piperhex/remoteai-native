@@ -16,6 +16,7 @@ import { NativePdfPreview } from './NativePdfPreviewView';
 import type { NativePdfData } from './nativePdfPreview';
 import { checkPreviewSize, filePreviewKind, type PreviewLoader } from '../file-preview/kinds';
 import { setChatPolicy, setChatConnectionMode } from '../remote-chat/policy';
+import { createNativeSnapshots } from './nativeSnapshots';
 
 declare global {
   interface Window {
@@ -72,6 +73,8 @@ const root = createRoot(element);
 const browser = createRef<ProjectBrowserHandle>();
 let closing = false;
 let currentSettings: BrowserSettings | undefined;
+let checkpoints: { cwd: string; publisher: ReturnType<typeof createNativeSnapshots> } | undefined;
+window.addEventListener('pagehide', () => checkpoints?.publisher.dispose());
 async function close() {
   if (closing) return;
   closing = true;
@@ -79,10 +82,17 @@ async function close() {
   // Finish writes before disposing the WebView so its saved revisions remain accurate on reopen.
   await Promise.all([...pending.values()].filter(task => ['save', 'mutate'].includes(task.action))
     .map(task => task.finished));
+  checkpoints?.publisher.dispose();
   send({ type: 'closed', snapshot: browser.current?.snapshot() });
 }
-function render(settings: BrowserSettings) {
+function render(input: BrowserSettings) {
+  // Restored contents belong to the document store; later settings must not retain another full checkpoint.
+  const { snapshot, ...settings } = input;
   currentSettings = settings;
+  if (checkpoints?.cwd !== settings.cwd) {
+    checkpoints?.publisher.dispose();
+    checkpoints = { cwd: settings.cwd, publisher: createNativeSnapshots(settings.cwd, send) };
+  }
   if (settings.language) setInterfaceLanguage(settings.language);
   if (settings.pdfPreview) {
     loadPdf.mode = settings.pdfPreview.mode;
@@ -107,9 +117,9 @@ function render(settings: BrowserSettings) {
         ? <NativePdfPreview {...props} load={loadPdf} /> : undefined}
       treeOptions={nativeSshTreeOptions({ ...settings, connected: settings.connected && !closing }, send)}
       connected={settings.connected && !closing} t={text => settings.labels[text] ?? displayText(text)}
-      initialSnapshot={settings.snapshot} runScripts={!!settings.scripts}
+      initialSnapshot={snapshot} runScripts={!!settings.scripts}
       onFullscreenChange={active => send({ type: 'fullscreen', active })}
-      onSnapshot={snapshot => send({ type: 'snapshot', cwd: settings.cwd, snapshot })}
+      onSnapshot={checkpoints.publisher.publish}
       preferences={{ delay: autoSaveDelay(settings.autoSaveDelay),
         change: delay => { send({ type: 'preferences', delay }); render({ ...settings, autoSaveDelay: delay }); } }}
       onClose={() => { void close(); }} />
@@ -117,6 +127,7 @@ function render(settings: BrowserSettings) {
 }
 window.projectBrowserMessage = message => {
   if (message.type === 'settings') { render(message); return; }
+  if (message.type === 'snapshotAck') { checkpoints?.publisher.acknowledge(message.id); return; }
   if (message.type === 'close') { browser.current?.requestClose(); return; }
   const task = pending.get(message.id);
   if (!task) return;
