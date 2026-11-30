@@ -294,6 +294,7 @@ function ConnectedChatContent({ session, device, devices, selected, active: page
       scope: JSON.stringify([session.baseUrl, session.email, device?.deviceId]), storage: Storage,
     })}
       downloadAttachmentMode={acceptDownload && selected && !state.selectedArchived ? state.mode : undefined}
+      loadComputers={controller.loadRemoteComputers}
       sshProfiles={controller.guiTools.terminal.ssh.profiles}
       dictation={controller.dictation} queue={queueProps(state, controller)}
       projectPicker={<ChatProjectSwitch state={state} controller={controller} active={active} />}

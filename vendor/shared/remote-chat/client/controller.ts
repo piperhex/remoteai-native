@@ -1183,6 +1183,9 @@ export class ChatController {
     return result;
   };
 
+  loadRemoteComputers = () =>
+    this.request<import('../../conversation/computerReferences').RemoteComputer[]>({ operation: 'remoteComputers' });
+
   loadProjectFiles = (options: ProjectFilesRequest) =>
     this.connection.request<ProjectFilesResponse>('request', { operation: 'projectFiles', ...options });
 

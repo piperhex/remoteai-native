@@ -28,6 +28,16 @@ function type(text: string, caret = text.length) {
   act(() => menu.setSelection({ start: caret, end: caret }));
 }
 
+it.each(['#@', '＃＠', '#＠', '＃@'])('routes %s to computers without loading SSH or skills', prefix => {
+  const text = `Inspect ${prefix}dev afterwards`;
+  type(text, 13);
+  expect(menu).toMatchObject({ open: true, computers: true, ssh: false, conversations: false, query: 'dev' });
+  expect(refresh).not.toHaveBeenCalled();
+  act(() => menu.consumeTrigger());
+  expect(removeText).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ start: 8, end: 13 }),
+    text);
+});
+
 it('routes # queries to SSH without loading commands, then consumes only the trigger at the caret', () => {
   type('Inspect #dev afterwards', 12);
   expect(menu).toMatchObject({ open: true, ssh: true, files: false, conversations: false, query: 'dev' });

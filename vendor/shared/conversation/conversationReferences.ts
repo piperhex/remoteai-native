@@ -32,6 +32,7 @@ export function conversationCandidates(options: {
 }
 
 export function referenceKind(path: string): AttachmentReference["kind"] {
+  if (path.startsWith("remote-computer://")) return "computer";
   if (path.startsWith("ssh-profile://")) return "ssh";
   if (path.startsWith("coze://")) return "coze";
   if (path.startsWith(CONVERSATION_PREFIX)) return "conversation";

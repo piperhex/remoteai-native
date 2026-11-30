@@ -1,3 +1,4 @@
+import { COMPUTER_REFERENCE_PATTERN } from '../conversation/computerReferences';
 import type { Content, Item } from '../conversation/types';
 
 const CONTEXT_START = '<codex_gui_conversation_context>';
@@ -22,6 +23,10 @@ function reference(payload: string): Content[] {
     const data: unknown = JSON.parse(payload);
     if (!data || typeof data !== 'object') return [];
     const value = data as Record<string, unknown>;
+    if (value.kind === 'computer' && typeof value.name === 'string' && typeof value.id === 'string'
+      && COMPUTER_REFERENCE_PATTERN.test(`remote-computer://${value.id}`)) {
+      return [{ type: 'mention', name: value.name, path: `remote-computer://${value.id}` }];
+    }
     if (value.kind === 'ssh' && typeof value.name === 'string' && typeof value.id === 'string'
       && /^[A-Za-z0-9_-]{1,128}$/u.test(value.id)) {
       return [{ type: 'mention', name: value.name, path: `ssh-profile://${value.id}` }];

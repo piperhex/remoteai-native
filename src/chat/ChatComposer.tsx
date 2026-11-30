@@ -26,6 +26,7 @@ import { ComposerAddMenu, type ComposerAddAction } from './ComposerAddMenu';
 import { ComposerPopover } from './ComposerPopover';
 import { ComposerPluginMenu } from './ComposerPluginMenu';
 import { ComposerConversationMenu } from './ComposerConversationMenu';
+import { ComposerComputerMenu } from './ComposerComputerMenu';
 import { ComposerSshMenu } from './ComposerSshMenu';
 import type { ComposerSshProfiles } from '../../vendor/shared/chat/useSshCandidates';
 import type { ConversationSearch } from '../../vendor/shared/chat/useConversationCandidates';
@@ -55,6 +56,7 @@ import type { QueueProps } from '../../vendor/shared/remote-chat/client/queuePro
 import { useQueueEditor } from '../../vendor/shared/remote-chat/client/useQueueEditor';
 
 interface Props {
+  loadComputers?: import('../../vendor/shared/conversation/computerReferences').LoadRemoteComputers;
   sshProfiles?: ComposerSshProfiles;
   dictation?: DictationClient;
   projectPicker?: ReactNode;
@@ -97,7 +99,7 @@ interface Props {
   loadConversations: ConversationSearch;
 }
 
-export function ChatComposer({ sshProfiles, dictation, projectPicker, suggestions, models, selection,
+export function ChatComposer({ loadComputers, sshProfiles, dictation, projectPicker, suggestions, models, selection,
   settingsBusy, settingsError,
   updateSettings, refreshModels,
   readUsage, readConversationMetrics, usageActive, tokenUsage, contextSettings, connection, queue, goals, goal, goalBusy,
@@ -202,6 +204,9 @@ export function ChatComposer({ sshProfiles, dictation, projectPicker, suggestion
     void photos.pick(choice);
   };
   const menuContent = () => {
+    if (menu.computers) return <ComposerComputerMenu query={menu.query} load={loadComputers}
+      ready={ready && !attachmentBusy} close={menu.close}
+      choose={reference => { if (attachments.add(reference)) menu.consumeTrigger(); }} />;
     if (menu.ssh) return <ComposerSshMenu query={menu.query} profiles={sshProfiles}
       ready={ready && !attachmentBusy} close={menu.close}
       choose={reference => { if (attachments.add(reference)) menu.consumeTrigger(); }} />;

@@ -1,0 +1,10 @@
+// Isolate the fixture from the user's installed application and account data.
+gradle.afterProject { project ->
+    if (project.path == ':app') {
+        project.layout.buildDirectory.set(new File(project.projectDir, 'build-computer-mentions'))
+        project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.computermentionstest'
+        project.extensions.getByName('react').entryFile =
+            new File(project.rootDir, '../scripts/fixtures/computer-mentions-app.tsx')
+        project.extensions.getByName('react').debuggableVariants = []
+    }
+}

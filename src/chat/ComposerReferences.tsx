@@ -1,3 +1,4 @@
+import { textMetrics } from '../theme/text';
 import { createThemedStyles } from '../theme/styles';
 import { useThemeColor } from '../theme/store';
 import { t, useLanguage } from '../i18n';
@@ -9,9 +10,9 @@ import { itemUploadProgress, type UploadProgress } from '../../vendor/shared/rem
 import { ComposerUploadProgress } from './ComposerUploadProgress';
 
 const referenceIcons = { file: 'file-text', folder: 'folder', plugin: 'box',
-  conversation: 'message-square', coze: 'git-branch', ssh: 'terminal',
+  conversation: 'message-square', coze: 'git-branch', ssh: 'terminal', computer: 'monitor',
 } as const satisfies Record<AttachmentReference['kind'], string>;
-const referencePrefix = { file: '', folder: '', plugin: '', conversation: '@', coze: '#', ssh: '!',
+const referencePrefix = { file: '', folder: '', plugin: '', conversation: '@', coze: '!', ssh: '#', computer: '#@',
 } as const satisfies Record<AttachmentReference['kind'], string>;
 
 export function ComposerReferences({ items, disabled, remove, upload, reconnecting }: {
@@ -45,7 +46,6 @@ const useReferenceStyles = createThemedStyles((color) => ({
   list: { gap: 8, padding: 4 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 12, paddingVertical: 6,
     borderRadius: 12, backgroundColor: color('#f3f3f3', 'canvas'), maxWidth: 260 },
-  name: { color: color('#222', 'ink'), fontSize: 13, lineHeight: 20, paddingVertical: 2,
-    includeFontPadding: true, textAlignVertical: 'center', flexShrink: 1 },
+  name: { color: color('#222', 'ink'), ...textMetrics(13, 20), flexShrink: 1 },
   remove: { minWidth: 32, minHeight: 32, alignItems: 'center', justifyContent: 'center' },
 }));
