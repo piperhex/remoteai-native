@@ -21,6 +21,14 @@ it('rejects malformed input and invalid terminal dimensions at the WebView bound
   expect(parseTerminalMessage(ready)).toEqual({ type: 'ready', cols: 45, rows: 30 });
 });
 
+it('accepts only bounded absolute filesystem paths from terminal taps', () => {
+  expect(parseTerminalMessage(JSON.stringify({ type: 'path', path: 'C:\\工程资料\\Remote AI.msi' })))
+    .toEqual({ type: 'path', path: 'C:\\工程资料\\Remote AI.msi' });
+  for (const path of ['../file', 'https://example.com', '/bad\0path', '/' + 'x'.repeat(4096)]) {
+    expect(parseTerminalMessage(JSON.stringify({ type: 'path', path }))).toBeNull();
+  }
+});
+
 it('keeps one shell across hide/reopen, restores output and sends keyboard input to that shell', async () => {
   const { api, bridge, emit, output } = fixture();
   bridge.receive(ready); await flush();

@@ -2,6 +2,7 @@ import { MAX_FRAME_BYTES, type LoungeAccount, type LoungeDraft, type LoungeMessa
 import { parseAttachments } from './attachments';
 import { initialGroupDelivery, parseGroupReceipt } from './groupReceipts';
 import { UnconfirmedGroupSend } from './groupAttempts';
+import type { ChatSocket } from '../remote-chat/client/socket';
 
 const SEND_TIMEOUT_MS = 20_000;
 interface Pending {
@@ -11,7 +12,7 @@ interface Pending {
   group?: { draft: LoungeDraft; sender: LoungeAccount };
 }
 interface Submission {
-  socket: WebSocket;
+  socket: Pick<ChatSocket, 'readyState' | 'bufferedAmount' | 'send'>;
   id: string;
   frame: Record<string, unknown>;
   group?: Pending['group'];
@@ -22,7 +23,7 @@ export class LoungeSubmissions {
   private pending = new Map<string, Pending>();
 
   send({ socket, id, frame, group }: Submission): Promise<void> {
-    if (socket.readyState !== WebSocket.OPEN || socket.bufferedAmount > MAX_FRAME_BYTES) {
+    if (socket.readyState !== 1 || socket.bufferedAmount > MAX_FRAME_BYTES) {
       return Promise.reject(new Error('client.lounge.sendFailed'));
     }
     // Retain exactly the submitted content while the user continues editing the composer.

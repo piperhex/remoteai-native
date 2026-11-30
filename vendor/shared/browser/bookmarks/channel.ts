@@ -1,3 +1,4 @@
+import { randomUUID } from '../../crypto/randomUUID';
 import { readBookmarkDocument, type BookmarkDocument, type BookmarkReply } from './model';
 import { BrowserDataChannel } from '../data/channel';
 
@@ -11,7 +12,7 @@ export class BookmarkChannel {
   private listeners = new Set<Listener>();
   private pending = new Map<string, { resolve: (reply: BookmarkReply) => void; reject: () => void }>();
   constructor(private readonly send: (frame: Record<string, unknown>) => boolean,
-    private readonly randomId: () => string = () => crypto.randomUUID()) {
+    private readonly randomId: () => string = () => randomUUID()) {
     this.browserData = new BrowserDataChannel(send, randomId);
   }
   subscribe = (listener: Listener) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };

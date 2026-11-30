@@ -1,4 +1,6 @@
 import { remoteErrorText } from '../localization/errors';
+import { copyText } from '../clipboard';
+import { readClipboardText } from '../clipboardPaste';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { EditorView } from '@codemirror/view';
 import { redo, redoDepth, selectAll, undo, undoDepth } from '@codemirror/commands';
@@ -19,11 +21,12 @@ async function editSelection(editor: EditorView, action: EditAction) {
   const original = editor.state;
   if (action === 'copy' || action === 'cut') {
     const { from, to } = editor.state.selection.main;
-    // execCommand preserves the host's clipboard integration when the async API is unavailable.
-    if (!document.execCommand('copy')) await navigator.clipboard.writeText(editor.state.sliceDoc(from, to));
+    await copyText(editor.state.sliceDoc(from, to), { preserveSelection: true });
   }
   if (action === 'copy' || editor.state.readOnly) return;
-  const insert = action === 'paste' ? await navigator.clipboard.readText() : '';
+  const insert = action === 'paste'
+    ? await readClipboardText({ isCurrent: () => editor.dom.isConnected && editor.state === original }) : '';
+  if (insert === undefined) return;
   // Clipboard permission prompts may outlive an edit, a read-only transition, or a selection change.
   if (editor.state !== original) throw new Error('操作未完成，请重试。');
   editor.dispatch(editor.state.replaceSelection(insert), { userEvent: action === 'paste' ? 'input.paste' : 'delete.cut' });
@@ -48,6 +51,7 @@ export function EditorSelectionMenu({ menu, editor, quoteSelection, close, t }: 
   }, [menu]);
   useEffect(() => {
     const dismiss = (event: KeyboardEvent) => {
+      if (document.activeElement?.closest('.cs-clipboard-paste')) return;
       if (event.key !== 'Escape') return;
       event.preventDefault(); event.stopPropagation(); close(); editor.focus();
     };

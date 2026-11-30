@@ -1,3 +1,4 @@
+import { randomUUID } from '../crypto/randomUUID';
 import { BulkAssembly } from './bulkAssembly';
 import { BULK_LIMITS, BulkError, bulkAssert } from './bulkLimits';
 import { blockLength, type DownloadManifest } from './downloadManifest';
@@ -97,7 +98,7 @@ export class BulkReceiver {
       const manifest = opened.manifest;
       const length = blockLength(manifest, options.block);
       if (this.failure) throw this.failure;
-      const requestId = crypto.randomUUID();
+      const requestId = randomUUID();
       const result = new Promise<Uint8Array>((resolve, reject) => {
         this.pending.set(requestId, { resolve, reject, timer: this.timeout(requestId),
           assembly: new BulkAssembly({ requestId, block: options.block, length, hash: options.hash }, false) });

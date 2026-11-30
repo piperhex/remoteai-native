@@ -20,6 +20,7 @@ attachTerminalTouch(terminal, viewport);
 const WIDE_COLUMNS = 500;
 let wrap = true;
 const send = message => window.ReactNativeWebView.postMessage(JSON.stringify(message));
+let unbindPaths;
 terminal.onData(data => send({ type: 'input', data }));
 terminal.onResize(({ cols, rows }) => send({ type: 'resize', cols, rows }));
 window.remoteTerminal = event => {
@@ -28,6 +29,9 @@ window.remoteTerminal = event => {
   if (event.type === 'output') terminal.write(new Uint8Array(event.data));
   if (event.type === 'exit') terminal.options.disableStdin = true;
   if (event.type === 'display') {
+    unbindPaths?.();
+    unbindPaths = event.pathLinks
+      ? remoteTerminalPaths.bindTerminalPathLinks(terminal, path => send({ type: 'path', path })) : undefined;
     if (event.theme === 'dark' || event.theme === 'light') terminal.options.theme = applyAppearance(event.theme);
     wrap = event.wrap;
     document.querySelector('nav').hidden = event.shortcuts === false;

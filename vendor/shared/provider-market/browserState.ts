@@ -1,3 +1,4 @@
+import { randomUUID } from '../crypto/randomUUID';
 import { pageUrl, resolvedPageUrl, type ProviderMarketSource } from './pageLink';
 
 export type BrowserDataPageKind = 'history' | 'passwords';
@@ -28,7 +29,7 @@ export function currentTabPage(tab: BrowserTab, page?: BrowserTabPage) {
 
 export function createBrowserTab(source?: { name: string; marketSource: ProviderMarketSource }): BrowserTab {
   const url = source ? resolvedPageUrl(source.marketSource.page) : '';
-  return { id: crypto.randomUUID(), title: source?.name ?? '', url,
+  return { id: randomUUID(), title: source?.name ?? '', url,
     headerOrigin: url ? new URL(url).origin : '', headers: { ...source?.marketSource.page.headers },
     history: url ? [url] : [], historyIndex: url ? 0 : -1 };
 }

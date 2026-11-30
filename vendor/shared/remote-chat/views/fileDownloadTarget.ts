@@ -1,3 +1,4 @@
+import { randomUUID } from '../../crypto/randomUUID';
 import { DownloadCancelled, type DownloadTarget, type FileInfo }
   from '../fileDownload';
 
@@ -33,7 +34,7 @@ async function writableTarget(writable: WritableFile): Promise<DownloadTarget> {
 export async function browserDownloadTarget(info: FileInfo): Promise<DownloadTarget> {
   if (navigator.storage?.getDirectory) {
     const directory = await navigator.storage.getDirectory();
-    const name = `chat-download-${crypto.randomUUID()}`;
+    const name = `chat-download-${randomUUID()}`;
     const handle = await directory.getFileHandle(name, { create: true });
     const target = await handle.createWritable().then(writableTarget).catch(async (error: unknown) => {
       await directory.removeEntry(name);

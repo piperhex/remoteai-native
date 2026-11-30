@@ -1,3 +1,4 @@
+import { randomUUID } from '../crypto/randomUUID';
 import type { CliCatalog, CliChange, CliHistory, CliRequest, CliRuntimeStatus, CliSession,
   CliTransport, ExternalEngine, GuiEngine } from './types';
 import { modelSelectionError, resolveModelSelection } from '../conversation/modelSelection';
@@ -47,7 +48,7 @@ export class CliController {
   private listVisible = false;
   private readonly directory: CliListDirectory;
   constructor(private readonly transport: CliTransport,
-    private readonly createMessageId: () => string = () => crypto.randomUUID()) {
+    private readonly createMessageId: () => string = () => randomUUID()) {
     this.directory = new CliListDirectory({ transport, failed: error => this.report(error),
       apply: (query, sessions, more) => {
         if (query.archived !== this.state.archived || query.search !== (this.state.search ?? '')) return;

@@ -33,8 +33,8 @@ export interface ProjectDocument {
   bounded?: boolean;
 }
 export type ProjectBrowserRequest =
-  | ({ operation: 'projectFiles'; directory?: string; query?: string; searchAllDirectories?: boolean }
-    & Pick<ProjectFileTarget, 'cwd'>)
+  | ({ operation: 'projectFiles'; directory?: string; query?: string;
+    searchAllDirectories?: boolean; searchCursor?: string } & Pick<ProjectFileTarget, 'cwd'>)
   | ({ operation: 'projectFileRead'; chunk?: { offset: number; length: number } } & ProjectFileRead)
   | ({ operation: 'projectFileBlame'; revision: string } & ProjectFileTarget)
   | ({ operation: 'projectEntryAction' } & EntryRequest)
@@ -47,7 +47,7 @@ export interface ProjectFileUpload {
 
 export interface ProjectBrowserClient {
   previewMode?: import('../remote-chat/protocol').ConnectionMode;
-  list: (cwd: string, directory?: string, query?: string) => Promise<ProjectFilesResponse>;
+  list: (cwd: string, directory?: string, query?: string, searchCursor?: string) => Promise<ProjectFilesResponse>;
   read: (target: ProjectFileRead, signal?: AbortSignal) => Promise<ProjectDocument>;
   release?: (target: ProjectFileRead) => Promise<void>;
   save: (target: ProjectFileSave) => Promise<ProjectDocument>;
@@ -60,9 +60,10 @@ export function createProjectBrowserClient(request: <T>(request: ProjectBrowserR
   transfer?: DownloadClient, previewMode?: import('../remote-chat/protocol').ConnectionMode): ProjectBrowserClient {
   return {
     transfer, previewMode,
-    list: (cwd: string, directory?: string, query?: string) =>
+    list: (cwd: string, directory?: string, query?: string, searchCursor?: string) =>
       request<ProjectFilesResponse>({ operation: 'projectFiles', cwd, directory,
-        ...(query === undefined ? {} : { query, searchAllDirectories: true }) }),
+        ...(query === undefined ? {} : { query, searchAllDirectories: true }),
+        ...(searchCursor ? { searchCursor } : {}) }),
     read: (target, signal) => readProjectDocument(request, target, signal),
     release: async target => { if (target.window) await request({ operation: 'projectFileRead', ...target,
       window: { token: target.window.token, cancel: true } }); },

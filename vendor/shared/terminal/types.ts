@@ -17,8 +17,10 @@ export interface TerminalRead {
   truncated: boolean;
 }
 export interface TerminalApi {
+  files?: import('./pathFiles').TerminalFiles;
   ssh?: SshApi;
   resolveLink?: import('./links').ResolveTerminalLink;
+  openLinkOnHost?: (id: string, url: string) => Promise<void>;
   open: (cwd: string, size: TerminalSize, onEvent: (event: TerminalEvent) => void,
     options?: TerminalLaunchOptions) => Promise<TerminalAttachment>;
   write: (id: string, data: string) => Promise<void>;

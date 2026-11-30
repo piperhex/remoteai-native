@@ -1,3 +1,4 @@
+import { randomUUID } from '../crypto/randomUUID';
 import { bulkCapability, type BulkClient } from '../remote-chat/bulkControl';
 import { BULK_LIMITS, BulkError, bulkAssert } from '../remote-chat/bulkLimits';
 import { BulkReceiver } from '../remote-chat/bulkReceiver';
@@ -59,7 +60,7 @@ export async function transferBulkDownload(options: Options) {
   let task: DownloadTask = { ...options.task, status: 'preparing', verified: false };
   update(task);
   const path = client.path(); bulkAssert(path, 'PATH_UNAVAILABLE');
-  const epoch = crypto.randomUUID();
+  const epoch = randomUUID();
   const session = new DownloadSession('bulk', epoch);
   const metrics = new DownloadMetrics();
   const preparing = performance.now();

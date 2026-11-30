@@ -1,0 +1,42 @@
+.cs-clipboard-paste {
+  box-sizing: border-box;
+  width: min(400px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid var(--line, #d9dfdd);
+  border-radius: 12px;
+  color: var(--ink, CanvasText);
+  background: var(--panel, Canvas);
+  font: inherit;
+  line-height: 1.6;
+}
+.cs-clipboard-paste::backdrop { background: #0006; }
+.cs-clipboard-paste label { display: block; }
+.cs-clipboard-paste textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  padding: 8px;
+  resize: vertical;
+  border: 1px solid var(--line, #d9dfdd);
+  border-radius: 6px;
+  color: inherit;
+  background: inherit;
+  font: inherit;
+}
+.cs-clipboard-paste p { overflow-wrap: anywhere; }
+.cs-clipboard-paste form > div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.cs-clipboard-paste button {
+  padding: 5px 14px;
+  border: 1px solid var(--line, #d9dfdd);
+  border-radius: 6px;
+  color: inherit;
+  background: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.cs-clipboard-paste button[type='submit'] { color: #fff; background: var(--accent, #16775e); }
+.cs-clipboard-paste button:disabled { opacity: .5; cursor: default; }
+:root[data-theme='dark'] .cs-clipboard-paste { color-scheme: dark; }

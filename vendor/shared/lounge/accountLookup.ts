@@ -1,4 +1,5 @@
 import { parseAccount } from './contacts';
+import type { ChatSocket } from '../remote-chat/client/socket';
 import type { LoungeAccount, LoungeMessage } from './types';
 
 const LOOKUP_TIMEOUT_MS = 10_000;
@@ -11,7 +12,8 @@ type PendingLookup = { finish: (user?: LoungeAccount, code?: string) => void };
 export class LoungeAccountLookup {
   private pending = new Map<string, PendingLookup>();
 
-  find(options: { socket: WebSocket; id: string; query: string; signal: AbortSignal }): Promise<LoungeAccount> {
+  find(options: { socket: Pick<ChatSocket, 'send'>; id: string; query: string; signal: AbortSignal })
+    : Promise<LoungeAccount> {
     const { socket, id, query, signal } = options;
     if (signal.aborted) return Promise.reject(new Error('client.lounge.accountLookupFailed'));
     return new Promise((resolve, reject) => {

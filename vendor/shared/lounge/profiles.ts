@@ -1,4 +1,5 @@
 import { avatarData, type LoungeAvatarStore } from './avatar';
+import type { ChatSocket } from '../remote-chat/client/socket';
 import type { LoungeAccount, LoungeMessage, LoungeSnapshot } from './types';
 import { LoungeNames } from './names';
 import { accountLabel } from './accountLabel';
@@ -72,7 +73,7 @@ export class LoungeProfiles {
         return user === contact.user ? contact : { ...contact, user };
       }) };
   }
-  watch(socket: WebSocket, state: LoungeSnapshot) {
+  watch(socket: Pick<ChatSocket, 'send'>, state: LoungeSnapshot) {
     if (!this.available) return;
     const ids = [...new Set([this.cached ? state.user?.id ?? '' : '', state.conversation,
       ...state.contacts.map(contact => contact.user.id).reverse()])]

@@ -40,14 +40,18 @@ export function useProjectTree(client: ProjectBrowserClient, cwd: string, connec
       }
     } finally { if (current === generation.current) pending.current.delete(directory); }
   }, [client, cwd, connected]);
-  const refresh = useCallback(() => {
+  useEffect(() => {
     generation.current += 1; pending.current.clear(); setExpanded(new Set()); setDirectories({});
     void load('');
-  }, [load]);
-  useEffect(() => {
-    refresh();
     return () => { generation.current += 1; pending.current.clear(); };
-  }, [refresh]);
+  }, [load]);
+  const refresh = async () => {
+    generation.current += 1; pending.current.clear();
+    const paths = ['', ...expanded];
+    // Keep visible rows during refresh, but invalidate collapsed folders for their next expansion.
+    setDirectories(value => Object.fromEntries(paths.map(path => [path, value[path] ?? {}])));
+    await Promise.all(paths.map(load));
+  };
   const toggle = (entry: ProjectFile) => {
     setExpanded(value => {
       const next = new Set(value);

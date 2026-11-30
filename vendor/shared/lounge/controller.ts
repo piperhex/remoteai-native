@@ -29,6 +29,7 @@ import { LoungeGroupReadViewport, type GroupReadViewing, type GroupReadVisibilit
 import { LoungeDeletions } from './deletions';
 import { BookmarkChannel } from '../browser/bookmarks/channel';
 import { UnreadDirectMessages } from './unreadDirectMessages';
+import { browserChatSocket, type ChatSocket } from '../remote-chat/client/socket';
 
 const HEARTBEAT_MS = 20_000;
 const STALE_MS = 65_000;
@@ -38,7 +39,7 @@ const AUTH_RENEW_MS = 4 * 60_000;
 export class LoungeController {
   private state: LoungeSnapshot;
   private listeners = new Set<() => void>();
-  private socket?: WebSocket;
+  private socket?: ChatSocket;
   private running = false;
   private connecting = false;
   private viewing = false;
@@ -278,7 +279,7 @@ export class LoungeController {
       if (!this.running || generation !== this.generation) return;
       const url = new URL(`${this.session.baseUrl.replace(/\/+$/, '')}/lounge/socket`);
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-      const socket = new WebSocket(url.toString());
+      const socket = (this.session.createSocket ?? browserChatSocket)(url.toString());
       this.socket = socket;
       this.received = Date.now();
       this.renewalStarted = Date.now();

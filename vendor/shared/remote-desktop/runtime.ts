@@ -13,5 +13,7 @@ export function nativeDesktopRuntime() { return native; }
 export function createDesktopPeerConnection(configuration: RTCConfiguration) {
   if (native) return native.createPeer(configuration);
   if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) throw new Error('PATH_UNAVAILABLE');
+  if (typeof document !== 'undefined' && document.querySelector('meta[name="codex-switch-runtime"]')
+    ?.getAttribute('content') === 'hosted') throw new Error('PATH_UNAVAILABLE');
   return new RTCPeerConnection(configuration);
 }

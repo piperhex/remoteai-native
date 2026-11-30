@@ -1,0 +1,10 @@
+// Keep terminal path verification separate from the user's installed app and account data.
+gradle.afterProject { project ->
+    if (project.path == ':app') {
+        project.layout.buildDirectory.set(new File(project.projectDir, 'build-terminal-paths'))
+        project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.terminalpathstest'
+        project.extensions.getByName('react').entryFile =
+            new File(project.rootDir, '../scripts/fixtures/terminal-paths-app.tsx')
+        project.extensions.getByName('react').debuggableVariants = []
+    }
+}

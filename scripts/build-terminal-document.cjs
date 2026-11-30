@@ -7,7 +7,10 @@ const packageFile = (name, file) => path.join(path.dirname(require.resolve(`${na
 const appearance = esbuild.buildSync({ entryPoints: [path.join(root, 'vendor/shared/terminal/theme.ts')],
   bundle: true, minify: true, format: 'iife', globalName: 'remoteTerminalAppearance',
   target: ['chrome100', 'safari16'], write: false }).outputFiles[0].text;
-const scripts = [appearance, read(packageFile('@xterm/xterm', 'lib/xterm.js')),
+const paths = esbuild.buildSync({ entryPoints: [path.join(root, 'vendor/shared/terminal/pathLinks.ts')],
+  bundle: true, minify: true, format: 'iife', globalName: 'remoteTerminalPaths',
+  target: ['chrome100', 'safari16'], write: false }).outputFiles[0].text;
+const scripts = [appearance, paths, read(packageFile('@xterm/xterm', 'lib/xterm.js')),
   read(packageFile('@xterm/addon-fit', 'lib/addon-fit.js')),
   read(path.join(root, 'vendor/shared/terminal/webviewTouch.js')), read(path.join(root, 'vendor/shared/terminal/webview.js'))];
 const keys = [['Ctrl+C', '\x03'], ['Tab', '\t'], ['Esc', '\x1b'], ['↑', '\x1b[A'],

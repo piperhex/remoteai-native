@@ -1,3 +1,4 @@
+import { randomUUID } from '../crypto/randomUUID';
 import { CLIPBOARD_CHUNK_BYTES, MAX_CLIPBOARD_BYTES, MAX_CLIPBOARD_FILES, decodeClipboardBytes,
   encodeClipboardBytes, type ClipboardContent, type ClipboardRequest, type ClipboardReply } from './clipboard';
 
@@ -70,7 +71,7 @@ export class DesktopFileClipboard {
   }
   async writeFiles(content: Extract<ClipboardContent, { format: 'files' }>, paste: boolean, revision?: string) {
     const bytes = content.files.map(file => decodeClipboardBytes(file.data));
-    const offer = { id: crypto.randomUUID(), files: content.files.map((file, index) => ({
+    const offer = { id: randomUUID(), files: content.files.map((file, index) => ({
       name: file.name, size: bytes[index].length,
     })) };
     this.register(offer, async request => encodeClipboardBytes(bytes[request.index]

@@ -26,9 +26,15 @@ export function useProjectTreeSearch(client: ProjectBrowserClient, cwd: string, 
       if (cancelled) return;
       const request = async () => {
         try {
-          const response = await client.list(cwd, undefined, term);
-          if (!cancelled) setResult({ ...empty, key, client,
-            entries: response.entries, truncated: response.truncated });
+          let cursor: string | undefined;
+          do {
+            const response = cursor ? await client.list(cwd, undefined, term, cursor)
+              : await client.list(cwd, undefined, term);
+            if (cancelled) return;
+            cursor = response.searchCursor;
+            setResult({ ...empty, key, client, entries: response.entries,
+              truncated: response.truncated, loading: !!cursor });
+          } while (cursor);
         } catch {
           if (!cancelled) setResult({ ...empty, key, client, failed: true });
         }

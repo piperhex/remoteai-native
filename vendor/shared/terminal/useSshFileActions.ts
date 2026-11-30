@@ -1,3 +1,4 @@
+import { copyText } from '../clipboard';
 import { useEffect, useRef, useState } from 'react';
 import type { SshEntry } from './ssh';
 import { browserSshUpload } from './sshTransfers';
@@ -32,7 +33,7 @@ export function useSshFileActions(files: SshFilesState) {
     files.uploadMany(selected, resolveConflict, options);
   const upload = (selected: FileList) => uploadSources(Array.from(selected).map(browserSshUpload));
   const copyPath = async (path: string) => {
-    try { await navigator.clipboard.writeText(path); setCopyStatus('client.ssh.pathCopied'); }
+    try { await copyText(path); setCopyStatus('client.ssh.pathCopied'); }
     catch { setCopyStatus('client.ssh.copyFailed'); }
   };
   return { prompt, setPrompt, confirm, upload, uploadSources, conflict, chooseConflict, copyPath, copyStatus,

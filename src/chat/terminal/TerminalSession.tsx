@@ -19,6 +19,8 @@ import { TerminalKeys } from './TerminalKeys';
 import { useTerminalStyles as useStyles } from './styles';
 import { useZmodemFiles } from './useZmodemFiles';
 import { ZmodemSheet } from './ZmodemSheet';
+import { useTerminalPath } from '../../../vendor/shared/terminal/useTerminalPath';
+import { ProjectBrowser } from '../ProjectBrowser';
 
 export function TerminalSession({ client, session, visible, deviceName, hide, close, tabs, notice }: {
   client: GuiToolsClient['terminal']; session: TerminalInfo; visible: boolean; deviceName?: string;
@@ -39,11 +41,13 @@ export function TerminalSession({ client, session, visible, deviceName, hide, cl
   const zmodem = useZmodemFiles();
   const orientation = useTerminalOrientation(visible);
   const mode = useThemeMode();
+  const pathFiles = session.ssh ? undefined : client.files;
+  const paths = useTerminalPath(pathFiles, visible);
   const appearance = terminalAppearance(mode === 'dark');
   const source = useWebviewSource(html, { mode, background: appearance.theme.background,
     foreground: appearance.theme.foreground, variables: appearance.variables }, generation);
   const updateDisplay = () => {
-    const display = { type: 'display', wrap, shortcuts: !orientation.landscape, theme: mode };
+    const display = { type: 'display', wrap, shortcuts: !orientation.landscape, theme: mode, pathLinks: !!pathFiles };
     webview.current?.injectJavaScript(`window.remoteTerminal?.(${JSON.stringify(display)}); true;`);
   };
   const inputKey = (data: string) => {
@@ -69,7 +73,7 @@ export function TerminalSession({ client, session, visible, deviceName, hide, cl
     if (screen) screen.setAttribute('aria-label', ${JSON.stringify(t("client.projectBrowser.terminal"))});
     if (keys) keys.setAttribute('aria-label', ${JSON.stringify(t("client.runtimeErrors.terminalShortcuts"))}); })(); true;`;
   useEffect(() => { webview.current?.injectJavaScript(labels); }, [labels]);
-  const message = notice || status || orientation.error;
+  const message = paths.error || notice || status || orientation.error;
   // A translucent navigation bar disables Android's modal resize when the keyboard opens.
   // Let Android resize the WebView; iOS needs explicit keyboard avoidance.
   return <Modal visible={visible} transparent animationType="slide" onRequestClose={hide}
@@ -114,13 +118,18 @@ export function TerminalSession({ client, session, visible, deviceName, hide, cl
           onLoadEnd={() => { webview.current?.injectJavaScript(labels); }}
           onMessage={({ nativeEvent }) => {
             if (!visible) return;
-            if (parseTerminalMessage(nativeEvent.data)?.type === 'ready') updateDisplay();
+            const event = parseTerminalMessage(nativeEvent.data);
+            if (event?.type === 'ready') updateDisplay();
+            if (event?.type === 'path') { paths.open(event.path); return; }
             bridge.receive(nativeEvent.data);
           }}
           onError={() => setStatus(t("client.mobile.terminalDisplayFailedCloseAndReopenIt"))} />
           : <ActivityIndicator style={styles.loading} color={color("#14806f", 'accent')} />}
         {!!message && <Text accessibilityRole="alert" style={styles.status}>{displayError(message)}</Text>}
         <ZmodemSheet files={zmodem} transfer={bridge.transfer} visible={visible} />
+        {pathFiles && paths.directories.map(directory => <ProjectBrowser key={directory}
+          client={pathFiles.browser} cwd={directory} connected active={visible && paths.directory === directory}
+          onClose={paths.close} title={t('client.projectBrowser.browseFiles')} subtitle={directory} />)}
       </View>
     </SafeAreaView></KeyboardAvoidingView></SafeAreaProvider>
   </Modal>;

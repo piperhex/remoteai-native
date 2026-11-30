@@ -1,3 +1,4 @@
+import { randomUUID } from '../crypto/randomUUID';
 import { DownloadPolicyError } from '../remote-chat/policy';
 import { DownloadCancelled } from '../remote-chat/fileDownload';
 import { BulkError } from '../remote-chat/bulkLimits';
@@ -150,7 +151,7 @@ export class WebDownloadManager {
       && ['queued', 'preparing', 'downloading', 'verifying', 'saving', 'paused'].includes(task.status));
     if (existing) { await this.resume(existing.id); return existing.id; }
     if (this.tasks.length >= MAX_DOWNLOAD_RECORDS) throw new Error('下载记录已满，请删除不再需要的记录后重试。');
-    const task: DownloadTask = { id: crypto.randomUUID(), source,
+    const task: DownloadTask = { id: randomUUID(), source,
       name: source.path.split(/[\\/]/).pop() || 'download', status: 'queued',
       received: 0, size: 0, createdAt: Date.now(), message: '' };
     await storeDownload(task);

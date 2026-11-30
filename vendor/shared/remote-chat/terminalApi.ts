@@ -25,6 +25,7 @@ export function remoteTerminalApi(client: Omit<GuiToolsClient['terminal'], 'link
   };
   const detach = (id: string) => { readers.get(id)?.(); readers.delete(id); };
   return {
+    files: client.files,
     ssh: client.ssh,
     resolveLink: async (id, url) => {
       if (!remoteDevelopmentUrl(url)) return url;

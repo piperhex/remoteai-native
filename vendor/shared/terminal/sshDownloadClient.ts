@@ -1,3 +1,4 @@
+import { randomUUID } from '../crypto/randomUUID';
 import type { DownloadClient } from '../remote-chat/downloads';
 import { DownloadCancelled, DownloadValidationError, FILE_CHUNK_BYTES } from '../remote-chat/fileDownload';
 import type { SshApi, SshEntry } from './ssh';
@@ -20,7 +21,7 @@ export function sshDownloadClient(api: SshApi, sessionId: string): DownloadClien
         throw new DownloadValidationError('client.ssh.fileFailed');
       }
       if (controls?.signal?.aborted) throw new DownloadCancelled();
-      const id = crypto.randomUUID();
+      const id = randomUUID();
       handles.set(id, { transferId, entry });
       // SSH listings have no immutable revision. Restart paused reads rather than mix file versions.
       return { id, name: entry.name, size: entry.size, mimeType: 'application/octet-stream' };

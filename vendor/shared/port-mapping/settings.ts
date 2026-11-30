@@ -1,3 +1,4 @@
+import { randomUUID } from '../crypto/randomUUID';
 import { mappingAddress, normalizeMappingDomain, normalizeMappingHost } from './target';
 
 export const MAX_PORT_MAPPINGS = 8;
@@ -24,7 +25,7 @@ export function validPort(value: unknown): value is number {
 }
 
 export function readPortMappings(scope: string, storage: MappingStorage = localStorage,
-  createId: () => string = () => crypto.randomUUID(), mode: MappingMode = 'tcp'): PortMapping[] {
+  createId: () => string = () => randomUUID(), mode: MappingMode = 'tcp'): PortMapping[] {
   try {
     const saved: unknown = JSON.parse(storage.getItem(STORAGE_PREFIX + scope) ?? '[]');
     if (!Array.isArray(saved)) return [];

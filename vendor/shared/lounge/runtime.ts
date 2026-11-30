@@ -1,3 +1,4 @@
+import { randomUUID } from '../crypto/randomUUID';
 /** Platform lifecycle used by the persistent chat connection. */
 export interface LoungeRuntime {
   retryRandom?: () => number;
@@ -8,7 +9,7 @@ export interface LoungeRuntime {
 
 export const browserLoungeRuntime: LoungeRuntime = {
   isVisible: () => document.visibilityState === 'visible' && document.hasFocus(),
-  randomId: () => crypto.randomUUID(),
+  randomId: () => randomUUID(),
   subscribe(wake) {
     window.addEventListener('online', wake);
     window.addEventListener('focus', wake);

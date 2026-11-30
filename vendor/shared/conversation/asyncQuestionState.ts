@@ -1,3 +1,4 @@
+import { randomUUID } from '../crypto/randomUUID';
 import type { Conversation, Item, Turn } from "./types";
 
 /** Async questions are agent messages; a later user message answers or supersedes them. */
@@ -29,6 +30,6 @@ export function asyncAnswerText(item: Item, answers: string[]): string | null {
 
 export function withAsyncAnswer(turn: Turn, text: string, userMessageIndex: number): Turn {
   if (turn.items.filter((item) => item.type === "userMessage").length > userMessageIndex) return turn;
-  return { ...turn, items: [...turn.items, { id: `sent-${crypto.randomUUID()}`, type: "userMessage",
+  return { ...turn, items: [...turn.items, { id: `sent-${randomUUID()}`, type: "userMessage",
     localEcho: true, content: [{ type: "text", text }] }] };
 }

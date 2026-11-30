@@ -1,16 +1,21 @@
 import { connectTerminal } from './connection';
 import type { TerminalApi, TerminalEvent, TerminalInfo, TerminalSize } from './types';
 import { ZmodemTransfer, type ZmodemOptions } from './zmodem';
+import { isTerminalPath } from './pathLinks';
 
 const MAX_BUFFER_BYTES = 512 * 1024;
 const MAX_INPUT_CHARACTERS = 32 * 1024;
-type Message = ({ type: 'ready' | 'resize' } & TerminalSize) | { type: 'input'; data: string };
+type Message = ({ type: 'ready' | 'resize' } & TerminalSize) | { type: 'input'; data: string }
+  | { type: 'path'; path: string };
 
 export function parseTerminalMessage(raw: string): Message | null {
   if (raw.length > MAX_INPUT_CHARACTERS * 6) return null;
   let value: Record<string, unknown>;
   try { value = JSON.parse(raw); } catch { return null; }
   if (!value || typeof value !== 'object') return null;
+  if (value.type === 'path' && typeof value.path === 'string' && isTerminalPath(value.path)) {
+    return { type: 'path', path: value.path };
+  }
   if (value.type === 'input' && typeof value.data === 'string' && value.data.length <= MAX_INPUT_CHARACTERS) {
     return { type: 'input', data: value.data };
   }

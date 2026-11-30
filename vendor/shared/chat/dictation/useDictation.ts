@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { DictationClient } from './client';
 import { recordingError } from './errors';
 import { startRecording, type Recording } from './recording';
+import { audioFileBlob } from './audioFile';
 
 type Phase = 'idle' | 'preparing' | 'recording' | 'transcribing' | 'error';
 interface Operation {
@@ -50,18 +51,20 @@ export function useDictation({ client, active, onText, onBusyChange, record = st
       if (valid(operation)) change({ phase: 'error', error: recordingError(error), canRetry: true });
     } finally { operation.uploading = false; }
   };
-  const start = async () => {
+  const start = async (file?: File) => {
     if (!active || current.current) return;
     const operation: Operation = { abort: new AbortController() };
     current.current = operation;
     change({ phase: 'preparing' });
     try {
+      if (file) operation.audio = audioFileBlob(file);
       const { sessionId } = await client.prepare();
       operation.sessionId = sessionId;
       if (!valid(operation)) {
         void client.cancel(sessionId).catch(() => undefined);
         return;
       }
+      if (file) { await transcribe(operation); return; }
       operation.recording = await record(operation.abort.signal);
       // A cancelled permission prompt may return after this component has gone away.
       if (!valid(operation)) { operation.recording.cancel(); return; }

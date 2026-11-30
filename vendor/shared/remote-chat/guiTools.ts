@@ -54,6 +54,16 @@ export function createGuiToolsClient(request: <T>(body: object) => Promise<T>,
   diagnostic?: import('./diagnostics').ConnectionDiagnostic,
   nativeMedia?: import('../remote-desktop/nativeMedia').NativeMediaFactory,
   stream?: import('../port-mapping/socket').MappingSocketFactory) {
+  const files = createGuiFilesClient(request, stream);
+  const projectBrowser = createProjectBrowserClient(request, projectDownloads(request));
+  const terminalFiles: Pick<import('../terminal/types').TerminalApi, 'files'> = { files: {
+    browser: projectBrowser,
+    metadata: async path => {
+      const result = await files.perform({ path, threadId: null }, { type: 'metadata' });
+      if (!result.metadata) throw new Error('client.projectExplorer.loadError');
+      return result.metadata;
+    },
+  } };
   const ssh: SshApi = {
     profiles: unavailableProfiles,
     monitor: id => request({ operation: 'guiTerminalSshMonitor', id }),
@@ -69,8 +79,8 @@ export function createGuiToolsClient(request: <T>(body: object) => Promise<T>,
     serviceStatus: () => request<CodexServiceStatus>({ operation: CODEX_STATUS_OPERATION }),
     browser: (input: import('../browser/automation').BrowserRequest) =>
       request<import('../browser/automation').BrowserReply>({ operation: 'guiBrowser', request: input }),
-    projectBrowser: createProjectBrowserClient(request, projectDownloads(request)),
-    files: createGuiFilesClient(request, stream),
+    projectBrowser,
+    files,
     projects: {
       list: () => request<ChatProject[]>({ operation: PROJECT_LIST_OPERATION }),
       select: (input: ProjectSelection) => request<ChatProject>({ ...input, operation: PROJECT_SELECT_OPERATION }),
@@ -110,6 +120,7 @@ export function createGuiToolsClient(request: <T>(body: object) => Promise<T>,
       fileAction: (input: GitFileActionRequest) => request<void>({ ...input, operation: 'guiGitFileAction' }),
     },
     terminal: {
+      ...terminalFiles,
       ssh,
       link: (id: string, input: TerminalLinkRequest) =>
         request<TerminalLinkReply>({ operation: 'guiTerminalLink', id, request: input }),

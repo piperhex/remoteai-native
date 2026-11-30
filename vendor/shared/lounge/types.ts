@@ -40,6 +40,7 @@ export interface LoungeDraft {
 }
 export interface LoungePolicy { moderator: boolean; mutedUntil: string | null }
 export interface LoungeSession {
+  createSocket?: (url: string) => import('../remote-chat/client/socket').ChatSocket;
   trackUnreadDirectMessages?: boolean;
   clientVersion?: string;
   clientPlatform?: import('./clientVersion').LoungeClientPlatform;
