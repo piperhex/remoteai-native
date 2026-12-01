@@ -15,6 +15,8 @@ import { LoungePreview } from './LoungePreview';
 import { useHistoryStyles } from './historyStyles';
 import { useLoungeColor } from './theme';
 import { useLoungeReadViewability } from './useLoungeReadViewability';
+import { useLoungeHistoryActions, type LoungeHistoryActions } from '../../vendor/shared/lounge/useLoungeHistoryActions';
+import { HistoryActions, HistoryConfirmation, SelectableHistoryRow } from './HistoryActions';
 
 export function LoungeHistory({ controller, close, reply, direct, profile, mention, locate, navigationError }: {
   controller: LoungeController; close: () => void; reply: (message: Message) => void;
@@ -25,6 +27,7 @@ export function LoungeHistory({ controller, close, reply, direct, profile, menti
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot);
   const styles = useHistoryStyles();
   const history = useHistoryTimeline(controller);
+  const actions = useLoungeHistoryActions(controller, true);
   const locale = getLocale();
   const rows = useMemo(() => historyTimelineRows(history.messages, locale), [history.messages, locale]);
   const [preview, setPreview] = useState<string>();
@@ -35,7 +38,7 @@ export function LoungeHistory({ controller, close, reply, direct, profile, menti
     if (nearLatest.current && history.hasNewer && !history.loading) history.newer();
   }, [history.hasNewer, history.loading, history.newer]);
   return <Modal animationType="slide" onRequestClose={close}><SafeAreaView style={styles.page}>
-    <HistoryHeader history={history} close={close} />
+    <HistoryHeader history={history} actions={actions} close={close} />
     {navigationError && <Text accessibilityRole="alert" style={styles.statusText}>{t(navigationError)}</Text>}
     {history.error && rows.length > 0 && <HistoryStatus history={history} />}
     {!rows.length && <HistoryStatus history={history} />}
@@ -49,7 +52,7 @@ export function LoungeHistory({ controller, close, reply, direct, profile, menti
       onScroll={event => {
         nearLatest.current = event.nativeEvent.contentOffset.y < event.nativeEvent.layoutMeasurement.height;
       }}
-      renderItem={({ item }) => <View>
+      renderItem={({ item }) => <SelectableHistoryRow actions={actions} message={item.message}>
         {item.date && <Text style={styles.date}>{item.date}</Text>}
         <LoungeMessage history message={item.message} preview={setPreview} reply={reply}
           controller={controller} locate={locate} own={item.message.sender.id === state.user?.id}
@@ -57,14 +60,17 @@ export function LoungeHistory({ controller, close, reply, direct, profile, menti
           mention={item.message.sender.id !== state.user?.id ? () => mention(item.message.sender) : undefined}
           direct={state.directAvailable && item.message.sender.id !== state.user?.id
             ? () => { close(); direct(item.message.sender); } : undefined} />
-      </View>}
+      </SelectableHistoryRow>}
       ListHeaderComponent={history.loading === 'newer' ? <HistoryStatus history={history} /> : null}
       ListFooterComponent={history.loading === 'older' ? <HistoryStatus history={history} /> : null} />
     {preview && <LoungePreview uri={preview} close={() => setPreview(undefined)} />}
+    <HistoryConfirmation actions={actions} />
   </SafeAreaView></Modal>;
 }
 
-function HistoryHeader({ history, close }: { history: HistoryTimelineModel; close: () => void }) {
+function HistoryHeader({ history, actions, close }: {
+  history: HistoryTimelineModel; actions: LoungeHistoryActions; close: () => void;
+}) {
   const styles = useHistoryStyles(), color = useLoungeColor();
   return <>
     <View style={styles.header}>
@@ -75,6 +81,7 @@ function HistoryHeader({ history, close }: { history: HistoryTimelineModel; clos
       <Text accessibilityRole="header" style={styles.title}>{t('client.lounge.history')}</Text>
       <View style={styles.side} />
     </View>
+    <HistoryActions actions={actions} />
     <View style={styles.search}>
       <Ionicons name="search" size={21} color={color('#7a879a', 'muted')} accessible={false} />
       <TextInput value={history.query} onChangeText={history.setQuery} style={styles.input}
