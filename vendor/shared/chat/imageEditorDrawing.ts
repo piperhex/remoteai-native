@@ -12,9 +12,9 @@ const MOSAIC_COLUMNS = 60;
 function prepareLayers() {
   layer.width = brush.width = canvas.width;
   layer.height = brush.height = canvas.height;
-  const scale = MOSAIC_COLUMNS / Math.max(canvas.width, canvas.height);
-  mosaic.width = Math.max(1, Math.round(canvas.width * scale));
-  mosaic.height = Math.max(1, Math.round(canvas.height * scale));
+  const scale = MOSAIC_COLUMNS / Math.max(image.naturalWidth, image.naturalHeight);
+  mosaic.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  mosaic.height = Math.max(1, Math.round(image.naturalHeight * scale));
   mosaicContext.drawImage(image, 0, 0, mosaic.width, mosaic.height);
 }
 function drawPath(target, stroke) {
@@ -31,22 +31,22 @@ function drawPath(target, stroke) {
 function drawMosaic(stroke) {
   brushContext.clearRect(0, 0, brush.width, brush.height);
   brushContext.save();
+  brushContext.translate(-imageBounds.left, -imageBounds.top);
   brushContext.lineWidth = stroke.width * BRUSH_SCALE;
   brushContext.lineCap = brushContext.lineJoin = 'round';
   drawPath(brushContext, stroke);
   brushContext.globalCompositeOperation = 'source-in';
   brushContext.imageSmoothingEnabled = false;
-  brushContext.drawImage(mosaic, 0, 0, canvas.width, canvas.height);
+  brushContext.drawImage(mosaic, 0, 0, image.naturalWidth, image.naturalHeight);
   brushContext.restore();
-  drawing.drawImage(brush, 0, 0);
+  drawing.drawImage(brush, imageBounds.left, imageBounds.top);
 }
 function drawArrowHead(start, end, width) {
-  const angle = Math.atan2(end.y - start.y, end.x - start.x);
-  const length = Math.min(width * 5, Math.hypot(end.x - start.x, end.y - start.y) / 2);
+  const [left, right] = arrowHeadPoints(start, end, width);
   drawing.beginPath();
-  drawing.moveTo(end.x - length * Math.cos(angle - Math.PI / 6), end.y - length * Math.sin(angle - Math.PI / 6));
+  drawing.moveTo(left.x, left.y);
   drawing.lineTo(end.x, end.y);
-  drawing.lineTo(end.x - length * Math.cos(angle + Math.PI / 6), end.y - length * Math.sin(angle + Math.PI / 6));
+  drawing.lineTo(right.x, right.y);
   drawing.stroke();
 }
 function textLines(text, maxWidth) {
@@ -62,17 +62,28 @@ function textLines(text, maxWidth) {
   lines.push(line);
   return lines;
 }
-function drawText(stroke) {
-  if (!stroke.text) return;
+function textLayout(stroke) {
   const fontSize = stroke.width * BRUSH_SCALE;
   drawing.font = '600 ' + fontSize + 'px system-ui, sans-serif';
   drawing.textBaseline = 'top';
-  const padding = Math.min(fontSize / 4, canvas.width / 10);
-  const lines = textLines(stroke.text, canvas.width - padding * 2);
-  const width = Math.max(...lines.map(line => drawing.measureText(line).width));
-  const x = Math.max(padding, Math.min(stroke.points[0].x, canvas.width - width - padding));
-  const y = Math.max(padding, Math.min(stroke.points[0].y, canvas.height - lines.length * fontSize * 1.25));
-  lines.forEach((line, index) => drawing.fillText(line, x, y + index * fontSize * 1.25));
+  const padding = Math.min(fontSize / 4, image.naturalWidth / 10);
+  const lines = textLines(stroke.text, image.naturalWidth - padding * 2);
+  const { x, y } = stroke.points[0];
+  const lineHeight = fontSize * 1.25;
+  const bounds = { left: x, top: y, right: x, bottom: y };
+  lines.forEach((line, index) => {
+    const metrics = drawing.measureText(line);
+    bounds.left = Math.min(bounds.left, x - metrics.actualBoundingBoxLeft - EDGE_PADDING);
+    bounds.right = Math.max(bounds.right, x + metrics.actualBoundingBoxRight + EDGE_PADDING);
+    bounds.top = Math.min(bounds.top, y + index * lineHeight - metrics.actualBoundingBoxAscent - EDGE_PADDING);
+    bounds.bottom = Math.max(bounds.bottom, y + index * lineHeight + metrics.actualBoundingBoxDescent + EDGE_PADDING);
+  });
+  return { lines, x, y, lineHeight, bounds };
+}
+function drawText(stroke) {
+  if (!stroke.text) return;
+  const { lines, x, y, lineHeight } = textLayout(stroke);
+  lines.forEach((line, index) => drawing.fillText(line, x, y + index * lineHeight));
 }
 function drawEllipse(start, end) {
   drawing.beginPath();

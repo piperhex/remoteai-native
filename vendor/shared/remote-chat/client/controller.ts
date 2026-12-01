@@ -266,6 +266,9 @@ export class ChatController {
   readonly claudeAccounts: import('../../accounts/claudeAccounts').ClaudeAccountTransport = {
     request: request => this.connection.request('request', { operation: 'claudeAccounts', request }),
   };
+  readonly antigravityAccounts: import('../../accounts/antigravityAccounts').AntigravityTransport = {
+    request: request => this.connection.request('request', { operation: 'antigravityAccounts', request }),
+  };
   private emit() {
     const current = this.state.selected;
     if (current && !this.resident.has(current)) {

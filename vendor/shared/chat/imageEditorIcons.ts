@@ -15,6 +15,7 @@ const paths = {
   eraser: '<path d="m14 3 7 7a2 2 0 0 1 0 3l-8 8H8l-5-5a2 2 0 0 1 0-3l8-10a2 2 0 0 1 3 0ZM7 9l9 9M13 21h8"/>',
   cancel: '<path d="m6 6 12 12M6 18 18 6"/>',
   done: '<path d="m4 12 5 5L20 6"/>',
+  crop: '<path d="M6 3v13a2 2 0 0 0 2 2h13M3 6h13a2 2 0 0 1 2 2v13"/>',
   reset: '<path d="M20 10a8 8 0 1 0-1 8M20 4v6h-6"/>',
   undo: '<path d="M4 10a8 8 0 1 1 1 8M4 4v6h6"/>',
   redo: '<path d="M20 10a8 8 0 1 0-1 8M20 4v6h-6"/>',

@@ -9,12 +9,13 @@ const channels = Array.from(document.querySelectorAll('[data-channel]'));
 let textStroke = null;
 
 function openText(stroke) {
+  if (config.desktop) { openInlineText(stroke); return; }
   textStroke = stroke;
   textValue.value = '';
   textDialog.showModal();
   textValue.focus();
 }
-document.querySelector('#text-add').addEventListener('click', () => {
+document.querySelector('#text-add')?.addEventListener('click', () => {
   const text = textValue.value.trim();
   if (!text || !textStroke) { textValue.focus(); return; }
   strokes.push({ ...textStroke, text });
@@ -22,7 +23,7 @@ document.querySelector('#text-add').addEventListener('click', () => {
   textDialog.close();
   render();
 });
-textDialog.addEventListener('close', () => { textStroke = null; });
+textDialog?.addEventListener('close', () => { textStroke = null; });
 document.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', () => {
   document.getElementById(button.dataset.close).close();
 }));

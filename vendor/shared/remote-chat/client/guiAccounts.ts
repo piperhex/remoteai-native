@@ -6,6 +6,7 @@ export function createGuiAccountsClient(options: {
   subscribe: (listener: (event: GuiEvent) => void) => () => void;
 }): GuiAccountsClient {
   return {
+    antigravity: { request: request => options.request({ operation: 'antigravityAccounts', request }) },
     read: () => options.request({ operation: 'guiAccountsRead' }),
     select: (selection) => options.request({ operation: 'guiAccountSelect', selection }),
     subscribe: (changed) => options.subscribe((event) => {

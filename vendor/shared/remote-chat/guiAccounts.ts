@@ -1,5 +1,6 @@
 import { object } from './protocol';
 import type { GuiEngine } from '../cli-gui/types';
+import type { AntigravityTransport } from '../accounts/antigravityAccounts';
 
 export const GUI_ACCOUNTS_EVENT = 'guiAccounts/changed';
 // Account list updates also include balance refreshes; only this event invalidates pinned recordings.
@@ -28,6 +29,7 @@ export interface GuiAccountsSnapshot {
   running: boolean;
 }
 export interface GuiAccountsClient {
+  antigravity?: AntigravityTransport;
   read: () => Promise<GuiAccountsSnapshot>;
   select: (selection: GuiAccountSwitchRequest) => Promise<GuiAccountSelection>;
   subscribe: (changed: () => void) => () => void;

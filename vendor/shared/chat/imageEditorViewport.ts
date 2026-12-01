@@ -1,6 +1,6 @@
 // View changes affect only the preview; drawing and exports always use the original image coordinates.
 export const imageEditorViewport = String.raw`
-const viewport = { zoom: 1, x: 0, y: 0, panning: false, drag: null };
+const viewport = { zoom: 1, x: 0, y: 0, scale: 1, centerX: 0, centerY: 0, panning: false, drag: null };
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 4;
 const ZOOM_STEP = 0.25;
@@ -9,12 +9,26 @@ const zoomOut = document.querySelector('#zoom-out');
 const zoomIn = document.querySelector('#zoom-in');
 const fitButton = document.querySelector('#fit');
 const widthSlider = document.querySelector('#stroke-width');
+const ANNOTATION_MARGIN = 24;
+
+function positionCanvas() {
+  canvas.style.width = canvas.width * viewport.scale + 'px';
+  canvas.style.height = canvas.height * viewport.scale + 'px';
+  canvas.style.left = stage.clientWidth / 2 + viewport.x
+    + (imageBounds.left - viewport.centerX) * viewport.scale + 'px';
+  canvas.style.top = (stage.clientHeight - (cropping ? CROP_ACTION_SPACE : 0)) / 2 + viewport.y
+    + (imageBounds.top - viewport.centerY) * viewport.scale + 'px';
+  syncTextTargets(activeStrokes().map(textPreview));
+  positionCrop();
+}
 
 function fit() {
   if (!ready) return;
   const style = getComputedStyle(stage);
-  const availableWidth = stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-  const availableHeight = stage.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  const availableWidth = Math.max(1, stage.clientWidth - parseFloat(style.paddingLeft)
+    - parseFloat(style.paddingRight) - ANNOTATION_MARGIN * 2);
+  const availableHeight = Math.max(1, stage.clientHeight - parseFloat(style.paddingTop)
+    - parseFloat(style.paddingBottom) - ANNOTATION_MARGIN * 2 - (cropping ? CROP_ACTION_SPACE : 0));
   const scale = Math.min(availableWidth / canvas.width, availableHeight / canvas.height) * viewport.zoom;
   const previewWidth = Math.max(1, canvas.width * scale);
   const previewHeight = Math.max(1, canvas.height * scale);
@@ -22,9 +36,10 @@ function fit() {
   const maxY = Math.max(0, (previewHeight - availableHeight) / 2);
   viewport.x = Math.max(-maxX, Math.min(maxX, viewport.x));
   viewport.y = Math.max(-maxY, Math.min(maxY, viewport.y));
-  canvas.style.width = previewWidth + 'px';
-  canvas.style.height = previewHeight + 'px';
-  canvas.style.transform = 'translate(' + viewport.x + 'px, ' + viewport.y + 'px)';
+  viewport.scale = scale;
+  viewport.centerX = (imageBounds.left + imageBounds.right) / 2;
+  viewport.centerY = (imageBounds.top + imageBounds.bottom) / 2;
+  positionCanvas();
   if (!zoomOut) return;
   zoomOut.disabled = viewport.zoom <= MIN_ZOOM;
   zoomIn.disabled = viewport.zoom >= MAX_ZOOM;
@@ -34,11 +49,12 @@ function setPanning(panning) {
   viewport.panning = panning;
   panButton?.setAttribute('aria-pressed', String(panning));
   canvas.style.cursor = panning ? 'grab' : 'crosshair';
-  stage.style.cursor = panning ? 'grab' : '';
-  if (ready && panning) notice.textContent = config.labels.panHint;
+  stage.style.cursor = panning ? 'grab' : 'crosshair';
+  if (ready && panning) showNotice(config.labels.panHint);
+  syncTextTargets(activeStrokes());
 }
 function changeZoom(zoom) {
-  if (!ready || current || saving || viewport.drag) return;
+  if (!ready || current || saving || cropping || viewport.drag) return;
   viewport.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
   fit();
 }

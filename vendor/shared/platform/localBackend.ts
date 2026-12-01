@@ -1,6 +1,6 @@
 import { invoke as invokeTauri } from '@tauri-apps/api/core';
 import { hasDirectChatInput } from '../remote-chat/uploadMode';
-import { readHostedWebApiKey, writeHostedWebApiKey } from './hostedWebCredentials';
+import { clearRejectedHostedWebApiKey, readHostedWebApiKey, writeHostedWebApiKey } from './hostedWebCredentials';
 
 export const isHostedWebApp = typeof document !== 'undefined' && document
   .querySelector('meta[name="codex-switch-runtime"]')
@@ -76,24 +76,33 @@ export async function hostedFetch(path: string, init: RequestInit = {}): Promise
     cache: "no-store",
     redirect: "error",
   });
-  const initialKey = readHostedWebApiKey();
-  let response = await request(initialKey);
-  if (response.status === 401 && readHostedWebApiKey() && readHostedWebApiKey() !== initialKey) {
-    response = await request(readHostedWebApiKey());
+  return requestWithHostedWebApiKey(request, init.signal);
+}
+
+async function requestWithHostedWebApiKey(
+  request: (apiKey: string) => Promise<Response>,
+  signal?: AbortSignal | null,
+): Promise<Response> {
+  let requestedKey = readHostedWebApiKey();
+  let response = await request(requestedKey);
+  const replacementKey = readHostedWebApiKey();
+  if (response.status === 401 && replacementKey && replacementKey !== requestedKey) {
+    requestedKey = replacementKey;
+    response = await request(requestedKey);
   }
   if (response.status === 401) {
     if (hostedWebApiKeyRejected) {
       throw new Error("The LAN access key was rejected. Check the key in Remote AI and reload the page.");
     }
-    writeHostedWebApiKey("");
-    const suppliedKey = (await waitForApiKey(init.signal))?.trim() || "";
+    clearRejectedHostedWebApiKey(requestedKey);
+    const suppliedKey = (await waitForApiKey(signal))?.trim() || "";
     if (suppliedKey) {
-      writeHostedWebApiKey(suppliedKey);
       response = await request(suppliedKey);
       if (response.status === 401) {
-        writeHostedWebApiKey("");
+        clearRejectedHostedWebApiKey(suppliedKey);
         hostedWebApiKeyRejected = true;
       } else {
+        if (response.ok) writeHostedWebApiKey(suppliedKey);
         hostedWebApiKeyRejected = false;
       }
     } else {

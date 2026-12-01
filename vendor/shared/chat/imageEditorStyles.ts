@@ -31,8 +31,6 @@ header { flex-shrink: 0; display: grid; grid-template-columns: auto minmax(0, 1f
   gap: 10px; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
     10px max(16px, env(safe-area-inset-left)); }
 header button { font-size: 16px; }
-/* Leave room for the host close button, which works even if the editor cannot start. */
-body[data-browser-editor] header { padding-right: max(60px, env(safe-area-inset-right)); }
 #cancel { justify-self: start; color: var(--secondary-ink, #596068); background: var(--button-background, #e9ecf0); }
 #done, .primary { color: #fff; background: var(--green); }
 #done { justify-self: end; }
@@ -40,8 +38,8 @@ body[data-browser-editor] header { padding-right: max(60px, env(safe-area-inset-
 h1 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: .04em; }
 .heading p { margin: 2px 0 0; font-size: 12px; color: var(--secondary-ink, #737981); }
 #stage { flex: 1; min-height: 0; min-width: 0; display: flex; align-items: center; justify-content: center;
-  overflow: hidden; padding: 12px 24px 18px; }
-#canvas { display: block; touch-action: none; border-radius: 13px; box-shadow: 0 6px 15px #28313c12;
+  overflow: hidden; padding: 12px 24px 18px; position: relative; touch-action: none; cursor: crosshair; }
+#canvas { display: block; position: absolute; touch-action: none; border-radius: 13px; box-shadow: 0 6px 15px #28313c12;
   cursor: crosshair; }
 footer { flex-shrink: 0; display: flex; flex-direction: column; gap: 18px; min-width: 0;
   padding: 16px max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))

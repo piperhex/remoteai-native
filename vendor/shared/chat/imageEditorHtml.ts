@@ -3,11 +3,13 @@ import { validateChatImages } from '../remote-chat/attachments';
 import type { ConnectionMode } from '../remote-chat/protocol';
 import { getChatPolicy, KIB } from '../remote-chat/policy';
 import { imageEditorControls, imageEditorDialogs } from './imageEditorControls';
-import { imageEditorIcon } from './imageEditorIcons';
 import { imageEditorScript } from './imageEditorScript';
 import { imageEditorStyles } from './imageEditorStyles';
 import { imageEditorDesktop } from './imageEditorDesktop';
 import { imageEditorDesktopStyles } from './imageEditorDesktopStyles';
+import { imageEditorMobileStyles } from './imageEditorMobileStyles';
+import { imageEditorCropControls } from './imageEditorCropControls';
+import { imageEditorCropStyles } from './imageEditorCropStyles';
 import type { ThemeMode } from '../theme/mode';
 
 function escapeHtml(text: string) {
@@ -44,13 +46,13 @@ export function imageEditorHtml(dataUrl: string, translate = defaultText, langua
   content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:;
   script-src ${scriptUrl ? "'self'" : "'unsafe-inline'"}; style-src 'unsafe-inline'">
-<style>${imageEditorStyles}${scriptUrl ? imageEditorDesktopStyles : ''}</style></head>
-<body${scriptUrl ? ' data-browser-editor data-desktop-editor' : ''}>
-${scriptUrl ? imageEditorDesktop(label) : `<header><button id="cancel">${imageEditorIcon('cancel')}${label("client.accounts.cancel")}</button>
-<div class="heading"><h1>${label("client.chat.annotateImage.46176b")}</h1><p>${label("client.shared.highlightWhatMatters")}</p></div>
-<button id="done" disabled>${imageEditorIcon('done')}${label("client.shared.done")}</button></header>
-<main id="stage"><canvas id="canvas" aria-label="${label("client.shared.imageAnnotationCanvas")}"></canvas></main>
-${imageEditorControls(label)}`}${imageEditorDialogs(label)}
+<style>${imageEditorStyles}${scriptUrl ? imageEditorDesktopStyles : ''}
+${imageEditorMobileStyles}${imageEditorCropStyles}</style></head>
+<body${scriptUrl ? ' data-browser-editor data-desktop-editor' : ' data-native-editor'}>
+${scriptUrl ? imageEditorDesktop(label) : `<main id="stage">
+<canvas id="canvas" aria-label="${label("client.shared.imageAnnotationCanvas")}"></canvas>
+${imageEditorCropControls(label)}</main>
+${imageEditorControls(label)}`}${imageEditorDialogs(label, !!scriptUrl)}
 ${scriptUrl
     ? `<script type="application/json" id="image-editor-config">${config}</script>
 <script src="${escapeHtml(scriptUrl)}"></script>`

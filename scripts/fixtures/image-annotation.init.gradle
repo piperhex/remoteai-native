@@ -1,0 +1,11 @@
+// A dedicated test package preserves the installed app and its account state.
+gradle.afterProject { project ->
+    if (project.path == ':app') {
+        project.layout.buildDirectory.set(new File(project.projectDir, 'build-image-annotation'))
+        project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.imageannotationtest'
+        project.android.buildTypes.debug.debuggable = false
+        def react = project.extensions.getByName('react')
+        react.entryFile = new File(project.rootDir, '../scripts/fixtures/image-annotation-app.tsx')
+        react.debuggableVariants = []
+    }
+}

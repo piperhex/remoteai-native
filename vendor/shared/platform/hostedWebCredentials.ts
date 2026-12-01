@@ -21,3 +21,8 @@ export function writeHostedWebApiKey(value: string) {
     // Retain the in-memory fallback when browser storage is unavailable.
   }
 }
+
+/** A delayed rejection must not remove a replacement saved by another tab. */
+export function clearRejectedHostedWebApiKey(rejectedKey: string) {
+  if (readHostedWebApiKey() === rejectedKey) writeHostedWebApiKey('');
+}

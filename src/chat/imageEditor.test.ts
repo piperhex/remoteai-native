@@ -16,7 +16,8 @@ it.each(['zh', 'en', 'ru', 'ja'] as const)('localizes image tools and dialogs on
     expect(document.documentElement.lang).toBe(language === 'zh' ? 'zh-CN' : language);
     expect(document.querySelector('[data-tool="pen"]')?.textContent?.trim()).toBe(translator.t('client.shared.pen'));
     expect(document.querySelector('#colors')?.getAttribute('aria-label')).toBe(translator.t('client.shared.annotationColor'));
-    expect(document.querySelector('#text-title')?.textContent).toBe(translator.t('client.shared.addText'));
+    expect(document.querySelector(options.scriptUrl ? '#inline-text' : '#text-value')?.getAttribute('aria-label'))
+      .toBe(translator.t('client.shared.annotationText'));
     expect((document.querySelector('#undo')?.getAttribute('aria-label')
       ?? document.querySelector('#undo')?.textContent)?.trim())
       .toBe(translator.t('client.projectBrowser.undo'));
