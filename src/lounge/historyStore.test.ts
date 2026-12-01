@@ -4,6 +4,8 @@ import { nativeLoungeHistory } from './historyStore';
 import { historyPosition, historyScope, recentMessages } from '../../vendor/shared/lounge/archive';
 import { orderedDirectContacts } from '../../vendor/shared/lounge/contacts';
 import type { LoungeMessage } from '../../vendor/shared/lounge/types';
+import { conversationRemovalKey, messageRemovalKey } from '../../vendor/shared/lounge/historyRemovals';
+import { historyKey } from '../../vendor/shared/lounge/archive';
 
 const state = vi.hoisted(() => ({ db: null as Database | null }));
 vi.mock('expo-sqlite', () => {
@@ -39,6 +41,29 @@ it('restores an unconfirmed group attempt with the same image IDs and clears onl
 });
 const message = (id: string): LoungeMessage => ({ type: 'message', id, text: `hello ${id}`, images: [],
   sender: { id: 'bob', account: 'Bob@example.test' }, sentAt: '2026-10-28T00:00:00Z' });
+
+it('persists exact-message and group-history deletions without deleting contacts or other accounts', async () => {
+  const history = nativeLoungeHistory('https://cloud.test', 'history-removal');
+  const other = nativeLoungeHistory('https://cloud.test', 'history-removal-other');
+  const removed = message('removed'), kept = message('kept');
+  await history.save(removed); await history.save(kept); await other.save(removed);
+  await history.save({ ...message('private'), conversation: 'bob' });
+  await history.saveContact!({ user: removed.sender, direct: true });
+  await history.removals!.apply({ [messageRemovalKey(historyKey(removed))]: Date.now() });
+  await history.save(removed);
+  expect(await history.get!(historyKey(removed))).toBeUndefined();
+  expect(await history.get!(historyKey(kept))).toBeDefined();
+  const cutoff = Date.parse(kept.sentAt);
+  await history.removals!.apply({ [conversationRemovalKey('')]: cutoff });
+  await history.save(kept);
+  expect((await history.page({ query: '' })).messages.map(row => row.id)).toEqual(['private']);
+  expect(await other.get!(historyKey(removed))).toBeDefined();
+  expect(await history.contacts!()).toHaveLength(1);
+  const reopened = nativeLoungeHistory('https://cloud.test', 'history-removal');
+  expect(Object.keys(await reopened.removals!.load())).toHaveLength(2);
+  await reopened.save({ ...message('new'), sentAt: new Date(cutoff + 1).toISOString() });
+  expect(await reopened.get!(historyKey(message('new')))).toBeDefined();
+});
 
 it('pages toward newer records with exclusive cursors, account isolation and search filters', async () => {
   const history = nativeLoungeHistory('https://cloud.test', 'timeline');

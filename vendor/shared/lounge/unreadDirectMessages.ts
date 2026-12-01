@@ -1,6 +1,7 @@
 import { historyKey } from './archive';
 import { quoteMessage, type LoungeReply } from './reply';
 import type { LoungeMessage } from './types';
+import { conversationRemovalKey, messageRemovalKey } from './historyRemovals';
 
 interface UnreadDirectMessage {
   reference: LoungeReply;
@@ -8,12 +9,12 @@ interface UnreadDirectMessage {
   time: number;
 }
 
-type Notification = UnreadDirectMessage & { key: string };
+export type UnreadDirectNotification = UnreadDirectMessage & { key: string };
 
 /** Keeps one small preview per live unread message, independent of the bounded live transcript. */
 export class UnreadDirectMessages {
   private messages = new Map<string, UnreadDirectMessage>();
-  private sorted?: Notification[];
+  private sorted?: UnreadDirectNotification[];
 
   add(message: LoungeMessage) {
     const key = historyKey(message);
@@ -34,6 +35,13 @@ export class UnreadDirectMessages {
 
   read(message: LoungeMessage) { this.remove(historyKey(message)); }
 
+  removeHistory(entries: Record<string, number>) {
+    const removed = this.notifications().filter(entry => entries[messageRemovalKey(entry.key)]
+      || entry.time <= (entries[conversationRemovalKey(entry.reference.senderId)] ?? 0));
+    for (const entry of removed) this.remove(entry.key);
+    return removed;
+  }
+
   readConversation(peer: string, through = Infinity) {
     if (!peer) return false;
     let changed = false;
@@ -53,7 +61,7 @@ export class UnreadDirectMessages {
     }
   }
 
-  notifications(): readonly Notification[] {
+  notifications(): readonly UnreadDirectNotification[] {
     return this.sorted ??= Array.from(this.messages, ([key, entry]) => ({ key, ...entry })).reverse()
       .sort((first, second) => second.time - first.time);
   }

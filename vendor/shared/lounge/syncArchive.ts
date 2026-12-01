@@ -4,6 +4,7 @@ import { mergeDelivery, receiptRank } from './delivery';
 import { parseMessage, type LoungeMessage } from './types';
 import { INVALID_GROUP_RECEIPT } from './groupReceipts';
 import { parseDeletionPage, type LoungeDeletionPage } from './deletions';
+import { parseHistoryRemovalPage, type HistoryRemovalAccess, type HistoryRemovalPage } from './historyRemovals';
 
 export const SYNC_PAGE_SIZE = 25;
 export interface HistoryEntry {
@@ -11,7 +12,9 @@ export interface HistoryEntry {
   messageStored?: true;
   groupReceiptError?: typeof INVALID_GROUP_RECEIPT;
 }
-export interface HistoryManifest { entries: HistoryEntry[]; next?: HistoryCursor; deletions?: LoungeDeletionPage }
+export interface HistoryManifest {
+  entries: HistoryEntry[]; next?: HistoryCursor; deletions?: LoungeDeletionPage; removals?: HistoryRemovalPage;
+}
 export interface HistorySyncAccess {
   generations: (peers: string[]) => Promise<Record<string, number>>;
 }
@@ -59,7 +62,8 @@ export function parseManifest(value: unknown): HistoryManifest {
     }
   }
   return { entries: manifest.entries, next: historyCursor(manifest.next),
-    ...(manifest.deletions ? { deletions: parseDeletionPage(manifest.deletions) } : {}) };
+    ...(manifest.deletions ? { deletions: parseDeletionPage(manifest.deletions) } : {}),
+    ...(manifest.removals ? { removals: parseHistoryRemovalPage(manifest.removals) } : {}) };
 }
 
 /** Validates ownership again inside the encrypted channel; remote fields never choose a local account/archive. */
@@ -86,6 +90,7 @@ export class SyncArchive {
     owner: string; store: LoungeHistoryStore; flush: () => Promise<void>;
     restored: (messages: LoungeMessage[]) => void; current: () => boolean;
     accept: (message: LoungeMessage) => boolean;
+    removals?: HistoryRemovalAccess;
     deletions?: { page: (after?: string) => LoungeDeletionPage;
       apply: (entries: Record<string, number>) => Promise<void> };
   }) {}
@@ -95,7 +100,12 @@ export class SyncArchive {
     const page = await this.options.store.page({ query: '', before, limit: SYNC_PAGE_SIZE });
     return { entries: page.messages.map(message => syncMessage(message, this.options.owner))
       .filter((message): message is LoungeMessage => !!message && this.options.accept(message)).map(syncEntry),
-      next: page.next, deletions: this.options.deletions?.page() };
+      next: page.next, deletions: this.options.deletions?.page(), removals: this.options.removals?.page() };
+  }
+  removals(after?: string) { return this.options.removals?.page(after) ?? { entries: {} }; }
+  async applyRemovals(page: HistoryRemovalPage) {
+    if (Object.keys(page.entries).length && !this.options.removals) throw new Error('history-removals-unavailable');
+    await this.options.removals?.apply(page.entries);
   }
   deletions(after?: string) { return this.options.deletions?.page(after) ?? { entries: {} }; }
   async applyDeletions(page: LoungeDeletionPage) { await this.options.deletions?.apply(page.entries); }

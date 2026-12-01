@@ -7,6 +7,8 @@ import { mergeContact, parseContact, type LoungeContact } from '../../vendor/sha
 import { mergeDelivery } from '../../vendor/shared/lounge/delivery';
 import { deleteBefore, deletionTimes } from './historyDeletions';
 import type { GroupAttempt } from '../../vendor/shared/lounge/groupAttempts';
+import { HISTORY_REMOVAL_SCHEMA, applyHistoryRemovals, historyMessageRemoved, historyRemovalEntries }
+  from './historyRemovals';
 
 let database: Promise<SQLiteDatabase> | undefined;
 let pending: Promise<unknown> = Promise.resolve();
@@ -27,7 +29,7 @@ CREATE TABLE IF NOT EXISTS deletions(scope TEXT NOT NULL, peer TEXT NOT NULL, de
 async function open() {
   const { openDatabaseAsync } = await import('expo-sqlite');
   const db = await openDatabaseAsync('lounge-history-v1.db');
-  try { await db.execAsync(SCHEMA); }
+  try { await db.execAsync(SCHEMA + HISTORY_REMOVAL_SCHEMA); }
   catch (error) { await db.closeAsync(); throw error; }
   return db;
 }
@@ -86,6 +88,10 @@ async function search(db: SQLiteDatabase, scope: string, query: HistoryQuery) {
 export function nativeLoungeHistory(baseUrl: string, account: string): LoungeHistoryStore {
   const scope = historyScope(baseUrl, account);
   return {
+    removals: {
+      load: () => withDatabase(db => historyRemovalEntries(db, scope)),
+      apply: entries => withDatabase(db => applyHistoryRemovals(db, scope, entries)),
+    },
     groupAttempts: {
       claim: (key, candidate) => withDatabase(async db => {
         await db.runAsync('INSERT OR IGNORE INTO group_attempts(scope,draft,id,content) VALUES (?,?,?,?)',
@@ -100,6 +106,7 @@ export function nativeLoungeHistory(baseUrl: string, account: string): LoungeHis
       }),
     },
     save: message => withDatabase(async db => {
+      if (await historyMessageRemoved(db, scope, message)) return;
       const deletion = await db.getFirstAsync<{ deleted_at: number }>(
         'SELECT deleted_at FROM deletions WHERE scope = ? AND peer = ?', scope, message.conversation ?? '');
       if (Date.parse(message.sentAt) <= (deletion?.deleted_at ?? 0)) return;

@@ -65,6 +65,7 @@ export interface LoungeSnapshot {
   mutedConversations?: string[];
   policy: LoungePolicy;
   historyRevision: number;
+  historyDeletionRevision?: number;
   historyError: boolean;
   contactsSyncError?: boolean;
   deviceSyncError?: boolean;

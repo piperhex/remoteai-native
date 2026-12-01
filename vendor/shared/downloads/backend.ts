@@ -16,6 +16,16 @@ export interface DownloadBackend {
   remove(id: string): Promise<void>;
   transfer(options: DownloadTransfer): Promise<void>;
   save(task: DownloadTask): Promise<boolean>;
+  refresh?(active: string[]): Promise<DownloadSnapshot>;
+  claim?(id: string): Promise<boolean>;
+  release?(id: string): Promise<void>;
+  pause?(id: string): Promise<void>;
+}
+
+export interface DownloadSnapshot {
+  tasks: DownloadTask[];
+  activeIds: string[];
+  pauseIds: string[];
 }
 
 let backend: DownloadBackend | undefined;

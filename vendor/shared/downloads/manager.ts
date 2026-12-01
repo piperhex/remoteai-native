@@ -14,6 +14,8 @@ import type { DownloadConnection, DownloadSource, DownloadTask } from './types';
 import { sshDownloadClient } from '../terminal/sshDownloadClient';
 import { managedDownloadHandler, subscribeManagedDownloads } from './managedTasks';
 import { browserDownloadConnected, controlBrowserDownload } from './browserTasks';
+import { downloadBackend } from './backend';
+import { reconcileDownloads } from './synchronization';
 
 const MAX_ACTIVE_DOWNLOADS = 2;
 const MAX_DOWNLOAD_RECORDS = 500;
@@ -36,6 +38,10 @@ export class WebDownloadManager {
   private readonly retries = new DownloadRetry();
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly paused = new Set<string>();
+  private readonly localTasks = new Set<string>();
+  private refreshFlight?: Promise<void>;
+  private hostActive = new Set<string>();
+  private readonly claimedTasks = new Set<string>();
   snapshot = () => this.tasks;
   connection = () => this.current;
   connectionForFile = (files: DownloadConnection['files']) => this.connections.get(files);
@@ -81,6 +87,31 @@ export class WebDownloadManager {
     this.emit();
   });
 
+  /** Merge host records without scheduling another window's queued or running transfers. */
+  refresh = (): Promise<void> => this.refreshFlight ??= this.refreshHost().finally(() => {
+    this.refreshFlight = undefined;
+  });
+  private async refreshHost() {
+    const backend = downloadBackend();
+    if (!backend?.refresh) return;
+    await this.initialize();
+    const before = new Map(this.tasks.map(task => [task.id, task]));
+    const claims = [...this.claimedTasks];
+    const snapshot = await backend.refresh(claims);
+    const active = new Set(snapshot.activeIds);
+    this.hostActive = active;
+    for (const id of claims) {
+      if (!snapshot.pauseIds.includes(id) && active.has(id)) continue;
+      const flight = this.flights.get(id);
+      if (flight) flight.controller.abort();
+      else if (snapshot.pauseIds.includes(id)) await this.pause(id);
+      else { this.claimedTasks.delete(id); this.localTasks.delete(id); }
+    }
+    this.tasks = reconcileDownloads({ current: this.tasks, before, snapshot,
+      protectedIds: new Set([...this.flights.keys(), ...this.localTasks]) });
+    this.failure = ''; this.emit();
+  }
+
   bind(connection: DownloadConnection) {
     this.connections.clear();
     this.register(connection);
@@ -112,7 +143,7 @@ export class WebDownloadManager {
     if (task.sync || task.website) return managedDownloadHandler(task)?.connected(task);
     return this.connectionForSource(task.source)?.ready;
   }
-  taskConnected = (task: DownloadTask) => !!this.connected(task);
+  taskConnected = (task: DownloadTask) => this.hostActive.has(task.id) || !!this.connected(task);
   /** Browser engines own their transfer; snapshots must never enter the file-transfer scheduler. */
   async updateBrowser(task: DownloadTask) {
     await this.initialize();
@@ -133,7 +164,7 @@ export class WebDownloadManager {
     if (!managedDownloadHandler(task) || this.tasks.length >= MAX_DOWNLOAD_RECORDS) {
       throw new Error('CONVERSATION_SYNC_FAILED');
     }
-    await storeDownload(task);
+    await this.storeQueued(task);
     this.tasks = [...this.tasks, task]; this.emit(); this.schedule();
     return task.id;
   }
@@ -154,7 +185,7 @@ export class WebDownloadManager {
     const task: DownloadTask = { id: randomUUID(), source,
       name: source.path.split(/[\\/]/).pop() || 'download', status: 'queued',
       received: 0, size: 0, createdAt: Date.now(), message: '' };
-    await storeDownload(task);
+    await this.storeQueued(task);
     this.tasks = [...this.tasks, task];
     this.emit(); this.schedule();
     return task.id;
@@ -162,10 +193,12 @@ export class WebDownloadManager {
   async pause(id: string) {
     const browserTask = this.tasks.find(task => task.id === id && task.browser);
     if (browserTask) return controlBrowserDownload(browserTask, 'pause');
+    if (!this.flights.has(id) && !this.claimedTasks.has(id)) await downloadBackend()?.pause?.(id);
     this.paused.add(id);
     this.clearRetry(id);
     const flight = this.flights.get(id);
     if (flight) { flight.controller.abort(); await flight.done; }
+    this.localTasks.delete(id);
     const task = this.tasks.find(task => task.id === id);
     if (task && task.status === 'queued') {
       const paused: DownloadTask = { ...task, status: 'paused', message: '' };
@@ -173,14 +206,20 @@ export class WebDownloadManager {
       this.update(paused);
       await storeDownload(paused);
     }
+    if (this.claimedTasks.delete(id)) await downloadBackend()?.release?.(id);
   }
   async resume(id: string) {
-    const task = this.tasks.find(task => task.id === id);
+    let task = this.tasks.find(task => task.id === id);
     if (task?.browser) return controlBrowserDownload(task, 'resume');
     if (!task || this.flights.has(id) || ['completed', 'ready', 'saving'].includes(task.status)) return;
+    await downloadBackend()?.pause?.(id);
+    await this.refresh();
+    task = this.tasks.find(task => task.id === id);
+    if (!task || ['completed', 'ready', 'saving'].includes(task.status)) return;
     this.clearRetry(id);
     this.paused.delete(id);
-    await this.persist({ ...task, status: 'queued', message: '' });
+    const queued = { ...task, status: 'queued' as const, message: '' };
+    await this.storeQueued(queued); this.update(queued);
     this.schedule();
   }
   async remove(id: string) {
@@ -191,6 +230,7 @@ export class WebDownloadManager {
     if (task) await managedDownloadHandler(task)?.remove?.(task);
     await deleteDownload(id);
     this.tasks = this.tasks.filter(task => task.id !== id);
+    this.localTasks.delete(id);
     this.paused.delete(id);
     this.emit();
   }
@@ -233,12 +273,22 @@ export class WebDownloadManager {
     await storeDownload(task);
     this.update(task);
   }
+  private async storeQueued(task: DownloadTask) {
+    await storeDownload(task);
+    const backend = downloadBackend();
+    if (backend?.claim) {
+      if (!await backend.claim(task.id)) return;
+      this.claimedTasks.add(task.id);
+    }
+    this.localTasks.add(task.id);
+  }
   private schedule() {
     if (this.failure) return;
     for (const task of this.tasks) {
       if (this.flights.size >= MAX_ACTIVE_DOWNLOADS) return;
       const connection = this.connectionForSource(task.source);
       if (task.browser || task.status !== 'queued' || this.flights.has(task.id)
+        || (downloadBackend()?.refresh && !this.localTasks.has(task.id))
         || this.retryTimers.has(task.id) || this.paused.has(task.id)
         || !this.connected(task)) continue;
       const controller = new AbortController();
@@ -250,8 +300,16 @@ export class WebDownloadManager {
   }
   private async run(task: DownloadTask, connection: Omit<DownloadConnection, 'files'> | undefined,
     signal: AbortSignal) {
+    const backend = downloadBackend();
+    let claimed = false;
     const speed = monitorDownloadSpeed(value => { task = value; this.update(value); });
     try {
+      if (backend?.claim) {
+        claimed = this.claimedTasks.has(task.id) || await backend.claim(task.id);
+        if (!claimed) { this.localTasks.delete(task.id); return; }
+        this.claimedTasks.add(task.id);
+      }
+      signal.throwIfAborted();
       task = { ...task, status: 'preparing', preparation: undefined, completedAt: undefined };
       await this.persist(task);
       const managed = managedDownloadHandler(task);
@@ -272,27 +330,34 @@ export class WebDownloadManager {
         completedAt: Date.now() });
     } catch (error) {
       speed.stop();
-      error = normalizeFileError(error);
-      const paused = signal.aborted || error instanceof DownloadCancelled
-        || (error instanceof BulkError && error.code === 'CANCELLED');
-      const retrying = canRetryDownload(error) && managedDownloadHandler(task)?.retryable?.(error) !== false
-        && !signal.aborted && !this.paused.has(task.id)
-        && this.connected(task) && this.deferRetry(task);
-      task = { ...task, status: retrying ? 'queued' : paused ? 'paused' : 'failed', bytesPerSecond: undefined,
-        message: retrying ? '下载暂时中断，正在重试…' : signal.aborted ? ''
-          : error instanceof DownloadPolicyError || error instanceof BulkError ? error.message
-          : '下载未完成，请检查连接和存储空间后重试。' };
-      if (task.sync && !signal.aborted) task.message = error instanceof Error
-        && error.message === 'CONVERSATION_SYNC_CHANGED' ? 'client.conversationSync.changed'
-        : 'client.conversationSync.failed';
-      if (task.website && !signal.aborted) task.message = 'client.downloads.browser.failed';
-      this.update(task);
-      await storeDownload(task).catch(() => {
-        this.clearRetry(task.id); this.update({ ...task, status: 'failed' }); this.storageFailed();
-      });
+      await this.recordFailure(task, error, signal);
     } finally {
       speed.stop();
+      if (!this.retryTimers.has(task.id)) {
+        this.localTasks.delete(task.id);
+        if (claimed) await backend?.release?.(task.id).catch(() => this.storageFailed());
+        this.claimedTasks.delete(task.id);
+      }
     }
+  }
+  private async recordFailure(task: DownloadTask, error: unknown, signal: AbortSignal) {
+    error = normalizeFileError(error);
+    const paused = signal.aborted || error instanceof DownloadCancelled
+      || (error instanceof BulkError && error.code === 'CANCELLED');
+    const retrying = canRetryDownload(error) && managedDownloadHandler(task)?.retryable?.(error) !== false
+      && !signal.aborted && !this.paused.has(task.id) && this.connected(task) && this.deferRetry(task);
+    task = { ...task, status: retrying ? 'queued' : paused ? 'paused' : 'failed', bytesPerSecond: undefined,
+      message: retrying ? '下载暂时中断，正在重试…' : signal.aborted ? ''
+        : error instanceof DownloadPolicyError || error instanceof BulkError ? error.message
+        : '下载未完成，请检查连接和存储空间后重试。' };
+    if (task.sync && !signal.aborted) task.message = error instanceof Error
+      && error.message === 'CONVERSATION_SYNC_CHANGED' ? 'client.conversationSync.changed'
+      : 'client.conversationSync.failed';
+    if (task.website && !signal.aborted) task.message = 'client.downloads.browser.failed';
+    this.update(task);
+    await storeDownload(task).catch(() => {
+      this.clearRetry(task.id); this.update({ ...task, status: 'failed' }); this.storageFailed();
+    });
   }
   private deferRetry(task: DownloadTask) {
     const delay = this.retries.next(task.id);

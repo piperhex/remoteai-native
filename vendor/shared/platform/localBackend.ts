@@ -1,5 +1,6 @@
 import { invoke as invokeTauri } from '@tauri-apps/api/core';
 import { hasDirectChatInput } from '../remote-chat/uploadMode';
+import { readHostedWebApiKey, writeHostedWebApiKey } from './hostedWebCredentials';
 
 export const isHostedWebApp = typeof document !== 'undefined' && document
   .querySelector('meta[name="codex-switch-runtime"]')
@@ -13,29 +14,6 @@ interface HostedInvokeResponse<T> {
   ok: boolean;
   result?: T;
   error?: string;
-}
-
-const HOSTED_WEB_API_KEY_STORAGE_KEY = "codex-switch:hosted-web-api-key";
-let memoryApiKey: string | undefined;
-
-function readHostedWebApiKey() {
-  if (memoryApiKey !== undefined) return memoryApiKey;
-  try {
-    return window.sessionStorage.getItem(HOSTED_WEB_API_KEY_STORAGE_KEY) || "";
-  } catch {
-    return "";
-  }
-}
-
-function writeHostedWebApiKey(value: string) {
-  memoryApiKey = value;
-  try {
-    if (value) window.sessionStorage.setItem(HOSTED_WEB_API_KEY_STORAGE_KEY, value);
-    else window.sessionStorage.removeItem(HOSTED_WEB_API_KEY_STORAGE_KEY);
-  } catch {
-    // Private browsing may disable session storage; the key remains in memory
-    // for the current request flow instead.
-  }
 }
 
 export interface HostedWebApiKeyRequest {

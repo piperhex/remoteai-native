@@ -4,6 +4,7 @@ import { SyncArchive } from './syncArchive';
 import { HistorySyncConnection } from './syncConnection';
 import type { LoungeMessage, LoungeSession } from './types';
 import type { LoungeDeletionPage } from './deletions';
+import type { HistoryRemovalAccess } from './historyRemovals';
 
 export class LoungeDeviceSync {
   private connection?: HistorySyncConnection;
@@ -16,6 +17,7 @@ export class LoungeDeviceSync {
     session?: LoungeSession; deviceId: () => string; flush: () => Promise<void>;
     restored: (messages: LoungeMessage[]) => void; error: (failed: boolean) => void;
     accept: (message: LoungeMessage) => boolean;
+    removals?: HistoryRemovalAccess;
     deletions?: { page: (after?: string) => LoungeDeletionPage;
       apply: (entries: Record<string, number>) => Promise<void> };
   }) {}
@@ -30,7 +32,8 @@ export class LoungeDeviceSync {
     const lifecycle = this.lifecycle;
     const archive = new SyncArchive({ owner, store: session.history, flush: this.options.flush,
       current: () => this.running && this.lifecycle === lifecycle,
-      restored: this.options.restored, accept: this.options.accept, deletions: this.options.deletions });
+      restored: this.options.restored, accept: this.options.accept, deletions: this.options.deletions,
+      removals: this.options.removals });
     this.connection = new HistorySyncConnection({ baseUrl: session.baseUrl, deviceId: this.options.deviceId(),
       transport: session.sync, authorize: () => authorize(session), archive, error: this.options.error });
     this.connection.start();

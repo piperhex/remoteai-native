@@ -3,6 +3,7 @@ import type { RpcMessage, RpcRequest } from '../remote-chat/protocol';
 import type { HistoryCursor } from './archive';
 import { historyCursor, parseManifest, validHistoryKey, type SyncArchive, type HistorySyncAccess } from './syncArchive';
 import { parseDeletionPage, type LoungeDeletionPage } from './deletions';
+import { MAX_REMOVAL_KEY_LENGTH, parseHistoryRemovalPage, type HistoryRemovalPage } from './historyRemovals';
 
 const PROTOCOL = 'lounge-history-v1';
 const MAX_CHANGED_KEYS = 100;
@@ -83,6 +84,8 @@ export class HistoryExchange {
     if (body.operation === 'deletions' && typeof body.after === 'string' && body.after.length <= 80) {
       return this.options.archive.deletions(body.after);
     }
+    if (body.operation === 'history-removals' && typeof body.after === 'string'
+      && body.after.length <= MAX_REMOVAL_KEY_LENGTH) return this.options.archive.removals(body.after);
     if (body.operation === 'record' && validHistoryKey(body.key)) return this.options.archive.read(body.key);
     throw new Error('invalid-history-operation');
   }
@@ -98,6 +101,7 @@ export class HistoryExchange {
       const page = parseManifest(await this.rpc.request('request', { protocol: PROTOCOL, operation: 'manifest', before }));
       if (this.closed) return;
       if (!before && page.deletions) await this.syncDeletions(page.deletions);
+      if (!before && page.removals) await this.syncRemovals(page.removals);
       if (page.next && before && (page.next.time > before.time
         || page.next.time === before.time && page.next.key >= before.key)) throw new Error('invalid-history-pagination');
       const keys = await this.options.archive.missing(page.entries, this.options.access);
@@ -113,6 +117,17 @@ export class HistoryExchange {
       const after = page.next;
       page = parseDeletionPage(await this.rpc.request('request', { protocol: PROTOCOL, operation: 'deletions', after }));
       if (Object.keys(page.entries).some(peer => peer <= after)) throw new Error('invalid-deletion-pagination');
+    }
+  }
+  private async syncRemovals(first: HistoryRemovalPage) {
+    let page = first;
+    while (!this.closed) {
+      await this.options.archive.applyRemovals(page);
+      if (!page.next) return;
+      const after = page.next;
+      page = parseHistoryRemovalPage(await this.rpc.request('request',
+        { protocol: PROTOCOL, operation: 'history-removals', after }));
+      if (Object.keys(page.entries).some(key => key <= after)) throw new Error('invalid-history-removal-pagination');
     }
   }
 

@@ -27,6 +27,9 @@ import { ReconnectBackoff } from '../realtime/reconnectBackoff';
 import { parseClientVersion } from './clientVersion';
 import { LoungeGroupReadViewport, type GroupReadViewing, type GroupReadVisibility } from './groupReadViewport';
 import { LoungeDeletions } from './deletions';
+import { LoungeHistoryRemovals } from './historyRemovals';
+import { clearConversationHistory, deleteHistoryMessages } from './historyRemovalActions';
+import { historyRemovalSnapshot } from './historyRemovalSnapshot';
 import { BookmarkChannel } from '../browser/bookmarks/channel';
 import { UnreadDirectMessages } from './unreadDirectMessages';
 import { browserChatSocket, type ChatSocket } from '../remote-chat/client/socket';
@@ -78,6 +81,7 @@ export class LoungeController {
   private readonly contactSync: LoungeContactSync;
   private readonly deviceSync: LoungeDeviceSync;
   private readonly deletions: LoungeDeletions;
+  private readonly historyRemovals: LoungeHistoryRemovals;
   private deletionWrites: Promise<void> = Promise.resolve();
   private localReady = false;
   private restoringLocal = false;
@@ -91,6 +95,8 @@ export class LoungeController {
     this.backoff = new ReconnectBackoff({ maximumMs: 15_000, random: runtime.retryRandom });
     this.profiles = new LoungeProfiles(session?.avatars);
     this.deletions = new LoungeDeletions(session?.history);
+    this.historyRemovals = new LoungeHistoryRemovals({ store: session?.history, flush: () => this.writes,
+      lifecycle: () => this.lifecycle, removed: entries => this.historyRemoved(entries) });
     this.attachments = new LoungeAttachmentManager({ session, randomId: runtime.randomId, renewal: this.imageGrants });
     this.groupSender = new LoungeGroupSender({ store: session?.history?.groupAttempts,
       attachments: this.attachments, randomId: runtime.randomId,
@@ -99,11 +105,12 @@ export class LoungeController {
       policy: { moderator: false, mutedUntil: null }, historyRevision: 0, historyError: false,
       contacts: [], blocked: [], directAvailable: false, conversation: '', unreadByConversation: {} };
     this.deviceSync = new LoungeDeviceSync({ session, deviceId: runtime.randomId,
-      flush: async () => { await this.deletionWrites; await this.writes; },
+      flush: async () => { await this.deletionWrites; await this.historyRemovals.flush(); await this.writes; },
       restored: messages => this.restoreSynchronized(messages),
       accept: message => this.isCurrentMessage(message),
       deletions: { page: after => this.deletions.page(after),
         apply: entries => this.applyDeletions(entries) },
+      removals: this.historyRemovals,
       error: failed => { if (this.running) this.update({ deviceSyncError: failed }); } });
     this.contactSync = new LoungeContactSync({ snapshot: () => this.state, update: change => this.update(change),
       persist: contact => this.persistContact(contact), watch: () => this.syncWatch(),
@@ -124,7 +131,7 @@ export class LoungeController {
         ? Promise.resolve({ messages: [] }) : this.searchHistory(query),
       permission: peer => this.directState.permission(peer),
       generation: peer => this.directState.generation(peer), ready: peer => this.directState.ready(peer),
-      createdAt: peer => Math.max(Date.now(), this.deletions.time(peer) + 1),
+      createdAt: peer => Math.max(Date.now(), this.deletions.time(peer) + 1, this.historyRemovals.cutoff(peer) + 1),
       publish: (message, fresh) => this.publishDirect(message, fresh),
       fetchImages: async message => {
         await Promise.all(message.attachments?.filter(file => file.kind === 'image')
@@ -187,6 +194,7 @@ export class LoungeController {
     const current = () => this.running && lifecycle === this.lifecycle;
     try {
       await this.deletions.restore(current);
+      await this.historyRemovals.restore(current);
       if (!current()) return;
       this.localReady = true;
       this.update({ deletedConversations: this.deletions.snapshot(), historyError: false });
@@ -213,6 +221,7 @@ export class LoungeController {
     this.unreadDirect?.clear();
     this.directState.clear();
     this.deletions.clear();
+    this.historyRemovals.clear();
     this.groupViewport.clear();
     this.profiles.clear();
     this.update({ messages: [], unread: 0, user: undefined, policy: { moderator: false, mutedUntil: null },
@@ -648,7 +657,27 @@ export class LoungeController {
     await this.applyDeletions({ [userId]: deletedAt });
   }
   private isCurrentMessage(message: LoungeMessage) {
-    return this.deletions.accepts(message) && isCurrentDirect(message, peer => this.directState.generation(peer));
+    return this.deletions.accepts(message) && this.historyRemovals.accepts(message)
+      && isCurrentDirect(message, peer => this.directState.generation(peer));
+  }
+  retainsHistory = (message: LoungeMessage) => this.isCurrentMessage(message);
+  clearHistory(conversation = this.state.conversation) {
+    return clearConversationHistory(this.historyRemovalHost(), conversation);
+  }
+  deleteHistory(options: { conversation: string; keys: string[] }) {
+    return deleteHistoryMessages(this.historyRemovalHost(), options);
+  }
+  private historyRemovalHost() {
+    return { removals: this.historyRemovals, search: (query: HistoryQuery) => this.searchHistory(query),
+      find: (key: string) => this.findMessage(key) };
+  }
+  private historyRemoved(entries: Record<string, number>) {
+    const result = historyRemovalSnapshot({ state: this.state, recent: this.recent,
+      accepts: this.retainsHistory, entries, removedUnread: this.unreadDirect?.removeHistory(entries) });
+    this.recent = result.recent;
+    this.historyEpoch++;
+    this.update(result.change);
+    this.deviceSync.deleted();
   }
   private applyDeletions(entries: Record<string, number>) {
     const lifecycle = this.lifecycle;

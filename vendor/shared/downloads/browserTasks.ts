@@ -4,6 +4,7 @@ export interface BrowserDownload {
   id: string;
   awaitingConfirmation: boolean;
   canResume: boolean;
+  sequence?: number;
 }
 
 export type BrowserDownloadAction = DownloadOperation | 'pause' | 'resume';
