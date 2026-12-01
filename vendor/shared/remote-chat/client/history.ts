@@ -2,6 +2,7 @@ import type { Item, Thread, Turn } from './types';
 import { restoreTurnTiming } from '../../conversation/turnTiming';
 import { reconcileAcknowledgedItems } from '../../chat/acknowledgedMessages';
 import { mergeItemOrder } from '../../chat/itemOrder';
+import { orderedHistoryTurns } from '../../chat/turnOrder';
 import { reconcileProcessHistory } from './processHistory';
 import { mergeItemLifecycle } from '../../conversation/itemStatus';
 import { preserveRetryRecovery } from '../../conversation/turnRequestErrors';
@@ -10,6 +11,8 @@ interface HistoryMergeOptions {
   authoritative?: boolean;
   /** The host keeps notified items that app-server has not persisted to its snapshot yet. */
   retainCached?: boolean;
+  /** A lifecycle-only resume contains only the most recent turn at the time of the request. */
+  latestOnly?: boolean;
 }
 
 function extendsStreamedParts(read: Item['content'], live: Item['content']) {
@@ -20,6 +23,8 @@ function extendsStreamedParts(read: Item['content'], live: Item['content']) {
 }
 
 function mergeItem(snapshot: Item, live: Item, before?: Item): Item {
+  // A fresh full record supersedes the body placeholder cached by an older host.
+  if (snapshot.type === 'userMessage' && live.deferredBody && !snapshot.deferredBody && snapshot.content) return snapshot;
   const merged = mergeItemLifecycle(snapshot, live);
   for (const field of ['text', 'aggregatedOutput'] as const) {
     const readValue = snapshot[field];
@@ -104,7 +109,7 @@ export function mergeHistory(snapshot: Thread, live: Thread, before: Thread,
   // Notifications received during a history read take precedence, including decreases after compaction.
   const tokenUsage = live.tokenUsage !== before.tokenUsage
     ? live.tokenUsage : snapshot.tokenUsage ?? live.tokenUsage;
-  return { ...snapshot, ...(tokenUsage ? { tokenUsage } : {}),
-    turns: [...turns.values()].map((turn) => turn.status === 'inProgress'
-    ? restoreTurnTiming(turn, previous.get(turn.id)) : turn) };
+  const ordered = orderedHistoryTurns(snapshot.turns ?? [], live.turns ?? [], turns, options.latestOnly);
+  return { ...snapshot, ...(tokenUsage ? { tokenUsage } : {}), turns: ordered.map(turn =>
+    turn.status === 'inProgress' ? restoreTurnTiming(turn, previous.get(turn.id)) : turn) };
 }

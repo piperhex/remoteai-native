@@ -2,6 +2,7 @@ import type { QueueEnqueueResult, QueueSnapshot } from '../queue';
 import type { SendInput, Thread } from './types';
 import { currentRunningTurn } from '../../chat/runningTurn';
 import { isMessageQueueEnabled } from '../../chat/messageQueueSettings';
+import { uiText } from '../../localization/uiText';
 
 const UNSUPPORTED_OPERATION = '当前手机端暂不支持此操作。';
 type Request = <T>(body: Record<string, unknown>) => Promise<T>;
@@ -26,6 +27,8 @@ export class QueueConnection {
 
   async enqueue(thread: Thread, input: SendInput): Promise<QueueEnqueueResult | null> {
     const generation = this.generation;
+    if (input.continueTurnId && (thread.turns?.at(-1)?.id !== input.continueTurnId
+      || thread.turns.at(-1)?.status !== 'interrupted')) throw new Error(uiText('client.cliGui.historyFailed'));
     if (this.supported && isMessageQueueEnabled()) {
       return this.request<QueueEnqueueResult>({ operation: 'queueEnqueue', threadId: thread.id, ...input });
     }

@@ -1,7 +1,5 @@
-import type { Item } from '../remote-chat/client/types';
-
 /** Keep snapshot order while anchoring unsaved live messages to their known neighbours. */
-export function mergeItemOrder(snapshot: Item[], live: Item[]): string[] {
+export function mergeItemOrder(snapshot: readonly { id: string }[], live: readonly { id: string }[]): string[] {
   const known = new Set(snapshot.map(item => item.id));
   const before = new Map<string, string[]>();
   let pending: string[] = [];

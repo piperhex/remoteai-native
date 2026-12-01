@@ -95,7 +95,7 @@ export function useChatDraft({ threadId, sending, disabled, selection, send, rec
   };
   const submit = async (override: {
     text?: string; images?: string[]; attachments?: AttachmentReference[]; goalMode?: boolean;
-    onAccepted?: () => void;
+    continueInterrupted?: boolean; onAccepted?: () => void;
   } = {}) => {
     const submittedText = override.text ?? text;
     const submittedImages = override.images ?? images.map((image) => image.url);
@@ -107,6 +107,7 @@ export function useChatDraft({ threadId, sending, disabled, selection, send, rec
     try {
       const skills = draftSkills(content);
       const sent = await send({ text: submittedText, images: submittedImages, ...selection,
+        ...(override.continueInterrupted && { continueInterrupted: true }),
         ...(override.goalMode ? { goalMode: true } : {}),
         ...(submittedReferences.length ? { attachments: submittedReferences } : {}),
         ...(skills.length ? { skills } : {}) });

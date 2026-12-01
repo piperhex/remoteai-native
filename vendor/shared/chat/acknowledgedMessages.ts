@@ -33,15 +33,19 @@ export function reconcileAcknowledgedItems(live: Item[], snapshot: Item[]): Item
 const acknowledgedTurns = new WeakMap<Turn, { threadId: string; events: GuiEvent[] }>();
 
 export function acknowledgedEvents(thread: Thread): GuiEvent[] {
-  return (thread.turns ?? []).flatMap((turn) => {
+  return (thread.turns ?? []).flatMap((turn, index, turns) => {
     const cached = acknowledgedTurns.get(turn);
-    if (cached?.threadId === thread.id) return cached.events;
+    if (cached?.threadId === thread.id && (!cached.events.length
+      || (cached.events[0].params.afterTurnId === turns[index - 1]?.id
+        && cached.events[0].params.beforeTurnId === turns[index + 1]?.id))) return cached.events;
+    const afterTurnId = turns[index - 1]?.id;
+    const beforeTurnId = turns[index + 1]?.id;
     let userMessageIndex = 0;
     const events = turn.items.flatMap((item, position): GuiEvent[] => {
       if (item.type !== 'userMessage') return [];
       const index = userMessageIndex++;
       return item.localEcho ? [{ method: MESSAGE_ACKNOWLEDGED,
-        params: { threadId: thread.id, turnId: turn.id, item, userMessageIndex: index,
+        params: { threadId: thread.id, turnId: turn.id, item, userMessageIndex: index, afterTurnId, beforeTurnId,
           turn: { id: turn.id, status: turn.status, items: [], startedAt: turn.startedAt,
             completedAt: turn.completedAt, durationMs: turn.durationMs },
           afterItemId: turn.items[position - 1]?.id, beforeItemId: turn.items[position + 1]?.id } }] : [];

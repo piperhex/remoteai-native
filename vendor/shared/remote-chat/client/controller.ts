@@ -1102,7 +1102,11 @@ export class ChatController {
     const selection = { ...this.state.settings, model: input.model ?? this.state.settings.model,
       effort: input.effort ?? this.state.settings.effort, access: input.access };
     if (modelSelectionError(this.state.models, selection)) return false;
-    const message = { ...input, ...(selection.model ? { model: selection.model } : {}),
+    const { continueInterrupted, ...draft } = input;
+    const stopped = this.state.selected?.turns?.at(-1);
+    if (continueInterrupted && stopped?.status !== 'interrupted') return false;
+    const message = { ...draft, ...(continueInterrupted && stopped && { continueTurnId: stopped.id }),
+      ...(selection.model ? { model: selection.model } : {}),
       ...(selection.effort ? { effort: selection.effort } : {}) };
     return { message, selection };
   }

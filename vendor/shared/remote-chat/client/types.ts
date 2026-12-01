@@ -10,6 +10,8 @@ import { emptySidebar, type SidebarSnapshot } from '../sidebar';
 import { emptyQueue, type QueueSnapshot } from '../queue';
 
 export interface SendInput {
+  continueInterrupted?: boolean;
+  continueTurnId?: string;
   clientId?: string;
   goalMode?: boolean;
   text: string;

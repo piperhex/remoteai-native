@@ -134,6 +134,8 @@ export interface EventParams {
   /** Neighbours locate acknowledged messages when history is ahead of the acknowledgement. */
   afterItemId?: string;
   beforeItemId?: string;
+  afterTurnId?: string;
+  beforeTurnId?: string;
   computerUseSetup?: AutomaticSetupStatus;
   unattendedSetup?: AutomaticSetupStatus;
   goal?: ThreadGoal;
@@ -266,6 +268,7 @@ export type Request =
   | { operation: "fork"; threadId: string; turnId: string; access: AccessMode; cwd?: string }
   | { operation: "resume"; threadId: string; access: AccessMode; cwd?: string; summaryOnly?: boolean; pagedTurnReviews?: boolean }
   | { operation: "send"; threadId: string; text: string; images: string[]; access: AccessMode;
+      continueTurnId?: string;
       transferMode?: 'direct' | 'relay';
       model?: string; effort?: string; cwd?: string; skills?: SkillReference[]; attachments?: AttachmentReference[] }
   | { operation: "read"; threadId: string; includeToolDetails?: boolean; pagedTurnReviews?: boolean;
@@ -277,6 +280,7 @@ export type Request =
   | { operation: "interrupt"; threadId: string; turnId: string };
 
 export interface MessageInput {
+  continueTurnId?: string;
   /** Correlates the originating client's optimistic queue preview with the accepted message. */
   clientId?: string;
   /** Assigned by the desktop host when it accepts a remote message. */

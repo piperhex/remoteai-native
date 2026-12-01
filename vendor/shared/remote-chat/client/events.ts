@@ -4,6 +4,7 @@ import { acknowledgeMessage, MESSAGE_ACKNOWLEDGED } from '../../chat/acknowledge
 import { syncChatProcessing } from './processing';
 import { recordRequestError, restoreRequestErrors } from '../../conversation/turnRequestErrors';
 import { currentRunningTurn } from '../../chat/runningTurn';
+import { insertHistoryTurn } from '../../chat/turnOrder';
 import { mergeItemLifecycle } from '../../conversation/itemStatus';
 import { TOOL_PREVIEW_CHARS } from '../../chat/historyBudget';
 import { summarizeTool } from '../../conversation/toolDetails';
@@ -58,7 +59,12 @@ function reduceThread(thread: Thread, event: GuiEvent, bounded: boolean): Thread
     turn = applyDelta(turn, event, bounded ? thread.id : undefined);
   }
   turn = restoreRequestErrors(restoreTurnTiming(turn, turns[index]), turns[index]);
-  if (index < 0) turns.push(turn);
+  if (index < 0) {
+    const next = params.beforeTurnId ? turns.findIndex(entry => entry.id === params.beforeTurnId) : -1;
+    const last = params.afterTurnId ? turns.findIndex(entry => entry.id === params.afterTurnId) : -1;
+    const fallback = last >= 0 ? last + 1 : turns.length;
+    insertHistoryTurn(turns, turn, next >= 0 ? next : fallback);
+  }
   else turns[index] = turn;
   return { ...thread, turns };
 }

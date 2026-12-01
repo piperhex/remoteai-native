@@ -7,6 +7,7 @@ import { trackProcessingApproval } from "./processingApprovals";
 import { mergeMessageItems } from "./sentMessages";
 import { recordRequestError, restoreRequestErrors } from "./turnRequestErrors";
 import { currentRunningTurn } from "../chat/runningTurn";
+import { insertHistoryTurn } from '../chat/turnOrder';
 import { applySavedReview } from "./savedReview";
 
 export function conversation(thread: Thread, previous?: Conversation): Conversation {
@@ -33,7 +34,7 @@ function updateTurn(value: Conversation, id: string, update: (turn: Turn) => Tur
   const turns = [...value.turns];
   const index = turns.findIndex((turn) => turn.id === id);
   const next = update(turns[index] ?? { id, status: "inProgress", items: [] });
-  if (index === -1) turns.push(next);
+  if (index === -1) insertHistoryTurn(turns, next);
   else turns[index] = next;
   return { ...value, turns };
 }

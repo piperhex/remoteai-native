@@ -190,7 +190,7 @@ export function ChatComposer({ loadComputers, sshProfiles, dictation, projectPic
     if (size > chatAttachmentDataLimit()) { setAttachmentError(t("client.chat.attachmentsAreTooLargeRemoveSomePhotosOrFilesAnd")); return; }
     setAttachmentError('');
     const text = replyWithQuotes(action === 'continue' ? CONTINUE_MESSAGE : draft.text, submittedQuotes);
-    const sent = await draft.submit({ text, goalMode: goalMode.enabled,
+    const sent = await draft.submit({ text, goalMode: goalMode.enabled, continueInterrupted: action === 'continue',
       images: submittedPhotos.map((photo) => photo.dataUrl), attachments: submittedAttachments,
       onAccepted: () => {
         photos.clearSubmitted(submittedPhotos); attachments.clearSubmitted(submittedAttachments);
