@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ChatController } from '../../vendor/shared/remote-chat/client/controller';
 import type { ConnectionEvents } from '../../vendor/shared/remote-chat/client/connection';
 import { useChat } from './useChat';
+import { historyDelta } from '../../vendor/shared/remote-chat/historySync';
+import type { Thread } from './types';
 import { checkFileUploadSize, DEFAULT_CHAT_POLICY, MIB, setChatConnectionMode, setChatPolicy }
   from '../../vendor/shared/remote-chat/policy';
 
@@ -69,7 +71,8 @@ function mount(healthy = false) {
   let attempts = 0;
   const stop = vi.fn(() => { active = false; events.mode('offline'); });
   const retryNow = vi.fn();
-  const request = vi.fn(async (method: string) => method === 'connect' ? [] : { data: [], nextCursor: null });
+  const request = vi.fn(async (method: string): Promise<unknown> =>
+    method === 'connect' ? [] : { data: [], nextCursor: null });
   const controller = new ChatController(callbacks => {
     events = callbacks;
     return {
@@ -89,17 +92,64 @@ function mount(healthy = false) {
     accessToken: 'access', refreshToken: 'refresh' };
   const effects: Effect[] = [];
   runtime.roots.push(effects);
-  const render = (visible = true) => {
+  const render = (visible = true, selected = visible) => {
     runtime.controller = controller;
     runtime.effects = effects;
     runtime.cursor = 0;
-    const result = useChat(session, 'device', visible);
+    const result = useChat(session, 'device', visible, selected);
     runtime.pending.splice(0).forEach(effect => effect());
     return result;
   };
   render();
   return { controller, events, attempts: () => attempts, stop, request, retryNow, render };
 }
+
+it('retains the selected chat and preview cache while the browser is open, without polling hidden history', async () => {
+  const client = mount(true);
+  await vi.advanceTimersByTimeAsync(0);
+  const thread: Thread = { id: 'chat', cwd: '/project', preview: '', updatedAt: 1, turns: [
+    { id: 'turn', status: 'completed', items: [{ id: 'answer', type: 'agentMessage', text: 'Saved reply' }] },
+  ] };
+  client.request.mockResolvedValue(historyDelta(thread));
+  await client.controller.select(thread);
+  const selected = client.controller.snapshot().selected;
+  const dispose = vi.fn();
+  client.controller.previewDownloads = { image: vi.fn(), text: vi.fn(), saveImage: vi.fn(), dispose };
+  const refresh = vi.spyOn(client.controller, 'refreshSelected');
+  client.render(false, true);
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(client.controller.snapshot().selected).toBe(selected);
+  expect(refresh).not.toHaveBeenCalled();
+  expect(dispose).not.toHaveBeenCalled();
+  expect(client.stop).not.toHaveBeenCalled();
+
+  // Returning can synchronize slowly without replacing the resident messages with a loading screen.
+  let finish!: (value: unknown) => void;
+  client.request.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  client.render(true, true);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(client.controller.snapshot()).toMatchObject({ selected, historyLoading: true });
+  expect(client.controller.snapshot().selected?.turns).toHaveLength(1);
+  finish(historyDelta(thread));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(client.controller.snapshot().historyLoading).toBe(false);
+
+  client.render(false, false);
+  expect(client.controller.snapshot().selected?.turns).toBeUndefined();
+  expect(dispose).toHaveBeenCalledOnce();
+});
+
+it('still releases selected history when the app moves to the background from the browser', async () => {
+  const client = mount(true);
+  await vi.advanceTimersByTimeAsync(0);
+  const dispose = vi.fn();
+  client.controller.previewDownloads = { image: vi.fn(), text: vi.fn(), saveImage: vi.fn(), dispose };
+  client.render(false, true);
+  expect(dispose).not.toHaveBeenCalled();
+  changeAppState('background');
+  client.render(false, true);
+  expect(dispose).toHaveBeenCalledOnce();
+});
 
 it('retries immediately on foreground return while the transport is waiting for automatic retry', () => {
   const client = mount();

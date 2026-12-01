@@ -1,0 +1,18 @@
+// Isolated package and output keep the user's app and account untouched.
+gradle.afterProject { project ->
+    if (project.path == ':app') {
+        def sourceRoot = new File(project.rootDir, '..')
+        project.layout.buildDirectory.set(new File(project.projectDir, 'build-chat-retention'))
+        project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.chatretentiontest'
+        project.android.buildTypes.debug.debuggable = false
+        def react = project.extensions.getByName('react')
+        react.entryFile = new File(sourceRoot, 'scripts/fixtures/chat-retention-app.tsx')
+        // Expo's Hermes embed path ignores --config; preload the fixture resolver into its config cache.
+        react.nodeExecutableAndArgs = ['node', '--require',
+            new File(sourceRoot, 'scripts/fixtures/chat-retention.metro.cjs').absolutePath]
+        project.tasks.matching { it.name == 'createBundleDebugJsAndAssets' }.configureEach {
+            inputs.file(new File(sourceRoot, 'scripts/fixtures/chat-retention.metro.cjs'))
+        }
+        react.debuggableVariants = []
+    }
+}

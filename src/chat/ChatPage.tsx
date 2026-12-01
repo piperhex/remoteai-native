@@ -114,7 +114,7 @@ type ConnectedProps = Props & {
 };
 
 function ConnectedChat(props: ConnectedProps) {
-  const chat = useChat(props.session, props.device?.deviceId ?? '', props.active);
+  const chat = useChat(props.session, props.device?.deviceId ?? '', props.active, props.selected);
   useReportChatUnread({ deviceId: props.device?.deviceId ?? '', sidebar: chat.state.sidebar,
     report: props.reportChatUnread });
   return <CliGuiProvider transport={chat.controller.cliGui} createMessageId={randomUUID}

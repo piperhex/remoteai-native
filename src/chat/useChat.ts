@@ -8,13 +8,14 @@ import { useActiveChatPolicy } from '../../vendor/shared/remote-chat/useActiveCh
 
 const HISTORY_REFRESH_MS = 15_000;
 
-export function useChat(session: AuthSession, deviceId: string, active: boolean) {
+export function useChat(session: AuthSession, deviceId: string, active: boolean, selected = active) {
   const controller = useMemo(() => new ChatController(session, deviceId), [session, deviceId]);
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot);
   useActiveChatPolicy(active, state.mode);
   const catalog = useChatCatalog({ session, deviceId, controller, state });
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
-  useEffect(() => { controller.setHistoryActive(active && foreground); }, [controller, active, foreground]);
+  // Page navigation pauses polling; only leaving this device or the app releases its resident history.
+  useEffect(() => { controller.setHistoryActive(selected && foreground); }, [controller, selected, foreground]);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (next) => setForeground(next === 'active'));
     return () => subscription.remove();
