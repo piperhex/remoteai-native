@@ -1,9 +1,12 @@
 // Editable text keeps image coordinates; the DOM layer is only an interaction surface, never exported.
 export const imageEditorText = String.raw`
 const inlineText = document.querySelector('#inline-text');
+const textEditor = document.querySelector('#text-editor');
 const textTargets = new Map();
 const TEXT_DRAG_THRESHOLD = 3;
+const TOUCH_TEXT_DRAG_THRESHOLD = 8;
 const TEXT_INPUT_PADDING = 4;
+const TEXT_INPUT_BORDER = 1;
 const TEXT_MIN_COLUMNS = 6;
 let nextTextId = 1;
 let textEditing = null;
@@ -29,13 +32,20 @@ function positionTextInput() {
   const stroke = textEditing.draft;
   const { x, y } = textPosition(stroke);
   const layout = textLayout(stroke);
+  if (textEditing.touch) {
+    const style = getComputedStyle(inlineText);
+    inlineText.style.height = layout.lines.length * parseFloat(style.lineHeight)
+      + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) + TEXT_INPUT_BORDER * 2 + 'px';
+    return;
+  }
   const fontSize = stroke.width * BRUSH_SCALE * viewport.scale;
   const textWidth = Math.max(...layout.lines.map(line => drawing.measureText(line).width)) * viewport.scale;
   const inputWidth = Math.max(fontSize * TEXT_MIN_COLUMNS, textWidth + fontSize);
   Object.assign(inlineText.style, {
     left: x - TEXT_INPUT_PADDING + 'px', top: y - TEXT_INPUT_PADDING + 'px',
-    width: Math.min(inputWidth + TEXT_INPUT_PADDING * 2, Math.max(fontSize * 2, stage.clientWidth - x)) + 'px',
-    height: layout.lines.length * layout.lineHeight * viewport.scale + TEXT_INPUT_PADDING * 2 + 'px',
+    width: inputWidth + (TEXT_INPUT_PADDING + TEXT_INPUT_BORDER) * 2 + 'px',
+    height: layout.lines.length * layout.lineHeight * viewport.scale
+      + (TEXT_INPUT_PADDING + TEXT_INPUT_BORDER) * 2 + 'px',
     fontSize: fontSize + 'px', lineHeight: layout.lineHeight * viewport.scale + 'px', color: stroke.color,
   });
 }
@@ -74,13 +84,17 @@ function syncTextTargets(visible) {
   }
   positionTextInput();
 }
-function openInlineText(stroke, original) {
+function openInlineText(stroke, original, touch = false) {
   finishInlineText(true);
-  textEditing = { original, draft: { ...stroke, id: stroke.id ?? nextTextId++, text: stroke.text || '' } };
+  touch = touch || !config.desktop || matchMedia('(pointer: coarse)').matches;
+  textEditing = { original, touch, draft: { ...stroke, id: stroke.id ?? nextTextId++, text: stroke.text || '' } };
+  setTouchTextEditing(touch);
   inlineText.value = textEditing.draft.text;
+  textEditor.hidden = false;
   inlineText.hidden = false;
   render();
   positionTextInput();
+  if (touch) fit();
   inlineText.focus({ preventScroll: true });
   inlineText.setSelectionRange(inlineText.value.length, inlineText.value.length);
 }
@@ -88,8 +102,13 @@ function finishInlineText(commit) {
   if (!textEditing) return;
   const editing = textEditing;
   textEditing = null;
+  // Let the keyboard finish composition while the field is still visible.
+  inlineText.blur();
+  const text = inlineText.value.trim();
+  textEditor.hidden = true;
   inlineText.hidden = true;
-  if (commit) recordText({ ...editing.draft, text: inlineText.value.trim() }, editing.original);
+  setTouchTextEditing(false);
+  if (commit) recordText({ ...editing.draft, text }, editing.original);
   render();
   fit();
 }
@@ -99,10 +118,13 @@ inlineText?.addEventListener('input', () => {
   textEditing.draft.text = inlineText.value;
   render();
   positionTextInput();
+  if (textEditing.touch) fit();
 });
 inlineText?.addEventListener('blur', () => finishInlineText(true));
 inlineText?.addEventListener('keydown', event => {
   if (event.isComposing || event.keyCode === 229) return;
+  // The phone keyboard's Return key is the touch equivalent of Shift+Enter.
+  if (event.key === 'Enter' && textEditing?.touch) return;
   if (event.key !== 'Escape' && (event.key !== 'Enter' || event.shiftKey)) return;
   event.preventDefault();
   event.stopPropagation();
@@ -112,7 +134,7 @@ function beginTextDrag(event) {
   const stroke = textFromTarget(event.target);
   if (!stroke) return false;
   event.preventDefault();
-  textDrag = { id: event.pointerId, original: stroke, draft: stroke,
+  textDrag = { id: event.pointerId, touch: event.pointerType === 'touch', original: stroke, draft: stroke,
     start: point(event), x: event.clientX, y: event.clientY, moved: false };
   event.target.setPointerCapture(event.pointerId);
   return true;
@@ -121,7 +143,8 @@ function moveText(event) {
   if (textDrag?.id !== event.pointerId) return false;
   event.preventDefault();
   const drag = textDrag;
-  if (!drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < TEXT_DRAG_THRESHOLD) return true;
+  const threshold = drag.touch ? TOUCH_TEXT_DRAG_THRESHOLD : TEXT_DRAG_THRESHOLD;
+  if (!drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < threshold) return true;
   drag.moved = true;
   const next = point(event), origin = drag.original.points[0];
   drag.draft = { ...drag.original, points: [{ x: origin.x + next.x - drag.start.x,
@@ -134,6 +157,10 @@ function finishTextDrag(event) {
   const drag = textDrag;
   textDrag = null;
   if (event.type === 'pointerup' && drag.moved) recordText(drag.draft, drag.original);
+  if (event.type === 'pointerup' && !drag.moved && drag.touch) {
+    openInlineText(drag.original, drag.original, true);
+    return true;
+  }
   render();
   fit();
   return true;

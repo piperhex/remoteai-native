@@ -56,15 +56,8 @@ ${imageEditorIcon('undo')}</button>${imageEditorCropButton(label)}
 <p id="notice" role="status">${label('client.chat.loadingImage')}</p></footer>`;
 }
 
-export function imageEditorDialogs(label: (key: MessageKey) => string, inlineText = false) {
-  return `${inlineText ? '' : `<dialog id="text-dialog" aria-labelledby="text-title">
-<h2 id="text-title">${label('client.shared.addText')}</h2>
-<textarea id="text-value" aria-label="${label('client.shared.annotationText')}"
-  placeholder="${label('client.shared.enterYourAnnotation')}"
-  maxlength="200" rows="3"></textarea><div class="dialog-actions">
-<button type="button" data-close="text-dialog">${label('client.accounts.cancel')}</button>
-<button class="primary" id="text-add" type="button">${label('client.shared.add')}</button></div></dialog>`}
-<dialog id="color-dialog" aria-labelledby="color-title">
+export function imageEditorDialogs(label: (key: MessageKey) => string) {
+  return `<dialog id="color-dialog" aria-labelledby="color-title">
 <h2 id="color-title">${label('client.shared.customColor')}</h2><div class="color-preview" id="color-preview"></div>
 ${COLOR_CHANNELS.map((name, index) => `<label class="color-channel">${label(name)}
   <input type="range" data-channel="${index}" min="0" max="255" value="0"></label>`).join('')}

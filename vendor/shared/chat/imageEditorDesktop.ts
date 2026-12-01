@@ -2,6 +2,7 @@ import type { MessageKey } from '@remoteai/i18n';
 import { imageEditorColors, imageEditorTools, imageEditorWidths } from './imageEditorControls';
 import { imageEditorIcon, type ImageEditorIcon } from './imageEditorIcons';
 import { imageEditorCropButton, imageEditorCropControls } from './imageEditorCropControls';
+import { imageEditorTextControls } from './imageEditorTextControls';
 
 export function imageEditorDesktop(label: (key: MessageKey) => string) {
   const iconButton = (id: string, icon: ImageEditorIcon, name: MessageKey, attributes = '') =>
@@ -9,9 +10,7 @@ export function imageEditorDesktop(label: (key: MessageKey) => string) {
 </button>`;
   return `<main id="stage"><canvas id="canvas"
 aria-label="${label('client.shared.imageAnnotationCanvas')}"></canvas>
-<textarea id="inline-text" aria-label="${label('client.shared.annotationText')}"
-  placeholder="${label('client.shared.enterYourAnnotation')}" maxlength="200" rows="1" hidden></textarea>
-${imageEditorCropControls(label)}</main>
+${imageEditorTextControls(label)}${imageEditorCropControls(label)}</main>
 <aside class="editor-panel" aria-label="${label('client.shared.annotationTools')}">
 <section><h2>${label('client.shared.annotationTools')}</h2>${imageEditorTools(label, true)}</section>
 <section><h2>${label('client.shared.color')}</h2>${imageEditorColors(label)}</section>
@@ -29,13 +28,13 @@ ${iconButton('fit', 'fit', 'client.shared.fitToCanvas')}</div>
 <div class="history">${iconButton('undo', 'undo', 'client.projectBrowser.undo',
     'aria-keyshortcuts="Control+z Meta+z" disabled')}
 ${iconButton('redo', 'redo', 'client.projectBrowser.redo', 'disabled')}
+${imageEditorCropButton(label)}
 <button id="reset" aria-label="${label('client.shared.reset')}" disabled>
 <span class="mobile-action-icon">${imageEditorIcon('reset')}</span>
 <span class="desktop-action-label">${label('client.shared.reset')}</span></button></div>
 <div class="editor-actions"><button id="cancel" aria-label="${label('client.accounts.cancel')}">
 <span class="mobile-action-icon">${imageEditorIcon('cancel')}</span>
 <span class="desktop-action-label">${label('client.accounts.cancel')}</span></button>
-${imageEditorCropButton(label)}
 <button id="done" aria-label="${label('client.shared.done')}" disabled>
 <span class="mobile-action-icon">${imageEditorIcon('done')}</span>
 <span class="desktop-action-label">${label('client.shared.done')}</span></button></div></div>

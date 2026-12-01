@@ -22,9 +22,10 @@ async function nodes() {
   return [...xml.matchAll(/<node\b([^>]*)>/g)].map(match => Object.fromEntries(
     [...match[1].matchAll(/([\w-]+)="([^"]*)"/g)].map(attribute => [attribute[1], attribute[2]])));
 }
-const matches = (node, label) => node['content-desc'] === label || node.text === label
+const matches = (node, label) => typeof label === 'function' ? label(node) : node['content-desc'] === label || node.text === label
   // Android's hierarchy dump omits the accessible name on some WebView toggle buttons.
-  || (label === '裁剪' && node['resource-id'] === 'crop');
+  || (label === '裁剪' && node['resource-id'] === 'crop')
+  || (label === '标注文字' && node['resource-id'] === 'inline-text');
 async function find(label) {
   for (let attempt = 0; attempt < 12; attempt++) {
     const node = (await nodes()).find(entry => matches(entry, label));
@@ -101,6 +102,46 @@ async function crop(label) {
     String(((edge[0] + edge[2]) >> 1) - 100), String((edge[1] + edge[3]) >> 1), '400');
   await tap('完成裁剪');
 }
+async function verifyText(label) {
+  const text = '1111111111'.repeat(12);
+  const annotation = node => node['content-desc']?.startsWith(text) || node.text?.startsWith(text);
+  await tap('文字');
+  const [left, top, right, bottom] = bounds(await find('图片标注画布'));
+  await foreground();
+  await adb('shell', 'input', 'tap', String(Math.round(left + (right - left) * .8)),
+    String(Math.round(top + (bottom - top) * .3)));
+  await find('标注文字');
+  await adb('shell', 'input', 'text', text);
+  await capture(`${label}-text-single-line-keyboard`);
+  await adb('shell', 'input', 'keyevent', '66');
+  await adb('shell', 'input', 'text', '22222');
+  await capture(`${label}-text-explicit-newline`);
+  await tap('完成');
+  const original = await find(annotation);
+  assert.ok((original.text + original['content-desc']).includes('22222'));
+  await tap(annotation);
+  await find('标注文字');
+  await adb('shell', 'input', 'text', 'CANCELED');
+  await tap('取消');
+  const retained = await find(annotation);
+  assert.ok(!(retained.text + retained['content-desc']).includes('CANCELED'));
+  const [x1, y1, x2, y2] = bounds(retained);
+  await foreground();
+  await adb('shell', 'input', 'swipe', String((x1 + x2) >> 1), String((y1 + y2) >> 1),
+    String(((x1 + x2) >> 1) - 30), String(((y1 + y2) >> 1) + 70), '450');
+  const moved = bounds(await find(annotation));
+  assert.ok(moved[1] > y1 + 15, 'Touch drag must move the text instead of opening its editor.');
+  await capture(`${label}-text-moved`);
+  await tap('撤销');
+  await tap('完成');
+  await find('saved-image');
+  const size = await find(node => node['content-desc']?.startsWith('saved-size '));
+  const [width, height] = size['content-desc'].match(/\d+/g).map(Number);
+  assert.ok(width > height, 'The saved long line must expand the image horizontally.');
+  await capture(`${label}-text-saved`);
+  await tap('open-editor');
+  await find('图片标注画布');
+}
 async function verifyScale(scale) {
   await adb('shell', 'settings', 'put', 'system', 'font_scale', scale);
   await adb('shell', 'am', 'force-stop', app);
@@ -112,6 +153,7 @@ async function verifyScale(scale) {
   await find('图片标注画布');
   await verifyActions();
   await capture(`${label}-ready`);
+  await verifyText(label);
   await tap('取消');
   await find('open-editor');
   await tap('open-editor');

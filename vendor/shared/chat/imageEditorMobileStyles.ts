@@ -24,7 +24,7 @@ ${scope} #notice[data-error="true"] { display: block; position: fixed; z-index: 
 `;
 
 export const imageEditorMobileStyles = String.raw`
-.mobile-action-icon, body[data-desktop-editor] #crop { display: none; }
+.mobile-action-icon { display: none; }
 .icon-label { position: absolute; width: 1px; height: 1px; padding: 0;
   overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 ${compactControls('body[data-native-editor]')}

@@ -17,6 +17,7 @@ updateThemeMode('light');
 function Fixture() {
   const [source, setSource] = useState('');
   const [saved, setSaved] = useState('');
+  const [savedSize, setSavedSize] = useState('');
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
   const theme = useThemeMode();
@@ -43,7 +44,11 @@ function Fixture() {
       {!!saved && <View accessible accessibilityLabel="saved-image">
         <Image source={{ uri: saved }} style={{ width: 240, height: 200 }} resizeMode="contain" />
       </View>}
-      {open && <ChatPhotoEditor photo={{ dataUrl: source }} mode="direct" save={setSaved}
+      {!!savedSize && <Text accessibilityLabel={`saved-size ${savedSize}`}
+        style={textMetrics(14, 22)}>{savedSize}</Text>}
+      {open && <ChatPhotoEditor photo={{ dataUrl: source }} mode="direct" save={url => {
+        setSaved(url); Image.getSize(url, (width, height) => setSavedSize(`${width}x${height}`));
+      }}
         close={() => setOpen(false)} />}
     </SafeAreaView>
   </SafeAreaProvider></GestureHandlerRootView>;

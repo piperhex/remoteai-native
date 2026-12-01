@@ -4,6 +4,8 @@ const viewport = { zoom: 1, x: 0, y: 0, scale: 1, centerX: 0, centerY: 0, pannin
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 4;
 const ZOOM_STEP = 0.25;
+const WHEEL_ZOOM_SENSITIVITY = 0.002;
+const WHEEL_LINE_HEIGHT = 16;
 const panButton = document.querySelector('#pan');
 const zoomOut = document.querySelector('#zoom-out');
 const zoomIn = document.querySelector('#zoom-in');
@@ -16,7 +18,7 @@ function positionCanvas() {
   canvas.style.height = canvas.height * viewport.scale + 'px';
   canvas.style.left = stage.clientWidth / 2 + viewport.x
     + (imageBounds.left - viewport.centerX) * viewport.scale + 'px';
-  canvas.style.top = (stage.clientHeight - (cropping ? CROP_ACTION_SPACE : 0)) / 2 + viewport.y
+  canvas.style.top = (stage.clientHeight - (cropping ? CROP_ACTION_SPACE : textEditorSpace())) / 2 + viewport.y
     + (imageBounds.top - viewport.centerY) * viewport.scale + 'px';
   syncTextTargets(activeStrokes().map(textPreview));
   positionCrop();
@@ -28,12 +30,13 @@ function fit() {
   const availableWidth = Math.max(1, stage.clientWidth - parseFloat(style.paddingLeft)
     - parseFloat(style.paddingRight) - ANNOTATION_MARGIN * 2);
   const availableHeight = Math.max(1, stage.clientHeight - parseFloat(style.paddingTop)
-    - parseFloat(style.paddingBottom) - ANNOTATION_MARGIN * 2 - (cropping ? CROP_ACTION_SPACE : 0));
+    - parseFloat(style.paddingBottom) - ANNOTATION_MARGIN * 2 - (cropping ? CROP_ACTION_SPACE : textEditorSpace()));
   const scale = Math.min(availableWidth / canvas.width, availableHeight / canvas.height) * viewport.zoom;
   const previewWidth = Math.max(1, canvas.width * scale);
   const previewHeight = Math.max(1, canvas.height * scale);
-  const maxX = Math.max(0, (previewWidth - availableWidth) / 2);
-  const maxY = Math.max(0, (previewHeight - availableHeight) / 2);
+  // Keep a smaller image inside the stage while allowing zoom to stay under the pointer.
+  const maxX = Math.abs(previewWidth - availableWidth) / 2;
+  const maxY = Math.abs(previewHeight - availableHeight) / 2;
   viewport.x = Math.max(-maxX, Math.min(maxX, viewport.x));
   viewport.y = Math.max(-maxY, Math.min(maxY, viewport.y));
   viewport.scale = scale;
@@ -41,8 +44,8 @@ function fit() {
   viewport.centerY = (imageBounds.top + imageBounds.bottom) / 2;
   positionCanvas();
   if (!zoomOut) return;
-  zoomOut.disabled = viewport.zoom <= MIN_ZOOM;
-  zoomIn.disabled = viewport.zoom >= MAX_ZOOM;
+  zoomOut.disabled = !!cropping || saving || viewport.zoom <= MIN_ZOOM;
+  zoomIn.disabled = !!cropping || saving || viewport.zoom >= MAX_ZOOM;
   document.querySelector('#zoom-value').textContent = Math.round(viewport.zoom * 100) + '%';
 }
 function setPanning(panning) {
@@ -53,9 +56,15 @@ function setPanning(panning) {
   if (ready && panning) showNotice(config.labels.panHint);
   syncTextTargets(activeStrokes());
 }
-function changeZoom(zoom) {
-  if (!ready || current || saving || cropping || viewport.drag) return;
+function changeZoom(zoom, anchor) {
+  if (!ready || current || textDrag || saving || cropping || viewport.drag) return;
+  const before = anchor ? point(anchor) : null;
   viewport.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
+  fit();
+  if (!before) return;
+  const after = point(anchor);
+  viewport.x += (after.x - before.x) * viewport.scale;
+  viewport.y += (after.y - before.y) * viewport.scale;
   fit();
 }
 function resetViewport() {
@@ -79,6 +88,15 @@ widthSlider?.addEventListener('input', () => {
 zoomOut?.addEventListener('click', () => changeZoom(viewport.zoom - ZOOM_STEP));
 zoomIn?.addEventListener('click', () => changeZoom(viewport.zoom + ZOOM_STEP));
 fitButton?.addEventListener('click', resetViewport);
+stage.addEventListener('wheel', event => {
+  if (!config.desktop || !ready || current || textDrag || saving || cropping || viewport.drag || !event.deltaY) return;
+  if (event.target instanceof Element && event.target.closest('#text-editor, button, input, [contenteditable]')) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const unit = event.deltaMode === 1 ? WHEEL_LINE_HEIGHT : event.deltaMode === 2 ? stage.clientHeight : 1;
+  const factor = Math.exp(-event.deltaY * unit * WHEEL_ZOOM_SENSITIVITY);
+  changeZoom(viewport.zoom * factor, event);
+}, { passive: false });
 panButton?.addEventListener('click', () => {
   if (!ready || current || saving) return;
   setPanning(!viewport.panning);

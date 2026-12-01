@@ -11,6 +11,8 @@ import { imageEditorMobileStyles } from './imageEditorMobileStyles';
 import { imageEditorCropControls } from './imageEditorCropControls';
 import { imageEditorCropStyles } from './imageEditorCropStyles';
 import type { ThemeMode } from '../theme/mode';
+import { imageEditorTextControls } from './imageEditorTextControls';
+import { imageEditorTextStyles } from './imageEditorTextStyles';
 
 function escapeHtml(text: string) {
   return text.replace(/[&<>"']/g, character => `&#${character.charCodeAt(0)};`);
@@ -47,12 +49,12 @@ export function imageEditorHtml(dataUrl: string, translate = defaultText, langua
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:;
   script-src ${scriptUrl ? "'self'" : "'unsafe-inline'"}; style-src 'unsafe-inline'">
 <style>${imageEditorStyles}${scriptUrl ? imageEditorDesktopStyles : ''}
-${imageEditorMobileStyles}${imageEditorCropStyles}</style></head>
+${imageEditorMobileStyles}${imageEditorCropStyles}${imageEditorTextStyles}</style></head>
 <body${scriptUrl ? ' data-browser-editor data-desktop-editor' : ' data-native-editor'}>
 ${scriptUrl ? imageEditorDesktop(label) : `<main id="stage">
 <canvas id="canvas" aria-label="${label("client.shared.imageAnnotationCanvas")}"></canvas>
-${imageEditorCropControls(label)}</main>
-${imageEditorControls(label)}`}${imageEditorDialogs(label, !!scriptUrl)}
+${imageEditorTextControls(label)}${imageEditorCropControls(label)}</main>
+${imageEditorControls(label)}`}${imageEditorDialogs(label)}
 ${scriptUrl
     ? `<script type="application/json" id="image-editor-config">${config}</script>
 <script src="${escapeHtml(scriptUrl)}"></script>`

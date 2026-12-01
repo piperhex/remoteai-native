@@ -49,25 +49,12 @@ function drawArrowHead(start, end, width) {
   drawing.lineTo(right.x, right.y);
   drawing.stroke();
 }
-function textLines(text, maxWidth) {
-  const lines = [];
-  let line = '';
-  for (const character of text) {
-    if (character === '\n' || (line && drawing.measureText(line + character).width > maxWidth)) {
-      lines.push(line);
-      line = '';
-    }
-    if (character !== '\n') line += character;
-  }
-  lines.push(line);
-  return lines;
-}
 function textLayout(stroke) {
   const fontSize = stroke.width * BRUSH_SCALE;
   drawing.font = '600 ' + fontSize + 'px system-ui, sans-serif';
   drawing.textBaseline = 'top';
-  const padding = Math.min(fontSize / 4, image.naturalWidth / 10);
-  const lines = textLines(stroke.text, image.naturalWidth - padding * 2);
+  // Only explicit line breaks split annotations; long lines expand the white canvas.
+  const lines = stroke.text.replace(/\r\n?/g, '\n').split('\n');
   const { x, y } = stroke.points[0];
   const lineHeight = fontSize * 1.25;
   const bounds = { left: x, top: y, right: x, bottom: y };

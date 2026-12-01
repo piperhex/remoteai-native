@@ -4,6 +4,7 @@ import { imageEditorViewport } from './imageEditorViewport';
 import { imageEditorBounds } from './imageEditorBounds';
 import { imageEditorHistory } from './imageEditorHistory';
 import { imageEditorText } from './imageEditorText';
+import { imageEditorTextTouch } from './imageEditorTextTouch';
 import { imageEditorCrop } from './imageEditorCrop';
 
 // Kept as a self-contained script so it runs identically in the native WebView and sandboxed iframe.
@@ -33,6 +34,7 @@ ${imageEditorDrawing}
 ${imageEditorBounds}
 ${imageEditorHistory}
 ${imageEditorText}
+${imageEditorTextTouch}
 ${imageEditorDialogScript}
 ${imageEditorViewport}
 ${imageEditorCrop}
@@ -50,13 +52,15 @@ function render() {
   if (!ready) return;
   const visibleStrokes = activeStrokes().map(textPreview);
   if (current) visibleStrokes.push(current);
-  resizeDrawingArea(textEditing ? [...visibleStrokes, textEditing.draft] : visibleStrokes);
+  resizeDrawingArea(textEditing
+    ? [...visibleStrokes.filter(stroke => stroke.id !== textEditing.draft.id), textEditing.draft] : visibleStrokes);
   drawing.clearRect(0, 0, layer.width, layer.height);
   drawing.save();
   drawing.translate(-imageBounds.left, -imageBounds.top);
   visibleStrokes.forEach(stroke => {
     if (!textEditing || stroke.id !== textEditing.draft.id) drawStroke(stroke);
   });
+  if (textEditing?.touch) drawStroke(textEditing.draft);
   drawing.restore();
   context.fillStyle = '#fff';
   context.fillRect(0, 0, canvas.width, canvas.height);
@@ -112,7 +116,7 @@ function finish(event) {
     const next = point(event);
     if (FREEHAND_TOOLS.has(current.tool)) current.points.push(next);
     else current.points = [current.points[0], next];
-    if (current.tool === 'text') openText(current);
+    if (current.tool === 'text') openInlineText(current, undefined, event.pointerType === 'touch');
     else { strokes.push(current); undone.length = 0; }
   }
   current = null;

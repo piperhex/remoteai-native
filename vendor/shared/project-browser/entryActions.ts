@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { ProjectFileTarget } from './protocol';
 import type { ProjectFile } from '../remote-chat/projectFiles';
 import type { FileSelection } from './fileSelection';
@@ -19,6 +20,7 @@ export interface BrowserHost {
   open?: (entry: ProjectFile) => Promise<void>;
   openTerminal?: (entry: ProjectFile) => void;
   download?: (target: ProjectFileTarget) => Promise<string>;
+  renderUnsupportedFile?: (path: string) => ReactNode;
 }
 
 export const normalizedPath = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '');

@@ -16,8 +16,10 @@ it.each(['zh', 'en', 'ru', 'ja'] as const)('localizes image tools and dialogs on
     expect(document.documentElement.lang).toBe(language === 'zh' ? 'zh-CN' : language);
     expect(document.querySelector('[data-tool="pen"]')?.textContent?.trim()).toBe(translator.t('client.shared.pen'));
     expect(document.querySelector('#colors')?.getAttribute('aria-label')).toBe(translator.t('client.shared.annotationColor'));
-    expect(document.querySelector(options.scriptUrl ? '#inline-text' : '#text-value')?.getAttribute('aria-label'))
+    expect(document.querySelector('#inline-text')?.getAttribute('aria-label'))
       .toBe(translator.t('client.shared.annotationText'));
+    expect(document.querySelector('#text-done')?.textContent).toBe(translator.t('client.shared.done'));
+    expect(document.querySelector('#text-cancel')?.textContent).toBe(translator.t('client.accounts.cancel'));
     expect((document.querySelector('#undo')?.getAttribute('aria-label')
       ?? document.querySelector('#undo')?.textContent)?.trim())
       .toBe(translator.t('client.projectBrowser.undo'));

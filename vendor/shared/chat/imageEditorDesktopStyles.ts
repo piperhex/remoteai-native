@@ -1,7 +1,4 @@
-import { imageEditorTextStyles } from './imageEditorTextStyles';
-
 export const imageEditorDesktopStyles = String.raw`
-${imageEditorTextStyles}
 /* Control sizes follow the host font preference, never the window dimensions. */
 body[data-desktop-editor] {
   --tool-width: 4em;

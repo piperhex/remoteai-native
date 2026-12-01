@@ -1,29 +1,9 @@
 // In-page dialogs also work in native WebViews that do not provide browser prompt/color pickers.
 // Explicit button actions work without granting form submission permission to the browser iframe.
 export const imageEditorDialogScript = String.raw`
-const textDialog = document.querySelector('#text-dialog');
-const textValue = document.querySelector('#text-value');
 const colorDialog = document.querySelector('#color-dialog');
 const colorValue = document.querySelector('#color-value');
 const channels = Array.from(document.querySelectorAll('[data-channel]'));
-let textStroke = null;
-
-function openText(stroke) {
-  if (config.desktop) { openInlineText(stroke); return; }
-  textStroke = stroke;
-  textValue.value = '';
-  textDialog.showModal();
-  textValue.focus();
-}
-document.querySelector('#text-add')?.addEventListener('click', () => {
-  const text = textValue.value.trim();
-  if (!text || !textStroke) { textValue.focus(); return; }
-  strokes.push({ ...textStroke, text });
-  undone.length = 0;
-  textDialog.close();
-  render();
-});
-textDialog?.addEventListener('close', () => { textStroke = null; });
 document.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', () => {
   document.getElementById(button.dataset.close).close();
 }));
