@@ -3,11 +3,15 @@ import { registerRootComponent } from 'expo';
 import { useFonts } from 'expo-font';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Buffer } from 'buffer';
 import { fromByteArray } from 'base64-js';
 import { NativeBrowserProvider } from '../src/browser/NativeBrowserProvider';
+import { useComposerImageAnnotations } from '../vendor/shared/chat/ImageAnnotations';
+import { ChatPhotoPicker } from '../src/chat/ChatPhotoPicker';
+import { useStyles } from '../src/chat/styles';
+import { useChatPhotos } from '../src/chat/useChatPhotos';
 import { useNativeBrowser } from '../src/browser/context';
 import { ChatFileProvider } from '../src/chat/ChatFilePreview';
 import { ChatImageContext } from '../src/chat/ChatImage';
@@ -74,6 +78,19 @@ function FixtureFooter() {
   </View>;
 }
 
+function BrowserDraft() {
+  const styles = useStyles();
+  const [draft, setDraft] = useState('请查看我圈出的内容');
+  const photos = useChatPhotos({ threadId: 'fixture', sending: false });
+  useComposerImageAnnotations({ scope: 'fixture', enabled: !photos.busy, mode: 'relay',
+    add: photos.addAnnotated, focus: () => {} });
+  if (!photos.photos.length) return null;
+  return <View style={styles.composerDock}><View style={styles.composer}>
+    <ChatPhotoPicker photos={photos} active disabled={false} />
+    <TextInput accessibilityLabel="消息" value={draft} onChangeText={setDraft} style={styles.input} />
+  </View></View>;
+}
+
 function ChatBrowserFixture() {
   const [fonts] = useFonts({ ...Ionicons.font, ...MaterialCommunityIcons.font });
   const [active, setActive] = useState(false);
@@ -91,7 +108,7 @@ function ChatBrowserFixture() {
           <ChatMarkdown text={message} />
         </ChatFileProvider>
       </ChatImagePreviewProvider></ChatImageContext.Provider>
-    </ScrollView></SafeAreaView>
+    </ScrollView><BrowserDraft /></SafeAreaView>
   </NativeBrowserProvider></DeviceMappingProvider>}</SafeAreaProvider>;
 }
 registerRootComponent(ChatBrowserFixture);

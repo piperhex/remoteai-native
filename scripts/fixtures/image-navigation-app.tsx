@@ -46,8 +46,7 @@ function Screen() {
         </ChatImagePreviewProvider>
       </ChatImageContext.Provider>
       <ChatPhotoPicker active disabled={false} photos={{ photos, busy: false, error: '', settingsRequired: false,
-        pick: async () => {}, remove: noAction, replace: noAction, restore: noAction,
-        clearSubmitted: noAction, openSettings: noAction }} />
+        remove: noAction, replace: noAction, openSettings: noAction }} />
     </ScrollView>
   </SafeAreaView>;
 }

@@ -7,6 +7,9 @@ import { modelSelectionError } from '../../../vendor/shared/conversation/modelSe
 import { t, useLanguage } from '../../i18n';
 import type { ChatController } from '../controller';
 import type { ChatConnectionProps } from '../ChatProfileMenu';
+import { ChatPhotoPicker } from '../ChatPhotoPicker';
+import { useCliImageAnnotation } from '../../../vendor/shared/cli-gui/useCliImageAnnotation';
+import { validateChatImages } from '../../../vendor/shared/remote-chat/attachments';
 import { CliMessageInput } from './CliMessageInput';
 import { ComposerActionButton } from '../ComposerActionButton';
 import { ComposerModelButton } from '../ComposerModelButton';
@@ -17,7 +20,8 @@ import { CliProject } from './CliProject';
 import { CliSettings } from './CliSettings';
 import { useCliStyles } from './styles';
 
-export function CliComposer({ host, connection, active, ready }: {
+export function CliComposer({ host, connection, active, ready, acceptBrowserAnnotation }: {
+  acceptBrowserAnnotation?: boolean;
   host: ChatController; connection: ChatConnectionProps; active: boolean; ready: boolean;
 }) {
   const { state, controller } = useCliGui()!;
@@ -30,18 +34,29 @@ export function CliComposer({ host, connection, active, ready }: {
   const scope = `${state.engine}:${state.selected?.id ?? 'draft'}`;
   useEffect(() => { setSettings(false); setFiles(false); }, [scope, active]);
   useLanguage();
+  useCliImageAnnotation(Boolean(acceptBrowserAnnotation && ready && !dictating));
   if (state.engine === 'codex') return null;
   const { engine, selected, busy } = state;
   const running = selected?.status === 'running';
   const disabled = !active || !ready || busy || dictating || Boolean(selected?.archived);
   const canSend = !disabled && !running && !selected?.permissions.length && state.catalog?.status === 'ready'
-    && state.runtime[engine]?.status === 'ready' && !modelSelectionError(models, state) && Boolean(state.draft.trim());
+    && state.runtime[engine]?.status === 'ready' && !modelSelectionError(models, state)
+    && Boolean(state.draft.trim() || state.images.length);
   const cwd = selected?.cwd ?? state.cwd;
   const submit = () => { void (running && selected
     ? controller.act({ engine, action: 'stop', id: selected.id }) : controller.send()); };
   return <View style={styles.composerDock}>
     <CliProject host={host} active={active} ready={ready} />
     <View style={styles.composer}>
+      <ChatPhotoPicker active={active} disabled={disabled} photos={{
+        photos: state.images.flatMap(image => image.url ? [{ id: image.id, uri: image.url, dataUrl: image.url }] : []),
+        remove: id => controller.editImages(controller.getSnapshot().images.filter(image => image.id !== id)),
+        replace: (photo, url) => {
+          const images = controller.getSnapshot().images.map(image => image.id === photo.id ? { ...image, url } : image);
+          validateChatImages(images.map(image => image.url ?? ''), 'relay');
+          controller.editImages(images);
+        },
+      }} />
       <View style={styles.composerField}>
         <CliMessageInput key={scope} accessibilityLabel={t('client.cliGui.message')}
           compact={false} multiline value={state.draft}
@@ -57,7 +72,7 @@ export function CliComposer({ host, connection, active, ready }: {
             <ComposerModelButton models={models} selection={{ model: state.model, effort: state.effort, access: 'read-only' }}
               compact={false} onPress={() => setSettings(true)} />
             <ComposerDictation client={host.dictation} active={active && ready && !settings}
-              disabled={disabled} visible={!state.draft && !running} onBusyChange={setDictating}
+              disabled={disabled} visible={!state.draft && !state.images.length && !running} onBusyChange={setDictating}
               onText={text => controller.edit(controller.getSnapshot().draft + text)}>
               <ComposerActionButton action={running ? 'pause' : 'send'} busy={busy}
                 disabled={running ? disabled : !canSend} onPress={submit} />

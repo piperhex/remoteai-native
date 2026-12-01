@@ -14,6 +14,7 @@ const run = promisify(execFile);
 const serial = process.env.ANDROID_SERIAL;
 assert.ok(serial, 'Set ANDROID_SERIAL to the physical test device.');
 const app = 'com.codexswitch.mobile.chatbrowsertest';
+const annotationOnly = process.argv.includes('--annotation-only');
 const imagesOnly = process.argv.includes('--images-only');
 const navigationOnly = process.argv.includes('--navigation-only');
 const downloadsOnly = process.argv.includes('--downloads-only');
@@ -99,6 +100,21 @@ try {
     await find('页面预览.html');
     if (scale === '1.3') await tap('深色模式');
     const prefix = `android-${scale === '1.3' ? 'dark' : 'light'}-font${scale}`;
+    if (annotationOnly) {
+      await tap('网页链接'); await find('Website preview'); await tap('Change page state');
+      await find('Changed page state'); await tap('设置'); await find('标注并引用');
+      await screenshot(`${prefix}-annotation-menu`);
+      await tap('标注并引用'); await find('图片标注画布'); await tap('取消');
+      await find('Changed page state'); await tap('设置'); await tap('标注并引用');
+      const canvas = await find('图片标注画布');
+      const [left, top, right, bottom] = canvas.bounds.match(/\d+/g).map(Number);
+      const point = ratio => [left + (right - left) * ratio, top + (bottom - top) * ratio].map(n => String(Math.round(n)));
+      await adb('shell', 'input', 'swipe', ...point(0.25), ...point(0.65), '450');
+      await screenshot(`${prefix}-annotation-editor`);
+      await tap('完成'); await find('编辑照片 1'); await find('请查看我圈出的内容'); await screenshot(`${prefix}-annotation-draft`);
+      assert.equal((await nodes()).filter(node => node['content-desc'] === '编辑照片 1').length, 1);
+      continue;
+    }
     if (refreshOnly) {
       await verifyBrowserRefresh({ adb, find, tap, nodes, screenshot, prefix }); continue;
     }

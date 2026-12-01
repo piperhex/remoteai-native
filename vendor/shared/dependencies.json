@@ -25,6 +25,7 @@
     "antd-mobile": "^5.41.1",
     "base64-js": "1.5.1",
     "echarts": "^6.1.0",
+    "html2canvas": "^1.4.1",
     "katex": "^0.16.47",
     "linkify-it": "^5.0.0",
     "lowlight": "^3.3.0",

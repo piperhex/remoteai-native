@@ -71,6 +71,7 @@ interface Props {
   tokenSummary: boolean; closeTokenSummary: () => void;
   openAccounts?: () => void;
   deviceDesktop?: { deviceId: string; close: () => void };
+  acceptBrowserAnnotation?: boolean;
   acceptDownload?: boolean;
 }
 
@@ -122,7 +123,7 @@ function ConnectedChat(props: ConnectedProps) {
   </CliGuiProvider>;
 }
 
-function ConnectedChatContent({ session, device, devices, selected, active: pageActive, acceptDownload, chooseDevice, notification,
+function ConnectedChatContent({ session, device, devices, selected, active: pageActive, acceptDownload, acceptBrowserAnnotation, chooseDevice, notification,
   notificationHandled, tokenSummary, closeTokenSummary, openAccounts, deviceDesktop, chat }: ConnectedProps & {
   chat: ReturnType<typeof useChat>;
 }) {
@@ -247,6 +248,7 @@ function ConnectedChatContent({ session, device, devices, selected, active: page
       </View>
     </View>
     {external ? selected && <CliConversation host={controller} active={active && foreground} ready={ready}
+      acceptBrowserAnnotation={acceptBrowserAnnotation}
       swipe={{ enabled: active && !pickingDevice && !searching, ...drawerSwipe }}
       connection={{ client: controller.guiAccounts, deviceName: device?.name,
         chooseDevice: () => setPickingDevice(true) }} /> : <>
@@ -293,6 +295,8 @@ function ConnectedChatContent({ session, device, devices, selected, active: page
     <ChatComposer suggestions={remotePromptSuggestion(state, controller.suggestNextPrompt, {
       scope: JSON.stringify([session.baseUrl, session.email, device?.deviceId]), storage: Storage,
     })}
+      browserAnnotationMode={acceptBrowserAnnotation && selected && !external && !state.selectedArchived
+        ? state.mode : undefined}
       downloadAttachmentMode={acceptDownload && selected && !state.selectedArchived ? state.mode : undefined}
       loadComputers={controller.loadRemoteComputers}
       sshProfiles={controller.guiTools.terminal.ssh.profiles}

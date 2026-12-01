@@ -3,10 +3,12 @@ import { getInterfaceLanguage } from "../localization/interfaceLanguage";
 import { translateMessage } from '../localization/messages';
 import type { MessageKey } from '@remoteai/i18n';
 const descriptions: Readonly<Record<string, MessageKey>> = {
-  "codex-switch-chrome": "client.skills.codex-switch-chrome",
   // Keep the published translation key and old name compatible with older hosts.
+  "remoteai-chrome": "client.skills.codex-switch-chrome",
+  "codex-switch-chrome": "client.skills.codex-switch-chrome",
   "remoteai-computer-use": "client.skills.codex-switch-computer-use",
   "codex-switch-computer-use": "client.skills.codex-switch-computer-use",
+  "remoteai-remote-command": "client.skills.codex-switch-remote-command",
   "codex-switch-remote-command": "client.skills.codex-switch-remote-command"
 };
 function builtInSkillDescription(name: string, language: Parameters<typeof translateMessage>[0]) {

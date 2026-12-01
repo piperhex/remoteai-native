@@ -28,7 +28,8 @@ function measureOverflow(bar: HTMLDivElement, viewport: HTMLDivElement, reserveA
   return { ...result, hiddenPaths: result.hiddenIds };
 }
 
-export function useTabOverflow(tabs: { path: string }[], activePath?: string, reserveActionSpace = false) {
+export function useTabOverflow(tabs: { path: string }[], activePath?: string, reserveActionSpace = false,
+  suspendReveal = false) {
   const bar = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<OverflowState>({ overflowing: false, hiddenPaths: [], clippedLeft: false });
@@ -41,13 +42,13 @@ export function useTabOverflow(tabs: { path: string }[], activePath?: string, re
       setState(previous => previous.overflowing === next.overflowing && previous.clippedLeft === next.clippedLeft
         && JSON.stringify(previous.hiddenPaths) === JSON.stringify(next.hiddenPaths) ? previous : next);
     };
-    const resize = () => { revealTab(strip); measure(); };
+    const resize = () => { if (!suspendReveal) revealTab(strip); measure(); };
     resize();
     const observer = new ResizeObserver(resize);
     [container, strip, ...strip.children].forEach(element => observer.observe(element));
     strip.addEventListener('scroll', measure, { passive: true });
     return () => { observer.disconnect(); strip.removeEventListener('scroll', measure); };
-  }, [paths, activePath, reserveActionSpace]);
+  }, [paths, activePath, reserveActionSpace, suspendReveal]);
   const reveal = (path: string) => { if (viewport.current) revealTab(viewport.current, path); };
   return { bar, viewport, reveal, ...state };
 }

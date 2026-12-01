@@ -3,6 +3,7 @@ import type { CliCatalog, CliChange, CliHistory, CliRequest, CliRuntimeStatus, C
   CliTransport, ExternalEngine, GuiEngine } from './types';
 import { modelSelectionError, resolveModelSelection } from '../conversation/modelSelection';
 import { cliPickerModels, cliRequestEffort } from './modelSelection';
+import { validateChatImages } from '../remote-chat/attachments';
 import type { DraftImage } from '../chat/draftImages';
 import { CliListDirectory } from './directory';
 import { boundedCliHistory, mergeEntries, refreshCliHistory, sameHistory } from './historyWindow';
@@ -88,6 +89,11 @@ export class CliController {
   }
   edit = (draft: string) => { this.patch({ draft }); this.saveDraft(); };
   editImages = (images: DraftImage[]) => { this.patch({ images }); this.saveDraft(); };
+  addAnnotatedImage = (url: string) => {
+    const images = [...this.state.images, { id: this.createMessageId(), name: 'annotation.jpg', url }];
+    validateChatImages(images.map(image => image.url ?? ''), 'relay');
+    this.editImages(images);
+  };
   loadImage = async (id: string, source: string) => {
     const engine = this.state.engine;
     if (engine === 'codex') throw new Error('client.cliGui.invalidRequest');

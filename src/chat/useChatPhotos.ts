@@ -1,3 +1,4 @@
+import { randomUUID } from 'expo-crypto';
 import { t } from '../i18n';
 import { ImagePolicyError } from '../../vendor/shared/remote-chat/compressImage';
 import { validateChatImages } from '../../vendor/shared/remote-chat/attachments';
@@ -78,6 +79,13 @@ export function useChatPhotos({ threadId, sending }: { threadId: string | null; 
     finally { finish(); }
   };
 
+  const addAnnotated = (dataUrl: string) => {
+    if (sending || picking.current) throw new Error('Photo unavailable');
+    validateChatImages([dataUrl]);
+    const photo = { id: randomUUID(), uri: dataUrl, dataUrl };
+    validatePhotos([...photos, photo]);
+    setPhotos(existing => [...existing, photo]);
+  };
   const remove = (id: string) => setPhotos((current) => current.filter((photo) => photo.id !== id));
   const replace = (original: ChatPhoto, dataUrl: string) => {
     if (sending || picking.current || !photos.includes(original)) throw new Error('photo-unavailable');
@@ -96,5 +104,5 @@ export function useChatPhotos({ threadId, sending }: { threadId: string | null; 
   const restore = (images: string[]) => setPhotos(images.map((dataUrl, index) => ({
     id: `queued-${index}`, uri: dataUrl, dataUrl,
   })));
-  return { photos, busy, error, settingsRequired, pick, remove, replace, restore, clearSubmitted, openSettings };
+  return { photos, addAnnotated, busy, error, settingsRequired, pick, remove, replace, restore, clearSubmitted, openSettings };
 }

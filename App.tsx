@@ -1209,6 +1209,7 @@ function AppContent() {
     <DownloadedFileProvider owner={downloadOwner(session)}>
     <NativeBrowserProvider scope={JSON.stringify([session.baseUrl, session.email])}
       channel={lounge.controller.bookmarks} devices={devices}
+      onReferenced={() => setActivePage('chat')}
       active={activePage === 'browser'} onActiveChange={handleBrowserActiveChange}
       openDownloads={() => { setDownloadsBack('browser'); setActivePage('downloads'); }}
       footer={<BrowserBottomNavigation activePage={activePage} owner={downloadOwner(session)}
@@ -1227,6 +1228,7 @@ function AppContent() {
     chat: <ChatPage session={session} devices={devices} reportChatUnread={unreadBadge.reportChatUnread}
       deviceDesktop={activePage === 'devices' && desktopDeviceId
         ? { deviceId: desktopDeviceId, close: () => setDesktopDeviceId(undefined) } : undefined}
+      acceptBrowserAnnotation={activePage === 'browser'}
       acceptDownload={activePage === 'downloads'}
       active={activePage === 'chat' || activePage === 'token-summary'}
       openAccounts={openAccounts}

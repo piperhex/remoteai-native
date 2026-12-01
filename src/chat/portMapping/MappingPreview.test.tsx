@@ -46,6 +46,7 @@ vi.mock('../../browser/inspector/useBrowserInspector', () => ({
   browserInspectorAvailable: true,
 }));
 vi.mock('./MappingPreviewActivity', () => ({ MappingPreviewActivity: 'Activity' }));
+vi.mock('./useBrowserPhotoAnnotation', () => ({ useBrowserPhotoAnnotation: () => ({ enabled: false, editor: null }) }));
 vi.mock('./MappingBrowserToolbar', () => ({ MappingBrowserToolbar: 'Toolbar' }));
 vi.mock('./MappingBrowserSettings', () => ({ MappingBrowserSettings: 'Settings' }));
 vi.mock('../../browser/BrowserBookmarks', () => ({ BrowserBookmarks: 'Bookmarks' }));

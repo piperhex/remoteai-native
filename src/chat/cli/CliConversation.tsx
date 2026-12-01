@@ -17,8 +17,9 @@ import { CliPermissions } from './CliPermissions';
 import { CliRuntime } from './CliRuntime';
 import { useCliStyles } from './styles';
 
-export function CliConversation({ host, connection, active, ready, swipe }: {
+export function CliConversation({ host, connection, active, ready, acceptBrowserAnnotation, swipe }: {
   host: ChatController; connection: ChatConnectionProps; active: boolean; ready: boolean;
+  acceptBrowserAnnotation?: boolean;
   swipe: Omit<ComponentProps<typeof ChatDrawerSurface>, 'children'>;
 }) {
   const { state, controller } = useCliGui()!;
@@ -51,7 +52,8 @@ export function CliConversation({ host, connection, active, ready, swipe }: {
       </ChatDrawerSurface>
       {!!state.selected?.permissions.length && <CliPermissions session={state.selected}
         busy={!active || !ready || state.busy} respond={controller.act} />}
-      <CliComposer host={host} connection={connection} ready={ready} active={active} />
+      <CliComposer host={host} connection={connection} ready={ready} active={active}
+        acceptBrowserAnnotation={acceptBrowserAnnotation} />
     </>}
   </>;
 }

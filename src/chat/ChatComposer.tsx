@@ -1,6 +1,7 @@
 import { displayError } from '../i18n/index';
 import { useComposerSuggestion } from '../../vendor/shared/chat/useComposerSuggestion';
 import { useComposerFileReferences } from '../../vendor/shared/chat/ChatFileReferences';
+import { useComposerImageAnnotations } from '../../vendor/shared/chat/ImageAnnotations';
 import { useDownloadedFileReceiver } from '../../vendor/shared/chat/DownloadedFileContext';
 import type { ConnectionMode } from '../../vendor/shared/remote-chat/protocol';
 import { ComposerSuggestion } from './ComposerSuggestion';
@@ -82,6 +83,7 @@ interface Props {
   threadId: string | null;
   draftScope?: string | null;
   active: boolean;
+  browserAnnotationMode?: ConnectionMode;
   downloadAttachmentMode?: ConnectionMode;
   ready: boolean;
   sending: boolean;
@@ -103,7 +105,7 @@ export function ChatComposer({ loadComputers, sshProfiles, dictation, projectPic
   settingsBusy, settingsError,
   updateSettings, refreshModels,
   readUsage, readConversationMetrics, usageActive, tokenUsage, contextSettings, connection, queue, goals, goal, goalBusy,
-  threadId, draftScope = threadId, active, downloadAttachmentMode, ready, sending, running, upload,
+  threadId, draftScope = threadId, active, browserAnnotationMode, downloadAttachmentMode, ready, sending, running, upload,
   reconnecting = false, interrupted = false, send, interrupt,
   catalog, cwd, compactReason, compacting, compact, loadCatalog, loadFiles, loadConversations }: Props) {
   const styles = useStyles();
@@ -163,6 +165,9 @@ export function ChatComposer({ loadComputers, sshProfiles, dictation, projectPic
     enabled: active && !disabled && !attachmentBusy && !goalMode.enabled, add: attachments.add,
     addQuote: quote => quoteDraft?.add({ ...quote, role: 'tool' }) ?? false,
     focus: () => menu.input.current?.focus() });
+  useComposerImageAnnotations({ scope: JSON.stringify([draftScope, cwd]), mode: browserAnnotationMode,
+    enabled: !!browserAnnotationMode && !disabled && !attachmentBusy && !dictationBusy && !goalMode.enabled,
+    add: photos.addAnnotated, focus: () => menu.input.current?.focus() });
   useDownloadedFileReceiver({ scope: JSON.stringify([draftScope, cwd]), add: attachments.addDownloadedFile,
     mode: !disabled && !attachmentBusy && !dictationBusy && !goalMode.enabled ? downloadAttachmentMode : undefined });
   const cannotSend = disabled || attachmentBusy || goalBusy || (goalMode.enabled && running)

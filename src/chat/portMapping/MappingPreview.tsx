@@ -6,6 +6,7 @@ import { WebView, type WebViewProps } from 'react-native-webview';
 import { useDeviceMappings } from '../../../vendor/shared/port-mapping/deviceRegistry';
 import { useLanguage } from '../../i18n';
 import { useStyles } from '../styles';
+import { useBrowserPhotoAnnotation } from './useBrowserPhotoAnnotation';
 import { MappingBrowserToolbar } from './MappingBrowserToolbar';
 import { MappingBrowserSettings } from './MappingBrowserSettings';
 import { useMappingBrowserStyles } from './mappingBrowserStyles';
@@ -41,7 +42,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
   visible = true, onNavigate, close, devices = [],
   tabCount = 1, newTab = () => {}, manageTabs = () => {}, onPreview, desktop = false, onDesktopChange = () => {},
   fullscreen = false, onFullscreenChange = () => {}, suspended = false, inspector, onInspectorObscuredChange,
-  onDownload, pageDownloads, openDownloads }: {
+  onDownload, pageDownloads, openDownloads, onReferenced }: {
   port?: number; trustScope?: string; initialUrl?: string; request?: { url: string }; visible?: boolean;
   resource?: NativeBrowserResource; onRequestHandled?: (request: { url: string }) => void;
   onNavigate?: (url: string, title: string) => void; close: () => void;
@@ -52,6 +53,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
   inspector?: BrowserInspectorControls; onInspectorObscuredChange?: (obscured: boolean) => void;
   onDownload?: (request: BrowserDownloadRequest) => void;
   pageDownloads?: PageDownloadHandlers;
+  onReferenced?: () => void;
   openDownloads?: () => void;
 }) {
   const styles = useStyles();
@@ -74,10 +76,11 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
   const [toolbar, setToolbar] = useState({ height: 0, width: 0 });
   const [previewHeight, setPreviewHeight] = useState(0);
   const page = useRef<View>(null);
+  const annotation = useBrowserPhotoAnnotation(page, visible && !suspended ? browser.currentUrl : undefined, onReferenced);
   const cancelPageMouse = useRef<(() => void) | undefined>(undefined);
   const [mouseEnabled, setMouseEnabled] = useBrowserMousePreference();
   const canInspect = !browser.homeVisible && !browser.resourceVisible;
-  const obscured = settingsOpen || !!drawer || fullscreenMenuOpen || !!records.candidate || !!records.focus;
+  const obscured = !!annotation.editor || settingsOpen || !!drawer || fullscreenMenuOpen || !!records.candidate || !!records.focus;
   const capturing = useRef(false);
   const snapshotThen = async (action: () => void) => {
     if (capturing.current) return;
@@ -216,7 +219,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
       </BrowserMousePanel>
     </View>
     {settingsOpen && <MappingBrowserSettings top={toolbar.height} width={toolbar.width} height={previewHeight}
-      url={browser.currentUrl} title={browser.title}
+      annotate={annotation.enabled ? annotation.open : undefined} url={browser.currentUrl} title={browser.title}
       desktop={desktop} onDesktopChange={onDesktopChange}
       mouseEnabled={mouseEnabled} toggleMouse={() => { setMouseEnabled(!mouseEnabled); setSettingsOpen(false); }}
       inspector={browserInspectorAvailable && inspector ? { available: visible && Boolean(browser.currentUrl)
@@ -231,6 +234,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
       downloads={openDownloads && (() => { setSettingsOpen(false); openDownloads(); })}
       passwords={() => { setSettingsOpen(false); setDrawer('passwords'); }}
       dismiss={() => setSettingsOpen(false)} reload={() => browser.navigate('reload')} />}
+    {annotation.editor}
     {fullscreen && <BrowserFullscreenExit open={fullscreenMenuOpen} setOpen={setFullscreenMenuOpen}
       exit={() => onFullscreenChange(false)} />}
     {drawer === 'bookmarks' && <BrowserBookmarks currentUrl={browser.currentUrl} currentTitle={browser.title}

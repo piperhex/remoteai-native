@@ -13,7 +13,8 @@ import { itemUploadProgress, type UploadProgress } from '../../vendor/shared/rem
 import { ComposerUploadProgress } from './ComposerUploadProgress';
 
 interface Props {
-  photos: ReturnType<typeof useChatPhotos>; disabled: boolean; active: boolean;
+  photos: Pick<ReturnType<typeof useChatPhotos>, 'photos' | 'remove' | 'replace'> &
+    Partial<Pick<ReturnType<typeof useChatPhotos>, 'busy' | 'error' | 'settingsRequired' | 'openSettings'>>; disabled: boolean; active: boolean;
   upload?: UploadProgress; reconnecting?: boolean;
 }
 

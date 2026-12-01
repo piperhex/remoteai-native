@@ -8,10 +8,11 @@ import { randomUUID } from 'expo-crypto';
 import { useCurrentBookmark } from '../../../vendor/shared/browser/bookmarks/useCurrentBookmark';
 import { bookmarkStatusKeys } from '../../../vendor/shared/browser/bookmarks/status';
 
-export function MappingBrowserSettings({ top, width, height, dismiss, reload, bookmarks, mappings, search, history,
+export function MappingBrowserSettings({ top, width, height, dismiss, annotate, reload, bookmarks, mappings, search, history,
   passwords, downloads, external, url, title,
   desktop, onDesktopChange, mouseEnabled, toggleMouse, fullscreen, inspector }: {
   top: number; width: number; height: number; dismiss: () => void; reload: () => void; bookmarks: () => void;
+  annotate?: () => void;
   mappings: () => void; search: () => void;
   history: () => void; passwords: () => void;
   downloads?: () => void;
@@ -33,6 +34,12 @@ export function MappingBrowserSettings({ top, width, height, dismiss, reload, bo
     <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={dismiss} />
     <ScrollView accessibilityRole="menu" accessibilityLabel={t('client.app.settings')}
       style={[styles.menu, { top, maxHeight, minWidth: Math.min(220, maxWidth), maxWidth }]}>
+      <Pressable accessibilityRole="menuitem" accessibilityLabel={text('market.browserAnnotateAndReference')}
+        disabled={!annotate} accessibilityState={{ disabled: !annotate }} onPress={() => { dismiss(); annotate?.(); }}
+        style={({ pressed }) => [styles.menuItem, !annotate && styles.disabled, pressed && styles.pressed]}>
+        <Ionicons name="pencil-outline" size={21} color={color('#17211b', 'ink')} />
+        <Text style={styles.menuText}>{text('market.browserAnnotateAndReference')}</Text>
+      </Pressable>
       <Pressable accessibilityRole="menuitem" accessibilityLabel={text('market.browserReload')}
         disabled={!url} accessibilityState={{ disabled: !url }} onPress={() => { dismiss(); reload(); }}
         style={({ pressed }) => [styles.menuItem, !url && styles.disabled, pressed && styles.pressed]}>
