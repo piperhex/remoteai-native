@@ -3,7 +3,7 @@
   "revision": "2ac74c2010e00b3975f1b030761c186f4b1ccc0c",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "74013957b1ff44745ebb8bc75d181ff1118897f9"
+    "revision": "cc9e3998fa6b6ea8078261df6ace1db25bdb6b93"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.56/remoteai-i18n-0.1.56.tgz",
   "files": {
@@ -134,6 +134,7 @@
     "shared/browser/searchEngine.ts": "6f3d67eabc3cb333ca29447b9e96c10f8740c58dd00ce9f357ac2194e6291bd4",
     "shared/browser/siteMode.ts": "f3a8bde3b6066ec266fa8191ab3a4976c164696eabc915b7001d49cc7072be62",
     "shared/browser/useMobileBrowserRenderers.ts": "fca1b769e5811c611f6216fd33228c95e71104358b0cafbe7a6295b186fb4efe",
+    "shared/browser/useTabAnnotationRequest.ts": "d4907a9aa09d31121f0412764e051edd13786f2a2aea90a615567c31e4047dab",
     "shared/browser/data/passwordFocus.ts": "61f2804b7c6c8d88f34012877f359d3448bb182a59cdb33243fe25c30a20a58e",
     "shared/browser/searchPreference.ts": "e735f5fd02aa753eaa37018d75d3baeb6fcdb0ba6e84c2535af4e2b5b2c8e4da",
     "shared/browser/useSearchEngine.ts": "2cafdc9368d73008726547fa3b2e8e455d8e0a9352f6f5dcfb004071e3d74904",

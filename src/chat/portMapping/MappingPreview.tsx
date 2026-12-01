@@ -6,6 +6,7 @@ import { WebView, type WebViewProps } from 'react-native-webview';
 import { useDeviceMappings } from '../../../vendor/shared/port-mapping/deviceRegistry';
 import { useLanguage } from '../../i18n';
 import { useStyles } from '../styles';
+import { useCaptureSelectedTab, type TabAnnotationRequest } from '../../../vendor/shared/browser/useTabAnnotationRequest';
 import { useBrowserPhotoAnnotation } from './useBrowserPhotoAnnotation';
 import { MappingBrowserToolbar } from './MappingBrowserToolbar';
 import { MappingBrowserSettings } from './MappingBrowserSettings';
@@ -42,7 +43,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
   visible = true, onNavigate, close, devices = [],
   tabCount = 1, newTab = () => {}, manageTabs = () => {}, onPreview, desktop = false, onDesktopChange = () => {},
   fullscreen = false, onFullscreenChange = () => {}, suspended = false, inspector, onInspectorObscuredChange,
-  onDownload, pageDownloads, openDownloads, onReferenced }: {
+  onDownload, pageDownloads, openDownloads, onReferenced, annotationRequest }: {
   port?: number; trustScope?: string; initialUrl?: string; request?: { url: string }; visible?: boolean;
   resource?: NativeBrowserResource; onRequestHandled?: (request: { url: string }) => void;
   onNavigate?: (url: string, title: string) => void; close: () => void;
@@ -53,7 +54,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
   inspector?: BrowserInspectorControls; onInspectorObscuredChange?: (obscured: boolean) => void;
   onDownload?: (request: BrowserDownloadRequest) => void;
   pageDownloads?: PageDownloadHandlers;
-  onReferenced?: () => void;
+  onReferenced?: () => void; annotationRequest?: TabAnnotationRequest;
   openDownloads?: () => void;
 }) {
   const styles = useStyles();
@@ -77,6 +78,8 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
   const [previewHeight, setPreviewHeight] = useState(0);
   const page = useRef<View>(null);
   const annotation = useBrowserPhotoAnnotation(page, visible && !suspended ? browser.currentUrl : undefined, onReferenced);
+  const pageReady = browser.homeVisible || browser.resourceVisible || activity.progress === null;
+  useCaptureSelectedTab(annotationRequest, pageReady && annotation.enabled, annotation.open);
   const cancelPageMouse = useRef<(() => void) | undefined>(undefined);
   const [mouseEnabled, setMouseEnabled] = useBrowserMousePreference();
   const canInspect = !browser.homeVisible && !browser.resourceVisible;

@@ -13,7 +13,7 @@ const runtime = vi.hoisted(() => ({ cursor: 0, states: [] as unknown[],
   openURL: vi.fn(async (_url: string) => {}),
   webview: { reload: vi.fn(), goBack: vi.fn(), goForward: vi.fn(), injectJavaScript: vi.fn() } }));
 vi.mock('react', async original => ({ ...await original<typeof React>(),
-  useEffect: vi.fn(),
+  useEffect: vi.fn(), useLayoutEffect: vi.fn(),
   useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot(),
   useRef: (initial: unknown) => {
     const index = runtime.refCursor++;

@@ -5,6 +5,7 @@ import { getRandomBytes } from 'expo-crypto';
 import { BookmarkProvider } from '../../vendor/shared/browser/bookmarks/context';
 import type { BookmarkChannel } from '../../vendor/shared/browser/bookmarks/channel';
 import { useMobileBrowserRenderers } from '../../vendor/shared/browser/useMobileBrowserRenderers';
+import { useTabAnnotationRequest } from '../../vendor/shared/browser/useTabAnnotationRequest';
 import { ImageAnnotationsProvider } from '../../vendor/shared/chat/ImageAnnotations';
 import { MappingPreview } from '../chat/portMapping/MappingPreview';
 import { NativeBrowserContext } from './context';
@@ -28,13 +29,19 @@ const bookmarkStorage = {
 };
 
 /** Tab metadata outlives evicted WebViews so older pages can reopen at their last address. */
-export function NativeBrowserProvider({ scope, channel, children, devices = [], footer, active, onActiveChange,
-  openDownloads, onReferenced }: {
+interface BrowserProviderProps {
   scope: string; channel?: BookmarkChannel; children: ReactNode; devices?: readonly BrowserDevice[];
   footer?: ReactNode; active?: boolean; onActiveChange?: (active: boolean) => void;
   onReferenced?: () => void;
   openDownloads?: () => void;
-}) {
+}
+
+export function NativeBrowserProvider(props: BrowserProviderProps) {
+  return <ImageAnnotationsProvider><BrowserProviderContents {...props} /></ImageAnnotationsProvider>;
+}
+
+function BrowserProviderContents({ scope, channel, children, devices = [], footer, active, onActiveChange,
+  openDownloads, onReferenced }: BrowserProviderProps) {
   const browser = useNativeBrowserTabs(scope);
   const [requestedVisible, setVisible] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -46,6 +53,8 @@ export function NativeBrowserProvider({ scope, channel, children, devices = [], 
   }, [releaseBackground]);
   useEffect(() => { if (!visible) setFullscreen(false); }, [visible]);
   const [manager, setManager] = useState(false);
+  const selectTab = (id: string) => { Keyboard.dismiss(); browser.select(id); setManager(false); };
+  const annotation = useTabAnnotationRequest(visible && !manager ? browser.activeId : undefined, selectTab);
   const { generation, suspended, clearSiteData } = useBrowserSiteData(browser.resetPreviews);
   const [inspectorObscured, setInspectorObscured] = useState(false);
   const inspector = useBrowserInspector(browser.activeId, generation);
@@ -94,7 +103,7 @@ export function NativeBrowserProvider({ scope, channel, children, devices = [], 
   const closeAll = () => {
     Keyboard.dismiss(); browser.closeAll(); setManager(false); setFullscreen(false);
   };
-  return <ImageAnnotationsProvider><NativeBrowserContext.Provider value={context}>
+  return <NativeBrowserContext.Provider value={context}>
     <BookmarkProvider scope={scope} channel={channel} storage={bookmarkStorage} random={getRandomBytes}
       derive={deriveNativeVaultKey} keyStorage={nativeVaultKeyStorage}>
       <View style={styles.root}>
@@ -118,6 +127,7 @@ export function NativeBrowserProvider({ scope, channel, children, devices = [], 
                   <MappingPreview trustScope={scope} suspended={suspended} initialUrl={tab.url} resource={tab.resource}
                     request={tab.request} onRequestHandled={request => browser.consumeRequest(tab.id, request)}
                     onReferenced={() => { close(); onReferenced?.(); }} visible={active} devices={devices}
+                    annotationRequest={active ? annotation.request : undefined}
                     onDownload={download} pageDownloads={pageDownloads} openDownloads={openDownloads}
                     inspector={selected ? inspector : undefined} onInspectorObscuredChange={setInspectorObscured}
                     desktop={tab.desktop}
@@ -133,7 +143,7 @@ export function NativeBrowserProvider({ scope, channel, children, devices = [], 
               })}
               {visible && manager && <View style={StyleSheet.absoluteFill}>
                 <BrowserTabManager tabs={browser.tabs} activeId={browser.activeId} add={add} remove={remove}
-                  closeAll={closeAll} select={id => { Keyboard.dismiss(); browser.select(id); setManager(false); }}
+                  closeAll={closeAll} select={selectTab} annotate={annotation.annotate}
                   close={() => setManager(false)} />
               </View>}
             </BrowserInspectorDock>
@@ -142,7 +152,7 @@ export function NativeBrowserProvider({ scope, channel, children, devices = [], 
         <View style={visible && fullscreen ? styles.footerHidden : undefined}>{footer}</View>
       </View>
     </BookmarkProvider>
-  </NativeBrowserContext.Provider></ImageAnnotationsProvider>;
+  </NativeBrowserContext.Provider>;
 }
 const styles = StyleSheet.create({
   root: { flex: 1 },

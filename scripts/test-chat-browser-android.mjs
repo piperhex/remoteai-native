@@ -105,7 +105,14 @@ try {
       await find('Changed page state'); await tap('设置'); await find('标注并引用');
       await screenshot(`${prefix}-annotation-menu`);
       await tap('标注并引用'); await find('图片标注画布'); await tap('取消');
-      await find('Changed page state'); await tap('设置'); await tap('标注并引用');
+      await find('Changed page state'); await tap('新标签页'); await tap('管理标签页（3）');
+      await tap('Website preview', 0, true);
+      const menuNodes = await nodes();
+      const closeIndex = menuNodes.findIndex(node => node['content-desc'] === '关闭');
+      const annotateIndex = menuNodes.findIndex(node => node['content-desc'] === '标注并引用');
+      assert.ok(closeIndex >= 0 && annotateIndex > closeIndex);
+      await screenshot(`${prefix}-tab-menu`);
+      await tap('标注并引用');
       const canvas = await find('图片标注画布');
       const [left, top, right, bottom] = canvas.bounds.match(/\d+/g).map(Number);
       const point = ratio => [left + (right - left) * ratio, top + (bottom - top) * ratio].map(n => String(Math.round(n)));
