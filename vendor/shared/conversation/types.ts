@@ -277,6 +277,7 @@ export type Request =
   | { operation: "rename"; threadId: string; name: string }
   | { operation: "generateTitle"; threadId: string; prompt: string;
       settings: import('../chat/titleSettings').TitleSettings }
+  | { operation: "retryCapacity"; threadId: string; turnId: string; retryAtMs: number }
   | { operation: "interrupt"; threadId: string; turnId: string };
 
 export interface MessageInput {

@@ -16,6 +16,7 @@ export interface DownloadBackend {
   remove(id: string): Promise<void>;
   transfer(options: DownloadTransfer): Promise<void>;
   save(task: DownloadTask): Promise<boolean>;
+  icon?(id: string): Promise<string | null>;
   refresh?(active: string[]): Promise<DownloadSnapshot>;
   claim?(id: string): Promise<boolean>;
   release?(id: string): Promise<void>;

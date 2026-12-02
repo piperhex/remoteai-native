@@ -2,13 +2,16 @@ import { uiText } from "../localization/uiText";
 export interface RequestError {
   message: string;
   additionalDetails?: string | null;
+  retryAtMs?: number;
+  codexErrorInfo?: unknown;
 }
 
 export const MODEL_CAPACITY_MESSAGE = "Selected model is at capacity. Please try a different model.";
 
 export function isModelCapacityError(error?: RequestError | null): boolean {
-  return [error?.message, error?.additionalDetails].some((text) =>
-    typeof text === "string" && /\bselected\s+model\s+is\s+at\s+capacity\b/i.test(text));
+  return error?.retryAtMs !== undefined || error?.codexErrorInfo === "serverOverloaded"
+    || [error?.message, error?.additionalDetails].some((text) => typeof text === "string"
+      && /\b(?:selected\s+model\s+is\s+at\s+capacity|our servers are currently overloaded)\b/i.test(text));
 }
 
 function redactCredentials(text: string): string {

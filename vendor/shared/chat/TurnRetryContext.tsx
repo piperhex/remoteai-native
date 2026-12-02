@@ -12,7 +12,7 @@ export function TurnRetryProvider({ target, disabled, onRetry, releasedQueueItem
   onRetry: (target: TurnRetryTarget) => Promise<TurnRetrySubmission>; children: ReactNode;
   releasedQueueItemIds?: readonly string[];
 }) {
-  const key = target ? JSON.stringify([target.threadId, target.turnId]) : '';
+  const key = target ? JSON.stringify([target.threadId, target.turnId, target.retryAtMs]) : '';
   const inFlight = useRef('');
   const [pendingKey, setPendingKey] = useState('');
   const [submitted, setSubmitted] = useState<SubmittedRetry>();

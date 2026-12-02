@@ -1,6 +1,7 @@
 export interface BrowserExtension {
   id: string; name: string; enabled: boolean; pinned: boolean;
-  version?: string; icon?: string; popup: boolean; sidePanel?: boolean; permissions?: string[];
+  version?: string; icon?: string; popup: boolean; popupUrl?: string; sidePanel?: boolean; optionsUrl?: string;
+  permissions?: string[];
   market?: { id: string; sha256: string };
 }
 export interface ChromeExtension {
@@ -8,8 +9,10 @@ export interface ChromeExtension {
 }
 export type AssistantTarget = 'chrome' | 'agentHub' | 'standalone';
 export interface AssistantPreferences { order: AssistantTarget[] }
-export type PanelCommand = { action: 'open'; extension?: string }
-  | { action: 'close' | 'reload' | 'capture' }
+export type PanelOpen = { action: 'open'; extension?: string; optionsUrl?: string; popupUrl?: string;
+  tabId?: string; viewerSession?: string };
+export type PanelCommand = PanelOpen
+  | { action: 'close' | 'reload' | 'capture' | 'measure' }
   | { action: 'activity'; active: boolean }
   | { action: 'resize'; width: number; height: number }
   | { action: 'click'; x: number; y: number }
@@ -17,6 +20,7 @@ export type PanelCommand = { action: 'open'; extension?: string }
   | { action: 'key'; key: string }
   | { action: 'scroll'; x: number; y: number; delta: number };
 export type ExtensionRequest = { action: 'list' | 'discover' }
+  | { action: 'actions'; tabId: string; id?: string }
   | { action: 'preferences'; preferences?: AssistantPreferences }
   | { action: 'panel'; session: string; command: PanelCommand }
   | { action: 'install'; path: string }

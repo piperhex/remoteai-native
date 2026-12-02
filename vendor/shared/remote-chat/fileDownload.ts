@@ -3,7 +3,7 @@ import type { ConnectionMode } from './protocol';
 
 export const FILE_CHUNK_BYTES = 256 * 1024;
 export type DocumentPreviewKind = 'pdf' | 'html';
-export interface FileInfo { id: string; size: number; name: string; mimeType: string; revision?: string }
+export interface FileInfo { id: string; size: number; name: string; mimeType: string; revision?: string; icon?: string }
 export interface FileRead { threadId: string; id: string; offset: number; length: number; preview?: DocumentPreviewKind }
 export interface FileChunk { offset: number; data: string }
 export type FileRequest =

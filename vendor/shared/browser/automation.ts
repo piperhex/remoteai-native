@@ -14,6 +14,7 @@ export type BrowserCommand = { action: 'extensions'; request: import('./extensio
 export interface BrowserRequest { threadId: string; tabId?: string; command: BrowserCommand }
 export interface BrowserReply {
   panelActivity?: boolean;
+  popupSize?: { width: number; height: number } | null;
   preferences?: import('./extensions/model').AssistantPreferences;
   transfer?: { token: string; size?: number; data?: string };
   supported?: boolean; entries?: import('./extensions/model').BrowserExtension[];
@@ -33,10 +34,26 @@ export interface BrowserClient {
   subscribe: (callback: (event: BrowserEvent) => void) => Promise<() => void>;
 }
 export type BrowserEvent = { type: 'opened'; tab: ManagedBrowserTab }
+  | { type: 'extensionOptions'; session: string; extension: string; url: string }
+  | { type: 'extensionOptionsLocation'; session: string; url: string; title?: string }
+  | { type: 'extensionPopupClosed'; session: string }
   | { type: 'title'; threadId: string; tabId: string; url: string; title: string }
   | { type: 'loading'; threadId: string; tabId: string; loading: boolean }
   | { type: 'closed'; threadId: string; tabId: string };
 export function browserEvent(event: { method: string; params: object }): BrowserEvent | undefined {
+  if (event.method === 'browser/extensionPopupClosed') {
+    const { session } = event.params as Record<string, unknown>;
+    return typeof session === 'string' ? { type: 'extensionPopupClosed', session } : undefined;
+  }
+  if (event.method === 'browser/extensionOptions' || event.method === 'browser/extensionOptionsLocation') {
+    const { session, extension, url, title } = event.params as Record<string, unknown>;
+    if (typeof session !== 'string' || typeof url !== 'string') return;
+    if (event.method === 'browser/extensionOptionsLocation') return {
+      type: 'extensionOptionsLocation', session, url, title: typeof title === 'string' ? title : undefined,
+    };
+    if (typeof extension === 'string') return { type: 'extensionOptions', session, extension, url };
+    return;
+  }
   if (event.method === 'browser/title') {
     const p = event.params as { threadId?: unknown; tabId?: unknown; url?: unknown; title?: unknown };
     if (typeof p.threadId === 'string' && typeof p.tabId === 'string'

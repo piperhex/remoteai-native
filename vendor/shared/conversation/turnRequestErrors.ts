@@ -99,13 +99,17 @@ export function isRequestErrorVisible(turn: Turn, record: TurnRequestError): boo
   if (turn.status !== "inProgress" || record.recovered) return false;
   const latest = turn.requestErrors?.at(-1);
   if (latest && latest.id !== record.id) return false;
+  // An outstanding command can finish while Codex is sleeping. New model output still proves recovery.
+  const waiting = (record.error?.retryAtMs ?? 0) > Date.now();
+  const provesRecovery = (item: Item) => !waiting || ['agentMessage', 'reasoning', 'plan'].includes(item.type);
   // Empty reasoning/message placeholders do not mean a request has recovered.
   const position = requestErrorPosition(turn, record);
   const anchor = turn.items[position - 1];
-  if (record.anchorOutputLength !== undefined && anchor?.id === record.afterItemId
+  if (record.anchorOutputLength !== undefined && anchor?.id === record.afterItemId && provesRecovery(anchor)
     && (streamedOutputLength(anchor) ?? 0) > record.anchorOutputLength) return false;
   return !turn.items.slice(position)
-    .some(item => item.type !== "userMessage" && item.type !== "modelChange" && hasVisibleProcessContent(item));
+    .some(item => item.type !== "userMessage" && item.type !== "modelChange"
+      && provesRecovery(item) && hasVisibleProcessContent(item));
 }
 
 /** A partial history window may omit the activity that proved the last retry recovered. */

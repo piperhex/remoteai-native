@@ -1,6 +1,7 @@
 import type { Turn } from '../conversation/types';
+import { visibleTurnRequestErrors } from '../conversation/turnRequestErrors';
 
-export interface TurnRetryTarget { threadId: string; turnId: string }
+export interface TurnRetryTarget { threadId: string; turnId: string; retryAtMs?: number }
 
 /** Only the latest terminal error can continue the current conversation. */
 export function failedTurnTarget(threadId: string | undefined, turns: Turn[] = []): TurnRetryTarget | null {
@@ -11,5 +12,14 @@ export function failedTurnTarget(threadId: string | undefined, turns: Turn[] = [
 }
 
 export function sameRetryTarget(left: TurnRetryTarget | null, right: TurnRetryTarget): boolean {
-  return left?.threadId === right.threadId && left.turnId === right.turnId;
+  return left?.threadId === right.threadId && left.turnId === right.turnId && left.retryAtMs === right.retryAtMs;
+}
+
+export function retryableTurnTarget(threadId: string | undefined, turns: Turn[] = []): TurnRetryTarget | null {
+  const turn = turns.at(-1);
+  if (!threadId || turn?.status !== 'inProgress') return failedTurnTarget(threadId, turns);
+  if (!(turn.requestErrors?.at(-1)?.error?.retryAtMs || turn.retryError?.retryAtMs)) return null;
+  const record = visibleTurnRequestErrors(turn).at(-1);
+  const retryAtMs = record?.error?.retryAtMs;
+  return record?.willRetry && retryAtMs && retryAtMs > Date.now() ? { threadId, turnId: turn.id, retryAtMs } : null;
 }

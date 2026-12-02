@@ -17,6 +17,7 @@ export interface DownloadTask {
     | 'paused' | 'completed' | 'failed';
   received: number; size: number; createdAt: number; completedAt?: number; message: string;
   revision?: string; mimeType?: string; bytesPerSecond?: number;
+  icon?: string;
   protocol?: 'bulk' | 'legacy';
   manifest?: import('../remote-chat/downloadManifest').DownloadManifest;
   checkpoint?: import('../remote-chat/downloadManifest').DownloadCheckpoint;

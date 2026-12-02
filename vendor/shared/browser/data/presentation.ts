@@ -4,6 +4,7 @@ import type { DataStatus } from './store';
 import type { TimeRange } from './model';
 
 export const dataPageTitleKeys = {
+  bookmarks: 'market.bookmarkManage',
   history: 'market.browserHistory',
   passwords: 'market.browserPasswords',
 } as const satisfies Record<BrowserDataPageKind, MarketKey>;

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { TurnRetryProvider, type TurnRetrySubmission } from '../chat/TurnRetryContext';
-import { failedTurnTarget, sameRetryTarget, type TurnRetryTarget } from '../chat/turnRetry';
+import { retryableTurnTarget, sameRetryTarget, type TurnRetryTarget } from '../chat/turnRetry';
 import { CONTINUE_MESSAGE } from './composerAction';
 import type { ChatController } from './client/controller';
 import type { ChatState } from './client/types';
@@ -8,7 +8,7 @@ import type { ChatState } from './client/types';
 export function chatRetryState(state: ChatState) {
   const threadId = state.selected?.id;
   return {
-    target: failedTurnTarget(threadId, state.selected?.turns),
+    target: retryableTurnTarget(threadId, state.selected?.turns),
     releasedQueueItemIds: state.queue.cancelledIds ?? [],
     disabled: !state.ready || state.sending || state.settingsBusy || state.selectedArchived
       || state.queueBusy || Boolean(state.workspaceBusy || state.threadActionBusy || state.desktopOnly)
@@ -16,11 +16,16 @@ export function chatRetryState(state: ChatState) {
   };
 }
 
-export async function retryChat(controller: Pick<ChatController, 'snapshot' | 'send'>,
+type RetryController = Pick<ChatController, 'snapshot' | 'send'> & Partial<Pick<ChatController, 'retryCapacity'>>;
+
+export async function retryChat(controller: RetryController,
   target: TurnRetryTarget): Promise<TurnRetrySubmission> {
   const state = controller.snapshot();
   const current = chatRetryState(state);
   if (current.disabled || !sameRetryTarget(current.target, target)) return false;
+  if (target.retryAtMs !== undefined) {
+    return controller.retryCapacity?.(target.threadId, target.turnId, target.retryAtMs) ?? false;
+  }
   let queueItemId: string | undefined;
   const sent = await controller.send({ text: CONTINUE_MESSAGE, access: state.settings.access },
     id => { queueItemId = id; });

@@ -1,4 +1,5 @@
 import { downloadBackend } from './backend';
+import { downloadIconUrl } from './fileIcon';
 import { DownloadCancelled, transferFileChunks, validateFileInfo }
   from '../remote-chat/fileDownload';
 import type { DownloadClient } from '../remote-chat/downloads';
@@ -29,7 +30,7 @@ export async function transferDownload({ task, client, signal, update, mode }: O
   try {
     validateFileInfo(info, mode?.(), client.checkSize);
     checkCancelled(signal);
-    task = { ...task, preparation: undefined };
+    task = { ...task, preparation: undefined, icon: downloadIconUrl(info.icon) };
     await client.bulk?.prepare?.(signal);
     if (client.bulk?.available()) {
       await transferBulkDownload({ task: { ...task, name: info.name, size: info.size, mimeType: info.mimeType },
