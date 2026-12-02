@@ -34,6 +34,7 @@ export function useRemoteTerminalLauncher(options: Parameters<typeof useRemoteTe
   const toggle = () => { if (open) hide(); else show(); };
   const retry = () => {
     if (view?.directory !== undefined) panel.addInDirectory(view.directory, view.npmScript);
+    else if (panel.open && !panel.tabs.length) panel.add();
     else panel.toggle();
   };
   return { ...panel, opened: Boolean(view), anyOpened: views.size > 0,

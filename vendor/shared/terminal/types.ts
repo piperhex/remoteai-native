@@ -1,8 +1,10 @@
 import type { SshApi } from './ssh';
 
 export interface TerminalSize { cols: number; rows: number }
+export interface TerminalViewport { id: string; size: TerminalSize }
 export interface TerminalInfo {
   id: string; cwd: string; shell: string; projectCwd?: string; ssh?: import('./ssh').SshRemote;
+  sharedViewport?: boolean;
   npmScript?: string; npmScriptCwd?: string; exited?: boolean;
 }
 export interface TerminalLaunchOptions { npmScript?: string }

@@ -11,8 +11,19 @@ export type AntigravityRequest =
   | { action: 'refresh' | 'delete'; id: string };
 
 export interface AntigravityTransport { request<T>(request: AntigravityRequest): Promise<T> }
+export interface AntigravityQuota {
+  name: string; window?: string | null; remainingPercent?: number | null; resetsAt?: string | null;
+}
+
+export interface AntigravityUsage {
+  models: AntigravityQuota[];
+  windows: AntigravityQuota[];
+  credits: { kind: string; amount: number }[];
+}
+
 export interface AntigravityAccount {
   id: string; email: string; plan: string; models: string[]; updatedAt: string;
+  usage?: AntigravityUsage;
 }
 export interface AntigravityLogin { loginId: string; authorizationUrl: string }
 export const localAntigravityAccounts: AntigravityTransport = {

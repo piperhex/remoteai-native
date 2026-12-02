@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type SetStateAction } from 'react';
 import type { GuiToolsClient } from './guiTools';
 import type { TerminalInfo } from '../terminal/types';
 import { terminalBelongsToProject, terminalProjectKey } from './terminalProject';
-import { useScriptTerminalRefresh } from './useScriptTerminalRefresh';
+import { useTerminalListRefresh } from './useTerminalListRefresh';
 
 const INITIAL_SIZE = { cols: 80, rows: 24 };
 export const MAX_REMOTE_TERMINALS = 8;
@@ -15,15 +15,20 @@ const restoreTab = (session: TerminalInfo, previous?: Tab): Tab => {
   return session.exited && !previous.exited ? { ...previous, exited: true } : previous;
 };
 
-/** Both phone clients discover this project's PC shells without owning their lifetime. */
+interface Scope {
+  pending: boolean; generation: number; panel: Panel;
+  listing?: { generation: number; result: Promise<TerminalInfo[]> };
+}
+
+/** Every AgentHub viewer attaches to the selected project's host-owned shells. */
 export function useRemoteTerminalPanel(options: {
   client: Pick<GuiToolsClient['terminal'], 'list' | 'open' | 'close'>; cwd: string; connected: boolean;
   errorKey?: string;
 }) {
   const { client, cwd, connected } = options;
   const project = terminalProjectKey(cwd);
-  const projects = useMemo(() => new Map<string, { pending: boolean; generation: number; panel: Panel }>(), [client]);
-  const scope = useMemo(() => {
+  const projects = useMemo(() => new Map<string, Scope>(), [client]);
+  const scope = useMemo<Scope>(() => {
     const retained = projects.get(project) ?? { pending: false, generation: 0, panel: EMPTY_PANEL };
     projects.set(project, retained);
     return retained;
@@ -32,7 +37,9 @@ export function useRemoteTerminalPanel(options: {
   const panel = scope.panel;
   const update = (change: Partial<Panel> | ((previous: Panel) => Partial<Panel>)) => {
     const current = scope.panel;
-    scope.panel = { ...current, ...(typeof change === 'function' ? change(current) : change) };
+    const patch = typeof change === 'function' ? change(current) : change;
+    if (!Object.entries(patch).some(([key, value]) => current[key as keyof Panel] !== value)) return;
+    scope.panel = { ...current, ...patch };
     render(version => version + 1);
   };
   useEffect(() => () => {
@@ -51,14 +58,20 @@ export function useRemoteTerminalPanel(options: {
     finally { scope.pending = false; if (current()) update({ busy: false }); }
   };
   // Filtering also supports PCs running the previous, unscoped list protocol.
-  const list = async () => (await client.list(cwd)).filter(session => terminalBelongsToProject(session, cwd));
-  const restore = (sessions: TerminalInfo[]) => update(previous => ({
-    tabs: sessions.map(session => restoreTab(session, previous.tabs.find(tab => tab.id === session.id))),
-    selected: sessions.some(session => session.id === previous.selected)
-      ? previous.selected : sessions.at(-1)?.id ?? '',
-  }));
-  useScriptTerminalRefresh({ scope, enabled: connected && panel.tabs.some(tab =>
-    tab.session.npmScript && !tab.exited && !tab.session.exited), refresh: async current => {
+  const list = () => {
+    if (scope.listing?.generation === scope.generation) return scope.listing.result;
+    const result = client.list(cwd).then(sessions => sessions.filter(session => terminalBelongsToProject(session, cwd)))
+      .finally(() => { if (scope.listing?.result === result) scope.listing = undefined; });
+    scope.listing = { generation: scope.generation, result };
+    return result;
+  };
+  const restore = (sessions: TerminalInfo[]) => update(previous => {
+    const tabs = sessions.map(session => restoreTab(session, previous.tabs.find(tab => tab.id === session.id)));
+    if (tabs.length === previous.tabs.length && tabs.every((tab, index) => tab === previous.tabs[index])) return {};
+    return { tabs, selected: tabs.some(tab => tab.id === previous.selected) ? previous.selected : tabs.at(-1)?.id ?? '' };
+  });
+  useTerminalListRefresh({ scope, enabled: connected && (panel.open || panel.tabs.some(tab =>
+    tab.session.npmScript && !tab.exited && !tab.session.exited)), refresh: async current => {
     if (scope.pending) return;
     const version = scope.generation;
     const sessions = await list();
@@ -100,7 +113,7 @@ export function useRemoteTerminalPanel(options: {
   const add = () => addInDirectory(cwd);
   const show = () => {
     if (scope.panel.open) return;
-    if (scope.panel.tabs.length) { update({ open: true }); return; }
+    if (scope.panel.tabs.length) { update({ open: true }); if (!connected) return; }
     void run(async current => {
       const sessions = await list();
       if (!current()) return;
@@ -125,10 +138,13 @@ export function useRemoteTerminalPanel(options: {
   const select = (selected: SetStateAction<string>) => update(previous => ({
     selected: typeof selected === 'function' ? selected(previous.selected) : selected,
   }));
-  const adopt = (session: TerminalInfo) => update(previous => ({
-    tabs: [...previous.tabs.filter(tab => tab.id !== session.id), asTab(session)],
-    selected: session.id, open: true, error: '',
-  }));
+  const adopt = (session: TerminalInfo) => {
+    scope.generation += 1;
+    update(previous => ({
+      tabs: [...previous.tabs.filter(tab => tab.id !== session.id), asTab(session)],
+      selected: session.id, open: true, busy: false, error: '',
+    }));
+  };
   const exited = (id: string) => update(previous => ({
     tabs: previous.tabs.map(tab => tab.id === id ? { ...tab, exited: true } : tab),
   }));

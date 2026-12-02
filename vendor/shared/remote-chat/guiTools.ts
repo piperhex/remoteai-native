@@ -1,4 +1,4 @@
-import type { TerminalRead, TerminalInfo, TerminalSize, TerminalLaunchOptions } from '../terminal/types';
+import type { TerminalRead, TerminalInfo, TerminalSize, TerminalLaunchOptions, TerminalViewport } from '../terminal/types';
 import type { SshApi, SshConnect, SshEndpoint, SshFileAction, SshFileReply, SshX11 } from '../terminal/ssh';
 import type { SshProfileStore } from '../terminal/sshProfiles';
 import { createProjectBrowserClient } from '../project-browser/protocol';
@@ -128,8 +128,8 @@ export function createGuiToolsClient(request: <T>(body: object) => Promise<T>,
       open: (cwd: string, size: TerminalSize, projectCwd?: string, options?: TerminalLaunchOptions) =>
         request<TerminalInfo>({ operation: 'guiTerminalOpen', cwd, size, ...options,
           ...(projectCwd === undefined ? {} : { projectCwd }) }),
-      read: (id: string, cursor: number, token?: string) =>
-        request<TerminalRead>({ operation: 'guiTerminalRead', id, cursor, token }),
+      read: (id: string, cursor: number, token?: string, viewport?: TerminalViewport) =>
+        request<TerminalRead>({ operation: 'guiTerminalRead', id, cursor, token, viewport }),
       write: (id: string, data: string) => request<void>({ operation: 'guiTerminalWrite', id, data }),
       writeBinary: (id: string, data: number[]) => request<void>({ operation: 'guiTerminalWriteBinary', id, data }),
       binaryMode: (id: string, token: string, enabled: boolean) =>

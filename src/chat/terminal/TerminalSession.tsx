@@ -12,6 +12,7 @@ import { WebView } from 'react-native-webview';
 import type { GuiToolsClient } from '../../../vendor/shared/remote-chat/guiTools';
 import type { TerminalInfo } from '../../../vendor/shared/terminal/types';
 import { remoteTerminalApi } from '../../../vendor/shared/remote-chat/terminalApi';
+import { randomUUID } from 'expo-crypto';
 import { createTerminalBridge, parseTerminalMessage } from '../../../vendor/shared/terminal/webviewBridge';
 import { terminalDocument } from './terminalDocument';
 import { useTerminalOrientation } from './useTerminalOrientation';
@@ -53,7 +54,8 @@ export function TerminalSession({ client, session, visible, deviceName, hide, cl
   const inputKey = (data: string) => {
     webview.current?.injectJavaScript(`window.remoteTerminal?.(${JSON.stringify({ type: 'key', data })}); true;`);
   };
-  const bridge = useMemo(() => createTerminalBridge({ cwd, session, api: remoteTerminalApi(client), status: setStatus,
+  const bridge = useMemo(() => createTerminalBridge({ cwd, session, api: remoteTerminalApi(client, undefined, randomUUID),
+    status: setStatus,
     zmodem: zmodem.handlers,
     emit: event => webview.current?.injectJavaScript(`window.remoteTerminal(${JSON.stringify(event)}); true;`),
   }), [client, cwd, session, zmodem.handlers]);

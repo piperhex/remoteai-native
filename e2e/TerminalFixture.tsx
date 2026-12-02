@@ -7,22 +7,36 @@ import { Pressable, Text, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useFonts } from 'expo-font';
-import type { GuiToolsClient } from '../vendor/shared/remote-chat/guiTools';
+import { createGuiToolsClient, type GuiToolsClient } from '../vendor/shared/remote-chat/guiTools';
 import type { TerminalEvent, TerminalInfo } from '../vendor/shared/terminal/types';
 import { ChatTerminal } from '../src/chat/ChatTerminal';
 import { createSshFixture } from './sshFixture';
 import { AppearanceTools } from './AppearanceTools';
 
+// adb reverse connects this isolated test package to the loopback-only smoke host.
+const sharedHost = process.env.EXPO_PUBLIC_TEST_SHARED_TERMINAL === '1';
+async function sharedRequest<T>(request: object): Promise<T> {
+  const response = await fetch('http://127.0.0.1:1508/__codex_switch__/api/invoke', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ command: 'agent_hub_terminal', args: {
+      identity: { baseUrl: 'https://fixture.invalid', userId: 'terminal-test' }, request } }),
+  });
+  const reply = await response.json();
+  if (!reply.ok) throw new Error(reply.error);
+  return reply.result;
+}
+
 function App() {
   const [fonts] = useFonts(Ionicons.font);
   const [computer, setComputer] = useState('Office');
-  const [project, setProject] = useState('/project');
+  const [project, setProject] = useState(sharedHost ? '' : '/project');
   const [draft, setDraft] = useState('Keep this draft');
   const [opened, setOpened] = useState(0);
   const [closed, setClosed] = useState(0);
   const [input, setInput] = useState('');
   const [size, setSize] = useState('');
   const client = useMemo<GuiToolsClient['terminal']>(() => {
+    if (sharedHost) return createGuiToolsClient(sharedRequest).terminal;
     const sessions = new Map<string, { info: TerminalInfo; events: TerminalEvent[] }>();
     let sequence = 0;
     return {
