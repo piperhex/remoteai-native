@@ -9,6 +9,7 @@ import path from 'node:path';
 import { verifyBrowserNavigation } from './verify-browser-navigation-android.mjs';
 import { verifyBrowserDownload } from './verify-browser-download-android.mjs';
 import { verifyBrowserRefresh } from './verify-browser-refresh-android.mjs';
+import { verifySourcePreview, waitForActivityFontScale } from './verify-source-preview-android.mjs';
 
 const run = promisify(execFile);
 const serial = process.env.ANDROID_SERIAL;
@@ -24,7 +25,16 @@ const adb = async (...args) => (await run('adb', ['-s', serial, ...args], {
   timeout: 60_000, windowsHide: true, maxBuffer: 8 * 1024 * 1024,
 })).stdout.trim();
 async function nodes() {
-  await adb('shell', 'uiautomator', 'dump', '/sdcard/chat-browser-layout.xml');
+  let captured = false;
+  for (let attempt = 0; attempt < 3 && !captured; attempt++) {
+    try {
+      const result = await adb('shell', 'uiautomator', 'dump', '/sdcard/chat-browser-layout.xml');
+      captured = result.includes('dumped to:');
+    } catch (error) {
+      if (error.code !== 137 || attempt === 2) throw error;
+    }
+  }
+  if (!captured) return [];
   const xml = await adb('shell', 'cat', '/sdcard/chat-browser-layout.xml');
   return [...xml.matchAll(/<node\b([^>]*)>/g)].map(match => Object.fromEntries(
     [...match[1].matchAll(/([\w-]+)="([^"]*)"/g)].map(attribute => [attribute[1], attribute[2]])));
@@ -98,8 +108,12 @@ try {
     await adb('shell', 'pm', 'clear', app);
     await adb('shell', 'am', 'start', '-n', `${app}/com.codexswitch.mobile.MainActivity`);
     await find('页面预览.html');
+    if (process.argv.includes('--source-preview-only')) await waitForActivityFontScale({ adb, app, scale });
     if (scale === '1.3') await tap('深色模式');
     const prefix = `android-${scale === '1.3' ? 'dark' : 'light'}-font${scale}`;
+    if (process.argv.includes('--source-preview-only')) {
+      await verifySourcePreview({ adb, find, tap, nodes, screenshot, prefix, app, scale }); continue;
+    }
     if (annotationOnly) {
       await tap('网页链接'); await find('Website preview'); await tap('Change page state');
       await find('Changed page state'); await tap('设置'); await find('标注并引用');

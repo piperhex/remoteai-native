@@ -10,7 +10,7 @@ export interface FilePreviewAction extends BottomSheetAction {
   icon: ComponentProps<typeof MaterialCommunityIcons>['name'];
 }
 
-function PreviewActions({ actions }: { actions: FilePreviewAction[] }) {
+export function PreviewActions({ actions }: { actions: FilePreviewAction[] }) {
   const styles = useStyles();
   const color = useThemeColor();
   return <View style={styles.actions}>{actions.map(action => <Pressable key={action.label}
@@ -37,7 +37,7 @@ export function FilePreviewSheet({ path, previewable, close, actions, children, 
     title={previewable ? path.split(/[\\/]/).at(-1) || t('client.projectBrowser.filePreview')
       : t('client.chat.files.39932f')}
     subtitle={previewable ? undefined : path} onClose={close}
-    headerAction={previewable && <PreviewActions actions={actions} />}
+    headerAction={previewable && actions.length > 0 && <PreviewActions actions={actions} />}
     actions={previewable ? [] : actions}>
     {children}
   </BottomSheet>;

@@ -33,7 +33,9 @@ const files = {
     + '<h1>聊天页面预览</h1><input aria-label="draft" value="保留页面状态"><button '
     + 'onclick="this.textContent=\'点击成功\'">验证交互</button>',
   '说明文档.md': '# 中文预览标题\n\n聊天预览在独立的浏览器标签页中打开。\n\n[相关文件](代码预览.ts#L2)',
-  '代码预览.ts': 'const retained = true;\nconst newTab = true;\n',
+  '代码预览.ts': ['const retained = true;', 'const files = [',
+    ...Array.from({ length: 160 }, (_, i) => `  { id: ${i + 1}, path: "src/components/Document${i + 1}.tsx" },`),
+    '];'].join('\n'),
 };
 const pdf = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n'
   + '2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n'
@@ -61,7 +63,7 @@ const load = async (_threadId: string, path: string) => ({ path,
   text: files[path.split('/').at(-1) as keyof typeof files] ?? '' });
 const image = { threadId: 'fixture', ready: true, load: async () => statusBarTestImage };
 const message = [...Object.keys(files), '阅读文档.pdf', '下载文件.zip', '图片预览.png']
-  .map(name => `[${name}](C:/fixture/${name})`).join('\n\n')
+  .map(name => `[${name}](C:/fixture/${name}${name === '代码预览.ts' ? '#L79' : ''})`).join('\n\n')
   + '\n\n[网页链接](http://127.0.0.1:18408/page)\n\n![图片菜单](C:/fixture/photo.png)';
 
 function FixtureFooter() {

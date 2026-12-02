@@ -12,12 +12,12 @@ import { textMetrics } from '../theme/text';
 
 interface Props {
   text: string; label?: string; language?: string; lineNumbers?: boolean; copyLabel?: string; replyCopy?: CopyAction;
-  showCopy?: boolean; defaultWrap?: boolean;
+  showCopy?: boolean; defaultWrap?: boolean; fillHeight?: boolean;
 }
 
 /** Limit native text layout work while keeping the entire output available to read and copy. */
 export function ChatCodeBlock({ text, label = t("client.chat.code"), language = '', lineNumbers = false,
-  copyLabel = t("client.chat.copyCode"), replyCopy, showCopy = true, defaultWrap = false }: Props) {
+  copyLabel = t("client.chat.copyCode"), replyCopy, showCopy = true, defaultWrap = false, fillHeight = false }: Props) {
   const styles = useStyles();
   const codeStyles = useCodeStyles();
   useLanguage();
@@ -30,14 +30,14 @@ export function ChatCodeBlock({ text, label = t("client.chat.code"), language = 
   const content = <SelectableChatText style={[styles.code, codeStyles.content]} copy={actions} layoutKey={displayed}>
     <HighlightedCode text={displayed.trimEnd() || t("client.chat.emptyFile")} language={language} />
   </SelectableChatText>;
-  return <View style={codeStyles.block}>
+  return <View style={[codeStyles.block, fillHeight && codeStyles.fullHeight]}>
     <View style={codeStyles.toolbar}>
       <Text style={[codeStyles.label, styles.fill]}>{label}</Text>
       <Pressable accessibilityRole="button" accessibilityLabel={t("client.projectBrowser.wrapLines")} accessibilityState={{ selected: wrap }}
         onPress={() => setWrap(!wrap)} style={codeStyles.action}>
         <Text style={[codeStyles.label, wrap && codeStyles.selected]}>{t("client.projectBrowser.wrapLines")}</Text></Pressable>
     </View>
-    <ScrollView nestedScrollEnabled style={codeStyles.viewport} {...pagination}>
+    <ScrollView nestedScrollEnabled style={fillHeight ? styles.fill : codeStyles.viewport} {...pagination}>
       {wrap ? content : <SwipeSafeScrollView horizontal nestedScrollEnabled>{content}</SwipeSafeScrollView>}
     </ScrollView>
   </View>;
@@ -46,6 +46,7 @@ export function ChatCodeBlock({ text, label = t("client.chat.code"), language = 
 const useCodeStyles = createThemedStyles((color) => ({
   block: { backgroundColor: color('#f4f6f5', 'canvas'), borderRadius: 10, borderWidth: 1,
     borderColor: color(palette.border, 'border'), overflow: 'hidden', marginVertical: 12 },
+  fullHeight: { flex: 1, minHeight: 0, marginVertical: 0 },
   toolbar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5, paddingHorizontal: 12,
     borderBottomWidth: 1, borderBottomColor: color(palette.border, 'border') },
   label: { color: color(palette.muted, 'muted'), ...textMetrics(12, 19) },

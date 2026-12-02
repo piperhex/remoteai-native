@@ -1,11 +1,11 @@
 import { displayError } from '../i18n/index';
 import { t, useLanguage } from '../i18n';
 import { createContext, useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Keyboard, Platform, Text } from 'react-native';
+import { Keyboard, Platform, Text, View } from 'react-native';
 import type { FileReference } from '../../vendor/shared/chat/fileReference';
 import { localImageSource } from '../../vendor/shared/chat/imageSources';
 import { isMarkdownPath, type TextPreview } from '../../vendor/shared/remote-chat/textPreview';
-import { FilePreviewSheet, type FilePreviewAction } from './FilePreviewSheet';
+import { FilePreviewSheet, PreviewActions, type FilePreviewAction } from './FilePreviewSheet';
 import { ChatDownloadPreview } from './ChatDownloadPreview';
 import { SheetScrollView } from '../components/SheetScrollView';
 import { ChatCodeBlock } from './ChatCodeBlock';
@@ -55,7 +55,7 @@ function FilePreview({ file, threadId, ready, load, files, close, embedded }: Pr
   const html = isHtmlPath(file.path);
   const markdown = isMarkdownPath(file.path);
   const sourceLabel = t(html ? 'client.downloads.source' : 'client.chat.source');
-  const rendered = Boolean(result && (html || markdown));
+  const code = !html && !markdown ? result : undefined;
   const download = useManagedDownload({ client: files, threadId, ready, path: file.path });
   const transferIcon = Platform.OS === 'android' ? 'pause' : 'close';
   const downloadIcon = download.completed ? 'file-outline' : 'download';
@@ -87,23 +87,33 @@ function FilePreview({ file, threadId, ready, load, files, close, embedded }: Pr
   if (binary && embedded) return <FilePreviewSheet path={file.path} previewable={false} close={close} embedded actions={[]}>
     <ChatDownloadPreview path={file.path} ready={ready} actions={actions} download={download} />
   </FilePreviewSheet>;
+  const feedback = download.message || (download.busy && download.detail);
+  const downloadStatus = feedback ? <View style={{ maxWidth: 400 }}>
+    {download.busy && !!download.detail && <Text style={styles.deviceMeta}>{download.detail}</Text>}
+    {!!download.message && <Text accessibilityLiveRegion="polite" style={styles.deviceMeta}>
+      {displayError(download.message)}</Text>}
+  </View> : null;
+  if (code) return <FilePreviewSheet path={file.path} previewable close={close} embedded={embedded} actions={[]}>
+    <View style={[styles.fill, embedded && { paddingHorizontal: 12, paddingTop: 4, paddingBottom: 8 }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+        <Text style={[styles.deviceMeta, styles.fill]}>{t('client.mobile.currentFileContent')}
+          {file.line ? t('client.mobile.referencedLine', { value1: file.line }) : ''}</Text>
+        <PreviewActions actions={actions} />
+      </View>
+      {downloadStatus}
+      <ChatCodeBlock text={code.text} label={t('client.mobile.fullText')} language={fileLanguage(file.path)}
+        fillHeight lineNumbers copyLabel={t('client.chat.copyFileContents')} />
+    </View>
+  </FilePreviewSheet>;
   return <FilePreviewSheet path={file.path} previewable={!binary} close={close} embedded={embedded} actions={actions}>
-    {(!rendered || download.message || download.busy && download.detail) && <SheetScrollView
-      style={rendered || binary ? { flexGrow: 0, flexShrink: 1 } : { flex: 1 }}
-      contentContainerStyle={{ paddingBottom: rendered ? 0 : 20 }}>
+    {(!result || !!feedback) && <SheetScrollView
+      style={result || binary ? { flexGrow: 0, flexShrink: 1 } : { flex: 1 }}
+      contentContainerStyle={{ paddingBottom: result ? 0 : 20 }}>
       {!ready && !result && <Text style={styles.subtitle}>{t("client.mobile.connectToYourComputerToViewTheFile")}</Text>}
       {binary && <Text style={styles.subtitle}>{t("client.mobile.downloadTheFileToOpenItInACompatibleApp")}</Text>}
       {ready && !binary && !result && !error && <PreviewTransferProgress progress={progress} label={t("client.chat.loadingFile")} />}
-      {download.busy && !!download.detail && <Text style={[styles.subtitle, { maxWidth: 400 }]}>
-        {download.detail}</Text>}
-      {!!download.message && <Text accessibilityLiveRegion="polite" style={[styles.subtitle,
-        { maxWidth: 400 }]}>{displayError(download.message)}</Text>}
+      {downloadStatus}
       {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-      {result && !html && !markdown && <>
-        <Text style={styles.subtitle}>{t("client.mobile.currentFileContent")}{file.line ? t("client.mobile.referencedLine", { value1: file.line }) : ''}</Text>
-        <ChatCodeBlock text={result.text} label={t("client.mobile.fullText")} language={fileLanguage(file.path)}
-          lineNumbers copyLabel={t("client.chat.copyFileContents")} />
-      </>}
     </SheetScrollView>}
     {result && html && <ChatHtmlPreview text={result.text} source={source}
       context={threadId ? { path: result.path, client: files, threadId } : undefined} />}
