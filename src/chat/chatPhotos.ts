@@ -3,13 +3,14 @@ import { EncodingType, getInfoAsync, readAsStringAsync } from 'expo-file-system'
 import { base64Bytes, getChatPolicy, isDirectChat, MIB } from '../../vendor/shared/remote-chat/policy';
 import { compressChatImage, ImagePolicyError } from '../../vendor/shared/remote-chat/compressImage';
 import { normalizeImageDataUrl } from '../../vendor/shared/remote-chat/imageDataUrl';
+import type { ConnectionMode } from '../../vendor/shared/remote-chat/protocol';
 import * as ImagePicker from 'expo-image-picker';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 
 export const MAX_CHAT_PHOTOS = 8;
 // Keep room for the text and encryption envelope within the remote chat message limit.
 export const MAX_PHOTO_DATA_CHARS = 4 * 1024 * 1024;
-const photoDataLimit = () => isDirectChat() ? Number.MAX_SAFE_INTEGER : MAX_PHOTO_DATA_CHARS;
+const photoDataLimit = (mode?: ConnectionMode) => isDirectChat(mode) ? Number.MAX_SAFE_INTEGER : MAX_PHOTO_DATA_CHARS;
 const PICKER_OPTIONS: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 1 };
 
 export interface ChatPhoto { id: string; uri: string; dataUrl: string }
@@ -32,8 +33,8 @@ export async function selectPhotos(source: PhotoSource, remaining: number) {
   return ImagePicker.launchCameraAsync(PICKER_OPTIONS);
 }
 
-export async function preparePhoto(asset: ImagePicker.ImagePickerAsset): Promise<ChatPhoto> {
-  const policy = getChatPolicy();
+export async function preparePhoto(asset: ImagePicker.ImagePickerAsset, mode?: ConnectionMode): Promise<ChatPhoto> {
+  const policy = getChatPolicy(mode);
   let bytes = asset.fileSize;
   if (bytes === undefined) {
     const info = await getInfoAsync(asset.uri);
@@ -43,7 +44,7 @@ export async function preparePhoto(asset: ImagePicker.ImagePickerAsset): Promise
   if (bytes > policy.imageSourceMaxMb * MIB) {
     throw new ImagePolicyError(t("client.chat.eachImageMustBeUnderMbChooseASmallerImage", { value1: policy.imageSourceMaxMb }));
   }
-  if (isDirectChat() && /^image\/(png|jpeg|webp|gif)$/.test(asset.mimeType ?? '')) {
+  if (isDirectChat(mode) && /^image\/(png|jpeg|webp|gif)$/.test(asset.mimeType ?? '')) {
     const data = await readAsStringAsync(asset.uri, { encoding: EncodingType.Base64 });
     return { id: asset.uri, uri: asset.uri,
       dataUrl: normalizeImageDataUrl(`data:${asset.mimeType};base64,${data}`) };
@@ -56,12 +57,14 @@ export async function preparePhoto(asset: ImagePicker.ImagePickerAsset): Promise
     if (!photo.base64) throw new ImagePolicyError(t("client.mobile.couldNotLoadPhotosSelectThemAgain"));
     const value = { id: photo.uri, uri: photo.uri, dataUrl: `data:image/jpeg;base64,${photo.base64}` };
     return { value, bytes: base64Bytes(value.dataUrl) };
-  }, policy, Math.floor((photoDataLimit() - 'data:image/jpeg;base64,'.length) / 4) * 3);
+  }, policy, Math.floor((photoDataLimit(mode) - 'data:image/jpeg;base64,'.length) / 4) * 3, mode);
 }
 
-export function validatePhotos(photos: ChatPhoto[]) {
-  if (photos.length > MAX_CHAT_PHOTOS) throw new Error(t("client.mobile.addUpToPhotosPerMessage", { value1: MAX_CHAT_PHOTOS }));
-  if (photos.reduce((total, photo) => total + photo.dataUrl.length, 0) > photoDataLimit()) {
-    throw new Error(t("client.mobile.photosAreTooLargeInTotalUseFewerPhotosAnd"));
+export function validatePhotos(photos: ChatPhoto[], mode?: ConnectionMode) {
+  if (photos.length > MAX_CHAT_PHOTOS) {
+    throw new ImagePolicyError(t("client.mobile.addUpToPhotosPerMessage", { value1: MAX_CHAT_PHOTOS }));
+  }
+  if (photos.reduce((total, photo) => total + photo.dataUrl.length, 0) > photoDataLimit(mode)) {
+    throw new ImagePolicyError(t("client.mobile.photosAreTooLargeInTotalUseFewerPhotosAnd"));
   }
 }

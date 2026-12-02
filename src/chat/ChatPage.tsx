@@ -6,7 +6,9 @@ import { prepareImageEdit } from './prepareImageEdit';
 import { remotePromptSuggestion } from '../../vendor/shared/remote-chat/client/promptSuggestion';
 import Storage from 'expo-sqlite/kv-store';
 import { t, useLanguage } from '../i18n';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { AgentShareContext } from '../incoming/AgentShare';
+import { isPhoto } from '../incoming/files';
 import { usePagePreview } from '../../vendor/shared/navigation/PageSwipeContext';
 import { BackHandler, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -148,6 +150,12 @@ function ConnectedChatContent({ session, device, devices, selected, active: page
   const afterClose = useRef<(() => void) | undefined>(undefined);
   const [pickingDevice, setPickingDevice] = useState(false);
   const [searching, setSearching] = useState(false);
+  const incoming = useContext(AgentShareContext);
+  useEffect(() => {
+    if (!incoming || !active || !selected) return;
+    drawerRef.current?.closeDrawer(); setSearching(false);
+    if (external && incoming.batch.files.some(file => !isPhoto(file))) cli.controller.showCodex();
+  }, [incoming, active, selected, external, cli.controller]);
   useEffect(() => {
     if (!notification) return;
     cli.controller.showCodex();
@@ -298,6 +306,7 @@ function ConnectedChatContent({ session, device, devices, selected, active: page
       browserAnnotationMode={acceptBrowserAnnotation && selected && !external && !state.selectedArchived
         ? state.mode : undefined}
       downloadAttachmentMode={acceptDownload && selected && !state.selectedArchived ? state.mode : undefined}
+      incomingMode={active && selected && device && !state.selectedArchived ? state.mode : undefined}
       loadComputers={controller.loadRemoteComputers}
       sshProfiles={controller.guiTools.terminal.ssh.profiles}
       dictation={controller.dictation} queue={queueProps(state, controller)}

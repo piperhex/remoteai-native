@@ -50,6 +50,8 @@ Set `IOS_BUNDLE_IDENTIFIER` as a repository variable when using a different Appl
 
 The Android build preserves the existing Expo/Gradle signing setup. The iOS archive is unsigned, as it was
 before the split; publishing to TestFlight or the App Store requires a separate Apple signing workflow.
+For incoming shares, sign the host app and its `<bundle-id>.share` extension with provisioning profiles
+that both include the `group.<bundle-id>.incoming` App Group.
 The app's update check and release links now use this repository.
 
 ## Shared dependencies and translations

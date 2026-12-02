@@ -19,6 +19,7 @@ import { useStyles } from '../styles';
 import { CliProject } from './CliProject';
 import { CliSettings } from './CliSettings';
 import { useCliStyles } from './styles';
+import { useAgentShareReceiver } from '../../incoming/AgentShare';
 
 export function CliComposer({ host, connection, active, ready, acceptBrowserAnnotation }: {
   acceptBrowserAnnotation?: boolean;
@@ -35,6 +36,14 @@ export function CliComposer({ host, connection, active, ready, acceptBrowserAnno
   useEffect(() => { setSettings(false); setFiles(false); }, [scope, active]);
   useLanguage();
   useCliImageAnnotation(Boolean(acceptBrowserAnnotation && ready && !dictating));
+  useAgentShareReceiver(scope, active && ready && !state.selected?.archived && !state.busy && !dictating
+    ? 'relay' : undefined, prepared => {
+    const images = [...controller.getSnapshot().images, ...prepared.photos.map(photo => ({
+      id: photo.id, url: photo.dataUrl, name: photo.name,
+    }))];
+    validateChatImages(images.map(p => p.url ?? ''), 'relay');
+    controller.editImages(images);
+  }, true);
   if (state.engine === 'codex') return null;
   const { engine, selected, busy } = state;
   const running = selected?.status === 'running';

@@ -18,6 +18,7 @@
       "zh-Hant": "./locales/zh.json"
     },
     "ios": {
+      "bundleIdentifier": "com.codexswitch.mobile",
       "icon": "./assets/icon.png",
       "supportsTablet": true,
       "infoPlist": {
@@ -102,6 +103,7 @@
       "./plugins/withChatHistoryWorker.cjs",
       "./plugins/withAppUpdate.cjs",
       "./plugins/withDownloads.cjs",
+      "./plugins/withIncomingShare.cjs",
       "./plugins/withSharedBundleInputs.cjs",
       "./plugins/withFontScaleRefresh.cjs",
       [

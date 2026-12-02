@@ -86,6 +86,7 @@ import { NativeBrowserProvider } from './src/browser/NativeBrowserProvider';
 import { PortMappingPage } from './src/portMapping/PortMappingPage';
 import { DiscoveryBackButton, DiscoveryPage } from './src/discovery/DiscoveryPage';
 import { LoungePage } from './src/lounge/LoungePage';
+import { IncomingShareProvider } from './src/incoming/IncomingShareProvider';
 import { useNativeLounge } from './src/lounge/useNativeLounge';
 import { isDiscoveryPage } from './vendor/shared/navigation/discovery';
 import { usePageStyles as useTotpPageStyles } from './src/totp/pageStyles';
@@ -1221,6 +1222,7 @@ function AppContent() {
     activePage === 'chat' && styles.chatCanvas,
     (activePage === 'settings' || activePage === 'about' || activePage === 'downloads') && styles.settingsCanvas]}>
     <ThemeStatusBar />
+    <IncomingShareProvider lounge={lounge} openAgent={() => setActivePage('chat')}>
     <PrimaryPagePager page={activePage} onChange={setActivePage} pageStyles={{
       chat: activePage === 'token-summary' ? styles.app : styles.chatCanvas,
       accounts: accountStyles.page, discover: styles.discoveryCanvas, settings: styles.settingsCanvas,
@@ -1283,6 +1285,7 @@ function AppContent() {
               ? <AboutPage onBack={() => setActivePage('settings')} />
               : null}
     </PrimaryPagePager>
+    </IncomingShareProvider>
   </SafeAreaView></NativeBrowserProvider></DownloadedFileProvider></MappingProvider>;
 }
 

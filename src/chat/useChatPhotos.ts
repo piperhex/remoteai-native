@@ -104,5 +104,7 @@ export function useChatPhotos({ threadId, sending }: { threadId: string | null; 
   const restore = (images: string[]) => setPhotos(images.map((dataUrl, index) => ({
     id: `queued-${index}`, uri: dataUrl, dataUrl,
   })));
-  return { photos, addAnnotated, busy, error, settingsRequired, pick, remove, replace, restore, clearSubmitted, openSettings };
+  const append = (added: ChatPhoto[]) => setPhotos(existing => [...existing, ...added]);
+  return { photos, addAnnotated, append, busy, error, settingsRequired, pick, remove, replace, restore,
+    clearSubmitted, openSettings };
 }

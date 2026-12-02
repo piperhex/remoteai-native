@@ -39,9 +39,11 @@ import { replyWithQuotes } from './replyQuotes';
 import { ComposerProjectFiles } from './ComposerProjectFiles';
 import { ComposerFileMenu } from './ComposerFileMenu';
 import { useComposerAttachments } from './useComposerAttachments';
+import { useAgentShareReceiver } from '../incoming/AgentShare';
+import { validatePhotos } from './chatPhotos';
 import type { RemoteComposerCatalog } from '../../vendor/shared/remote-chat/composerCatalog';
 import type { ProjectFilesRequest, ProjectFilesResponse } from '../../vendor/shared/remote-chat/projectFiles';
-import { chatAttachmentDataLimit, validateUploadedFiles } from '../../vendor/shared/remote-chat/composerAttachments';
+import { chatAttachmentDataLimit, remoteAttachments, validateUploadedFiles } from '../../vendor/shared/remote-chat/composerAttachments';
 import { composerAction, CONTINUE_MESSAGE } from '../../vendor/shared/remote-chat/composerAction';
 import { ChatPhotoPicker } from './ChatPhotoPicker';
 import { useChatPhotos } from './useChatPhotos';
@@ -85,6 +87,7 @@ interface Props {
   active: boolean;
   browserAnnotationMode?: ConnectionMode;
   downloadAttachmentMode?: ConnectionMode;
+  incomingMode?: ConnectionMode;
   ready: boolean;
   sending: boolean;
   running: boolean;
@@ -105,7 +108,7 @@ export function ChatComposer({ loadComputers, sshProfiles, dictation, projectPic
   settingsBusy, settingsError,
   updateSettings, refreshModels,
   readUsage, readConversationMetrics, usageActive, tokenUsage, contextSettings, connection, queue, goals, goal, goalBusy,
-  threadId, draftScope = threadId, active, browserAnnotationMode, downloadAttachmentMode, ready, sending, running, upload,
+  threadId, draftScope = threadId, active, browserAnnotationMode, downloadAttachmentMode, incomingMode, ready, sending, running, upload,
   reconnecting = false, interrupted = false, send, interrupt,
   catalog, cwd, compactReason, compacting, compact, loadCatalog, loadFiles, loadConversations }: Props) {
   const styles = useStyles();
@@ -161,6 +164,15 @@ export function ChatComposer({ loadComputers, sshProfiles, dictation, projectPic
   useEffect(() => { setProjectFiles(null); }, [cwd]);
   const action = composerAction({ running: running && !hasDraft, interrupted: interrupted && !goalMode.enabled, hasDraft });
   const attachmentBusy = sending || photos.busy || attachments.busy || queueEditor.loading;
+  useAgentShareReceiver(JSON.stringify([draftScope, cwd]),
+    !attachmentBusy && !dictationBusy && !goalMode.enabled ? incomingMode : undefined, prepared => {
+      const nextPhotos = [...photos.photos, ...prepared.photos];
+      const nextFiles = [...attachments.items, ...prepared.attachments];
+      validatePhotos(nextPhotos, incomingMode);
+      remoteAttachments(nextFiles, incomingMode);
+      photos.append(prepared.photos);
+      attachments.restore(nextFiles);
+    });
   useComposerFileReferences({ scope: `${threadId ?? ''}:${cwd}`,
     enabled: active && !disabled && !attachmentBusy && !goalMode.enabled, add: attachments.add,
     addQuote: quote => quoteDraft?.add({ ...quote, role: 'tool' }) ?? false,
