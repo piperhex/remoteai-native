@@ -52,6 +52,7 @@ const useCodeStyles = createThemedStyles((color) => ({
   label: { color: color(palette.muted, 'muted'), ...textMetrics(12, 19) },
   action: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 4 },
   selected: { color: color(palette.green, 'accent') },
-  viewport: { maxHeight: 600 },
+  // A nested ScrollView can otherwise reserve its height limit in the bubble even for a few lines.
+  viewport: { maxHeight: 600, flexGrow: 0, flexShrink: 0 },
   content: { padding: 16 },
 }));

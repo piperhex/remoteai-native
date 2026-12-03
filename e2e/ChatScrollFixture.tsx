@@ -19,7 +19,8 @@ const DIFF = Array.from({ length: 55 }, (_, index) => [
   `diff --git a/src/file-${index}.ts b/src/file-${index}.ts`,
   `--- a/src/file-${index}.ts`, `+++ b/src/file-${index}.ts`, '@@ -1 +1 @@', '-before', '+after',
 ].join('\n')).join('\n');
-type Mode = 'long' | 'short' | 'plain' | 'progress' | 'history' | 'collapsed';
+const modes = ['long', 'short', 'plain', 'progress', 'history', 'collapsed', 'build-log'] as const;
+type Mode = typeof modes[number];
 
 function history(count: number, prefix: string): Item[] {
   return Array.from({ length: count }, (_, index) => ({ id: `${prefix}-${index}`,
@@ -27,6 +28,13 @@ function history(count: number, prefix: string): Item[] {
 }
 
 function fixtureItems(mode: Mode, pages: number): Item[] {
+  if (mode === 'build-log') return [
+    { id: 'log', type: 'userMessage', text: [
+      ...Array.from({ length: 6 }, (_, index) => `Build error ${index + 1}\n\n    file.ts:1:1\n    import dependency`),
+      'Build log end',
+    ].join('\n\n') },
+    { id: 'answer', type: 'agentMessage', phase: 'final_answer', text: 'Reply after build log' },
+  ];
   if (mode === 'collapsed') return [
     ...history(pages * 10, 'older').reverse(), ...history(10, 'anchor'),
     { id: 'answer', type: 'agentMessage', phase: 'final_answer', text: '折叠历史测试。' },
@@ -63,8 +71,9 @@ function App() {
   const items = fixtureItems(mode, historyPages);
   if (step) items.push({ id: 'reply', type: 'agentMessage', phase: 'commentary',
     text: LINE.repeat(12).slice(0, step * 3) });
+  const completed = mode === 'collapsed' || mode === 'build-log';
   const thread: Thread = { id: 'scroll-fixture', cwd: '', preview: '', updatedAt: 1,
-    turns: [{ id: 'turn', status: mode === 'collapsed' ? 'completed' : 'inProgress',
+    turns: [{ id: 'turn', status: completed ? 'completed' : 'inProgress',
       items, ...(mode === 'long' ? { diff: DIFF } : {}) }] };
   const loadOlder = async () => {
     setHistoryRequests(count => count + 1);
@@ -80,7 +89,7 @@ function App() {
   };
   return <SafeAreaProvider><SafeAreaView style={{ flex: 1, backgroundColor: '#f4f4f4' }}>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', padding: 14, gap: 12 }}>
-      {(['long', 'short', 'plain', 'progress', 'history', 'collapsed'] as const).map((value) => <Pressable key={value}
+      {modes.map((value) => <Pressable key={value}
         accessibilityRole="button" onPress={() => {
           setMode(value); setRunning(false); setStep(0); setHistoryPages(0); setHistoryLoad(undefined);
           setHistoryRequests(0);
@@ -92,7 +101,7 @@ function App() {
     {fonts && <ChatMessages key={mode} thread={thread}
       hasMore={mode === 'collapsed' ? historyPages < 3 : ['short', 'history'].includes(mode) && !historyPages}
       loadOlder={loadOlder} loadingMore={loadingMore} historyLoad={historyLoad}
-      processing={mode !== 'collapsed' && <ChatProcessing turn={thread.turns![0]} active />} />}
+      processing={!completed && <ChatProcessing turn={thread.turns![0]} active />} />}
     <TextInput accessibilityLabel="Keyboard test" placeholder="Keyboard test"
       style={{ padding: 16, backgroundColor: 'white' }} />
   </SafeAreaView></SafeAreaProvider>;

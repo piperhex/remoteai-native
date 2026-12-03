@@ -64,6 +64,13 @@ try {
   await adb('install', '-r', path.join(root, 'android/app/build/outputs/apk/release/chat-scroll-fixture.apk'));
   await adb('shell', 'am', 'force-stop', applicationId);
   await adb('shell', 'am', 'start', '-W', '-n', `${applicationId}/com.codexswitch.mobile.MainActivity`);
+  await tap('build-log');
+  const log = await nodes();
+  const tail = bounds(log.find(node => node.text === 'Build log end'));
+  const reply = bounds(log.find(node => node.text === 'Reply after build log'));
+  assert.ok(reply[1] >= tail[3] && reply[1] - tail[3] < 3 * (tail[3] - tail[1]),
+    'The reply follows the last line without empty screens after short code blocks');
+  await screenshot('build-log-reply');
   await tap('short');
   let tree = await nodes();
   assert.equal(requests(tree), 0, 'Opening a short chat does not fetch the entire history');
@@ -99,8 +106,8 @@ try {
   assert.ok(!tree.some(node => /已加载 \d+ 条历史记录/.test(node.text)), 'No completion notice interrupts reading');
   await screenshot('collapsed-history-loaded');
   await writeFile(path.join(output, 'result.json'), JSON.stringify({ passed: true,
-    cases: ['top-edge pull', 'history exhaustion', 'automatic prefetch', 'existing messages remain visible',
-      'collapsed history continues', 'no completion notice'] }, null, 2));
+    cases: ['build log followed by reply', 'top-edge pull', 'history exhaustion', 'automatic prefetch',
+      'existing messages remain visible', 'collapsed history continues', 'no completion notice'] }, null, 2));
   console.log('PASS: automatic history prefetch before reaching the top');
 } finally {
   await adb('shell', 'am', 'force-stop', applicationId);
