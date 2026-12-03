@@ -3,7 +3,8 @@ ${scope} .tool { min-height: 44px; width: auto; padding: 8px 2px; gap: 0; }
 ${scope} .width-label, ${scope} .stroke-section h2 { display: none; }
 ${scope} .tool span { position: absolute; width: 1px; height: 1px; padding: 0;
   overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-${scope} #tools { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+${scope} #tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+${scope} #tools .tool { flex: 0 0 max(44px, calc((100% - 24px) / 7)); }
 ${scope} .tool svg { width: 1.8em; height: 1.8em; }
 ${scope} #widths { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); flex: 1; }
 ${scope} .width { width: 100%; min-height: 44px; }

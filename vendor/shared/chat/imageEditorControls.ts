@@ -3,7 +3,8 @@ import { imageEditorIcon, type ImageEditorIcon } from './imageEditorIcons';
 import { imageEditorCropButton } from './imageEditorCropControls';
 
 const TOOLS: [ImageEditorIcon, MessageKey][] = [
-  ['pen', 'client.shared.pen'], ['arrow', 'client.shared.arrow'], ['rectangle', 'client.shared.rectangle'],
+  ['pen', 'client.shared.pen'], ['arrow', 'client.shared.arrow'], ['line', 'client.imageEditor.line'],
+  ['rectangle', 'client.shared.rectangle'],
   ['text', 'client.shared.text'], ['mosaic', 'client.shared.mosaic'], ['eraser', 'client.shared.eraser'],
 ];
 const COLORS: [string, MessageKey][] = [
@@ -19,7 +20,8 @@ const WIDTHS = [
 export function imageEditorTools(label: (key: MessageKey) => string, desktop = false) {
   const tools: [ImageEditorIcon, MessageKey][] = desktop
     ? [['pen', 'client.shared.pen'], ['arrow', 'client.shared.arrow'],
-      ['rectangle', 'client.shared.rectangle.88b75a'], ['circle', 'client.shared.circle'], ...TOOLS.slice(3)] : TOOLS;
+      ['line', 'client.imageEditor.line'], ['rectangle', 'client.shared.rectangle.88b75a'],
+      ['circle', 'client.shared.circle'], ...TOOLS.slice(4)] : TOOLS;
   return `<div id="tools" role="group" aria-label="${label('client.shared.annotationTools')}">
 ${tools.map(([tool, name]) => `<button class="tool" data-tool="${tool}"
   aria-label="${label(name)}" aria-pressed="${tool === 'pen'}">

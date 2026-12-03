@@ -15,6 +15,9 @@ it.each(['zh', 'en', 'ru', 'ja'] as const)('localizes image tools and dialogs on
     const document = new DOMParser().parseFromString(html, 'text/html');
     expect(document.documentElement.lang).toBe(language === 'zh' ? 'zh-CN' : language);
     expect(document.querySelector('[data-tool="pen"]')?.textContent?.trim()).toBe(translator.t('client.shared.pen'));
+    const line = document.querySelector('[data-tool="line"]');
+    expect(line?.getAttribute('aria-label')).toBe(translator.t('client.imageEditor.line'));
+    expect(line?.nextElementSibling?.getAttribute('data-tool')).toBe('rectangle');
     expect(document.querySelector('#colors')?.getAttribute('aria-label')).toBe(translator.t('client.shared.annotationColor'));
     expect(document.querySelector('#inline-text')?.getAttribute('aria-label'))
       .toBe(translator.t('client.shared.annotationText'));

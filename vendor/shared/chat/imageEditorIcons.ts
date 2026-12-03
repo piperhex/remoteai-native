@@ -1,6 +1,7 @@
 const paths = {
   pen: '<path d="m15 5 4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15l-1 6 6-1M5 15l4 4M14 21h7"/>',
   arrow: '<path d="M5 19 19 5M7 5h12v12"/>',
+  line: '<path d="M4 20 20 4"/>',
   rectangle: '<rect x="4" y="4" width="16" height="16" rx="1.5"/>',
   circle: '<circle cx="12" cy="12" r="8.5"/>',
   pan: '<path d="M8 13V5a2 2 0 0 1 4 0v7-9a2 2 0 0 1 4 0v9-7a2 2 0 0 1 4 0v10c0 4-2 7-6 7h-2'
