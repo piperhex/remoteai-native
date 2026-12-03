@@ -103,7 +103,8 @@ async function crop(label) {
   await tap('完成裁剪');
 }
 async function verifyText(label) {
-  const text = '1111111111'.repeat(12);
+  const prefix = '2026';
+  const text = prefix + '1111111111'.repeat(12);
   const annotation = node => node['content-desc']?.startsWith(text) || node.text?.startsWith(text);
   await tap('文字');
   const [left, top, right, bottom] = bounds(await find('图片标注画布'));
@@ -111,7 +112,11 @@ async function verifyText(label) {
   await adb('shell', 'input', 'tap', String(Math.round(left + (right - left) * .8)),
     String(Math.round(top + (bottom - top) * .3)));
   await find('标注文字');
-  await adb('shell', 'input', 'text', text);
+  await capture(`${label}-text-empty-caret`);
+  await adb('shell', 'input', 'text', prefix);
+  await find(node => node['resource-id'] === 'inline-text' && node.text === prefix);
+  await capture(`${label}-text-typing-caret`);
+  await adb('shell', 'input', 'text', text.slice(prefix.length));
   await capture(`${label}-text-single-line-keyboard`);
   await adb('shell', 'input', 'keyevent', '66');
   await adb('shell', 'input', 'text', '22222');

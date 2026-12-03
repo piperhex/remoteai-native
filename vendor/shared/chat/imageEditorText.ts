@@ -33,6 +33,7 @@ function positionTextInput() {
   const { x, y } = textPosition(stroke);
   const layout = textLayout(stroke);
   if (textEditing.touch) {
+    positionTouchCaret(stroke, layout, x, y);
     const style = getComputedStyle(inlineText);
     inlineText.style.height = layout.lines.length * parseFloat(style.lineHeight)
       + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) + TEXT_INPUT_BORDER * 2 + 'px';
@@ -97,6 +98,7 @@ function openInlineText(stroke, original, touch = false) {
   if (touch) fit();
   inlineText.focus({ preventScroll: true });
   inlineText.setSelectionRange(inlineText.value.length, inlineText.value.length);
+  syncTouchCaret();
 }
 function finishInlineText(commit) {
   if (!textEditing) return;

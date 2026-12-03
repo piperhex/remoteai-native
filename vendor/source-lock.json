@@ -3,7 +3,7 @@
   "revision": "a855e9ced1781d9818b0996b7c500476df4d5ee4",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "1605237e92d74f915893226a44f22348a85c717c"
+    "revision": "b0400d4b45f2fc81dc0156378b5233ad82d9f2ab"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.60/remoteai-i18n-0.1.60.tgz",
   "files": {
@@ -617,8 +617,8 @@
     "shared/chat/imageEditorMobileStyles.ts": "cc628a9226898ce65e5b8fc28b18fbac34fc15981505afe3192e3282bc87a6ec",
     "shared/chat/imageEditorCropControls.ts": "00a8ac7d3d07245a503eacd31084ed6600ebe57c3e92cfabff2b1c2335cc87ef",
     "shared/chat/imageEditorCropStyles.ts": "ae57261e9bc87c1a4cb3d1573ee4c71ba1b9cf858585a0acda1dd87ad4f9bead",
-    "shared/chat/imageEditorTextControls.ts": "18fc6880136069108a3bbd3c2333d9e7bdc0e0262ecce00f30118bc953370a0e",
-    "shared/chat/imageEditorTextStyles.ts": "c98cb25477683f779f42843d4468a780e38db8d09e2ab2e0448dd19e8f77432b",
+    "shared/chat/imageEditorTextControls.ts": "f11c4d00c457a1ed78395bdea496535a4027e22bda141b029950de87c4ab8df7",
+    "shared/chat/imageEditorTextStyles.ts": "2a62bc11594090b8a471b5caf16608ad3a27c7c308c284a9d040b4d6affb391e",
     "shared/remote-chat/client/useProcessingSeconds.ts": "6be5e52d4fdd802bfa00a04ca0ba1ec847366bf0f9099332781c37a3129d94bf",
     "shared/remote-chat/client/useProjectDirectories.ts": "97a7c4d5bb825875b092244fb99ea062d8b202329f0c59c9ecfcb2fd1f6a67e3",
     "shared/remote-chat/terminalProject.ts": "ec714291a79387460dcc9e43982e676ca4082d845af192cae7cfe0c22510af69",
@@ -771,8 +771,8 @@
     "shared/chat/imageEditorViewport.ts": "bcdb49cc1292964f3606629d84cc3ae7b41ec11dd24917f9341f5c24ddcb1353",
     "shared/chat/imageEditorBounds.ts": "b6b38269f0e33035eea6a6ebdf883f36ed263e0c73a8f57d2b0114ea6ca92bc6",
     "shared/chat/imageEditorHistory.ts": "eaa506d94a62614871efe43c209c9ae6a98f8925ff7689a4f879798b84a69a93",
-    "shared/chat/imageEditorText.ts": "70d9a44a23649b2fbf8e2e4ede725f955e746d50b32038ca5bd3bffcf4957a66",
-    "shared/chat/imageEditorTextTouch.ts": "b4453c812a3a77c9c1484452f742f1e271a7481205f4d90583a313a6f0315a90",
+    "shared/chat/imageEditorText.ts": "ea7a7a3d4794b40959a97ba05366908be4ebd096ece65234808ecd85fb408b68",
+    "shared/chat/imageEditorTextTouch.ts": "d7d806fa1b4be9ebaafc69018f895da7fdd2eb92a309766685bf6ca0cb0ba581",
     "shared/chat/imageEditorCrop.ts": "34b0e3c6958c4298d926caf017ad59fcc1f234ac0e7c406ca8fbf6f40f12b50b",
     "shared/remote-chat/rtcDiagnostics.ts": "501db1d075715836c430a60bc9923b2dd8f0cac2aa719ef6c608b5931e77763e",
     "shared/remote-desktop/diagnostics.ts": "b0d49e8879dfa648d380b82f7df1b666acb837b2188bbb6811bf70bd7249f802",
