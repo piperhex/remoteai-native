@@ -4,10 +4,13 @@ import { useScopedDraft } from '../../vendor/shared/chat/useScopedDraft';
 import { appendDownloadedFile } from '../../vendor/shared/chat/DownloadedFileContext';
 import * as DocumentPicker from 'expo-document-picker';
 import { readAsStringAsync, EncodingType } from 'expo-file-system';
+import { Buffer } from 'buffer';
 import type { AttachmentReference, ComposerPlugin } from '../../vendor/shared/conversation/attachmentTypes';
 import { remoteAttachments } from '../../vendor/shared/remote-chat/composerAttachments';
 import { checkFileUploadSize, UploadPolicyError } from '../../vendor/shared/remote-chat/policy';
 import type { ConnectionMode } from '../../vendor/shared/remote-chat/protocol';
+
+let pasteSequence = 0;
 
 /** Validators may localize their copy when thrown, so trust it by type rather than by wording. */
 export function attachmentErrorMessage(cause: unknown) {
@@ -62,7 +65,17 @@ export function useComposerAttachments({ threadId, sending }: { threadId: string
     setItems(existing => appendDownloadedFile(existing, file, mode));
     setError('');
   };
-  return { items, busy, error, pick, add, addDownloadedFile,
+  const addPastedText = (text: string, mode?: ConnectionMode) => {
+    try {
+      checkFileUploadSize(Buffer.byteLength(text, 'utf8'), mode);
+      const name = `pasted-text-${Date.now()}-${++pasteSequence}.txt`;
+      const data = Buffer.from(text, 'utf8').toString('base64');
+      const file: AttachmentReference = { kind: 'file', path: '', name, data };
+      setItems(existing => remoteAttachments([...existing, file], mode));
+      setError('');
+    } catch (cause) { setError(attachmentErrorMessage(cause)); }
+  };
+  return { items, busy, error, pick, add, addDownloadedFile, addPastedText,
     addPlugin: (plugin: ComposerPlugin) => add({ kind: 'plugin', name: plugin.interface?.displayName || plugin.name,
       path: `plugin://${plugin.id}` }), restore: setItems,
     remove: (item: AttachmentReference) => setItems((current) => current.filter((entry) => entry !== item)),

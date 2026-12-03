@@ -7,10 +7,11 @@ import { setInterfaceLanguage } from "../../vendor/shared/localization/interface
 
 import { useComposerAttachments } from './useComposerAttachments';
 
-const state = vi.hoisted(() => ({ slots: [] as unknown[][], index: 0, pick: vi.fn(), read: vi.fn() }));
+const state = vi.hoisted(() => ({ slots: [] as unknown[][], index: 0, refs: [] as { current: unknown }[],
+  refIndex: 0, pick: vi.fn(), read: vi.fn() }));
 vi.mock('react', async importOriginal => ({
   ...await importOriginal<typeof React>(),
-  useRef: (current: unknown) => ({ current }),
+  useRef: (current: unknown) => state.refs[state.refIndex++] ??= { current },
   useEffect: () => undefined,
   useState: (initial: unknown) => {
     const slot = state.index++;
@@ -38,9 +39,31 @@ async function pickFiles(...assets: ReturnType<typeof asset>[]) {
 beforeEach(() => {
   state.slots = [];
   state.index = 0;
+  state.refs = [];
+  state.refIndex = 0;
   state.pick.mockReset();
   state.read.mockReset();
   setChatPolicy({ ...DEFAULT_CHAT_POLICY, fileUploadMaxMb: 2, fileUploadTotalMaxMb: 3 });
+});
+
+it('appends consecutive UTF-8 pastes to the same draft and preserves files on a size rejection', () => {
+  const render = () => {
+    state.index = state.refIndex = 0;
+    return useComposerAttachments({ threadId: 'paste', sending: false });
+  };
+  const draft = render();
+  const text = '保留空格 👩‍💻\t\r\n'.repeat(1000);
+  draft.addPastedText(text, 'relay');
+  draft.addPastedText(text, 'relay');
+  draft.addPastedText('界'.repeat(MIB), 'relay');
+  const { items } = render();
+  expect(items).toHaveLength(2);
+  expect(new Set(items.map(file => file.name)).size).toBe(2);
+  for (const file of items) {
+    expect(file.name).toMatch(/^pasted-text-.*\.txt$/);
+    expect(Buffer.from(file.data!, 'base64').toString('utf8')).toBe(text);
+  }
+  expect(errors().at(-1)).toBe(displayText(SINGLE, { value1: 2 }));
 });
 
 it('cancels without reading files or changing attachments and allows an immediate retry', async () => {

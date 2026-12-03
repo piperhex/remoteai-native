@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "380cc9a425dd28ed2eb71191ad5442048425d8aa",
+  "revision": "80b6873f58f2fe3d65d4ab7f0e27568027a59680",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "c0768c039939cf7db4ea4fd61d5c380c85e7ef1d"
+    "revision": "791ab9bc2ee06e0abdad4ff30efdbec15eb4ed15"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.65/remoteai-i18n-0.1.65.tgz",
   "files": {
@@ -265,6 +265,7 @@
     "shared/conversation/conversationReferences.ts": "8ed03a600b227d5e11e1ac534aa7936d36c1b8111b9916c5ea573e32f521d399",
     "shared/remote-chat/client/composerSettings.ts": "1c129ddbea1ad90d5650086c471c070bcff4c23ebf7e4e7ed0dd1c8ac5c89452",
     "shared/chat/useProjectFileCandidates.ts": "f359c8c071de1e5a40b9a04c96a69cb5dfb34ae680eb355ee7b092f7f831b297",
+    "shared/chat/pastedText.ts": "241edce8e9f48b34cf784976dcf4b4232a7ffa04a7e3853a020f3577e2468bdb",
     "shared/remote-chat/requestSpeed.ts": "7f2b611212fc6a53fc0fabcb456f0dc865b859688481df90e4b7d198c1745ec5",
     "shared/remote-chat/client/connection.ts": "a2dfd8a9cab63dde9f30b725f3b8848ffe2b05672bc2db9944b6f859a70993a0",
     "shared/conversation/sshReferences.ts": "e2eba566247200ce6ab58b8479d590d208f70690ae86d2066919825f32eda558",

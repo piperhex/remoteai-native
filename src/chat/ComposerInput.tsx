@@ -1,21 +1,29 @@
 import { forwardRef } from 'react';
-import { requireNativeComponent, StyleSheet, Text, TextInput, View,
+import { requireNativeComponent, StyleSheet, Text, TextInput, View, type NativeSyntheticEvent,
   type TextInputProps, type ViewProps } from 'react-native';
+import { INLINE_PASTE_CHARACTERS, INLINE_PASTE_LINES } from '../../vendor/shared/chat/pastedText';
 import { useThemeColor } from '../theme/store';
 import { useStyles } from './styles';
 
-type Props = Omit<TextInputProps, 'style'> & { compact: boolean; displayValue?: string; onSendShortcut?: () => void };
+type Props = Omit<TextInputProps, 'style'> & {
+  compact: boolean; displayValue?: string; onSendShortcut?: () => void; onPasteAttachment?: (text: string) => void;
+};
 
-const ComposerShortcutView = requireNativeComponent<ViewProps & Pick<Props, 'onSendShortcut'>>('ComposerShortcut');
+const ComposerShortcutView = requireNativeComponent<ViewProps & Pick<Props, 'onSendShortcut'> & {
+  inlinePasteCharacters: number; inlinePasteLines: number;
+  onLongPaste?: (event: NativeSyntheticEvent<{ text: string }>) => void;
+}>('ComposerShortcut');
 
 export const ComposerInput = forwardRef<TextInput, Props>(function ComposerInput(
-  { compact, placeholder, displayValue, onSendShortcut, ...props }, ref,
+  { compact, placeholder, displayValue, onSendShortcut, onPasteAttachment, ...props }, ref,
 ) {
   const color = useThemeColor();
   const chatStyles = useStyles();
   const hintColor = color('#999999', 'muted');
   const showHint = !(displayValue ?? props.value) && !!placeholder;
-  return <ComposerShortcutView style={compact && styles.compactSpacing} onSendShortcut={onSendShortcut}>
+  return <ComposerShortcutView style={compact && styles.compactSpacing} onSendShortcut={onSendShortcut}
+    inlinePasteCharacters={onPasteAttachment ? INLINE_PASTE_CHARACTERS : 0} inlinePasteLines={INLINE_PASTE_LINES}
+    onLongPaste={onPasteAttachment && (event => onPasteAttachment(event.nativeEvent.text))}>
     <TextInput {...props} ref={ref} style={[chatStyles.input, compact && styles.compactInput]}
       placeholder={showHint ? undefined : placeholder} placeholderTextColor={hintColor}
       accessibilityHint={showHint ? placeholder : props.accessibilityHint} underlineColorAndroid="transparent" />

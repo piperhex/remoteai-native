@@ -269,7 +269,10 @@ export function ChatComposer({ loadComputers, sshProfiles, dictation, projectPic
           else goalMode.exit();
         }} />}
       <ComposerSuggestion text={suggestion.text} accept={suggestion.accept} />
-      <ComposerInput ref={menu.input} accessibilityLabel={t("client.chat.chatMessage")} compact={compactField}
+      <ComposerInput key={draftScope} ref={menu.input} accessibilityLabel={t("client.chat.chatMessage")}
+        compact={compactField}
+        onPasteAttachment={active && !attachmentBusy && !goalMode.enabled
+          ? text => attachments.addPastedText(text, incomingMode) : undefined}
         multiline value={draft.text} maxLength={100_000} selection={menu.selection} editable={!queueEditor.loading}
         onFocus={() => setAdding(false)}
         onSendShortcut={() => { if (active && action !== 'pause') void submit(); }}
