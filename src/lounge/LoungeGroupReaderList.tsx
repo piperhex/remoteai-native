@@ -48,9 +48,8 @@ export function LoungeGroupReaderList({ anchor, readers, close }: {
         <Pressable onPress={close} style={StyleSheet.absoluteFill} accessibilityRole="button"
           accessibilityLabel={t('client.lounge.cancel')} />
         {position && <View testID="lounge-group-reader-panel" style={[styles.panel, position]}>
-          <Text accessibilityRole="header" style={[lounge.rowTitle, styles.title]}>
-            {t('client.lounge.groupReadersTitle')}</Text>
-          <ScrollView persistentScrollbar keyboardShouldPersistTaps="handled" style={styles.scroll}>
+          <ScrollView persistentScrollbar keyboardShouldPersistTaps="handled" style={styles.scroll}
+            accessibilityLabel={t('client.lounge.groupReadersTitle')} contentContainerStyle={styles.content}>
             {!readers.length && <Text style={[lounge.muted, styles.row]}>{t('client.lounge.groupReadersEmpty')}</Text>}
             {readers.map(reader => <View key={reader.id} style={styles.row}>
               <Text style={lounge.rowTitle}>{accountName(reader)}</Text>
@@ -68,7 +67,7 @@ const useListStyles = createLoungeStyles(color => ({
   panel: { position: 'absolute', borderRadius: 10, borderWidth: StyleSheet.hairlineWidth,
     backgroundColor: color('#fff', 'surface'), borderColor: color('#d5dfe6', 'border'),
     elevation: 6, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
-  title: { marginHorizontal: 12, marginTop: 8, marginBottom: 4, fontWeight: '600' },
-  scroll: { flexGrow: 0, borderBottomLeftRadius: 10, borderBottomRightRadius: 10 },
+  scroll: { flexGrow: 0, borderRadius: 10 },
+  content: { paddingVertical: 4 },
   row: { paddingHorizontal: 12, paddingVertical: 5 },
 }));

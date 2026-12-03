@@ -8,6 +8,7 @@ async function send(options, text) {
 }
 
 function assertAnchored(trigger, nodes) {
+  assert.ok(!nodes.some(node => node.text === '已读成员'), 'Mobile opens directly on the reader names');
   const panel = nodes.find(node => node['resource-id']?.endsWith('lounge-group-reader-panel'));
   assert.ok(panel, 'Reader panel is present');
   const [left, top, right, bottom] = panel.bounds.match(/\d+/g).map(Number);
@@ -29,7 +30,7 @@ async function verifyReaders(options) {
   }
   const trigger = await find('2 人已读');
   await screenshot(`group-read-count-${scale}`);
-  await tap('2 人已读'); await find('已读成员'); await find('小波'); await find('小陈');
+  await tap('2 人已读'); await find('小波'); await find('小陈');
   await screenshot(`group-read-members-${scale}`);
   assertAnchored(trigger, await options.nodes());
   broadcast({ type: 'policy', policy: { moderator: false, mutedUntil: null } });
@@ -37,7 +38,8 @@ async function verifyReaders(options) {
   assert.ok(!(await options.nodes()).some(node => node.text === '2 人已读'), 'Revocation hides the administrator action');
   broadcast({ type: 'policy', policy: { moderator: true, mutedUntil: null } });
   await find('2 人已读');
-  assert.ok(!(await options.nodes()).some(node => node.text === '已读成员'), 'Promotion does not reopen the list');
+  assert.ok(!(await options.nodes()).some(node => node['resource-id']?.endsWith('lounge-group-reader-panel')),
+    'Promotion does not reopen the list');
   await restart(); await find('2 人已读'); await tap('2 人已读'); await find('小波'); await find('小陈');
   await screenshot(`group-read-restored-${scale}`);
   for (const [i, nickname] of ['阿宁', '思远', '小林', '阿禾', '小齐', '周扬', '小夏', '陈晨'].entries()) {
