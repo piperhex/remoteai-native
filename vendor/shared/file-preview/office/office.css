@@ -1,0 +1,11 @@
+.office-preview { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; }
+.office-preview iframe { flex: 1; min-height: 0; width: 100%; border: 0; }
+.office-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px;
+  padding: 4px; color: var(--pf-ink); background: var(--pf-surface); border-bottom: 1px solid var(--pf-border); }
+.office-tools button { display: inline-flex; align-items: center; justify-content: center; min-width: 32px;
+  min-height: 32px; border: 0; border-radius: 5px; color: inherit; background: transparent; font: inherit; }
+.office-tools button:enabled { cursor: pointer; }
+.office-tools button:enabled:hover { background: var(--pf-selection); }
+.office-tools button:disabled { opacity: .4; }
+.office-tools svg { width: 16px; height: 16px; }
+.office-tools span { font-variant-numeric: tabular-nums; }

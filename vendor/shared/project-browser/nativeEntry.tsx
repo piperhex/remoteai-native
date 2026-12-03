@@ -13,6 +13,9 @@ import { nativeScriptPanel } from './nativeScripts';
 import { readProjectDocument } from './fileTransfer';
 import { projectRequestToken } from './requestToken';
 import { NativePdfPreview } from './NativePdfPreviewView';
+import OfficePreview from '../file-preview/office/OfficePreview';
+import { officeFormat, type OfficeFormat } from '../file-preview/office/format';
+import { frameDocument } from '../file-preview/office/frameDocument';
 import type { NativePdfData } from './nativePdfPreview';
 import { checkPreviewSize, filePreviewKind, type PreviewLoader } from '../file-preview/kinds';
 import { setChatPolicy, setChatConnectionMode } from '../remote-chat/policy';
@@ -37,7 +40,7 @@ const request = <T,>(action: string, body: object) => new Promise<T>((resolve, r
   const finished = new Promise<void>(resolve => { finish = resolve; });
   const timer = setTimeout(() => {
     pending.delete(id); reject(new Error('请求超时，请重试。')); finish();
-  }, action === 'download' || action === 'previewPdf' ? DOWNLOAD_TIMEOUT : REQUEST_TIMEOUT);
+  }, ['download', 'previewPdf', 'previewOffice'].includes(action) ? DOWNLOAD_TIMEOUT : REQUEST_TIMEOUT);
   pending.set(id, { resolve: value => resolve(value as T), reject, timer, action, finished, finish });
   send({ type: 'request', id, action, body });
 });
@@ -52,15 +55,19 @@ const client: ProjectBrowserClient = {
   mutate: target => request('mutate', target),
 };
 const blameClient: ProjectBrowserClient = { ...client, blame: target => request('blame', target) };
-const loadPdf: PreviewLoader = async (path, { signal, progress }) => {
-  const value = await request<NativePdfData>('previewPdf', { path, token: projectRequestToken() });
+const loadBinary: PreviewLoader = async (path, { signal, progress }) => {
+  const office = officeFormat(path);
+  const value = await request<NativePdfData>(office ? 'previewOffice' : 'previewPdf', { path, token: projectRequestToken() });
   signal.throwIfAborted();
-  checkPreviewSize(value.size, path, loadPdf.mode);
+  checkPreviewSize(value.size, path, loadBinary.mode);
   const bytes = Uint8Array.from(atob(value.data), character => character.charCodeAt(0));
-  checkPreviewSize(bytes.length, path, loadPdf.mode);
+  checkPreviewSize(bytes.length, path, loadBinary.mode);
   progress(bytes.length, bytes.length);
-  return new Blob([bytes], { type: 'application/pdf' });
+  return new Blob([bytes], { type: office ? 'application/octet-stream' : 'application/pdf' });
 };
+const nativeOfficeFrame = async (format: OfficeFormat) => frameDocument({
+  inline: await request<string>('officeScript', { format }), nonce: projectRequestToken(),
+});
 const host: BrowserHost = {
   copyPath: path => request('copyPath', { path }),
   download: target => request('download', target),
@@ -95,7 +102,7 @@ function render(input: BrowserSettings) {
   }
   if (settings.language) setInterfaceLanguage(settings.language);
   if (settings.pdfPreview) {
-    loadPdf.mode = settings.pdfPreview.mode;
+    loadBinary.mode = settings.pdfPreview.mode;
     setChatPolicy(settings.pdfPreview.policy);
     setChatConnectionMode(settings.pdfPreview.mode);
   }
@@ -113,8 +120,12 @@ function render(input: BrowserSettings) {
   root.render(<TerminalWorkspaceProvider panel={nativeScriptPanel(settings.scripts, send)}>
     <ProjectBrowser key={settings.cwd} ref={browser}
       client={capabilities?.blame ? blameClient : client} cwd={settings.cwd} host={actionsHost}
-      renderPreview={props => filePreviewKind(props.document.path) === 'pdf'
-        ? <NativePdfPreview {...props} load={loadPdf} /> : undefined}
+      renderPreview={props => {
+        const format = officeFormat(props.document.path);
+        if (format && props.active) return <OfficePreview {...props} load={loadBinary}
+          format={format} loadFrame={nativeOfficeFrame} />;
+        if (filePreviewKind(props.document.path) === 'pdf') return <NativePdfPreview {...props} load={loadBinary} />;
+      }}
       treeOptions={nativeSshTreeOptions({ ...settings, connected: settings.connected && !closing }, send)}
       connected={settings.connected && !closing} t={text => settings.labels[text] ?? displayText(text)}
       initialSnapshot={snapshot} runScripts={!!settings.scripts}

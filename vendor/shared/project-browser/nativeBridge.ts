@@ -5,7 +5,8 @@ import { validFileSelection } from './fileSelection';
 import { displayText } from '../localization/messages';
 import { windowRequest } from './windowRequest';
 import { filePreviewKind } from '../file-preview/kinds';
-import { readNativePdfPreview } from './nativePdfPreview';
+import { readNativeBinaryPreview } from './nativePdfPreview';
+import { officeFormat, type OfficeFormat } from '../file-preview/office/format';
 
 function entryAction(target: Record<string, unknown>): EntryAction {
   if (target.action === 'delete') return { action: 'delete' };
@@ -51,6 +52,7 @@ async function referenceEntry(target: Record<string, unknown>, path: string, hos
 /** The embedded viewer can only access the project selected by its native host. */
 export async function handleBrowserRequest(raw: string, options: {
   client: ProjectBrowserClient; cwd: string; connected: boolean; host?: BrowserHost; signal?: AbortSignal;
+  officeScript?: (format: OfficeFormat) => Promise<string>;
 }): Promise<BrowserReply | null> {
   let message: Record<string, unknown>;
   try { message = object(JSON.parse(raw)); } catch { return null; }
@@ -59,6 +61,10 @@ export async function handleBrowserRequest(raw: string, options: {
   try {
     if (!options.connected) throw new Error('连接已断开，重新连接后即可继续。');
     const target = object(message.body);
+    if (message.action === 'officeScript' && options.officeScript
+      && (target.format === 'docx' || target.format === 'pptx')) {
+      return { type: 'reply', id, data: await options.officeScript(target.format) };
+    }
     if (message.action === 'list' && (target.directory === undefined || typeof target.directory === 'string')) {
       if (target.query !== undefined && (typeof target.query !== 'string'
         || target.query.length > PROJECT_SEARCH_QUERY_LIMIT || target.query.includes('\0'))) {
@@ -69,11 +75,12 @@ export async function handleBrowserRequest(raw: string, options: {
     }
     if (typeof target.path !== 'string' || target.path.length > 4096) throw new Error('文件暂时无法读取，请重试。');
     const file = { cwd: options.cwd, path: target.path };
-    if (message.action === 'previewPdf') {
+    if (message.action === 'previewPdf' || message.action === 'previewOffice') {
+      const pdf = message.action === 'previewPdf';
       if (!withinPath(file.path, options.cwd) || file.path.replace(/\\/g, '/').split('/').includes('..')
-        || filePreviewKind(file.path) !== 'pdf' || typeof target.token !== 'string'
+        || (pdf ? filePreviewKind(file.path) !== 'pdf' : !officeFormat(file.path)) || typeof target.token !== 'string'
         || !/^[a-z\d-]{36}$/i.test(target.token)) throw new Error('client.filePreview.unavailable');
-      return { type: 'reply', id, data: await readNativePdfPreview({ ...options, ...file, token: target.token,
+      return { type: 'reply', id, data: await readNativeBinaryPreview({ ...options, ...file, pdf, token: target.token,
         signal: options.signal ?? new AbortController().signal }) };
     }
     if (message.action === 'blame') {

@@ -24,6 +24,7 @@ import { useFilePreferences, setFileAutoSave } from '../settings/filePreferences
 import { readBrowserSession, saveBrowserSession } from './projectBrowserSessions';
 import type { DocumentsSnapshot } from '../../vendor/shared/project-browser/documents';
 import { projectBrowserHost } from './projectBrowserHost';
+import { readOfficeScript } from './officeScript';
 import type { ScriptPanel } from '../../vendor/shared/terminal/TerminalWorkspaceProvider';
 import { handleNativeScriptAction, nativeScriptState } from '../../vendor/shared/project-browser/nativeScripts';
 import { useChatFileReference, useChatFileSelection } from '../../vendor/shared/chat/ChatFileReferences';
@@ -164,7 +165,7 @@ export function ProjectBrowser({ client, cwd, connected, active, onClose, onHide
       });
       return;
     }
-    void handleBrowserRequest(raw, { client, cwd, host, connected: browserConnected,
+    void handleBrowserRequest(raw, { client, cwd, host, connected: browserConnected, officeScript: readOfficeScript,
       signal: transfer.signal })
       .then(reply => { if (reply) emit(reply); });
   };
@@ -183,11 +184,11 @@ export function ProjectBrowser({ client, cwd, connected, active, onClose, onHide
           {!!html && <WebView key={generation} ref={webview} source={source} style={styles.screen} javaScriptEnabled
             containerStyle={styles.screen} onLoadStart={() => setRenderState('loading')}
             onContentProcessDidTerminate={recover} onRenderProcessGone={recover}
-            scrollEnabled={false} bounces={false} originWhitelist={['about:blank']}
+            scrollEnabled={false} bounces={false} originWhitelist={['about:blank', 'about:srcdoc']}
             allowFileAccess={false} allowFileAccessFromFileURLs={false} allowUniversalAccessFromFileURLs={false}
             sharedCookiesEnabled={false} thirdPartyCookiesEnabled={false} setSupportMultipleWindows={false}
             javaScriptCanOpenWindowsAutomatically={false} keyboardDisplayRequiresUserAction
-            onShouldStartLoadWithRequest={({ url }) => url === 'about:blank'}
+            onShouldStartLoadWithRequest={({ url, isTopFrame }) => url === 'about:blank' || (!isTopFrame && url === 'about:srcdoc')}
             onMessage={({ nativeEvent }) => receive(nativeEvent.data)}
             onError={() => {
               setRenderState('loading'); setFullscreen(false);

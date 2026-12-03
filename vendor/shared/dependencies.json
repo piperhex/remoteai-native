@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "@aiden0z/pptx-renderer": "1.4.0",
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.1",
     "@codemirror/lang-json": "^6.0.2",
@@ -24,6 +25,7 @@
     "antd": "^5.29.3",
     "antd-mobile": "^5.41.1",
     "base64-js": "1.5.1",
+    "docx-preview": "0.4.1",
     "echarts": "^6.1.0",
     "html2canvas": "^1.4.1",
     "katex": "^0.16.47",

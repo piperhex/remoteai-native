@@ -15,6 +15,7 @@ require('./scripts/build-text-selection.cjs');
 const projectRoot = __dirname;
 const workspaceRoot = path.join(projectRoot, 'vendor');
 const config = getDefaultConfig(projectRoot);
+if (!config.resolver.assetExts.includes('txt')) config.resolver.assetExts.push('txt');
 
 // Keep bundle entries relative to this app while retaining access to packages
 // hoisted by npm workspaces.

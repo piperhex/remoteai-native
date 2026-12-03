@@ -21,6 +21,19 @@ function licenseNotices(inputs) {
 }
 
 async function build() {
+  const { buildOfficeScript } = await import('../vendor/shared/scripts/build-office-script.mjs');
+  const readers = {
+    docx: '../vendor/shared/file-preview/office/docxFrame.ts',
+    pptx: '../vendor/shared/file-preview/office/pptxFrame.ts',
+  };
+  for (const [format, entry] of Object.entries(readers)) {
+    const script = await buildOfficeScript(path.resolve(__dirname, entry));
+    // Match the embedded editor's escaped multiline strings in tracked JavaScript assets.
+    const { code } = await esbuild.transform(script, {
+      minify: true, legalComments: 'inline', supported: { 'template-literal': false },
+    });
+    writeAsset(path.join(root, 'assets', `office-${format}.txt`), code);
+  }
   const result = await esbuild.build({
     absWorkingDir: root, metafile: true,
     entryPoints: [path.join(root, 'vendor/shared/project-browser/nativeEntry.tsx')],
@@ -38,10 +51,13 @@ async function build() {
 <html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy"
-content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data:">
+content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; frame-src about:">
 <style>html,body,#root{height:100%;margin:0;overflow:hidden}body{background:var(--panel,#fff)}
 ${css}</style></head><body><div id="root"></div><script>${script}</script></body></html>`;
-  const target = path.join(root, 'assets/project-browser.html');
+  writeAsset(path.join(root, 'assets/project-browser.html'), html);
+}
+
+function writeAsset(target, html) {
   if (process.argv.includes('--check')) {
     if (!fs.existsSync(target) || fs.readFileSync(target, 'utf8').replace(/\r\n/g, '\n') !== html) {
       throw new Error('File browser asset is outdated. Run node scripts/build-project-browser.cjs');

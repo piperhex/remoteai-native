@@ -1,3 +1,5 @@
+import { withImageFileType } from './draftImages';
+
 const MAX_HTML_LENGTH = 2 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const MAX_IMAGES = 8;
@@ -33,9 +35,9 @@ function htmlContent(html: string) {
 
 /** Snapshot the paste payload synchronously; browsers clear DataTransfer after the event. */
 export function readPastedContent(data: DataTransfer): PastedContent {
-  const files = Array.from(data.files ?? []);
-  if (!files.length) files.push(...Array.from(data.items ?? []).filter(item => item.kind === 'file')
-    .map(item => item.getAsFile()).filter((file): file is File => file !== null));
+  const provided = Array.from(data.files ?? []);
+  const files = (provided.length ? provided : Array.from(data.items ?? []).filter(item => item.kind === 'file')
+    .map(item => item.getAsFile()).filter((file): file is File => file !== null)).map(withImageFileType);
   const plain = (data.getData?.('text/plain') ?? '').replace(/\r\n?/g, '\n');
   const html = data.getData?.('text/html') ?? '';
   // Large code/document copies often include thousands of styled nodes but no images.

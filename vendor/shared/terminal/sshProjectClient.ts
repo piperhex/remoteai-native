@@ -12,6 +12,7 @@ import { decodeSshText, sshTextUpload } from './sshTextFile';
 import { uploadSshFile } from './sshUpload';
 import { searchSshProject } from './sshProjectSearch';
 import { filePreviewKind } from '../file-preview/kinds';
+import { officeFormat } from '../file-preview/office/format';
 
 export type SshListDirectory = (path: string) => Promise<{
   path: string; entries: SshEntry[]; truncated: boolean;
@@ -72,7 +73,7 @@ export function createSshProjectClient(api: SshApi, id: string, saveDownload: Ss
     read: async ({ path }) => {
       const file = await entry(path);
       if (file.directory) throw new Error('client.ssh.fileFailed');
-      const preview = filePreviewKind(path);
+      const preview = officeFormat(path) ?? filePreviewKind(path);
       if (preview && !['markdown', 'html', 'image'].includes(preview)) {
         return { path, size: file.size, revision: '', kind: 'binary', readOnly: true };
       }
