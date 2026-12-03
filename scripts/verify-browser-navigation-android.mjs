@@ -1,6 +1,26 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 
+async function verifyPageKeyboard({ adb, find, tap, nodes, swipe, screenshot, prefix }) {
+  const checkKeyboard = async visible => {
+    const state = await adb('shell', 'dumpsys', 'input_method');
+    assert.ok(state.includes(`mInputShown=${visible}`), `Expected keyboard visibility: ${visible}`);
+  };
+  // Digits commit directly even when the device's active keyboard uses Pinyin composition.
+  const draft = '12345';
+  const checkDraft = async () => {
+    assert.ok((await nodes()).some(node => node.class === 'android.widget.EditText' && node.text === draft));
+  };
+  await tap('Search this page');
+  await adb('shell', 'input', 'text', draft);
+  await checkKeyboard(true); await checkDraft();
+  await screenshot(`${prefix}-page-keyboard-open`);
+  await swipe('right');
+  await checkKeyboard(false);
+  await find('Second page'); await checkDraft();
+  await screenshot(`${prefix}-page-keyboard-dismissed`);
+}
+
 export async function verifyBrowserNavigation({ adb, find, tap, nodes, screenshot, prefix }) {
   const size = await adb('shell', 'wm', 'size');
   const [width, height] = [...size.matchAll(/(\d+)x(\d+)/g)].at(-1).slice(1).map(Number);
@@ -20,10 +40,11 @@ export async function verifyBrowserNavigation({ adb, find, tap, nodes, screensho
   await tap('网页链接'); await find('Website preview');
   await tap('Next page'); await find('Second page');
   await swipe('right', 8); await find('Second page');
-  await swipe('left'); await find('Website preview');
-  await tap('Next page'); await find('Second page');
+  await verifyPageKeyboard({ adb, find, tap, nodes, swipe, screenshot, prefix });
   await swipe('right'); await find('Website preview');
   await screenshot(`${prefix}-left-swipe-back`);
+  await tap('Next page'); await find('Second page');
+  await swipe('left'); await find('Website preview');
   await tap('Next page'); await find('Second page');
   await back(); await find('Website preview');
   await tap('设置'); await tap('添加书签');

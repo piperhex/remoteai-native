@@ -106,9 +106,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
     else if (browser.history[direction]) browser.navigate(direction === 'back' ? 'goBack' : 'goForward');
     else if (direction === 'back') close();
   };
-  const gestures = useBrowserNavigationGestures(visible, () => navigate('back'), () => {
-    Keyboard.dismiss(); inspector?.hideKeyboard();
-  });
+  const gestures = useBrowserNavigationGestures(visible, () => navigate('back'), inspector?.hideKeyboard);
   useLanguage();
   useEffect(() => () => downloads.current?.reset(), []);
   useEffect(() => {

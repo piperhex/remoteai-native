@@ -94,6 +94,7 @@ const server = createServer((request, response) => {
   response.end(`<!doctype html><title>${title}</title>`
     + `<meta name="viewport" content="width=device-width,initial-scale=1"><h1>${title}</h1>`
     + '<a href="/next">Next page</a>'
+    + (request.url === '/next' ? '<p><label for="query">Search this page</label> <input id="query"></p>' : '')
     + '<button onclick="this.textContent=\'Changed page state\'">Change page state</button>');
 });
 await mkdir(output, { recursive: true });

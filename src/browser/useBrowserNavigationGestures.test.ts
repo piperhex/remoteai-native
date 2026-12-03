@@ -5,13 +5,15 @@ import type { GestureResponderEvent } from 'react-native';
 
 const mock = vi.hoisted(() => ({ effect: undefined as (() => (() => void) | undefined) | undefined,
   hardware: undefined as (() => boolean) | undefined, edge: undefined as ((direction: string) => void) | undefined,
-  keyboard: false, dismiss: vi.fn(), enable: vi.fn(), hardwareRemove: vi.fn(), edgeRemove: vi.fn() }));
+  keyboard: false, dismiss: vi.fn(), hideKeyboard: vi.fn(), enable: vi.fn(),
+  hardwareRemove: vi.fn(), edgeRemove: vi.fn() }));
 vi.mock('react', () => ({ useEffect: (effect: typeof mock.effect) => { mock.effect = effect; },
   useCallback: (callback: unknown) => callback,
   useRef: (value: unknown) => ({ current: value }) }));
 vi.mock('../navigation/useHorizontalSwipe', () => ({ useHorizontalSwipe: vi.fn(() => ({ panHandlers: {} })) }));
 vi.mock('react-native', () => ({
-  Platform: { OS: 'android' }, NativeModules: { BrowserGestures: { setEnabled: mock.enable } },
+  Platform: { OS: 'android' },
+  NativeModules: { BrowserGestures: { setEnabled: mock.enable, hideKeyboard: mock.hideKeyboard } },
   useWindowDimensions: () => ({ width: 390 }),
   Keyboard: { isVisible: () => mock.keyboard, dismiss: mock.dismiss },
   BackHandler: { addEventListener: (_event: string, handler: () => boolean) => {
@@ -41,10 +43,13 @@ it('routes both system edges and hardware Back to the same action only while ena
 });
 
 it('dismisses the keyboard before navigating the browser', () => {
-  const back = vi.fn(); mock.keyboard = true;
-  useBrowserBack(true, back); mock.effect?.(); mock.hardware?.();
+  const back = vi.fn(); const dismissInspector = vi.fn(); mock.keyboard = true;
+  useBrowserBack(true, back, dismissInspector); mock.effect?.(); mock.hardware?.();
   mock.edge?.('forward');
-  expect(mock.dismiss).toHaveBeenCalledTimes(2); expect(back).not.toHaveBeenCalled();
+  expect(mock.hideKeyboard).toHaveBeenCalledTimes(2);
+  expect(dismissInspector).toHaveBeenCalledTimes(2); expect(back).not.toHaveBeenCalled();
+  mock.keyboard = false; mock.hardware?.();
+  expect(back).toHaveBeenCalledOnce();
 });
 
 it('returns for inward swipes from either edge and leaves outward or central gestures alone', () => {
@@ -57,6 +62,9 @@ it('returns for inward swipes from either edge and leaves outward or central ges
   options.onRight?.(); expect(back).toHaveBeenCalledOnce();
   expect(start(380)).toBe(true);
   options.onRight?.(); expect(back).toHaveBeenCalledOnce();
+  mock.keyboard = true;
+  options.onLeft?.(); expect(mock.hideKeyboard).toHaveBeenCalledOnce(); expect(back).toHaveBeenCalledOnce();
+  mock.keyboard = false;
   options.onLeft?.(); expect(back).toHaveBeenCalledTimes(2);
   expect(start(195)).toBe(false);
   useBrowserNavigationGestures(false, back);

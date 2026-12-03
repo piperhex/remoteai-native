@@ -5,6 +5,8 @@ import android.os.Build
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.annotation.RequiresApi
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
@@ -32,6 +34,14 @@ class BrowserGesturesModule(private val context: ReactApplicationContext) :
   @ReactMethod fun addListener(event: String) = Unit
   @ReactMethod fun removeListeners(count: Int) = Unit
 
+  @ReactMethod
+  fun hideKeyboard() {
+    UiThreadUtil.runOnUiThread {
+      val window = currentActivity?.window ?: return@runOnUiThread
+      WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
+    }
+  }
+
   private fun emit(direction: String) {
     if (enabled && context.hasActiveReactInstance()) {
       context.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
@@ -52,7 +62,8 @@ class BrowserGesturesModule(private val context: ReactApplicationContext) :
     fun register(activity: Activity, emit: (String) -> Unit): AutoCloseable {
       val target = activity.onBackInvokedDispatcher
       val handler = OnBackInvokedCallback { emit("back") }
-      target.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, handler)
+      // Let the IME receive system Back first, including when a WebView owns the input connection.
+      target.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, handler)
       return AutoCloseable { target.unregisterOnBackInvokedCallback(handler) }
     }
   }

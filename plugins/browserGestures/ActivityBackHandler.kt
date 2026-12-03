@@ -23,7 +23,7 @@ object ActivityBackHandler {
       val callback = OnBackInvokedCallback { activity.onBackPressed() }
       activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
         override fun onStart(owner: LifecycleOwner) {
-          // Browser edge navigation has OVERLAY priority; the IME and modal windows keep their own Back.
+          // The active browser and IME can register their own Back handlers above this activity fallback.
           dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
         }
 
