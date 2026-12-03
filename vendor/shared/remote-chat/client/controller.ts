@@ -62,6 +62,7 @@ import { MAPPING_UPDATE_REQUIRED } from '../../port-mapping/errors';
 import { canSelectProject, canMoveThreadToProject } from '../projects';
 import { CONVERSATION_METRICS_OPERATION, type ReadConversationMetrics } from '../conversationMetrics';
 import { TOKEN_SUMMARY_OPERATION, type ReadTokenSummary } from '../tokenSummary';
+import type { PetUsageSource } from '../../companionPet/usage';
 import { decodeTokenSummary, QUOTA_HISTORY_FORMAT, type TokenSummaryResponse } from '../tokenSummaryCodec';
 import { DraftScopes } from './draftScopes';
 import { initialChatState, type ApprovalReply, type ChatProject, type ChatState, type GuiEvent,
@@ -74,10 +75,17 @@ export class ChatController {
   readonly taskRecovery = createRecoveryClient(body => this.connection.request('request', body),
     listener => this.subscribeEvents(listener));
   openRecoveryThread = async (threadId: string) => {
+    let selection = ++this.selectionGeneration;
+    const connection = this.synchronization;
+    const current = () => selection === this.selectionGeneration && connection === this.synchronization;
     try {
       const result = await this.request<{ thread: Thread }>({ operation: 'read', threadId });
-      await this.select(result.thread);
-    } catch (error) { this.failure(error); }
+      if (!current()) return;
+      const loading = this.select(result.thread);
+      // select marks the new selection synchronously before loading its history.
+      selection = this.selectionGeneration;
+      await loading;
+    } catch (error) { if (current()) this.failure(error); }
   };
   /** Enable before start only when the host UI supports loading individual tool details. */
   deferToolDetails = false;
@@ -240,7 +248,23 @@ export class ChatController {
   setWorkspaceBusy = (workspaceBusy: boolean) => this.update({ workspaceBusy });
   suggestNextPrompt: import('../../chat/nextPromptSuggestion').RequestPromptSuggestion = target =>
     this.request({ operation: 'suggestNextPrompt', ...target });
+  readPetReply = (target: import('../../companionPet/reply').PetReplyTarget) =>
+    this.connection.request<import('../../companionPet/reply').PetReplyOffer | null>('request',
+      { operation: 'petReplyRead', ...target });
+  sendPetReply = (target: import('../../companionPet/reply').PetReplyTarget, text: string) =>
+    this.connection.request<boolean>('request', { operation: 'petReplySend', ...target, text });
   readUsage = () => this.connection.request<unknown>('request', { operation: 'usageSummary' });
+  private petUsage?: Promise<PetUsageSource>;
+  private loadPetUsage() {
+    return this.petUsage ??= import('./petUsage').then(({ createRemotePetUsageClient }) =>
+      createRemotePetUsageClient(operation => this.connection.request<unknown>('request', { operation }),
+        this.readUsage, () => this.synchronization)).catch(error => {
+      this.petUsage = undefined;
+      throw error;
+    });
+  }
+  readPetUsage = async () => (await this.loadPetUsage()).read();
+  refreshPetUsage = async () => (await this.loadPetUsage()).refresh();
   readConversationMetrics: ReadConversationMetrics = (threadId) =>
     this.connection.request('request', { operation: CONVERSATION_METRICS_OPERATION, threadId });
   readonly contextSettings = createContextSettingsClient(<T>(body: unknown) =>

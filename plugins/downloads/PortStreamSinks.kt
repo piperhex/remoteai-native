@@ -5,7 +5,7 @@ import java.net.Socket
 /** Socket ownership and progress are scoped to a registered encrypted receiver. */
 internal class PortStreamSinks(private val wake: () -> Unit) {
   companion object {
-    private const val MAX_SINKS = 24
+    const val DEFAULT_LIMIT = 24L
     private val claimed = mutableSetOf<Socket>()
   }
   data class Progress(val requestId: String, val value: PortStreamSink.Progress)
@@ -14,9 +14,9 @@ internal class PortStreamSinks(private val wake: () -> Unit) {
   private val updates = mutableMapOf<String, PortStreamSink.Progress>()
   private var closed = false
 
-  @Synchronized fun bind(id: String, socket: Socket) {
-    check(!closed && !bindings.containsKey(id))
-    synchronized(claimed) { check(claimed.size < MAX_SINKS && claimed.add(socket)) }
+  @Synchronized fun bind(id: String, socket: Socket, limit: Long) {
+    check(!closed && bindings.size < limit && !bindings.containsKey(id))
+    synchronized(claimed) { check(claimed.add(socket)) }
     bindings[id] = Binding(socket, PortStreamSink(socket, report = { progress -> update(id, progress) }))
   }
 

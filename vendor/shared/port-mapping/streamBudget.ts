@@ -1,4 +1,4 @@
-const MAX_ACTIVE_STREAMS = 8;
+const DEFAULT_TERMINAL_STREAMS = 8;
 const MAX_WAITING_STREAMS = 128;
 const WAIT_TIMEOUT_MS = 30_000;
 type Release = () => void;
@@ -9,7 +9,19 @@ export class StreamBudget {
   private readonly waiting = new Set<(available: boolean) => void>();
   private readonly cancellations = new Map<AbortSignal, { jobs: Set<() => void>; abort: () => void }>();
 
-  constructor(readonly limit = MAX_ACTIVE_STREAMS) {}
+  constructor(private limit = DEFAULT_TERMINAL_STREAMS) {}
+
+  setLimit(limit: number) {
+    this.limit = limit;
+    this.admitWaiting();
+  }
+
+  private admitWaiting() {
+    for (const admit of this.waiting) {
+      if (this.used >= this.limit) break;
+      admit(true);
+    }
+  }
 
   get active() { return this.used; }
 
@@ -56,7 +68,7 @@ export class StreamBudget {
       if (released) return;
       released = true;
       this.used--;
-      this.waiting.values().next().value?.(true);
+      this.admitWaiting();
     };
   }
 }

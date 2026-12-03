@@ -129,9 +129,10 @@ stage.addEventListener('pointerup', finishPan);
 stage.addEventListener('pointercancel', finishPan);
 stage.addEventListener('lostpointercapture', finishPan);
 // Returning to the phone layout must leave the image drawable and fully visible.
-const desktopMedia = matchMedia('(min-width: 900px)');
-desktopMedia.addEventListener('change', () => {
-  if (!config.desktop || desktopMedia.matches) return;
+const phoneControls = matchMedia('(pointer: coarse) and (max-width: 719px), '
+  + '(pointer: coarse) and (max-width: 899px) and (max-height: 500px)');
+phoneControls.addEventListener('change', () => {
+  if (!config.desktop || !phoneControls.matches) return;
   viewport.drag = null;
   setPanning(false);
   if (tool === 'circle') tool = 'pen';

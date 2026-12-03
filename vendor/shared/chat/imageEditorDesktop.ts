@@ -6,37 +6,32 @@ import { imageEditorTextControls } from './imageEditorTextControls';
 
 export function imageEditorDesktop(label: (key: MessageKey) => string) {
   const iconButton = (id: string, icon: ImageEditorIcon, name: MessageKey, attributes = '') =>
-    `<button id="${id}" aria-label="${label(name)}" ${attributes}>${imageEditorIcon(icon)}
+    `<button id="${id}" aria-label="${label(name)}" title="${label(name)}" ${attributes}>${imageEditorIcon(icon)}
 </button>`;
   return `<main id="stage"><canvas id="canvas"
 aria-label="${label('client.shared.imageAnnotationCanvas')}"></canvas>
 ${imageEditorTextControls(label)}${imageEditorCropControls(label)}</main>
 <aside class="editor-panel" aria-label="${label('client.shared.annotationTools')}">
-<section><h2>${label('client.shared.annotationTools')}</h2>${imageEditorTools(label, true)}</section>
-<section><h2>${label('client.shared.color')}</h2>${imageEditorColors(label)}</section>
-<section class="stroke-section"><h2 id="width-label">
-<label for="stroke-width">${label('client.shared.strokeWidth')}</label></h2>
-<div class="stroke-slider"><input id="stroke-width" type="range" min="1" max="24" value="4">
+<section>${imageEditorTools(label, true)}</section>
+<section>${imageEditorColors(label)}</section>
+<section class="stroke-section">
+<div class="stroke-slider"><label id="width-label" for="stroke-width" title="${label('client.shared.strokeWidth')}">
+${imageEditorIcon('stroke')}<span class="icon-label">${label('client.shared.strokeWidth')}</span></label>
+<input id="stroke-width" type="range" min="1" max="24" value="4">
 <output id="stroke-width-value" for="stroke-width">4 px</output></div>${imageEditorWidths(label, true)}</section>
 <div class="editor-commands">
 <div class="viewport-controls">
-${iconButton('pan', 'pan', 'client.shared.panImage', 'aria-pressed="false"')}
 <div class="zoom-controls">${iconButton('zoom-out', 'minus', 'client.shared.zoomOut')}
 <output id="zoom-value" aria-label="${label('client.shared.zoomLevel')}">100%</output>
 ${iconButton('zoom-in', 'plus', 'client.shared.zoomIn')}</div>
-${iconButton('fit', 'fit', 'client.shared.fitToCanvas')}</div>
+${iconButton('fit', 'fit', 'client.shared.fitToCanvas')}
+${iconButton('pan', 'pan', 'client.shared.panImage', 'aria-pressed="false"')}</div>
 <div class="history">${iconButton('undo', 'undo', 'client.projectBrowser.undo',
     'aria-keyshortcuts="Control+z Meta+z" disabled')}
 ${iconButton('redo', 'redo', 'client.projectBrowser.redo', 'disabled')}
 ${imageEditorCropButton(label)}
-<button id="reset" aria-label="${label('client.shared.reset')}" disabled>
-<span class="mobile-action-icon">${imageEditorIcon('reset')}</span>
-<span class="desktop-action-label">${label('client.shared.reset')}</span></button></div>
-<div class="editor-actions"><button id="cancel" aria-label="${label('client.accounts.cancel')}">
-<span class="mobile-action-icon">${imageEditorIcon('cancel')}</span>
-<span class="desktop-action-label">${label('client.accounts.cancel')}</span></button>
-<button id="done" aria-label="${label('client.shared.done')}" disabled>
-<span class="mobile-action-icon">${imageEditorIcon('done')}</span>
-<span class="desktop-action-label">${label('client.shared.done')}</span></button></div></div>
+${iconButton('reset', 'reset', 'client.shared.reset', 'disabled')}</div>
+<div class="editor-actions">${iconButton('cancel', 'cancel', 'client.accounts.cancel')}
+${iconButton('done', 'done', 'client.shared.done', 'disabled')}</div></div>
 <p id="notice" role="status">${label('client.chat.loadingImage')}</p></aside>`;
 }

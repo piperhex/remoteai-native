@@ -3,7 +3,7 @@ import type { Thread } from './client/types';
 import { orderThreadsByActivity } from '../chat/threadOrder';
 
 export const SIDEBAR_EVENT = 'chat/sidebar/updated';
-export interface ThreadReadReceipt { turnId: string; unread: boolean }
+export type ThreadReadReceipt = import('../conversation/types').ThreadReadState;
 export interface SidebarThread {
   cwd: string;
   projectName: string;

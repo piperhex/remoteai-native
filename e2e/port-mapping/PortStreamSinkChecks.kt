@@ -22,9 +22,23 @@ internal object PortStreamSinkChecks {
   fun verify() {
     reassembly()
     bounds()
+    configuredStreamLimit()
     blockedWriter()
     timeout()
     encryptedLoopback()
+  }
+
+  private fun configuredStreamLimit() {
+    val receiver = PortStreamSinks {}
+    val other = PortStreamSinks {}
+    try {
+      repeat(32) { receiver.bind(it.toString(), Socket(), 32) }
+      Socket().use { socket -> fails { receiver.bind("full", socket, 32) } }
+      Socket().use { socket -> fails { receiver.bind("lowered", socket, 1) } }
+      other.bind("first", Socket(), 1)
+      receiver.unbind("0")
+      receiver.bind("replacement", Socket(), 32)
+    } finally { receiver.close(); other.close() }
   }
 
   private fun reassembly() {

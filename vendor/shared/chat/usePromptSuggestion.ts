@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PromptSuggestionSource } from './nextPromptSuggestion';
-import { browserSuggestionStorage, PromptSuggestionCache } from './promptSuggestionCache';
+import { browserSuggestionStorage, sharedSuggestionCache, type PromptSuggestionCache } from './promptSuggestionCache';
 
 const REQUEST_DELAY_MS = 500;
 export function usePromptSuggestion(source: PromptSuggestionSource | undefined, blocked = false) {
@@ -10,7 +10,7 @@ export function usePromptSuggestion(source: PromptSuggestionSource | undefined, 
   const enabled = Boolean(source?.enabled && !blocked);
   const storage = source?.storage ?? browserSuggestionStorage;
   const scope = source?.scope ?? 'local';
-  const cache = useMemo(() => new PromptSuggestionCache(storage, scope), [storage, scope]);
+  const cache = useMemo(() => sharedSuggestionCache(storage, scope), [storage, scope]);
   const [loaded, setLoaded] = useState<PromptSuggestionCache>();
   const [, refresh] = useState(0);
   const [dismissed, setDismissed] = useState('');

@@ -19,12 +19,13 @@ const WIDTHS = [
 
 export function imageEditorTools(label: (key: MessageKey) => string, desktop = false) {
   const tools: [ImageEditorIcon, MessageKey][] = desktop
-    ? [['pen', 'client.shared.pen'], ['arrow', 'client.shared.arrow'],
+    ? [['pen', 'client.shared.pen'], ['eraser', 'client.shared.eraser'],
       ['line', 'client.imageEditor.line'], ['rectangle', 'client.shared.rectangle.88b75a'],
-      ['circle', 'client.shared.circle'], ...TOOLS.slice(4)] : TOOLS;
+      ['circle', 'client.shared.circle'],
+      ['text', 'client.shared.text'], ['mosaic', 'client.shared.mosaic'], ['arrow', 'client.shared.arrow']] : TOOLS;
   return `<div id="tools" role="group" aria-label="${label('client.shared.annotationTools')}">
 ${tools.map(([tool, name]) => `<button class="tool" data-tool="${tool}"
-  aria-label="${label(name)}" aria-pressed="${tool === 'pen'}">
+  aria-label="${label(name)}" title="${label(name)}" aria-pressed="${tool === 'pen'}">
   ${imageEditorIcon(tool)}<span>${label(name)}</span></button>`).join('')}
 </div>`;
 }
@@ -32,9 +33,10 @@ ${tools.map(([tool, name]) => `<button class="tool" data-tool="${tool}"
 export function imageEditorColors(label: (key: MessageKey) => string) {
   return `<div id="colors" role="group" aria-label="${label('client.shared.annotationColor')}">
 ${COLORS.map(([color, name], index) => `<button class="color" data-color="${color}" aria-label="${label(name)}"
-  aria-pressed="${index === 0}"><span class="swatch" style="background:${color}"></span></button>`).join('')}
-<button class="color" id="custom-color" aria-label="${label('client.shared.customColor')}" aria-pressed="false">
-  <span class="swatch rainbow"></span></button>
+  title="${label(name)}" aria-pressed="${index === 0}">
+  <span class="swatch" style="background:${color}"></span></button>`).join('')}
+<button class="color" id="custom-color" aria-label="${label('client.shared.customColor')}" aria-pressed="false"
+  title="${label('client.shared.customColor')}"><span class="swatch rainbow"></span></button>
 </div>`;
 }
 

@@ -17,7 +17,7 @@ internal object PortStreamRecords {
   private data class Record(val bytes: ByteArray, val path: String)
   data class DecodedRecord(val bytes: ByteArray, val path: String, val requestId: String)
   data class PollResult(val records: List<DecodedRecord>, val progress: List<PortStreamSinks.Progress>)
-  data class SinkTarget(val requestId: String, val socket: Socket)
+  data class SinkTarget(val requestId: String, val socket: Socket, val limit: Long = PortStreamSinks.DEFAULT_LIMIT)
   private class Route(val owner: String, val epoch: UUID, val cipher: PortStreamCipher) {
     val queue = LinkedBlockingQueue<Record>(MAX_RECORDS)
     val delivery = PortStreamDelivery()
@@ -82,7 +82,7 @@ internal object PortStreamRecords {
   fun bind(owner: String, id: String, target: SinkTarget) {
     UUID.fromString(target.requestId)
     val route = route(owner, id)
-    synchronized(route) { check(!route.closed); route.sinks.bind(target.requestId, target.socket) }
+    synchronized(route) { check(!route.closed); route.sinks.bind(target.requestId, target.socket, target.limit) }
   }
 
   fun unbind(owner: String, id: String, request: String) {

@@ -12,7 +12,9 @@ export const CHAT_POLICY_FIELDS = {
   loungeFileMaxMb: { min: 1, max: undefined, default: 300 },
   loungeGroupImageMaxMb: { min: 1, max: undefined, default: 1 },
   loungeDirectImageMaxMb: { min: 1, max: undefined, default: 1 },
-  chatSessionLimit: { min: 1, max: undefined, default: 5 },
+  chatSessionLimit: { min: 1, max: undefined, default: 10 },
+  portMappingConnectionLimit: { min: 1, max: undefined, default: 15 },
+  portMappingStreamLimit: { min: 1, max: undefined, default: 24 },
   remoteCommandConcurrencyLimit: { min: 1, max: 32, default: 5 },
   ...P2P_POLICY_FIELDS,
   relayHeartbeatTimeoutSeconds: { min: 1, max: undefined, default: 30 },
@@ -53,6 +55,7 @@ export function parseChatPolicy(value: unknown): ChatPolicy {
     const optional = field.default === -1 || key === 'videoPreviewMaxMb'
       || key === 'fileUploadMaxMb' || key === 'fileUploadTotalMaxMb' || key === 'chatSessionLimit'
       || key === 'relayHeartbeatTimeoutSeconds' || key === 'fileDownloadWindowSize'
+      || key === 'portMappingConnectionLimit' || key === 'portMappingStreamLimit'
       || key === 'remoteCommandConcurrencyLimit' || key === 'fileBulkEnabled'
       || key === 'conversationSyncRelayKbps' || key.startsWith('lounge') || key in P2P_POLICY_FIELDS;
     const number = optional && record[key] === undefined ? field.default : record[key];

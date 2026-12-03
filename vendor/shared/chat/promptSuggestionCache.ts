@@ -74,3 +74,10 @@ export class PromptSuggestionCache {
     await this.writes;
   }
 }
+
+// The composer and companion can request the same completed turn at the same time.
+const localSuggestions = new PromptSuggestionCache(browserSuggestionStorage, 'local');
+export function sharedSuggestionCache(storage: PromptSuggestionStorage, scope: string) {
+  return scope === 'local' && storage === browserSuggestionStorage
+    ? localSuggestions : new PromptSuggestionCache(storage, scope);
+}

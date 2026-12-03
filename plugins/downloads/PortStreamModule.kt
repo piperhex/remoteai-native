@@ -19,10 +19,15 @@ class PortStreamModule(context: ReactApplicationContext) : ReactContextBaseJavaM
     catch (_: Exception) { promise.reject("STREAM_OPEN", "连接暂不可用，请重试。") }
   }
   @ReactMethod fun bind(id: String, request: String, socketId: Int, promise: Promise) {
+    bindWithLimit(id, request, socketId, PortStreamSinks.DEFAULT_LIMIT.toDouble(), promise)
+  }
+  @ReactMethod fun bindWithLimit(id: String, request: String, socketId: Int, limit: Double, promise: Promise) {
     try {
+      require(limit.isFinite() && limit >= 1 && limit == kotlin.math.floor(limit))
       // This dependency has no @ReactModule annotation, so React's class-based lookup cannot resolve it.
       val tcp = checkNotNull(reactApplicationContext.getNativeModule(TcpSocketModule.TAG) as? TcpSocketModule)
-      PortStreamRecords.bind(owner, id, PortStreamRecords.SinkTarget(request, tcp.portMappingSocket(socketId)))
+      val target = PortStreamRecords.SinkTarget(request, tcp.portMappingSocket(socketId), limit.toLong())
+      PortStreamRecords.bind(owner, id, target)
       promise.resolve(null)
     } catch (_: Exception) { promise.reject("STREAM_BIND", "连接暂不可用，请重试。") }
   }

@@ -5,6 +5,7 @@ import { MAX_PORT_MAPPINGS, MAPPING_PROTOCOLS, mappingConflicts, validPort,
   type MappingMode, type MappingProtocol, type PortMapping } from './settings';
 import { mappingOrigin, normalizeMappingDomain, normalizeMappingHost } from './target';
 import { StreamBudget } from './streamBudget';
+import { getChatPolicy, subscribeChatPolicy } from '../remote-chat/policy';
 import { MAPPING_RECONNECT_REQUIRED, MAPPING_UPDATE_REQUIRED } from './errors';
 
 export type ForwardingClient = Pick<GuiToolsClient['files'], 'openResource' | 'closeResource' | 'link'> & {
@@ -38,7 +39,12 @@ export class PortForwardingService {
   private retryTimer?: ReturnType<typeof setTimeout>;
   private disposed = false;
   // Bound active TCP work per computer so mappings leave capacity for chat and cleanup.
-  private readonly bridgeBudget = new StreamBudget();
+  private readonly bridgeBudget = new StreamBudget(getChatPolicy().portMappingConnectionLimit);
+  private unsubscribePolicy?: () => void;
+  private updateBudget = () => {
+    const { portMappingConnectionLimit, portMappingStreamLimit } = getChatPolicy();
+    this.bridgeBudget.setLimit(Math.min(portMappingConnectionLimit, portMappingStreamLimit));
+  };
 
   constructor(private readonly client: ForwardingClient | null, saved: PortMapping[],
     private readonly platform: { createTunnel: TunnelFactory; createId: () => string; mode?: MappingMode;
@@ -164,6 +170,8 @@ export class PortForwardingService {
     }
     const entry = this.entries.find(value => value.id === id);
     if (!entry || !this.connected || this.running.has(id) || this.stopping.has(id) || entry.status === 'stopping') return;
+    this.unsubscribePolicy ??= subscribeChatPolicy(this.updateBudget);
+    this.updateBudget();
     const job: RunningMapping = { tunnels: this.platform.createTunnel(this.client, {
       mappingId: entry.id, localPort: entry.localPort, bridgeBudget: this.bridgeBudget,
       protocol: entry.protocol,
@@ -237,6 +245,8 @@ export class PortForwardingService {
 
   dispose = () => {
     this.disposed = true;
+    this.unsubscribePolicy?.();
+    this.unsubscribePolicy = undefined;
     clearTimeout(this.retryTimer);
     this.setConnected(false);
   };

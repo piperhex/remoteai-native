@@ -1,6 +1,6 @@
 const compactControls = (scope: string) => String.raw`
 ${scope} .tool { min-height: 44px; width: auto; padding: 8px 2px; gap: 0; }
-${scope} .width-label, ${scope} .stroke-section h2 { display: none; }
+${scope} .width-label { display: none; }
 ${scope} .tool span { position: absolute; width: 1px; height: 1px; padding: 0;
   overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 ${scope} #tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
@@ -25,7 +25,6 @@ ${scope} #notice[data-error="true"] { display: block; position: fixed; z-index: 
 `;
 
 export const imageEditorMobileStyles = String.raw`
-.mobile-action-icon { display: none; }
 .icon-label { position: absolute; width: 1px; height: 1px; padding: 0;
   overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 ${compactControls('body[data-native-editor]')}
@@ -35,9 +34,15 @@ body[data-native-editor] .bottom { display: grid; grid-template-columns: repeat(
 @media (min-width: 720px), (min-width: 560px) and (max-height: 500px) {
   body[data-native-editor] { grid-template-rows: minmax(0, 1fr); }
 }
-@media (max-width: 719px), (max-width: 899px) and (max-height: 500px) and (pointer: coarse) {
+@media (pointer: coarse) and (max-width: 719px), (pointer: coarse) and (max-width: 899px) and (max-height: 500px) {
   ${compactControls('body[data-desktop-editor]')}
-  body[data-desktop-editor] .editor-panel { gap: 8px; }
+  body[data-desktop-editor] { padding: 0; gap: 0; }
+  body[data-desktop-editor] .editor-panel {
+    display: flex; flex-flow: column nowrap; align-items: stretch; justify-content: start;
+    gap: 8px; max-height: calc(100vh - 88px); padding: 10px;
+  }
+  .editor-panel section::before, .editor-panel .history::before, .editor-actions::before { display: none; }
+  body[data-desktop-editor] .stroke-slider, body[data-desktop-editor] [data-tool="circle"] { display: none; }
   body[data-desktop-editor] #colors { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
     padding: 3px 6px; background: var(--surface); }
   body[data-desktop-editor] .color { width: 100%; min-height: 44px; }
@@ -52,7 +57,9 @@ body[data-native-editor] .bottom { display: grid; grid-template-columns: repeat(
   body[data-desktop-editor] #undo { order: 2; }
   body[data-desktop-editor] #crop { order: 3; display: inline-flex; }
   body[data-desktop-editor] #done { order: 4; }
-  body[data-desktop-editor] .mobile-action-icon { display: inline-flex; }
-  body[data-desktop-editor] .desktop-action-label { display: none; }
+}
+@media (pointer: coarse) and (min-width: 480px) and (max-width: 899px) and (max-height: 500px) {
+  body[data-desktop-editor] { grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(250px, 43%); }
+  body[data-desktop-editor] .editor-panel { max-height: 100%; justify-content: safe center; }
 }
 `;

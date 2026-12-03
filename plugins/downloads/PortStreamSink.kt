@@ -1,10 +1,9 @@
 package com.codexswitch.downloads
 
 import java.net.Socket
-import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.ThreadFactory
-import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 /** Single-flight writers keep slow browser sockets off the shared decrypt/poll workers. */
@@ -12,10 +11,9 @@ internal class PortStreamSink(private val socket: Socket, private val report: (P
   private val timeoutMs: Long = 30_000) {
   data class Progress(val consumed: Long, val eof: Boolean, val failed: Boolean = false)
   companion object {
-    private const val MAX_WRITERS = 24
     private val threads = ThreadFactory { task -> Thread(task, "port-stream-write").apply { isDaemon = true } }
-    private val writers = ThreadPoolExecutor(MAX_WRITERS, MAX_WRITERS, 30, TimeUnit.SECONDS,
-      ArrayBlockingQueue<Runnable>(MAX_WRITERS), threads).apply { allowCoreThreadTimeOut(true) }
+    // Each admitted sink schedules at most one writer, including while its browser socket is blocked.
+    private val writers = Executors.newCachedThreadPool(threads)
     private val deadlines = ScheduledThreadPoolExecutor(1, threads).apply { removeOnCancelPolicy = true }
   }
   private val buffer = PortStreamBuffer()

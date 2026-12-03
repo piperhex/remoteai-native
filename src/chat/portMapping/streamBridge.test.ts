@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { Buffer } from 'buffer';
 import type { MappingStreamBridge } from '../../../vendor/shared/port-mapping/streamClient';
+import { DEFAULT_CHAT_POLICY, setChatPolicy } from '../../../vendor/shared/remote-chat/policy';
 
 const native = vi.hoisted(() => ({ registerReceiver: vi.fn(), pollReceiver: vi.fn(), close: vi.fn(),
   bind: vi.fn(), unbind: vi.fn() }));
@@ -8,6 +9,22 @@ vi.mock('react-native', () => ({ NativeModules: { PortMappingStreams: native } }
 import { registerMappingStream } from './streamBridge';
 
 beforeEach(() => vi.resetAllMocks());
+
+it('passes the current stream limit to Android on each socket bind', async () => {
+  const bindWithLimit = vi.fn();
+  const module = Object.assign(native, { bindWithLimit });
+  native.pollReceiver.mockImplementation(() => new Promise(() => {}));
+  const receiver = (await registerMappingStream!(options()))!;
+  try {
+    for (const limit of [48, 2]) {
+      setChatPolicy({ ...DEFAULT_CHAT_POLICY, portMappingStreamLimit: limit });
+      await receiver.bind('socket', 42);
+      expect(bindWithLimit).toHaveBeenLastCalledWith('transfer', 'socket', 42, limit);
+    }
+  } finally {
+    receiver.close(); Reflect.deleteProperty(module, 'bindWithLimit'); setChatPolicy(DEFAULT_CHAT_POLICY);
+  }
+});
 function options(): Parameters<MappingStreamBridge>[0] {
   return { identity: { transferId: 'transfer', epoch: 'epoch' }, receiverKey: new Uint8Array(32).fill(7),
     authenticated: vi.fn(), progress: vi.fn(), failed: vi.fn() };

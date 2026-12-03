@@ -2,7 +2,8 @@ import type { MessageKey } from '@remoteai/i18n';
 import { imageEditorIcon } from './imageEditorIcons';
 
 export function imageEditorCropButton(label: (key: MessageKey) => string) {
-  return `<button id="crop" aria-label="${label('client.imageEditor.crop')}" aria-pressed="false" disabled>
+  return `<button id="crop" aria-label="${label('client.imageEditor.crop')}" title="${label('client.imageEditor.crop')}"
+aria-pressed="false" disabled>
 ${imageEditorIcon('crop')}<span class="icon-label">${label('client.imageEditor.crop')}</span></button>`;
 }
 

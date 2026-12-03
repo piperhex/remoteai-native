@@ -4,6 +4,7 @@ import { BULK_HEADER_BYTES, BULK_TAG_BYTES } from '../remote-chat/bulkProtocol';
 import { MappingByteStream } from './stream';
 import { decodeStreamFrame, encodeStreamFrame, splitStreamFrames, type StreamFrame } from './streamProtocol';
 import { BULK_LIMITS } from '../remote-chat/bulkLimits';
+import { getChatPolicy } from '../remote-chat/policy';
 import type { ChatLink } from '../remote-chat/link';
 import type { NativeStreamProgress } from './streamClient';
 
@@ -11,7 +12,6 @@ export type MappingStreamLink = Pick<ChatLink, 'bulk' | 'createBulkCipher'>;
 
 export const STREAM_OPERATION = 'guiResourceStream';
 export const STREAM_MANIFEST = 'remote-ai:port-stream:v1';
-export const MAX_MAPPING_STREAMS = 24;
 export interface StreamIdentity { transferId: string; epoch: string }
 export interface StreamOpen extends StreamIdentity { action: 'open'; resource: string; url: string; id: string }
 
@@ -36,7 +36,8 @@ export class MappingStreamMux {
   }
 
   open(id: string, closed: () => void, nativeReceive = false) {
-    if (this.abort.signal.aborted || this.streams.has(id) || this.streams.size >= MAX_MAPPING_STREAMS) {
+    const limit = getChatPolicy().portMappingStreamLimit;
+    if (this.closed || this.streams.has(id) || this.streams.size >= limit) {
       throw new Error('Port mapping connection unavailable');
     }
     const stream = new MappingByteStream({

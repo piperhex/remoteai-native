@@ -1,11 +1,13 @@
 import { NativeModules } from 'react-native';
 import { Buffer } from 'buffer';
 import { toByteArray } from 'base64-js';
+import { getChatPolicy } from '../../../vendor/shared/remote-chat/policy';
 import type { MappingStreamBridge, NativeStreamProgress } from '../../../vendor/shared/port-mapping/streamClient';
 
 interface NativeStreams {
   registerReceiver(id: string, epoch: string, key: string): Promise<void>;
   bind(id: string, request: string, socketId: number): Promise<void>;
+  bindWithLimit?(id: string, request: string, socketId: number, limit: number): Promise<void>;
   unbind(id: string, request: string): void;
   pollReceiver(id: string): Promise<{ records: { data: string; requestId: string }[];
     progress: (NativeStreamProgress & { requestId: string })[] }>;
@@ -32,6 +34,8 @@ export const registerMappingStream: MappingStreamBridge | undefined =
     }
   };
   void poll().catch(() => { if (!closed) { close(); failed(); } });
-  return { close, bind: (id, socketId) => native.bind(identity.transferId, id, socketId),
+  return { close, bind: (id, socketId) => native.bindWithLimit
+    ? native.bindWithLimit(identity.transferId, id, socketId, getChatPolicy().portMappingStreamLimit)
+    : native.bind(identity.transferId, id, socketId),
     unbind: id => { if (!closed) native.unbind(identity.transferId, id); } };
 } : undefined;

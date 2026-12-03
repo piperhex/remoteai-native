@@ -4,6 +4,7 @@ import { decodeBase64, encodeBase64 } from './http';
 import { MappingStreamMux, STREAM_MANIFEST, type StreamIdentity,
   type MappingStreamLink } from './streamMux';
 import type { MappingByteStream } from './stream';
+import { getChatPolicy } from '../remote-chat/policy';
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 interface Socket { resource: string; stream: MappingByteStream; remote?: string }
@@ -89,7 +90,10 @@ export class RemoteMappingStreams {
     }
   }
   private socketRequest(resource: string, request: TerminalLinkRequest) {
-    return invoke<TerminalLinkReply>('codex_gui_resource_link', { request: { ...request, scope: resource } });
+    const streamLimit = request.type === 'connect' ? getChatPolicy().portMappingStreamLimit : undefined;
+    return invoke<TerminalLinkReply>('codex_gui_resource_link', {
+      request: { ...request, scope: resource }, streamLimit,
+    });
   }
   private closeRemote(socket: Socket) {
     if (socket.remote) void this.socketRequest(socket.resource, { type: 'close', id: socket.remote }).catch(() => {

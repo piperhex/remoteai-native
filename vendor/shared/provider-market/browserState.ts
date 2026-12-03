@@ -1,10 +1,11 @@
 import { randomUUID } from '../crypto/randomUUID';
+import type { BrowserClient } from '../browser/automation';
 import type { BrowserFileAddress } from '../file-preview/resourceAddress';
 import { matchesOptionsPage, ownsOptionsLocation, type ExtensionOptionsPage } from '../browser/extensions/optionsPage';
 import { pageUrl, resolvedPageUrl, type ProviderMarketSource } from './pageLink';
 
-export type BrowserDataPageKind = 'history' | 'passwords' | 'bookmarks';
-export interface BrowserDataPage { kind: BrowserDataPageKind; sourceId?: string }
+export type BrowserDataPageKind = 'searchEngines' | 'history' | 'passwords' | 'bookmarks' | 'extensions';
+export interface BrowserDataPage { kind: BrowserDataPageKind; sourceId?: string; client?: BrowserClient }
 
 export interface BrowserTab {
   id: string;
@@ -21,7 +22,7 @@ export interface BrowserTab {
   /** Present only for conversation-owned tabs controlled by the built-in browser tools. */
   automationThread?: string;
   /** Preserve the owning computer when a conversation tab moves into the menu browser. */
-  automationClient?: import('../browser/automation').BrowserClient;
+  automationClient?: BrowserClient;
 }
 export type BrowserAction = 'back' | 'forward' | 'reload' | 'stop';
 export interface BrowserPageTitle { url: string; title: string }
@@ -39,15 +40,16 @@ export function createBrowserTab(source?: { name: string; marketSource: Provider
     history: url ? [url] : [], historyIndex: url ? 0 : -1 };
 }
 
-export function openBrowserDataTab(tabs: BrowserTab[], kind: BrowserDataPageKind, opener: string) {
-  const existing = tabs.find(tab => tab.dataPage?.kind === kind);
+export function openBrowserDataTab(tabs: BrowserTab[], kind: BrowserDataPageKind, opener: string, client?: BrowserClient) {
+  const existing = tabs.find(tab => tab.dataPage?.kind === kind && tab.dataPage.client === client);
   const source = tabs.find(tab => tab.id === opener && !tab.dataPage);
-  const sourceId = kind === 'passwords' ? source?.id : undefined;
+  const sourceId = kind === 'passwords' || kind === 'extensions' ? source?.id : undefined;
+  const dataPage = { kind, sourceId, client };
   if (existing) {
     return { activeId: existing.id, tabs: sourceId ? tabs.map(tab => tab.id === existing.id
-      ? { ...tab, dataPage: { kind, sourceId } } : tab) : tabs };
+      ? { ...tab, dataPage } : tab) : tabs };
   }
-  const tab = { ...createBrowserTab(), dataPage: { kind, sourceId } };
+  const tab = { ...createBrowserTab(), dataPage };
   return { activeId: tab.id, tabs: [...tabs, tab] };
 }
 

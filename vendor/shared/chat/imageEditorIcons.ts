@@ -10,6 +10,7 @@ const paths = {
   plus: '<path d="M5 12h14M12 5v14"/>',
   fit: '<path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M3 3l6 6m12-6-6 6M3 21l6-6m12 6-6-6"/>',
   text: '<path d="M5 6V4h14v2M12 4v16M8 20h8"/>',
+  stroke: '<path d="M2 15c3-8 7-8 10-3s6 5 10-3"/>',
   mosaic: '<path fill="currentColor" stroke="none" opacity=".3" d="M3 3h18v18H3z"/>'
     + '<path fill="currentColor" stroke="none" opacity=".4" d="M3 3h6v6H3zm12 0h6v6h-6zM9 9h6v6H9zM3 15h6v6H3z"/>'
     + '<path fill="currentColor" stroke="none" d="M3 9h6v6H3zm12 6h6v6h-6z"/>',
@@ -18,8 +19,8 @@ const paths = {
   done: '<path d="m4 12 5 5L20 6"/>',
   crop: '<path d="M6 3v13a2 2 0 0 0 2 2h13M3 6h13a2 2 0 0 1 2 2v13"/>',
   reset: '<path d="M20 10a8 8 0 1 0-1 8M20 4v6h-6"/>',
-  undo: '<path d="M4 10a8 8 0 1 1 1 8M4 4v6h6"/>',
-  redo: '<path d="M20 10a8 8 0 1 0-1 8M20 4v6h-6"/>',
+  undo: '<path d="m8 4-5 5 5 5M3 9h11a6 6 0 0 1 0 12h-4"/>',
+  redo: '<path d="m16 4 5 5-5 5m5-5H10a6 6 0 0 0 0 12h4"/>',
 };
 
 export type ImageEditorIcon = keyof typeof paths;
