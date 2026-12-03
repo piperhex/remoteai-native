@@ -1,10 +1,9 @@
-import { useEffect, useId, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { LoungeController } from '../../vendor/shared/lounge/controller';
 import type { LoungeMessage } from '../../vendor/shared/lounge/types';
-import { accountName } from '../../vendor/shared/lounge/names';
 import { t } from '../i18n';
-import { LoungeSheet } from './LoungeSheet';
+import { LoungeGroupReaderList } from './LoungeGroupReaderList';
 import { useLoungeStyles } from './styles';
 import { useLoungeColor } from './theme';
 
@@ -18,6 +17,7 @@ export function LoungeGroupReadStatus({ message, controller }: {
   const styles = useLoungeStyles();
   const color = useLoungeColor();
   const [open, setOpen] = useState(false);
+  const trigger = useRef<View>(null);
   const overlay = useId();
   const allowed = state.policy.moderator && state.user?.id === message.sender.id && !message.recipient;
   const current = state.messages.find(item =>
@@ -31,16 +31,10 @@ export function LoungeGroupReadStatus({ message, controller }: {
   if (!allowed || !message.groupReceipt) return null;
   const label = t('client.lounge.groupReadCount', { count: readers.length });
   return <>
-    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={STATUS_HIT_SLOP}
-      onPress={() => setOpen(true)}>
+    <Pressable ref={trigger} accessibilityRole="button" accessibilityLabel={label} hitSlop={STATUS_HIT_SLOP}
+      accessibilityState={{ expanded: open }} onPress={() => setOpen(true)}>
       <Text style={[styles.messageTime, readers.length > 0 && { color: color(READ_COLOR, 'accent') }]}>{label}</Text>
     </Pressable>
-    {open && allowed && <LoungeSheet title={t('client.lounge.groupReadersTitle')} close={() => setOpen(false)}>
-      {!readers.length && <Text style={styles.muted}>{t('client.lounge.groupReadersEmpty')}</Text>}
-      {readers.map(reader => <View key={reader.id} style={styles.infoRow}>
-        <View style={styles.heading}><Text style={styles.rowTitle}>{accountName(reader)}</Text>
-          <Text style={styles.muted}>{reader.account}</Text></View>
-      </View>)}
-    </LoungeSheet>}
+    {open && <LoungeGroupReaderList anchor={trigger} readers={readers} close={() => setOpen(false)} />}
   </>;
 }
