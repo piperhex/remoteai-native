@@ -40,6 +40,22 @@ async function tapNode(node) {
   await adb('shell', 'input', 'tap', String((left + right) >> 1), String((top + bottom) >> 1));
   await delay(350);
 }
+async function verifyOverflow(prefix) {
+  await tap('Add test accounts'); await tap('Reset form'); await tapField();
+  const footer = await find('密码管理');
+  const list = (await nodes()).find(node => node.scrollable === 'true' && node.class === 'android.widget.ScrollView');
+  assert.ok(list);
+  const [left, top, right, bottom] = [...list.bounds.matchAll(/\d+/g)].map(Number);
+  const x = String((left + right) >> 1);
+  for (let i = 0; i < 6; i++) {
+    if ((await nodes()).some(node => node['content-desc'] === 'native-fixture-user')) break;
+    await adb('shell', 'input', 'swipe', x, String(bottom - 30), x, String(top + 30), '350');
+  }
+  await find('native-fixture-user');
+  assert.equal((await find('密码管理')).bounds, footer.bounds);
+  await shot(`${prefix}-scroll-end`);
+  await tap('native-fixture-user'); await find('Filled correctly');
+}
 async function tapField(password = false) {
   const node = (await nodes()).find(entry => entry.class === 'android.widget.EditText'
     && !entry['content-desc'] && entry.password === String(password));
@@ -147,22 +163,26 @@ try {
       await adb('shell', 'settings', 'put', 'system', 'font_scale', scale);
       await adb('shell', 'pm', 'clear', app);
       await adb('shell', 'am', 'start', '-S', '-n', `${app}/com.codexswitch.mobile.MainActivity`);
-      await find('Ready'); await tap('Login test'); await tap('Sign in');
+      await find('Ready'); await tap(scale === '1.3' ? 'Dark' : 'Light'); await tap('Login test'); await tap('Sign in');
       await find('保存此网站的密码？'); await shot(`${prefix}-save-prompt`);
       await type('密码库口令', 'browser-test-passphrase'); await tap('解锁密码库');
       await tap('保存'); await tap('Reset form'); await tapField();
-      await find('选择要填入的账号'); await shot(`${prefix}-suggestions`);
+      await find('密码管理'); await shot(`${prefix}-suggestions`);
+      await tap('密码管理'); await find('搜索网站或用户名'); await shot(`${prefix}-picker-manager`);
+      await back(); await tapField();
       await tap('native-fixture-user'); await find('Filled correctly'); await shot(`${prefix}-filled`);
       await adb('shell', 'input', 'keyevent', '3');
       await adb('shell', 'am', 'start', '-n', `${app}/com.codexswitch.mobile.MainActivity`);
-      await tap('Reset form'); await tapField(true); await find('选择要填入的账号');
+      await tap('Reset form'); await tapField(true); await find('密码管理');
       assert.ok(!(await nodes()).some(node => node['content-desc'] === '密码库口令'));
       await tap('native-fixture-user'); await find('Filled correctly');
       await adb('shell', 'am', 'force-stop', app);
       await adb('shell', 'am', 'start', '-n', `${app}/com.codexswitch.mobile.MainActivity`);
-      await find('Ready'); await tap('Login test'); await tap('Reset form'); await tapField();
-      await find('选择要填入的账号'); await shot(`${prefix}-restart-suggestions`);
+      await find('Ready'); await tap(scale === '1.3' ? 'Dark' : 'Light');
+      await tap('Login test'); await tap('Reset form'); await tapField();
+      await find('密码管理'); await shot(`${prefix}-restart-suggestions`);
       await tap('native-fixture-user'); await find('Filled correctly');
+      await verifyOverflow(prefix);
       console.log(`Passed native input suggestions, background and restart at font scale ${scale}`);
     }
     await writeFile(`${output}/android-engine-results.json`, JSON.stringify({ capture: true, save: true,

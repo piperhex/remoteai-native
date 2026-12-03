@@ -249,7 +249,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
       close={() => setDrawer(undefined)} />}
     {records.candidate && <NativePasswordCapture login={records.candidate} close={records.closeCapture} />}
     {records.focus && <NativePasswordSuggestions focus={records.focus} fill={records.fill}
-      close={records.closeSuggestions} />}
+      close={records.closeSuggestions} manage={() => { records.closeSuggestions(); setDrawer('passwords'); }} />}
     </View>
     </SafeAreaView>;
 }
