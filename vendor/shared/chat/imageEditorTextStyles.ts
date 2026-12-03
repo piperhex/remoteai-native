@@ -8,8 +8,8 @@ export const imageEditorTextStyles = String.raw`
 #inline-text::-webkit-scrollbar { display: none; }
 #inline-text::placeholder { color: var(--muted); font-weight: 400; }
 #text-actions { display: none; }
-#text-caret { display: none; position: absolute; z-index: 2; width: 2px; min-height: 14px;
-  border-radius: 1px; pointer-events: none; box-shadow: 0 0 0 1px #fff, 0 0 3px 1px #0009; }
+#text-caret { display: none; position: absolute; z-index: 2; width: 2px;
+  border-radius: 1px; pointer-events: none; box-shadow: -1px 0 #fff, 1px 0 #0009; }
 body[data-touch-text] #text-caret { display: block; }
 body[data-touch-text] { display: flex; flex-direction: column; }
 body[data-touch-text] > footer, body[data-touch-text] > .editor-panel { display: none; }
