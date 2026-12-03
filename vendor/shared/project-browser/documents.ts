@@ -1,11 +1,13 @@
 import type { ProjectBrowserClient, ProjectDocument, ProjectWindowRequest } from './protocol';
 import { browserError } from './useProjectTree';
 import { projectRequestToken } from './requestToken';
+import { differs, lockedCell, type CellEdit } from './workbook';
 import { normalizedPath, withinPath, type EntryRequest } from './entryActions';
 import { editorGroups, editorLayoutIds, emptyGroup, mapEditorGroups, rebaseGroupPaths, removeGroupPaths,
   resizeEditorSplit, splitEditorGroup, type EditorLayout, type SplitDirection } from './editorGroups';
 
 export interface DocumentTab {
+  edits?: CellEdit[];
   path: string;
   document?: ProjectDocument;
   text: string;
@@ -17,7 +19,8 @@ export interface DocumentTab {
   editedAt: number;
 }
 
-export const isDirty = (tab: DocumentTab) => tab.document?.kind === 'text' && tab.text !== tab.document.text;
+export const isDirty = (tab: DocumentTab) => tab.document?.kind === 'workbook'
+  ? !!tab.edits?.length : tab.document?.kind === 'text' && tab.text !== tab.document.text;
 export const canSave = (tab: DocumentTab) =>
   isDirty(tab) && !tab.loading && !tab.saving && !tab.document?.readOnly;
 
@@ -118,7 +121,7 @@ export class ProjectDocuments {
       const document = await this.client.read({ cwd: this.cwd, path, ...(window ? { window } : {}) }, request.signal);
       if (this.reads.get(path) !== request) return;
       if (!window) this.release(tab.document);
-      this.update(path, { document, text: document.text ?? '', saved: false,
+      this.update(path, { document, edits: undefined, text: document.text ?? '', saved: false,
         editorVersion: tab.editorVersion + 1, editedAt: 0 });
     } catch (failure) {
       if (this.reads.get(path) === request) this.update(path, { error: browserError(failure) });
@@ -136,6 +139,16 @@ export class ProjectDocuments {
     if (!tab || !canSave(tab) || !tab.document) return false;
     this.update(path, { saving: true, error: '', saved: false });
     try {
+      if (tab.document.kind === 'workbook') {
+        if (!this.client.saveCells || !tab.edits?.length) return false;
+        const document = await this.client.saveCells({ cwd: this.cwd, path: tab.document.path,
+          revision: tab.document.revision, edits: tab.edits });
+        if (document.kind !== 'workbook' || !document.sheets) throw new Error(
+          'client.projectBrowser.unableToSaveCheckThatTheFileIsWritableAnd');
+        const edits = this.get(path)?.edits?.filter(edit => differs(document.sheets!, edit));
+        this.update(path, { document, edits, saved: true });
+        return true;
+      }
       const document = await this.client.save({
         cwd: this.cwd, path: tab.document.path, text: tab.text, revision: tab.document.revision,
         ...(tab.document.window ? { window: tab.document.window } : {}),
@@ -144,9 +157,21 @@ export class ProjectDocuments {
       this.update(path, { document, saved: true });
       return true;
     } catch (failure) {
-      this.update(path, { error: browserError(failure) });
+      const sheets = tab.document.sheets;
+      const edits = sheets ? this.get(path)?.edits?.filter(edit => differs(sheets, edit)) : undefined;
+      this.update(path, { error: browserError(failure), edits });
       return false;
     } finally { this.update(path, { saving: false }); }
+  };
+  editCell = (path: string, edit: CellEdit) => {
+    const tab = this.get(path);
+    const sheets = tab?.document?.sheets;
+    const sheet = sheets?.[edit.sheet];
+    if (!tab || tab.loading || tab.document?.readOnly || !sheet || lockedCell(sheet, edit.address)) return;
+    const edits = (tab.edits ?? []).filter(e => e.sheet !== edit.sheet || e.address !== edit.address);
+    // Retain a revert while saving: the pending write may be installing a different baseline.
+    if (tab.saving || differs(sheets!, edit)) edits.push(edit);
+    this.update(path, { edits, saved: false, editedAt: Date.now() });
   };
   saveAll = async (paths: string[]) => {
     for (const path of paths) {

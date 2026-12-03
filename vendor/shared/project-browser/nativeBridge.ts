@@ -4,6 +4,7 @@ import { withinPath, type BrowserHost, type EntryAction } from './entryActions';
 import { validFileSelection } from './fileSelection';
 import { displayText } from '../localization/messages';
 import { windowRequest } from './windowRequest';
+import { validCellEdits } from './workbook';
 import { filePreviewKind } from '../file-preview/kinds';
 import { readNativeBinaryPreview } from './nativePdfPreview';
 import { officeFormat, type OfficeFormat } from '../file-preview/office/format';
@@ -118,6 +119,15 @@ export async function handleBrowserRequest(raw: string, options: {
       return { type: 'reply', id };
     }
     if (message.action === 'read') return { type: 'reply', id, data: await options.client.read(readTarget) };
+    if (message.action === 'save' && target.edits !== undefined) {
+      if (!options.client.saveCells || !validCellEdits(target.edits) || typeof target.revision !== 'string'
+        || !/\.xlsx$/i.test(file.path) || !withinPath(file.path, file.cwd)
+        || file.path.replace(/\\/g, '/').split('/').includes('..')) {
+        throw new Error('client.projectBrowser.unableToSaveCheckThatTheFileIsWritableAnd');
+      }
+      return { type: 'reply', id, data: await options.client.saveCells({
+        ...file, revision: target.revision, edits: target.edits }) };
+    }
     if (message.action !== 'save' || typeof target.text !== 'string'
       || typeof target.revision !== 'string') throw new Error('未能保存文件，请确认文件可写后重试。');
     return { type: 'reply', id,

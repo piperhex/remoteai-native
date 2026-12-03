@@ -18,7 +18,8 @@ export async function readProjectDocument(request: Request, target: ProjectFileR
   signal?.throwIfAborted();
   signal?.addEventListener('abort', cancel, { once: true });
   try {
-    const document = await request<ProjectDocument>({ operation: 'projectFileRead', ...target, window });
+    const document = await request<ProjectDocument>({ operation: 'projectFileRead', ...target, window,
+      ...(/\.xlsx$/i.test(target.path) ? { workbook: true } : {}) });
     if (signal?.aborted) { await release(); signal.throwIfAborted(); }
     if (document.chunked) throw new Error('client.projectBrowser.windowHostUpdate');
     return { ...document, bounded: document.bounded ?? boundDraft };

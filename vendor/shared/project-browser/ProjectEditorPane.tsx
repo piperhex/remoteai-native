@@ -48,7 +48,7 @@ export function ProjectEditorPane({ group, frame, options }: {
           disabled={active.loading || active.saving || !connected || blocked}
           onClick={() => actions.guard([active.path], () => { void store.reload(active.path); })}>
           <RefreshCw size={16} /></button>}
-        {active?.document?.kind === 'text' && <button type="button"
+        {(active?.document?.kind === 'text' || active?.document?.kind === 'workbook') && <button type="button"
           aria-label={t(active.saving ? "client.projectBrowser.saving" : "client.projectBrowser.save")} aria-busy={active.saving}
           title={t(active.saving ? "client.projectBrowser.saving" : "client.projectBrowser.save")}
           disabled={!connected || !isDirty(active) || active.document.readOnly
@@ -60,6 +60,7 @@ export function ProjectEditorPane({ group, frame, options }: {
     {!active && <div className="pf-empty"><FileSearch size={36} /><p>{t("client.projectBrowser.selectAFileToViewItsContents")}</p></div>}
     {tabs.map(tab => <ProjectFilePanel key={tab.path} tab={tab} active={tab.path === group.activePath}
       connected={connected} edit={text => store.edit(tab.path, text)}
+      editCell={cell => store.editCell(tab.path, cell)}
       prepareScript={options.runScripts ? async () => connected && !blocked && await store.saveAll([tab.path]) : undefined}
       quoteSelection={options.quoteSelection}
       renderPreview={options.renderPreview}

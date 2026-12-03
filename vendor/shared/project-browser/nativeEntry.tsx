@@ -52,6 +52,7 @@ const client: ProjectBrowserClient = {
   }, target, signal, false),
   release: target => request('release', target),
   save: target => request('save', target),
+  saveCells: target => request('save', target),
   mutate: target => request('mutate', target),
 };
 const blameClient: ProjectBrowserClient = { ...client, blame: target => request('blame', target) };

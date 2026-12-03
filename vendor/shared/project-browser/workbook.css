@@ -1,0 +1,31 @@
+.pf-workbook { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+.pf-cell-bar, .pf-sheet-nav { display: flex; align-items: center; min-width: 0; color: var(--pf-muted);
+  border-block: 1px solid var(--pf-border); background: var(--pf-subtle); }
+.pf-cell-bar { gap: .55em; padding: .4em .65em; }
+.pf-cell-bar input, .pf-cell-bar select, .pf-cell-bar textarea {
+  color: var(--pf-ink); background: var(--pf-surface); font: inherit;
+  border: 1px solid var(--pf-border); border-radius: 4px; padding: .3em .45em; }
+.pf-cell-bar .pf-address { width: 6em; text-align: center; font-variant-numeric: tabular-nums; }
+.pf-cell-bar textarea { flex: 1; min-width: 2em; resize: vertical; min-height: 2.2em; max-height: 6em; }
+.pf-cell-bar :focus-visible { outline: 2px solid var(--pf-accent); outline-offset: -1px; }
+.pf-sheet-grid { flex: 1; min-height: 0; overflow: auto; }
+.pf-sheet-grid table { border-spacing: 0; table-layout: fixed; min-width: 100%; color: var(--pf-ink); }
+.pf-sheet-grid th, .pf-sheet-grid td { height: 2.25em; border-right: 1px solid var(--pf-border);
+  border-bottom: 1px solid var(--pf-border); padding: 0; }
+.pf-sheet-grid th { background: var(--pf-subtle); color: var(--pf-muted); text-align: center; font-weight: 500; }
+.pf-sheet-grid thead th { position: sticky; top: 0; z-index: 2; }
+.pf-sheet-grid th:first-child { position: sticky; left: 0; z-index: 1; min-width: 3.5em; }
+.pf-sheet-grid thead th:first-child { z-index: 3; }
+.pf-sheet-grid td { min-width: 8em; max-width: 15em; }
+.pf-sheet-grid td[data-dirty=true] { background: var(--pf-hover); }
+.pf-sheet-grid td[data-selected=true] { outline: 2px solid var(--pf-accent); outline-offset: -2px; background: var(--pf-hover); }
+.pf-sheet-grid td button { display: block; min-height: 2.25em; width: 100%; padding: .25em .65em;
+  border-radius: 0; text-align: start; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pf-sheet-grid td[data-kind=number] button { text-align: end; font-variant-numeric: tabular-nums; }
+.pf-sheet-nav { justify-content: space-between; gap: .4em; }
+.pf-sheet-tabs { display: flex; overflow-x: auto; min-width: 0; }
+.pf-sheet-tabs button { border-radius: 0; border-bottom: 2px solid transparent; white-space: nowrap; }
+.pf-sheet-tabs button[aria-pressed=true] { color: var(--pf-accent); border-color: currentColor; font-weight: 600; }
+.pf-sheet-pages { display: flex; flex-shrink: 0; }
+.pf-sheet-pages button { padding-inline: .35em; }
+.pf-sheet-pages svg { width: 1.15em; height: 1.15em; }

@@ -2,6 +2,7 @@ import type { ProjectFilesResponse } from '../remote-chat/projectFiles';
 import type { DownloadClient } from '../remote-chat/downloads';
 import type { EntryChange, EntryRequest } from './entryActions';
 import { readProjectDocument, saveProjectDocument } from './fileTransfer';
+import type { WorkbookSave, WorkbookSheet } from './workbook';
 
 export const PROJECT_PLAIN_TEXT_THRESHOLD = 5 * 1024 * 1024;
 export const PROJECT_FILE_CHUNK_BYTES = 256 * 1024;
@@ -21,7 +22,8 @@ export interface ProjectBlame {
 }
 export interface ProjectDocument {
   path: string;
-  kind: 'text' | 'image' | 'binary' | 'large';
+  kind: 'text' | 'image' | 'binary' | 'large' | 'workbook';
+  sheets?: WorkbookSheet[];
   size: number;
   text?: string;
   image?: string;
@@ -35,10 +37,11 @@ export interface ProjectDocument {
 export type ProjectBrowserRequest =
   | ({ operation: 'projectFiles'; directory?: string; query?: string;
     searchAllDirectories?: boolean; searchCursor?: string } & Pick<ProjectFileTarget, 'cwd'>)
-  | ({ operation: 'projectFileRead'; chunk?: { offset: number; length: number } } & ProjectFileRead)
+  | ({ operation: 'projectFileRead'; workbook?: boolean; chunk?: { offset: number; length: number } } & ProjectFileRead)
   | ({ operation: 'projectFileBlame'; revision: string } & ProjectFileTarget)
   | ({ operation: 'projectEntryAction' } & EntryRequest)
   | ({ operation: 'projectFileWrite' } & ProjectFileSave)
+  | ({ operation: 'projectFileWrite' } & WorkbookSave)
   | ({ operation: 'projectFileWrite'; revision: string; upload: ProjectFileUpload } & ProjectFileTarget);
 
 export interface ProjectFileUpload {
@@ -51,6 +54,7 @@ export interface ProjectBrowserClient {
   read: (target: ProjectFileRead, signal?: AbortSignal) => Promise<ProjectDocument>;
   release?: (target: ProjectFileRead) => Promise<void>;
   save: (target: ProjectFileSave) => Promise<ProjectDocument>;
+  saveCells?: (target: WorkbookSave) => Promise<ProjectDocument>;
   mutate: (request: EntryRequest) => Promise<EntryChange>;
   blame?: (target: ProjectFileTarget & { revision: string }) => Promise<ProjectBlame>;
   transfer?: DownloadClient;
@@ -69,6 +73,7 @@ export function createProjectBrowserClient(request: <T>(request: ProjectBrowserR
       window: { token: target.window.token, cancel: true } }); },
     blame: target => request<ProjectBlame>({ operation: 'projectFileBlame', ...target }),
     save: target => saveProjectDocument(request, target),
+    saveCells: target => request<ProjectDocument>({ operation: 'projectFileWrite', ...target }),
     mutate: (target: EntryRequest) => request<EntryChange>({ operation: 'projectEntryAction', ...target }),
   };
 }
