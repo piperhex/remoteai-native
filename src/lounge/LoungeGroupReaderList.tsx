@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, type LayoutRectangle } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type LayoutRectangle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { accountName } from '../../vendor/shared/lounge/names';
 import type { LoungeAccount } from '../../vendor/shared/lounge/types';
 import { Modal } from '../components/Modal';
 import { t } from '../i18n';
+import { LoungeReaderScrollView } from './LoungeReaderScrollView';
 import { useLoungeStyles } from './styles';
 import { createLoungeStyles } from './theme';
 
@@ -48,14 +49,13 @@ export function LoungeGroupReaderList({ anchor, readers, close }: {
         <Pressable onPress={close} style={StyleSheet.absoluteFill} accessibilityRole="button"
           accessibilityLabel={t('client.lounge.cancel')} />
         {position && <View testID="lounge-group-reader-panel" style={[styles.panel, position]}>
-          <ScrollView persistentScrollbar keyboardShouldPersistTaps="handled" style={styles.scroll}
-            accessibilityLabel={t('client.lounge.groupReadersTitle')} contentContainerStyle={styles.content}>
+          <LoungeReaderScrollView>
             {!readers.length && <Text style={[lounge.muted, styles.row]}>{t('client.lounge.groupReadersEmpty')}</Text>}
             {readers.map(reader => <View key={reader.id} style={styles.row}>
               <Text style={lounge.rowTitle}>{accountName(reader)}</Text>
               <Text style={lounge.muted}>{reader.account}</Text>
             </View>)}
-          </ScrollView>
+          </LoungeReaderScrollView>
         </View>}
       </View>
     </SafeAreaView>
@@ -67,7 +67,5 @@ const useListStyles = createLoungeStyles(color => ({
   panel: { position: 'absolute', borderRadius: 10, borderWidth: StyleSheet.hairlineWidth,
     backgroundColor: color('#fff', 'surface'), borderColor: color('#d5dfe6', 'border'),
     elevation: 6, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
-  scroll: { flexGrow: 0, borderRadius: 10 },
-  content: { paddingVertical: 4 },
   row: { paddingHorizontal: 12, paddingVertical: 5 },
 }));

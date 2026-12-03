@@ -57,6 +57,7 @@ async function verifyReaders(options) {
     await options.adb('shell', 'input', 'swipe', x, String(bottom - 12), x, String(top + 12), '280');
   }
   await find('陈晨');
+  await screenshot(`group-read-scroll-end-${scale}`);
   await options.adb('shell', 'input', 'keyevent', '4');
   await find('10 人已读');
 }
