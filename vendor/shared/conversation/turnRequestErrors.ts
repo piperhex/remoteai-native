@@ -26,13 +26,15 @@ function streamedOutputLength(item?: Item) {
 }
 
 function errorAtEnd(turn: Turn, error: RequestError | undefined, willRetry: boolean): TurnRequestError {
-  const anchor = turn.items.at(-1);
-  const length = willRetry ? streamedOutputLength(anchor) : undefined;
+  let itemCount = turn.items.length;
+  while (itemCount && !hasVisibleProcessContent(turn.items[itemCount - 1])) itemCount--;
+  const anchor = turn.items[itemCount - 1];
+  const length = streamedOutputLength(anchor);
   const records = turn.requestErrors ?? [];
   const lastIndex = Number(records.at(-1)?.id.split(':').at(-1));
   const index = Number.isSafeInteger(lastIndex) ? Math.max(records.length, lastIndex + 1) : records.length;
   return { id: (willRetry || !records.some(record => record.id === error?.eventId) ? error?.eventId : undefined) ?? `${turn.id}:error:${index}`,
-    afterItemId: anchor?.id ?? null, itemCount: turn.items.length, error, willRetry,
+    afterItemId: anchor?.id ?? null, itemCount, error, willRetry,
     ...(length !== undefined && { anchorOutputLength: length }) };
 }
 

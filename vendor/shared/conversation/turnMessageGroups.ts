@@ -31,21 +31,40 @@ function errorBoundaries(turn: Turn, visible: Set<string>): Map<string | null, E
   return boundaries;
 }
 
-function splitText(item: Item, errors: ErrorGroup[], type: MessageGroup['type']): TurnMessageGroup[] {
-  const text = item.text ?? '';
+function presentationOutput(item: Item) {
+  if (item.type === 'agentMessage' || item.type === 'plan') {
+    const text = item.text ?? '';
+    return { length: text.length, slice: (from: number, to: number) => ({ text: text.slice(from, to) }) };
+  }
+  if (item.type !== 'reasoning') return;
+  const parts = [...item.summary ?? [], ...item.content ?? []]
+    .filter((part): part is string => typeof part === 'string').map(part => part.trimEnd());
+  return { length: parts.reduce((n, part) => n + part.length, 0), slice: (from: number, to: number) => {
+    let offset = 0;
+    const summary = parts.flatMap(part => {
+      const text = part.slice(Math.max(0, from - offset), Math.max(0, to - offset));
+      offset += part.length;
+      return text ? [text] : [];
+    });
+    return { summary, content: [] };
+  } };
+}
+
+function splitText(item: Item, errors: ErrorGroup[], type: MessageGroup['type'],
+  output: NonNullable<ReturnType<typeof presentationOutput>>): TurnMessageGroup[] {
   const result: TurnMessageGroup[] = [];
   let from = 0;
   const append = (to: number) => {
     if (to <= from) return;
     const id = from ? `${item.id}:after-error:${from}` : item.id;
-    result.push({ type, key: id, items: [{ ...item, id, sourceMessageId: item.id, text: text.slice(from, to) }] });
+    result.push({ type, key: id, items: [{ ...item, ...output.slice(from, to), id, sourceMessageId: item.id }] });
     from = to;
   };
   for (const group of errors) {
-    append(Math.min(text.length, group.error.anchorOutputLength ?? text.length));
+    append(Math.min(output.length, group.error.anchorOutputLength ?? output.length));
     result.push(group);
   }
-  append(text.length);
+  append(output.length);
   return result;
 }
 
@@ -54,9 +73,9 @@ function splitGroup(group: TurnItemGroup, { visible, continuation, boundaries }:
   let segment: MessageGroup | undefined;
   for (const item of group.items) {
     const errors = boundaries.get(item.id);
-    if (errors && visible.has(item.id) && item.type === 'agentMessage' && item.text
-      && errors.some(group => (group.error.anchorOutputLength ?? Infinity) < item.text!.length)) {
-      result.push(...splitText(item, errors, group.type));
+    const output = errors && visible.has(item.id) ? presentationOutput(item) : undefined;
+    if (errors && output && errors.some(group => (group.error.anchorOutputLength ?? Infinity) < output.length)) {
+      result.push(...splitText(item, errors, group.type, output));
       segment = undefined;
       continue;
     }

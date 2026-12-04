@@ -22,7 +22,10 @@ function summarizeGroup(items: Item[], threadId: string, turnId: string): Item[]
 function summarizeTurn(turn: Turn, threadId: string): Turn {
   // Live and stopped turns retain their automatic, visible activity stream.
   if (turn.status !== 'completed') return turn;
-  const boundaries = new Set(turnRequestErrors(turn).map(error => requestErrorPosition(turn, error)));
+  const errors = turnRequestErrors(turn);
+  const boundaries = new Set(errors.map(error => requestErrorPosition(turn, error)));
+  const streamedAnchors = new Set(errors.filter(error => error.anchorOutputLength !== undefined)
+    .map(error => error.afterItemId));
   let offset = 0;
   const items = groupTurnItems(turn.items).flatMap(group => {
     const start = offset;
@@ -31,8 +34,10 @@ function summarizeTurn(turn: Turn, threadId: string): Turn {
     const result: Item[] = [];
     let from = 0;
     for (let index = 1; index <= group.items.length; index++) {
-      if (isFailedActivity(group.items[index - 1])) {
-        result.push(...summarizeGroup(group.items.slice(from, index - 1), threadId, turn.id), group.items[index - 1]);
+      const item = group.items[index - 1];
+      const preserveOutput = streamedAnchors.has(item.id) && ['agentMessage', 'plan', 'reasoning'].includes(item.type);
+      if (isFailedActivity(item) || preserveOutput) {
+        result.push(...summarizeGroup(group.items.slice(from, index - 1), threadId, turn.id), item);
         from = index;
         continue;
       }

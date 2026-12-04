@@ -3,7 +3,7 @@
   "revision": "3f448aaefa04fe9f818cb5f230b40c64fb7776e2",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "e887ba066831e4683b2b96f047b601b084a9cd92"
+    "revision": "a3afac48bb5400e0f4c6d1fc84bfa0499936f07f"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.69/remoteai-i18n-0.1.69.tgz",
   "files": {
@@ -43,7 +43,7 @@
     "shared/remote-chat/testing/settingsFixture.ts": "ef4fd197fe842662327eda1062d2a17ff8971995e80258abfd6eed37a51cf152",
     "shared/chat/userMessageFixture.json": "2e3a1a1bc14467e6ce7341d154d9ac7e7be416d0f9932aa7cc24b44f16fa6d4d",
     "shared/conversation/toolDetails.ts": "cd1282cb3dae9c90769352352bed1dec85e115e6bb1d577a356d9c46d78d24f8",
-    "shared/conversation/processDetails.ts": "dfcdacbff643c0f6d270ee913cf3de32066d3434e26bfbc247f889fc525330e4",
+    "shared/conversation/processDetails.ts": "59c9a986a2b5b5a4a0616c65a7c288246f63c832f4204629a1295c8514d9fbcf",
     "shared/navigation/pageSwipe.ts": "911c947801f4e209996ffafbd2456ceae30217bd5f2ef33faad2ad96fddade26",
     "shared/testing/sshProfiles.ts": "73229b6516e784606a465300d3bffb62bb17fc86dfda46641625f12499de50ba",
     "shared/conversation/testing/models.ts": "1c7e68c5405808f2e6749cdd8f3575a37c53f85867d1cd8e878ab62a14198b47",
@@ -235,7 +235,7 @@
     "shared/remote-chat/client/useProjectSwitch.ts": "607a2159203e707b83336c190b829af3b761f89c961abf987b8032c875c0475c",
     "shared/remote-chat/client/useQueueSelection.ts": "de1886e18ffd2830338911582591ba07c4e35ab0a7603820711f5525125981be",
     "shared/chat/useScopedDraft.ts": "fd3abae3689fc3ce72e4d4bc4ddc16befe93c4cd0e2abadafaded9ba501a0e1e",
-    "shared/conversation/turnRequestErrors.ts": "161d37a411c1ba8a40135c4f3867fa275e431840de35a7302cc57a917e1aa891",
+    "shared/conversation/turnRequestErrors.ts": "3eb919e5e22e1ad86ecadbe3a6249eb93dc973ac59d34b9a2e9b5cec82937981",
     "shared/conversation/requestError.ts": "4907c15cddc057041127f6b47929b8ae1ba73e1bbd9138e6584062d26956b723",
     "shared/conversation/useRetrySeconds.ts": "6e39fd546e186251910cafcec3298b04245178646ab446bbd40994a9d8fb1cb2",
     "shared/chat/TurnRetryContext.tsx": "861a1588322d1fa6195e7f6c741dcd89e8fb2aad6d8ccf0370323adb7ddd2424",
@@ -602,7 +602,7 @@
     "shared/conversation/capacityRetry.ts": "62af68f6fe4c7b62e63e38764176f7483b855fa9c4783d74c8404225be2d0894",
     "shared/chat/titleSettings.ts": "bfc75b48f8c8c17a344759e76577091afb475443a8cf16df0034f13218e72058",
     "shared/conversation/continuation.ts": "6ba4f87b80f292bf061118167cd89760637795136123f336d7ff966a6f7bebce",
-    "shared/conversation/turnMessageGroups.ts": "f7a8ac3f2513ad635d46c5046f08e8be46781c7f1f896cfddb83212f78bb5f20",
+    "shared/conversation/turnMessageGroups.ts": "676077bb8ae33763b8f9a45dcf477dba4ebc443ff7be7e7c35f3e7c42b8b5a09",
     "shared/provider-market/browserState.ts": "dbd9240b245690e8346843dc1468f1aaade440a0fd2fb54da0916260fbe6d67c",
     "shared/browser/data/passwordPageSource.ts": "7e5cdfcf523842382846e84df3e5ee20b264f86c606ba6c85b307829d88614c2",
     "shared/browser/data/passwordPageFields.ts": "c72d06f4483d66ed1f7d838e784a22d65eef694a047162957cf611dabe83739b",
