@@ -28,6 +28,7 @@ export function completedTurnFiles(turn: Turn) {
 
 function hasSummary(turn: Turn) {
   return Boolean(turn.plan?.length || typeof turn.diff === 'string' || turn.reviewIncomplete || turn.reviewDeferred
+    || (turn.status !== 'inProgress' && turn.workspaceObservation?.paths.length)
     || turn.status === 'interrupted' || turn.status === 'failed' || completedTurnFiles(turn).length
     || processOutputs(turn.items).some((item) => item.type === 'imageGeneration'
       && item.status === 'completed' && !item.failure));

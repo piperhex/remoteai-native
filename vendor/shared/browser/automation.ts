@@ -36,6 +36,7 @@ export interface BrowserClient {
 export type BrowserEvent = { type: 'opened'; tab: ManagedBrowserTab }
   | { type: 'extensionOptions'; session: string; extension: string; url: string }
   | { type: 'extensionOptionsLocation'; session: string; url: string; title?: string }
+  | { type: 'extensionOptionsLink'; session: string; url: string }
   | { type: 'extensionPopupClosed'; session: string }
   | { type: 'title'; threadId: string; tabId: string; url: string; title: string }
   | { type: 'loading'; threadId: string; tabId: string; loading: boolean }
@@ -45,9 +46,11 @@ export function browserEvent(event: { method: string; params: object }): Browser
     const { session } = event.params as Record<string, unknown>;
     return typeof session === 'string' ? { type: 'extensionPopupClosed', session } : undefined;
   }
-  if (event.method === 'browser/extensionOptions' || event.method === 'browser/extensionOptionsLocation') {
+  if (event.method === 'browser/extensionOptions' || event.method === 'browser/extensionOptionsLocation'
+    || event.method === 'browser/extensionOptionsLink') {
     const { session, extension, url, title } = event.params as Record<string, unknown>;
     if (typeof session !== 'string' || typeof url !== 'string') return;
+    if (event.method === 'browser/extensionOptionsLink') return { type: 'extensionOptionsLink', session, url };
     if (event.method === 'browser/extensionOptionsLocation') return {
       type: 'extensionOptionsLocation', session, url, title: typeof title === 'string' ? title : undefined,
     };

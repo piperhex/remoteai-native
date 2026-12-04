@@ -91,7 +91,8 @@ export interface Turn {
   reviewCwd?: string;
   reviewIncomplete?: boolean;
   reviewEdits?: Item[];
-  workspaceObservation?: { paths: string[]; complete: boolean };
+  workspaceObservation?: { paths: string[]; complete: boolean;
+    previews?: { path: string; kind: string; diff: string }[] };
   historyStartsMidTurn?: boolean;
   id: string; status: string; items: Item[]; startedAt?: number | null;
   error?: import("./requestError").RequestError | null;
