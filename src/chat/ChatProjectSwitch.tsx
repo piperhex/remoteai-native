@@ -1,4 +1,5 @@
 import { displayError } from '../i18n/index';
+import { useState } from 'react';
 import Feather from '@expo/vector-icons/Feather';
 import { ActivityIndicator, Keyboard, Pressable, Text, View } from 'react-native';
 import { t, useLanguage } from '../i18n';
@@ -9,22 +10,41 @@ import { BottomSheet } from '../components/BottomSheet';
 import { SheetFlatList, SheetInset, SHEET_READABLE_WIDTH } from '../components/SheetScrollView';
 import { useProjectSwitch, type ProjectSwitchProps } from '../../vendor/shared/remote-chat/client/useProjectSwitch';
 import { ChatProjectPicker } from './ChatProjectPicker';
+import { ChatProjectBranch } from './ChatProjectBranch';
+
+const BAR_GAP = 4;
+const LABEL_GAP = 7;
+const BUTTON_INSET = 8;
+const FOLDER_ICON = 16;
+const CHEVRON_ICON = 14;
+const PROJECT_ICON_AND_SPACING_WIDTH = FOLDER_ICON + CHEVRON_ICON + 2 * (LABEL_GAP + BUTTON_INSET);
 
 export function ChatProjectSwitch(props: ProjectSwitchProps) {
   useLanguage();
   const styles = useStyles();
   const color = useThemeColor();
   const picker = useProjectSwitch(props);
-  return <View style={styles.bar}>
+  const label = picker.label || t("client.chat.noProjectSelected");
+  const [width, setWidth] = useState(0);
+  const [labelWidth, setLabelWidth] = useState(0);
+  const available = Math.max(0, width - BAR_GAP);
+  const branchWidth = available - Math.min(available / 2, labelWidth + PROJECT_ICON_AND_SPACING_WIDTH);
+  return <View style={styles.bar} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
+    {picker.branchPicker && <View style={styles.measure} pointerEvents="none" accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants">
+      <Text style={styles.label} numberOfLines={1} onLayout={event => setLabelWidth(event.nativeEvent.layout.width)}>
+        {label}</Text>
+    </View>}
     <Pressable accessibilityRole="button" accessibilityLabel={t("client.chat.chooseProject")} disabled={picker.disabled}
       accessibilityState={{ disabled: picker.disabled, expanded: !!picker.screen }}
       style={[styles.trigger, picker.disabled && styles.disabled]}
       onPress={() => { Keyboard.dismiss(); picker.open(); }}>
-      <Feather name="folder" size={16} color={color('#6f8177', 'muted')} />
+      <Feather name="folder" size={FOLDER_ICON} color={color('#6f8177', 'muted')} />
       <Text numberOfLines={1} ellipsizeMode="tail" style={styles.label}>
-        {picker.label || t("client.chat.noProjectSelected")}</Text>
-      <Feather name="chevron-down" size={14} color={color('#6f8177', 'muted')} />
+        {label}</Text>
+      <Feather name="chevron-down" size={CHEVRON_ICON} color={color('#6f8177', 'muted')} />
     </Pressable>
+    {picker.branchPicker && <ChatProjectBranch key={picker.cwd} {...picker.branchPicker} maxWidth={branchWidth} />}
     {picker.screen === 'projects' && !picker.disabled && <BottomSheet visible fullWidthContent
       title={t("client.chat.chooseProject")} onClose={picker.close}
       actions={[{ label: t("client.conversation.newProject"), tone: 'primary', onPress: picker.create }]}>
@@ -65,9 +85,11 @@ export function ChatProjectSwitch(props: ProjectSwitchProps) {
 }
 
 const useStyles = createThemedStyles(color => ({
-  bar: { maxWidth: 400, marginHorizontal: 24 },
-  trigger: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 7,
-    maxWidth: '100%', minHeight: 36, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 10 },
+  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: BAR_GAP, marginHorizontal: 24 },
+  // Measure the project label independently of its truncated button so either side can use spare width.
+  measure: { position: 'absolute', left: 0, right: 0, alignItems: 'flex-start', opacity: 0 },
+  trigger: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, minWidth: 0, gap: LABEL_GAP,
+    maxWidth: '100%', minHeight: 36, paddingHorizontal: BUTTON_INSET, paddingVertical: 6, borderRadius: 10 },
   label: { flexShrink: 1, color: color('#6f8177', 'muted'), ...textMetrics(13, 20) },
   disabled: { opacity: 0.5 },
   readable: { width: '100%', maxWidth: SHEET_READABLE_WIDTH, alignSelf: 'center' },

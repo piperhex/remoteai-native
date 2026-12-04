@@ -8,7 +8,7 @@ export interface ProjectSwitchProps {
   state: ChatState;
   controller: ChatController;
   active: boolean;
-  workspace?: { cwd: string; disabled: boolean; choose: (cwd: string) => void };
+  workspace?: { cwd: string; disabled: boolean; branchDisabled?: boolean; choose: (cwd: string) => void };
 }
 
 /** Share project choices and selection guards across the mobile and web composers. */
@@ -20,7 +20,8 @@ export function useProjectSwitch({ state, controller, active, workspace }: Proje
   const [selectionError, setSelectionError] = useState('');
   const [revision, setRevision] = useState(0);
   const cwd = workspace?.cwd ?? state.selected?.cwd ?? state.draftProject?.cwd ?? '';
-  const disabled = !active || (workspace ? workspace.disabled : !canSelectProject(state));
+  const disabled = !active || !!state.workspaceBusy || (workspace ? workspace.disabled : !canSelectProject(state));
+  const branchDisabled = workspace?.branchDisabled ?? (disabled || state.selected?.status?.type === 'active');
   useEffect(() => { if (disabled) setScreen(null); }, [disabled]);
   useEffect(() => {
     if (screen !== 'projects' || disabled) return;
@@ -56,6 +57,8 @@ export function useProjectSwitch({ state, controller, active, workspace }: Proje
     void controller.selectProject(project);
   };
   return { cwd, disabled, screen, projects, loading, error: selectionError || error, choose,
+    branchPicker: active && state.ready && cwd ? { cwd, controller, disabled: branchDisabled || !!state.workspaceBusy }
+      : undefined,
     label: projects.find(project => project.cwd === cwd)?.label ?? '',
     open: () => { if (!disabled) { setSelectionError(''); setScreen('projects'); } },
     create: () => { if (!disabled) setScreen('create'); },

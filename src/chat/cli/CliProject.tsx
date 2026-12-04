@@ -9,6 +9,8 @@ export function CliProject({ host, active, ready }: { host: ChatController; acti
   return <ChatProjectSwitch state={hostState} controller={host} active={active} workspace={{
     cwd: state.selected?.cwd ?? state.cwd,
     disabled: !ready || state.busy || Boolean(state.selected),
+    branchDisabled: !ready || state.busy || !!state.selected?.archived || state.selected?.status === 'running'
+      || !!state.selected?.permissions.length,
     choose: cwd => { controller.patch({ cwd }); void controller.loadCatalog(); },
   }} />;
 }

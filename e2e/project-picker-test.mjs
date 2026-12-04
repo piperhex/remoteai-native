@@ -4,6 +4,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { setTimeout as delay } from 'node:timers/promises';
+import { verifyProjectBranches } from '../scripts/verify-project-branches-android.mjs';
 
 const exec = promisify(execFile);
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -15,10 +17,21 @@ const adb = async (...args) => (await exec('adb', ['-s', serial, ...args], {
   encoding: 'utf8', timeout: 60_000, windowsHide: true, maxBuffer: 4 * 1024 * 1024,
 })).stdout.trim();
 async function nodes() {
-  await adb('shell', 'uiautomator', 'dump', '/sdcard/project-picker-layout.xml');
+  for (let attempt = 0; ; attempt++) {
+    try { await adb('shell', 'uiautomator', 'dump', '--windows', '/sdcard/project-picker-layout.xml'); break; }
+    catch (error) {
+      if (error.code !== 137 || attempt >= 2) throw error;
+      await delay(700);
+    }
+  }
   const xml = await adb('shell', 'cat', '/sdcard/project-picker-layout.xml');
-  return [...xml.matchAll(/<node\b([^>]*)>/g)].map(match => Object.fromEntries(
-    [...match[1].matchAll(/([\w-]+)="([^"]*)"/g)].map(attribute => [attribute[1], attribute[2]])));
+  const display = xml.match(/<display id="0">([\s\S]*?)<\/display>/)?.[1] ?? xml;
+  const windows = [...display.matchAll(/<window\b[^>]*\blayer="(\d+)"[^>]*>([\s\S]*?)<\/window>/g)]
+    .filter(match => match[2].includes(`package="${app}"`)).sort((a, b) => Number(b[1]) - Number(a[1]));
+  const foreground = windows[0]?.[2] ?? display;
+  return [...foreground.matchAll(/<node\b([^>]*)>/g)].map(match => Object.fromEntries(
+    [...match[1].matchAll(/([\w-]+)="([^"]*)"/g)].map(attribute => [attribute[1], attribute[2]])))
+    .filter(node => node.package === app);
 }
 async function find(label) {
   for (let attempt = 0; attempt < 8; attempt++) {
@@ -30,7 +43,8 @@ async function find(label) {
 async function tap(label) {
   const node = await find(label);
   const [left, top, right, bottom] = [...node.bounds.matchAll(/\d+/g)].map(value => Number(value[0]));
-  await adb('shell', 'input', 'tap', String(Math.round((left + right) / 2)), String(Math.round((top + bottom) / 2)));
+  await adb('shell', 'input', '-d', '0', 'tap',
+    String(Math.round((left + right) / 2)), String(Math.round((top + bottom) / 2)));
 }
 async function screenshot(name) {
   await adb('shell', 'screencap', '-p', '/sdcard/project-picker-result.png');
@@ -75,16 +89,27 @@ async function verify(scale) {
 }
 
 const originalScale = await adb('shell', 'settings', 'get', 'system', 'font_scale');
+async function restart() {
+  await adb('shell', 'am', 'force-stop', app);
+  await adb('shell', 'am', 'start', '--display', '0', '-W', '-n', `${app}/com.codexswitch.mobile.MainActivity`);
+}
 try {
   await mkdir(output, { recursive: true });
-  await adb('install', '-r', path.join(root, 'android/app/build-project-picker/outputs/apk/debug/app-debug.apk'));
-  for (const scale of [1, 1.3]) {
-    await adb('shell', 'settings', 'put', 'system', 'font_scale', String(scale));
-    await adb('shell', 'am', 'force-stop', app);
-    await adb('shell', 'am', 'start', '-W', '-n', `${app}/com.codexswitch.mobile.MainActivity`);
-    await verify(scale);
+  const apk = process.env.PROJECT_PICKER_APK ?? path.join(root, 'android/app/build-project-picker/outputs/apk/debug/app-debug.apk');
+  await adb('install', '-r', apk);
+  const scales = process.env.PROJECT_PICKER_FONT_SCALE ? [Number(process.env.PROJECT_PICKER_FONT_SCALE)] : [1, 1.3];
+  for (const scale of scales) {
+    if (Number(await adb('shell', 'settings', 'get', 'system', 'font_scale')) !== scale) {
+      await adb('shell', 'settings', 'put', 'system', 'font_scale', String(scale));
+    }
+    if (process.argv.includes('--branches')) {
+      await verifyProjectBranches({ adb, nodes, find, tap, screenshot, restart }, scale);
+    } else { await restart(); await verify(scale); }
   }
-  await writeFile(path.join(output, 'result.json'), JSON.stringify({ passed: true, serial, fontScales: [1, 1.3] }));
+  await writeFile(path.join(output, 'result.json'), JSON.stringify({ passed: true, serial, fontScales: scales }));
+} catch (error) {
+  await screenshot('failure');
+  throw error;
 } finally {
   if (originalScale === 'null') await adb('shell', 'settings', 'delete', 'system', 'font_scale');
   else await adb('shell', 'settings', 'put', 'system', 'font_scale', originalScale);

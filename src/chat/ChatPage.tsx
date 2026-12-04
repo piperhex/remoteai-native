@@ -310,7 +310,7 @@ function ConnectedChatContent({ session, device, devices, selected, active: page
       loadComputers={controller.loadRemoteComputers}
       sshProfiles={controller.guiTools.terminal.ssh.profiles}
       dictation={controller.dictation} queue={queueProps(state, controller)}
-      projectPicker={<ChatProjectSwitch state={state} controller={controller} active={active} />}
+      projectPicker={<ChatProjectSwitch state={state} controller={controller} active={active && foreground} />}
       connection={{ client: controller.guiAccounts, deviceName: device?.name,
         chooseDevice: () => setPickingDevice(true) }}
       goals={controller.goals} goal={state.selected ? state.goals?.[state.selected.id] : null} goalBusy={state.goalBusy}

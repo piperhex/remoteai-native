@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "7dbb5a09471ba95074fec0075f90ea02f8d637e1",
+  "revision": "1f3682f496394738d8607c8faf3d8f0f872a899a",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "8ca5d67f8cac3d2d2b145ff027868c3313521e84"
+    "revision": "02160a316e8410f5b3e1b46c86eedcaf71d3eb9e"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.69/remoteai-i18n-0.1.69.tgz",
   "files": {
@@ -95,7 +95,7 @@
     "shared/remote-chat/packetCipher.ts": "4d01758d749f512a544880f39150dc142909e2b163dc5f7f9d18691c523ca45d",
     "shared/chat/ChatFileReferences.tsx": "11c0697f551233c21fcfc34b143a8c2c5ebbe17bdfc168e87ab8f04acb8269e0",
     "shared/conversation/replyQuotes.ts": "fb8d762fb715f6aa915869948c0e5b056c1e9b1fd7837f60a24ca0c718211e4d",
-    "shared/testing/mobileProjectPickerFixture.ts": "d8dadaa3546e94864306ff428c4a024303729acdba0393cc2a8b1f2e5ac82504",
+    "shared/testing/mobileProjectPickerFixture.ts": "35de4e36729ff4aa18d57a1bd6b9a3d9bf6f76eab308ec9ab6b850523b189f0d",
     "shared/remote-chat/nativePath.ts": "de3d65fb38a1028dd6a952a1bfea223fc028df0658ffc04aec0d48b85efffc09",
     "shared/remote-chat/client/residentHistory.ts": "8c2277e3ce49a5aac83d4b22f550a0eb2b9e35196b4e8f2bc8820c8a64a304b6",
     "shared/terminal/ssh.ts": "5150ecd97087bd1e959d9680f18da0b5875831e048cbbf61c6909ddfcf63d432",
@@ -229,10 +229,11 @@
     "shared/conversation/activityGroups.ts": "e7fc642542f504c4a82b2d3ca186a472cee46d7f53aeed6c2fa208d42b1576b7",
     "shared/remote-chat/client/useProjectActions.ts": "f54a354776f797a04f7a7fd3caafe7fe3789856de52a7ddc414b8fa766278faf",
     "shared/chat/groups/context.tsx": "1dbfd8af033a7579b90e37f8bc83bcee2c88402dae48d430a189ce34f8e8d9d2",
+    "shared/remote-chat/client/useProjectBranch.ts": "5b9873ceb21f244d69940e3652d4dcf07008cdbde6c87635227e8cc85f45f4ad",
     "shared/remote-chat/projectDirectories.ts": "b82f5da4c71bbea6cbc4541e0953d77d82dcf5d48fa4dff7f617200303b476b4",
     "shared/remote-chat/client/useMobileProjectPicker.ts": "0d2ae014950d5529a8dade41a43e07b59de9982ce436cbce29e165bfb7e418ba",
     "shared/project-explorer/model.ts": "f7f331e19e8a6dee52dc198d5477b582bcbc0fd0228faa5295a28a32838f87b2",
-    "shared/remote-chat/client/useProjectSwitch.ts": "607a2159203e707b83336c190b829af3b761f89c961abf987b8032c875c0475c",
+    "shared/remote-chat/client/useProjectSwitch.ts": "537e828864516990a5c494df43fac76fb8921aa6b9fa2b18d06066433c86e94e",
     "shared/remote-chat/client/useQueueSelection.ts": "de1886e18ffd2830338911582591ba07c4e35ab0a7603820711f5525125981be",
     "shared/chat/useScopedDraft.ts": "fd3abae3689fc3ce72e4d4bc4ddc16befe93c4cd0e2abadafaded9ba501a0e1e",
     "shared/conversation/turnRequestErrors.ts": "3eb919e5e22e1ad86ecadbe3a6249eb93dc973ac59d34b9a2e9b5cec82937981",
@@ -635,6 +636,7 @@
     "shared/chat/imageEditorTextControls.ts": "f11c4d00c457a1ed78395bdea496535a4027e22bda141b029950de87c4ab8df7",
     "shared/chat/imageEditorTextStyles.ts": "0852c5dee77e609c2cc76f9aaaa62eeea226247cbd14ee196ca76779c64a1600",
     "shared/remote-chat/client/useProcessingSeconds.ts": "6be5e52d4fdd802bfa00a04ca0ba1ec847366bf0f9099332781c37a3129d94bf",
+    "shared/remote-chat/useGitRequests.ts": "1f7640185ae537649b843bfe7f97d4aab4f2b6e6e7ee5296a2e6d2ebc440b715",
     "shared/remote-chat/client/useProjectDirectories.ts": "97a7c4d5bb825875b092244fb99ea062d8b202329f0c59c9ecfcb2fd1f6a67e3",
     "shared/remote-chat/terminalProject.ts": "ec714291a79387460dcc9e43982e676ca4082d845af192cae7cfe0c22510af69",
     "shared/chat/threadGroupPreview.ts": "c2c804deb7128ff8465023606245998c23829bfa0b28c20bb70706e5f9c1733c",
@@ -666,7 +668,6 @@
     "shared/chat/dictation/audioFile.ts": "9f58aed3e7ec2cfdd034a34dfff7514f59c9ede22291016ca51cc4f0b7901a68",
     "shared/remote-chat/bulkRelayWire.ts": "f129947fec6f825dd21aa9f2f0420d663a66b3f8087250299eb8c439e7dc5f2f",
     "shared/remote-chat/useGitSync.ts": "b29e88de34b28bed43f0d6bb5cacb28015f76d6c27db0ae16c68102d144ded74",
-    "shared/remote-chat/useGitRequests.ts": "1f7640185ae537649b843bfe7f97d4aab4f2b6e6e7ee5296a2e6d2ebc440b715",
     "shared/remote-chat/gitSnapshot.ts": "2a794fe34800f56c4c1667148754d3328ab0adbb98901112f07f1414ce47d9ca",
     "shared/remote-chat/useGitRevisionActions.ts": "9c7c16996d31459dc2b82dfd9ec9fb001ce863f49debaabcf4d40ef3d83ecd5f",
     "shared/remote-chat/useGitCommit.ts": "fb33fa6d84b720d622dabdb7f2eeb7556afbde55ae0d8d2d5efa09ce70423132",
