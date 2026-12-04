@@ -32,7 +32,8 @@ const files = {
   '页面预览.html': '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<h1>聊天页面预览</h1><input aria-label="draft" value="保留页面状态"><button '
     + 'onclick="this.textContent=\'点击成功\'">验证交互</button>',
-  '说明文档.md': '# 中文预览标题\n\n聊天预览在独立的浏览器标签页中打开。\n\n[相关文件](代码预览.ts#L2)',
+  '说明文档.md': '# 中文预览标题\n\n聊天预览在独立的浏览器标签页中打开。\n\n[相关文件](代码预览.ts#L2)'
+    + '\n\n![文档插图](C:/fixture/photo.png)',
   '代码预览.ts': ['const retained = true;', 'const files = [',
     ...Array.from({ length: 160 }, (_, i) => `  { id: ${i + 1}, path: "src/components/Document${i + 1}.tsx" },`),
     '];'].join('\n'),

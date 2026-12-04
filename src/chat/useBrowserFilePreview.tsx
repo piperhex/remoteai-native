@@ -4,6 +4,7 @@ import { fileResourceUrl } from '../../vendor/shared/file-preview/resourceAddres
 import { previewReference } from '../../vendor/shared/file-preview/workspace/references';
 import { NativeBrowserContext } from '../browser/context';
 import { ChatImageContext } from './ChatImage';
+import { ChatImagePreviewProvider } from './ChatImagePreview';
 import { ChatFileContext, FilePreviewContent, type ChatFileOptions } from './ChatFilePreview';
 
 type Snapshot = { options: ChatFileOptions; images: ContextType<typeof ChatImageContext> };
@@ -27,7 +28,9 @@ function BrowserFilePreview({ session, file, active, close, open }: {
       const resolved = previewReference(next.path, file.path);
       open(resolved ? { ...next, path: resolved.path } : next);
     }}>
-      <FilePreviewContent {...options} file={file} embedded active={active} close={close} />
+      <ChatImagePreviewProvider active={active}>
+        <FilePreviewContent {...options} file={file} embedded active={active} close={close} />
+      </ChatImagePreviewProvider>
     </ChatFileContext.Provider>
   </ChatImageContext.Provider>;
 }

@@ -3,13 +3,21 @@ import React, { act, createContext } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { useBrowserFilePreview } from './useBrowserFilePreview';
+import { useChatImagePreview } from './ChatImagePreview';
 import { NativeBrowserContext } from '../browser/context';
 import type { ChatFileOptions } from './ChatFilePreview';
 import type { NativeBrowserResource } from '../browser/browserTabs';
 
-const preview = vi.hoisted(() => vi.fn((_props: unknown) => null));
-vi.mock('./ChatFilePreview', () => ({ ChatFileContext: createContext(null), FilePreviewContent: preview }));
+const preview = vi.hoisted(() => vi.fn());
+vi.mock('./ChatFilePreview', () => ({ ChatFileContext: createContext(null), FilePreviewContent: (props: unknown) => {
+  preview(props);
+  const openImage = useChatImagePreview();
+  return <button onClick={() => openImage({ source: 'photo.png', thumbnail: 'file:///photo.png',
+    description: 'Document image', options: null })}>Open image</button>;
+} }));
 vi.mock('./ChatImage', () => ({ ChatImageContext: createContext(null) }));
+vi.mock('react-native', () => ({ Keyboard: { dismiss: vi.fn() } }));
+vi.mock('./ImageViewer', () => ({ ImageViewer: ({ description }: { description: string }) => <div>{description}</div> }));
 vi.stubGlobal('React', React);
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
 
@@ -29,10 +37,16 @@ it('creates a new scoped resource on each click and updates retained connection 
   expect(resources).toHaveLength(2);
   expect(resources[0]).not.toBe(resources[1]);
   expect(resources[0].url).toBe('file:///C:/report.md');
-  const page = createRoot(document.createElement('div'));
-  act(() => page.render(resources[0].render({ active: true, close: vi.fn() })));
+  const tab = document.createElement('div');
+  const page = createRoot(tab);
+  const renderTab = (active: boolean) => act(() => page.render(resources[0].render({ active, close: vi.fn() })));
+  renderTab(true);
   expect(preview.mock.calls.at(-1)?.[0]).toMatchObject({ threadId: 'original', ready: true,
     file: { path: 'C:/report.md', line: 4 }, embedded: true, active: true });
+  act(() => tab.querySelector('button')!.click());
+  expect(tab.textContent).toContain('Document image');
+  renderTab(false);
+  expect(tab.textContent).not.toContain('Document image');
   render(false);
   expect(preview.mock.calls.at(-1)?.[0]).toMatchObject({ threadId: 'original', ready: false });
   act(() => page.unmount());

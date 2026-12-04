@@ -7,6 +7,7 @@ import { attachmentMime } from '../../vendor/shared/lounge/previewAttachment';
 import { loungePreviewKind, decodeAttachmentText } from '../../vendor/shared/lounge/filePresentation';
 import { isJsonPath } from '../../vendor/shared/file-preview/jsonHighlightLimit';
 import { ChatHtmlPreview } from '../chat/ChatHtmlPreview';
+import { ChatImagePreviewProvider } from '../chat/ChatImagePreview';
 import { ChatMarkdownPreview } from '../chat/ChatMarkdownPreview';
 import { ChatCodeBlock } from '../chat/ChatCodeBlock';
 import { fileLanguage } from '../chat/ChatCodeHighlight';
@@ -41,7 +42,9 @@ export function LoungeFilePreviewContent({ file, bytes }: {
     {t('client.filePreview.unavailable')}</Text>;
   if (kind === 'pdf' || isJsonPath(file.name)) return <LoungeDocumentPreview file={file} bytes={bytes} />;
   if (kind === 'html') return <ChatHtmlPreview text={text} />;
-  if (kind === 'markdown') return <ChatMarkdownPreview text={text} />;
+  if (kind === 'markdown') return <ChatImagePreviewProvider>
+    <ChatMarkdownPreview text={text} />
+  </ChatImagePreviewProvider>;
   if (media) return <WebView source={media} style={{ flex: 1 }} originWhitelist={['*']}
     onShouldStartLoadWithRequest={({ url }) => url === 'about:blank'}
     javaScriptEnabled={false} allowFileAccess={false} allowFileAccessFromFileURLs={false}

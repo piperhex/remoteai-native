@@ -21,7 +21,8 @@ const navigationOnly = process.argv.includes('--navigation-only');
 const downloadsOnly = process.argv.includes('--downloads-only');
 const refreshOnly = process.argv.includes('--refresh-only');
 const output = fileURLToPath(new URL('../.codex-tmp/chat-browser/', import.meta.url));
-const adb = async (...args) => (await run('adb', ['-s', serial, ...args], {
+const adb = async (command, ...args) => (await run('adb', ['-s', serial, command,
+  ...(command === 'shell' ? ['-n'] : []), ...args], {
   timeout: 60_000, windowsHide: true, maxBuffer: 8 * 1024 * 1024,
 })).stdout.trim();
 async function nodes() {
@@ -69,6 +70,17 @@ async function tapImageCanvas() {
   const [width, height] = [...size.matchAll(/(\d+)x(\d+)/g)].at(-1).slice(1).map(Number);
   await adb('shell', 'input', 'tap', String(Math.round(width / 2)), String(Math.round(height / 2)));
   await delay(500);
+}
+async function verifyMarkdownImage(prefix) {
+  await tap('聊天'); await tap('说明文档.md');
+  await find('中文预览标题'); await find('放大查看：文档插图');
+  await screenshot(`${prefix}-markdown`);
+  await tap('放大查看：文档插图'); await find('查看原图');
+  await screenshot(`${prefix}-markdown-image`);
+  await tapImageCanvas(); await find('中文预览标题');
+  await tap('原文'); await find('自动换行');
+  await screenshot(`${prefix}-markdown-source`);
+  await tap('预览'); await find('放大查看：文档插图');
 }
 async function verifyImageTaps(prefix) {
   await tap('放大查看：图片菜单');
@@ -143,7 +155,7 @@ try {
     if (downloadsOnly) {
       await verifyBrowserDownload({ adb, find, tap, nodes, screenshot, prefix }); continue;
     }
-    if (imagesOnly) { await verifyImageTaps(prefix); continue; }
+    if (imagesOnly) { await verifyImageTaps(prefix); await verifyMarkdownImage(prefix); continue; }
     if (navigationOnly) {
       await verifyBrowserNavigation({ adb, find, tap, nodes, screenshot, prefix }); continue;
     }
@@ -152,8 +164,7 @@ try {
     await tap('聊天'); await tap('页面预览.html'); await find('管理标签页（3）'); await find('验证交互');
     await tap('管理标签页（3）'); await find('搜索标签页'); await screenshot(`${prefix}-duplicate-tabs`);
     await tap('页面预览.html', 0); await find('点击成功');
-    await tap('聊天'); await tap('说明文档.md'); await find('中文预览标题');
-    await screenshot(`${prefix}-markdown`);
+    await verifyMarkdownImage(prefix);
     await tap('聊天'); await tap('阅读文档.pdf'); await find('管理标签页（5）');
     await find('PDF 导航'); await screenshot(`${prefix}-pdf`);
     console.log(`${prefix}: retained HTML, Markdown and PDF passed.`);
