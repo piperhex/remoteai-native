@@ -1,6 +1,6 @@
 import { Pressable, Text, View } from 'react-native';
 import { isModelCapacityError } from '../../vendor/shared/conversation/requestError';
-import { visibleTurnRequestErrors, type TurnRequestError } from '../../vendor/shared/conversation/turnRequestErrors';
+import { errorTime, requestErrorActions, requestErrorLabel, type TurnRequestError } from '../../vendor/shared/conversation/turnRequestErrors';
 import { t, useLanguage } from '../i18n';
 import { createThemedStyles } from '../theme/styles';
 import { textMetrics } from '../theme/text';
@@ -14,19 +14,21 @@ export function ChatRequestError({ turn, record, onOpen }: {
 }) {
   const styles = useStyles();
   useLanguage();
-  const retry = !record.willRetry && record.id === visibleTurnRequestErrors(turn).at(-1)?.id;
-  if (isModelCapacityError(record.error)) return <ChatCapacityErrorNotice turnId={turn.id} retry={retry} />;
+  const { retry, stream } = requestErrorActions(turn, record);
+  const time = errorTime(record);
+  if (isModelCapacityError(record.error)) return <ChatCapacityErrorNotice turnId={turn.id}
+    time={time} retry={retry || !!stream} retryAtMs={stream?.retryAtMs} />;
   return <View style={styles.error}>
     <Text accessibilityRole="alert" style={styles.notice}>
-      {t(record.willRetry ? 'client.chat.connectionInterruptedCodexIsRetrying'
-        : 'client.chat.thisReplyStoppedBecauseOfAProblem')}
+      {t(requestErrorLabel(turn, record))}
     </Text>
+    {time && <Text style={styles.notice}>{time}</Text>}
     <View style={styles.actions}>
       <Pressable accessibilityRole="button" accessibilityLabel={t('client.chat.viewErrorDetails')}
         onPress={onOpen}>
         <Text style={[styles.notice, styles.link]}>{t('client.chat.viewErrorDetails')}</Text>
       </Pressable>
-      {retry && <ChatRetryButton turnId={turn.id} />}
+      {(retry || stream) && <ChatRetryButton turnId={turn.id} retryAtMs={stream?.retryAtMs} />}
     </View>
   </View>;
 }

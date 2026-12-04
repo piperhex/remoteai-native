@@ -12,6 +12,9 @@ vi.mock('react', async original => ({ ...await original<typeof import('react')>(
   useContext: () => reviewContext.value,
   useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot(),
 }));
+vi.mock('../../vendor/shared/conversation/useRetrySeconds', () => ({
+  useRetrySeconds: (at?: number) => at ? Math.ceil((at - Date.now()) / 1000) : 0,
+}));
 vi.mock('react-native', () => ({ Pressable: 'Pressable', Text: 'Text', View: 'View',
   Platform: { OS: 'android' },
   StyleSheet: { create: <T,>(styles: T) => styles },

@@ -16,13 +16,14 @@ export function chatRetryState(state: ChatState) {
   };
 }
 
-type RetryController = Pick<ChatController, 'snapshot' | 'send'> & Partial<Pick<ChatController, 'retryCapacity'>>;
+type RetryController = Pick<ChatController, 'snapshot' | 'send'> & Partial<Pick<ChatController, 'retryCapacity' | 'retryStream'>>;
 
 export async function retryChat(controller: RetryController,
   target: TurnRetryTarget): Promise<TurnRetrySubmission> {
   const state = controller.snapshot();
   const current = chatRetryState(state);
   if (current.disabled || !sameRetryTarget(current.target, target)) return false;
+  if (target.errorId) return controller.retryStream?.(target.threadId, target.turnId, target.errorId) ?? false;
   if (target.retryAtMs !== undefined) {
     return controller.retryCapacity?.(target.threadId, target.turnId, target.retryAtMs) ?? false;
   }

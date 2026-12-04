@@ -1314,6 +1314,11 @@ export class ChatController {
     }
   };
 
+  async retryStream(threadId: string, turnId: string, errorId: string) {
+    try { return await this.request<boolean>({ operation: 'retryStream', threadId, turnId, errorId }); }
+    catch (error) { this.failure(error); return false; }
+  }
+
   async retryCapacity(threadId: string, turnId: string, retryAtMs: number) {
     try { return await this.request<boolean>({ operation: 'retryCapacity', threadId, turnId, retryAtMs }); }
     catch (error) { this.failure(error); return false; }

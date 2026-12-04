@@ -5,7 +5,7 @@ import { mergeItemOrder } from '../../chat/itemOrder';
 import { orderedHistoryTurns } from '../../chat/turnOrder';
 import { reconcileProcessHistory } from './processHistory';
 import { mergeItemLifecycle } from '../../conversation/itemStatus';
-import { preserveRetryRecovery } from '../../conversation/turnRequestErrors';
+import { mergeErrorHistory, preserveRetryRecovery } from '../../conversation/turnRequestErrors';
 
 interface HistoryMergeOptions {
   authoritative?: boolean;
@@ -72,8 +72,11 @@ function mergeTurn(snapshot: Turn, live: Turn, before: Turn | undefined, options
   const terminal = live.status !== 'inProgress' ? live.status : snapshot.status;
   const order = mergeItemOrder(snapshotItems, liveItems.filter(item => items.has(item.id)));
   // Live events can carry an estimated start; the PC snapshot corrects it once timing is available.
-  return { ...snapshot, ...live, startedAt: snapshot.startedAt ?? live.startedAt,
-    requestErrors: historyRequestErrors(snapshot, live, receivedError),
+  return { ...snapshot, ...live,
+    historyStartsMidTurn: order[0] === snapshotItems[0]?.id ? snapshot.historyStartsMidTurn : live.historyStartsMidTurn,
+    startedAt: snapshot.startedAt ?? live.startedAt,
+    requestErrors: mergeErrorHistory(historyRequestErrors(snapshot, live, receivedError),
+      receivedError ? snapshot.requestErrors : live.requestErrors),
     ...(snapshot.reviewDeferred && { reviewDeferred: snapshot.reviewDeferred, diff: snapshot.diff,
       reviewEdits: snapshot.reviewEdits }),
     status: terminal, items: order.map(id => items.get(id)!) };
@@ -102,7 +105,13 @@ export function mergeHistory(snapshot: Thread, live: Thread, before: Thread,
     const existing = turns.get(turn.id);
     if (!options.retainCached && turn === original.get(turn.id)
       && (options.authoritative || (turn.status !== 'inProgress'
-      && !turn.items.some((item) => item.localEcho) && !existing?.items.some((item) => item.localEcho)))) continue;
+      && !turn.items.some((item) => item.localEcho) && !existing?.items.some((item) => item.localEcho)))) {
+      if (existing && turn.requestErrors?.length) {
+        const requestErrors = mergeErrorHistory(existing.requestErrors, turn.requestErrors);
+        if (requestErrors !== existing.requestErrors) turns.set(turn.id, { ...existing, requestErrors });
+      }
+      continue;
+    }
     turns.set(turn.id, existing ? mergeTurn(existing, turn, original.get(turn.id), options) : turn);
   }
   const previous = new Map(live.turns?.map((turn) => [turn.id, turn]));

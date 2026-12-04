@@ -3,13 +3,16 @@ export interface RequestError {
   message: string;
   additionalDetails?: string | null;
   retryAtMs?: number;
+  occurredAtMs?: number;
+  eventId?: string;
   codexErrorInfo?: unknown;
 }
 
 export const MODEL_CAPACITY_MESSAGE = "Selected model is at capacity. Please try a different model.";
 
 export function isModelCapacityError(error?: RequestError | null): boolean {
-  return error?.retryAtMs !== undefined || error?.codexErrorInfo === "serverOverloaded"
+  // Older hosts only supplied a deadline for an upstream model-capacity response.
+  return (!!error?.retryAtMs && !error.eventId && !error.occurredAtMs) || error?.codexErrorInfo === "serverOverloaded"
     || [error?.message, error?.additionalDetails].some((text) => typeof text === "string"
       && /\b(?:selected\s+model\s+is\s+at\s+capacity|our servers are currently overloaded)\b/i.test(text));
 }

@@ -10,6 +10,7 @@ export interface TurnRequestError {
   willRetry: boolean;
   anchorOutputLength?: number;
   recovered?: boolean;
+  source?: 'item';
 }
 
 function streamedOutputLength(item?: Item) {
@@ -30,7 +31,7 @@ function errorAtEnd(turn: Turn, error: RequestError | undefined, willRetry: bool
   const records = turn.requestErrors ?? [];
   const lastIndex = Number(records.at(-1)?.id.split(':').at(-1));
   const index = Number.isSafeInteger(lastIndex) ? Math.max(records.length, lastIndex + 1) : records.length;
-  return { id: `${turn.id}:error:${index}`,
+  return { id: (willRetry || !records.some(record => record.id === error?.eventId) ? error?.eventId : undefined) ?? `${turn.id}:error:${index}`,
     afterItemId: anchor?.id ?? null, itemCount: turn.items.length, error, willRetry,
     ...(length !== undefined && { anchorOutputLength: length }) };
 }
@@ -38,19 +39,25 @@ function errorAtEnd(turn: Turn, error: RequestError | undefined, willRetry: bool
 /** Anchor notices when the event arrives, before subsequent items can extend the turn. */
 export function recordRequestError(turn: Turn, error: RequestError, willRetry: boolean): Turn {
   const records = turn.requestErrors ?? [];
+  if (error.eventId && records.some(record => record.id === error.eventId)) return turn;
   const next = errorAtEnd(turn, error, willRetry);
-  const last = records.at(-1);
-  const samePosition = last && requestErrorPosition(turn, last) === next.itemCount;
-  const newRetry = last?.willRetry && willRetry && !isRequestErrorVisible(turn, last);
-  const requestErrors = samePosition && !newRetry
-    ? [...records.slice(0, -1), { ...next, id: last.id }]
-    : [...records, next];
+  const requestErrors = [...records, next];
   return { ...turn, requestErrors, ...(willRetry ? { retryError: error, error: null } : { error }) };
 }
 
+/** A history read and live delivery may each contain events the other has not seen yet. */
+export function mergeErrorHistory(preferred?: TurnRequestError[], other?: TurnRequestError[]) {
+  if (!other?.length || preferred === other) return preferred;
+  if (!preferred?.length) return other;
+  const ids = new Set(preferred.map(record => record.id));
+  const missing = other.filter(record => record.error?.eventId && !ids.has(record.id));
+  if (!missing.length) return preferred;
+  return [...preferred, ...missing].sort((a, b) => (a.error?.occurredAtMs ?? 0) - (b.error?.occurredAtMs ?? 0));
+}
+
 function restoredRecords(turn: Turn, previous?: Turn) {
-  const records = turn.requestErrors ?? previous?.requestErrors;
-  if (turn.status !== 'inProgress' || turn.error) return records;
+  const records = mergeErrorHistory(turn.requestErrors, previous?.requestErrors);
+  if (turn.error) return records;
   const last = records?.at(-1);
   // Older hosts cached only retryError or the anchor ID. Capture its position before the next chunk is applied.
   if (!last && turn.retryError) {
@@ -92,7 +99,7 @@ export function turnRequestErrors(turn: Turn): TurnRequestError[] {
     ? [errorAtEnd(turn, error, !turn.error && turn.status !== "failed")] : [];
 }
 
-/** Recovered retries remain diagnostic history, but no longer interrupt the conversation. */
+/** Used for live controls, independently of the historical row. */
 export function isRequestErrorVisible(turn: Turn, record: TurnRequestError): boolean {
   if (turn.status === "completed") return false;
   if (!record.willRetry) return true;
@@ -119,6 +126,48 @@ export function preserveRetryRecovery(turn: Turn): Turn {
   if (turn.status !== 'inProgress' || !records || !last?.willRetry || last.recovered
     || isRequestErrorVisible(turn, last)) return turn;
   return { ...turn, requestErrors: [...records.slice(0, -1), { ...last, recovered: true }] };
+}
+
+export function errorTime(record: TurnRequestError) {
+  const time = record.error?.occurredAtMs ?? record.error?.retryAtMs;
+  return time ? new Date(time).toLocaleTimeString(undefined, { hour12: false }) : undefined;
+}
+
+export function requestErrorActions(turn: Turn, record: TurnRequestError) {
+  const latest = record.source !== 'item' && record.id === visibleTurnRequestErrors(turn).at(-1)?.id;
+  const active = latest && record.willRetry && isRequestErrorVisible(turn, record);
+  const stream = active && record.error?.retryAtMs ? { turnId: turn.id, retryAtMs: record.error.retryAtMs } : undefined;
+  return { retry: latest && (!record.willRetry || (active && !stream && !!record.error?.eventId)), stream };
+}
+
+export function requestErrorLabel(turn: Turn, record: TurnRequestError) {
+  if (record.source === 'item') return 'client.shared.error';
+  if (!record.willRetry) return 'client.chat.thisReplyStoppedBecauseOfAProblem';
+  if (isRequestErrorVisible(turn, record)) return 'client.chat.connectionInterruptedCodexIsRetrying';
+  const latest = !turn.requestErrors?.length || turn.requestErrors.at(-1)?.id === record.id;
+  if (turn.status === 'completed' || record.recovered || (turn.status === 'inProgress' && latest)) {
+    return 'client.chat.theConnectionWasInterruptedAndHasRecovered';
+  }
+  return 'client.chat.theConnectionWasInterruptedDuringThisReply';
+}
+
+export function timelineRequestErrors(turn: Turn): TurnRequestError[] {
+  const records = turnRequestErrors(restoreRequestErrors(turn));
+  const failures = turn.items.flatMap((item, index): TurnRequestError[] => {
+    if (!isFailedActivity(item)) return [];
+    const error = item.error;
+    const reason = typeof error === 'string' ? error : error && typeof error === 'object' && 'message' in error
+      && typeof error.message === 'string' ? error.message : item.failure?.message;
+    const message = reason || item.aggregatedOutput || item.command || item.tool || item.type;
+    return [{ id: `${turn.id}:item-error:${item.id}`, afterItemId: item.id, itemCount: index + 1,
+      source: 'item', willRetry: false, error: { message } }];
+  });
+  return failures.length ? [...failures, ...records] : records;
+}
+
+export function isFailedActivity(item: Item) {
+  return item.status === 'failed' || Boolean(item.error || item.failure) || item.success === false
+    || (item.type === 'commandExecution' && typeof item.exitCode === 'number' && item.exitCode !== 0);
 }
 
 export function visibleTurnRequestErrors(turn: Turn): TurnRequestError[] {

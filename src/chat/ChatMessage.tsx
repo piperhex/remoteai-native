@@ -108,7 +108,7 @@ interface MessageProps {
 
 export const ChatMessage = memo(function ChatMessage(props: MessageProps) {
   useLanguage();
-  return <QuoteSourceContext.Provider value={{ messageId: props.item.id, onQuote: props.onQuote,
+  return <QuoteSourceContext.Provider value={{ messageId: props.item.sourceMessageId ?? props.item.id, onQuote: props.onQuote,
     role: props.item.type === 'userMessage' ? 'user' : 'assistant' }}>
     <MessageBody {...props} />
   </QuoteSourceContext.Provider>;

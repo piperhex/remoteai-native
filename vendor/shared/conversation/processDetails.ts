@@ -1,6 +1,6 @@
 import { groupTurnItems } from '../chat/turnGroups';
 import { hasVisibleProcessContent } from '../chat/processContent';
-import { requestErrorPosition, turnRequestErrors } from './turnRequestErrors';
+import { isFailedActivity, requestErrorPosition, turnRequestErrors } from './turnRequestErrors';
 import type { Item, Thread, Turn } from './types';
 import { summarizeCommands } from '../remote-chat/commandMetrics';
 
@@ -31,6 +31,11 @@ function summarizeTurn(turn: Turn, threadId: string): Turn {
     const result: Item[] = [];
     let from = 0;
     for (let index = 1; index <= group.items.length; index++) {
+      if (isFailedActivity(group.items[index - 1])) {
+        result.push(...summarizeGroup(group.items.slice(from, index - 1), threadId, turn.id), group.items[index - 1]);
+        from = index;
+        continue;
+      }
       if (index !== group.items.length && !boundaries.has(start + index)) continue;
       result.push(...summarizeGroup(group.items.slice(from, index), threadId, turn.id));
       from = index;

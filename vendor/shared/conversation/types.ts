@@ -28,6 +28,8 @@ export interface FileChange { path: string; diff: string; kind: { type: string; 
 export interface PlanStep { step: string; status: string }
 export interface SearchResult { title?: string; url?: string; snippet?: string }
 export interface Item {
+  /** Original message for quoting a displayed segment split by a stream error. */
+  sourceMessageId?: string;
   deferredBody?: boolean;
   id: string;
   type: string;
@@ -90,6 +92,7 @@ export interface Turn {
   reviewIncomplete?: boolean;
   reviewEdits?: Item[];
   workspaceObservation?: { paths: string[]; complete: boolean };
+  historyStartsMidTurn?: boolean;
   id: string; status: string; items: Item[]; startedAt?: number | null;
   error?: import("./requestError").RequestError | null;
   retryError?: import("./requestError").RequestError;
@@ -277,6 +280,7 @@ export type Request =
   | { operation: "rename"; threadId: string; name: string }
   | { operation: "generateTitle"; threadId: string; prompt: string;
       settings: import('../chat/titleSettings').TitleSettings }
+  | { operation: "retryStream"; threadId: string; turnId: string; errorId: string }
   | { operation: "retryCapacity"; threadId: string; turnId: string; retryAtMs: number }
   | { operation: "interrupt"; threadId: string; turnId: string };
 

@@ -22,11 +22,13 @@ function previewTurn(turn: Turn): Turn {
   if (historyChars({ ...turn, items: undefined }) <= HISTORY_CONTENT_CHARS / 4) return turn;
   const trimDiff = historyChars(turn.diff) > TOOL_PREVIEW_CHARS;
   const trimEdits = historyChars(turn.reviewEdits) > TOOL_PREVIEW_CHARS;
-  const lastError = preserveRetryRecovery(turn).requestErrors?.at(-1);
-  const compactError = lastError && { ...lastError,
-    error: historyChars(lastError.error) <= TOOL_PREVIEW_CHARS ? lastError.error : undefined };
-  const requestErrors = historyChars(turn.requestErrors) <= TOOL_PREVIEW_CHARS ? turn.requestErrors
-    : compactError && [compactError];
+  const requestErrors = preserveRetryRecovery(turn).requestErrors?.map(record => {
+    if (!record.error || historyChars(record.error) <= TOOL_PREVIEW_CHARS) return record;
+    const { message, additionalDetails, eventId, occurredAtMs, retryAtMs, codexErrorInfo } = record.error;
+    return { ...record, error: { message: historyPreview(message), eventId, occurredAtMs, retryAtMs,
+      additionalDetails: additionalDetails && historyPreview(additionalDetails),
+      codexErrorInfo: typeof codexErrorInfo === 'string' ? codexErrorInfo : undefined } };
+  });
   return { ...turn, diff: trimDiff ? undefined : turn.diff, reviewEdits: trimEdits ? [] : turn.reviewEdits,
     reviewIncomplete: turn.reviewIncomplete || (!turn.reviewDeferred && (trimDiff || trimEdits)),
     planExplanation: turn.planExplanation && historyPreview(turn.planExplanation),
@@ -75,7 +77,8 @@ export function residentHistory(thread: Thread, older = false) {
     if (!items.length && turn.items.length) break;
     if (!older) items.reverse();
     changed ||= projected || cut;
-    turns.push(projected || cut ? { ...preserveRetryRecovery(turn), items } : turn);
+    turns.push(projected || cut ? { ...preserveRetryRecovery(turn),
+      ...(cut && !older && items.length < turn.items.length && { historyStartsMidTurn: true }), items } : turn);
   }
   if (!older) turns.reverse();
   return { thread: changed || cut ? { ...thread, turns } : thread, cut };

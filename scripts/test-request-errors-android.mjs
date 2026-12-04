@@ -61,7 +61,8 @@ async function emit(method, params) {
 }
 async function checkTimeline(label) {
   const retryText = '连接暂时中断，Codex 正在重试…';
-  await emit('error', { ...failure.params, willRetry: true });
+  await emit('error', { ...failure.params, willRetry: true, error: { ...failure.params.error,
+    eventId: 'first-retry', occurredAtMs: Date.now(), retryAtMs: Date.now() + 90_000 } });
   await emit('item/started', { item: { id: 'empty', type: 'reasoning', summary: [] } });
   const retrying = await waitFor(retryText);
   assert.ok(bounds(retrying, retryText)[1] < bounds(retrying, '查看任务计划')[1]);
@@ -72,7 +73,9 @@ async function checkTimeline(label) {
   await waitFor('unexpected status 502');
   await screenshot(`${label}-retry-details`);
   await emit('item/completed', { item: { id: 'empty', type: 'reasoning', summary: ['连接恢复，继续检查。'] } });
-  const recovered = await waitFor('连接恢复，继续检查。');
+  await waitFor('unexpected status 502');
+  await tap('关闭报错详情');
+  const recovered = await waitFor('现已恢复');
   assert.ok(!recovered.includes(retryText));
   assert.ok(!recovered.includes('unexpected status 502'));
   await screenshot(`${label}-recovered`);
@@ -85,7 +88,7 @@ async function checkTimeline(label) {
   await emit('item/completed', { item: { id: 'answer', type: 'agentMessage', phase: 'final_answer',
     text: '已恢复，继续处理。' } });
   const resumed = await waitFor('已恢复，继续处理。');
-  assert.ok(!resumed.includes(capacityText));
+  assert.ok(resumed.includes(capacityText));
 }
 async function checkScale(scale, mode) {
   await adb('shell', 'am', 'force-stop', app);

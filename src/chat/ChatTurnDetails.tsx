@@ -15,7 +15,7 @@ import { palette, useStyles } from './styles';
 import type { Turn } from './types';
 import { TaskReviewPanel } from './review/TaskReviewPanel';
 import { useEffect } from 'react';
-import { visibleTurnRequestErrors, type TurnRequestError } from '../../vendor/shared/conversation/turnRequestErrors';
+import { timelineRequestErrors, type TurnRequestError } from '../../vendor/shared/conversation/turnRequestErrors';
 
 interface Props { turn: Turn; panel: TurnPanel; onClose: () => void; errorId?: string }
 const PANEL_TITLES: Record<TurnPanel, string> = { get plan() { return t("client.chat.taskPlan"); },
@@ -55,7 +55,7 @@ function ErrorDetails({ turn, record }: { turn: Turn; record: TurnRequestError }
 export function ChatTurnDetails({ turn, panel, onClose, errorId }: Props) {
   const detailStyles = useDetailStyles();
   useLanguage();
-  const errors = visibleTurnRequestErrors(turn);
+  const errors = timelineRequestErrors(turn);
   const requestError = errorId ? errors.find(error => error.id === errorId) : errors.at(-1);
   useEffect(() => {
     if (panel === 'error' && !requestError) onClose();

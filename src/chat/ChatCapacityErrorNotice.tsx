@@ -7,7 +7,9 @@ import { useThemeColor } from '../theme/store';
 import { palette } from './styles';
 import { ChatRetryButton } from './ChatRetryButton';
 
-export function ChatCapacityErrorNotice({ turnId, retry = true }: { turnId: string; retry?: boolean }) {
+export function ChatCapacityErrorNotice({ turnId, retry = true, retryAtMs, time }: {
+  turnId: string; retry?: boolean; retryAtMs?: number; time?: string;
+}) {
   const styles = useStyles();
   const color = useThemeColor();
   useLanguage();
@@ -16,7 +18,8 @@ export function ChatCapacityErrorNotice({ turnId, retry = true }: { turnId: stri
       <Ionicons name="alert-circle-outline" size={20} color={color(palette.ink, 'ink')} />
       <Text style={styles.message}>{t('client.chat.modelAtCapacity')}</Text>
     </View>
-    {retry && <ChatRetryButton turnId={turnId} variant="capacity" />}
+    {time && <Text style={styles.message}>{time}</Text>}
+    {retry && <ChatRetryButton turnId={turnId} variant="capacity" retryAtMs={retryAtMs} />}
   </View>;
 }
 

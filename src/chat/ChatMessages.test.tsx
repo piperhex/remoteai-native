@@ -111,7 +111,7 @@ it('keeps retries before the summary through empty placeholders and clears them 
   expect(list.data.map(entry => entry.kind)).toEqual(['work', 'process', 'error', 'summary']);
   const recovered = { ...turn, items: [...turn.items,
     { id: 'resumed', type: 'agentMessage', text: 'Resumed' }] };
-  expect(element<ListProps>(render(recovered), 'FlatList').props.data.some(entry => entry.kind === 'error')).toBe(false);
+  expect(element<ListProps>(render(recovered), 'FlatList').props.data.some(entry => entry.kind === 'error')).toBe(true);
 });
 
 it('passes the initial positioning event frequency through to the native list', () => {

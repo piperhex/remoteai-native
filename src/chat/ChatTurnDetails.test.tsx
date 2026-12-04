@@ -46,10 +46,10 @@ it('opens the selected failure without substituting the latest error', () => {
   expect(onClose).not.toHaveBeenCalled();
 });
 
-it('closes recovered diagnostics and does not reopen them for a later failure', () => {
+it('keeps the selected diagnostics after a later failure', () => {
   const onClose = vi.fn();
   const recovered = { ...turn, status: 'inProgress', requestErrors: turn.requestErrors?.map(error =>
     error.id === 'first' ? { ...error, willRetry: true } : error) };
-  expect(ChatTurnDetails({ turn: recovered, panel: 'error', errorId: 'first', onClose })).toBeNull();
-  expect(onClose).toHaveBeenCalledOnce();
+  expect(ChatTurnDetails({ turn: recovered, panel: 'error', errorId: 'first', onClose })).not.toBeNull();
+  expect(onClose).not.toHaveBeenCalled();
 });

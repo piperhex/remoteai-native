@@ -53,7 +53,7 @@ export function sliceHistory(thread: Thread, window: HistoryWindow = {}): { thre
     offset += pages[index].length;
     // Trailing empty turns still carry processing, completion and read-receipt state.
     return offset > start || (offset === count && turn.items.length === 0)
-      ? [{ ...(from ? preserveRetryRecovery(turn) : turn), items: pages[index].slice(from).flat() }] : [];
+      ? [{ ...(from ? { ...preserveRetryRecovery(turn), historyStartsMidTurn: true } : turn), items: pages[index].slice(from).flat() }] : [];
   });
   const first = selected.find((turn) => turn.items.length > 0);
   return { thread: { ...thread, turns: selected }, page: { hasMore: start > 0,
