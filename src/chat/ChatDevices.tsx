@@ -24,7 +24,7 @@ export function ChatDevices({ devices, choose, onClose }: {
       <View style={styles.list}>
         {onlineComputersFirst(devices).map(device => {
           const details = computerDetails(device);
-          const tone = device.online ? color(palette.danger, 'danger') : color(palette.green, 'accent');
+          const tone = device.online ? color(palette.green, 'accent') : color(palette.danger, 'danger');
           return <Pressable key={device.deviceId} accessibilityRole="button" onPress={() => choose(device.deviceId)}
             style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
             <View style={styles.identity}>
