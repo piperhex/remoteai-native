@@ -27,6 +27,11 @@ it.each(['zh', 'en', 'ru', 'ja'] as const)('localizes image tools and dialogs on
       ?? document.querySelector('#undo')?.textContent)?.trim())
       .toBe(translator.t('client.projectBrowser.undo'));
     expect(document.querySelector('#color-apply')?.textContent).toBe(translator.t('client.shared.useColor'));
+    expect(document.querySelector('label[for="color-opacity"]')?.textContent)
+      .toBe(translator.t('client.imageEditor.opacity'));
+    expect(document.querySelector('label[for="color-hue"]')?.textContent).toBe(translator.t('client.imageEditor.hue'));
+    expect(document.querySelector('#color-brightness')?.getAttribute('aria-label'))
+      .toBe(translator.t('client.imageEditor.brightness'));
     expect(document.body.textContent).not.toContain('client.shared.');
     if (language === 'en' || language === 'ru') expect(html).not.toMatch(/\p{Script=Han}/u);
   }

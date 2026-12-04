@@ -22,6 +22,7 @@ function positionCanvas() {
     + (imageBounds.top - viewport.centerY) * viewport.scale + 'px';
   syncTextTargets(activeStrokes().map(textPreview));
   positionCrop();
+  syncMosaicCursor();
 }
 
 function fit() {
@@ -51,8 +52,8 @@ function fit() {
 function setPanning(panning) {
   viewport.panning = panning;
   panButton?.setAttribute('aria-pressed', String(panning));
-  canvas.style.cursor = panning ? 'grab' : 'crosshair';
-  stage.style.cursor = panning ? 'grab' : 'crosshair';
+  canvas.style.cursor = stage.style.cursor = panning ? 'grab' : '';
+  syncMosaicCursor();
   if (ready && panning) showNotice(config.labels.panHint);
   syncTextTargets(activeStrokes());
 }
@@ -73,6 +74,7 @@ function resetViewport() {
   changeZoom(1);
 }
 function syncWidth() {
+  syncMosaicCursor();
   if (!widthSlider) return;
   widthSlider.value = String(width);
   const minimum = Number(widthSlider.min);

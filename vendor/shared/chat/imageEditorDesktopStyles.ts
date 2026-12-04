@@ -15,6 +15,10 @@ body[data-desktop-editor] #stage {
   padding: 16px; border-radius: 14px; background: var(--stage-background, #edf3f6); isolation: isolate;
 }
 body[data-desktop-editor] #canvas { border-radius: 10px; }
+#mosaic-cursor { display: none; position: absolute; z-index: 2; pointer-events: none; transform: translate(-50%, -50%);
+  width: var(--diameter); height: var(--diameter); border-radius: 50%; box-shadow: inset 0 0 0 1px #fff, 0 0 0 1px #222; }
+#stage.show-mosaic-cursor, #stage.show-mosaic-cursor #canvas { cursor: none; }
+.show-mosaic-cursor #mosaic-cursor { display: block; }
 .editor-panel {
   display: flex; flex-wrap: wrap; justify-content: center; align-items: center;
   gap: 6px var(--group-gap); min-width: 0; max-height: calc(100vh - 120px); overflow: auto; padding: 4px 0;

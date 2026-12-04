@@ -10,6 +10,7 @@ export function imageEditorDesktop(label: (key: MessageKey) => string) {
 </button>`;
   return `<main id="stage"><canvas id="canvas"
 aria-label="${label('client.shared.imageAnnotationCanvas')}"></canvas>
+<span id="mosaic-cursor" aria-hidden="true"></span>
 ${imageEditorTextControls(label)}${imageEditorCropControls(label)}</main>
 <aside class="editor-panel" aria-label="${label('client.shared.annotationTools')}">
 <section>${imageEditorTools(label, true)}</section>

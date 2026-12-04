@@ -83,15 +83,6 @@ dialog { width: calc(100% - 32px); max-width: 400px; max-height: calc(100% - 24p
   border: 0; padding: 20px; border-radius: 20px; color: var(--ink); background: var(--panel);
   box-shadow: 0 16px 64px #202a3833; }
 dialog::backdrop { background: #202a3844; }
-dialog h2 { margin: 0 0 14px; font-size: 18px; }
-dialog textarea, #color-value { width: 100%; padding: 10px; border: 1px solid var(--border, #dce1e7);
-  border-radius: 10px;
-  color: var(--ink); background: var(--input-background, #fff); user-select: text; }
-dialog textarea { resize: vertical; min-height: 88px; max-height: 180px; }
-.dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
-.color-preview { height: 36px; border-radius: 10px; margin-bottom: 14px; background: #ef4444; }
-.color-channel { display: flex; align-items: center; gap: 12px; margin: 12px 0; }
-.color-channel input { flex: 1; min-width: 0; accent-color: var(--green); }
 @media (min-width: 720px), (min-width: 560px) and (max-height: 500px) {
   body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto minmax(0, 1fr); }
   header { grid-column: 1 / -1; padding: 18px 24px; }

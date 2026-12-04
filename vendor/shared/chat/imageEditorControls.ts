@@ -11,7 +11,6 @@ const COLORS: [string, MessageKey][] = [
   ['#ef4444', 'client.shared.red'], ['#facc15', 'client.shared.yellow'], ['#22c55e', 'client.shared.green'],
   ['#3b82f6', 'client.shared.blue'], ['#ffffff', 'client.shared.white'], ['#111111', 'client.shared.black'],
 ];
-const COLOR_CHANNELS = ['client.shared.red', 'client.shared.green', 'client.shared.blue'] as const;
 const WIDTHS = [
   [3, 4, 'client.shared.extraThin'], [6, 8, 'client.shared.thin'], [10, 12, 'client.shared.medium'],
   [16, 17, 'client.shared.thick'], [24, 23, 'client.shared.extraThick'],
@@ -58,15 +57,4 @@ ${imageEditorIcon('undo')}</button>${imageEditorCropButton(label)}
 <button id="done" aria-label="${label('client.shared.done')}" disabled>${imageEditorIcon('done')}</button></div>
 <button id="redo" aria-label="${label('client.projectBrowser.redo')}" hidden>${imageEditorIcon('redo')}</button>
 <p id="notice" role="status">${label('client.chat.loadingImage')}</p></footer>`;
-}
-
-export function imageEditorDialogs(label: (key: MessageKey) => string) {
-  return `<dialog id="color-dialog" aria-labelledby="color-title">
-<h2 id="color-title">${label('client.shared.customColor')}</h2><div class="color-preview" id="color-preview"></div>
-${COLOR_CHANNELS.map((name, index) => `<label class="color-channel">${label(name)}
-  <input type="range" data-channel="${index}" min="0" max="255" value="0"></label>`).join('')}
-<input id="color-value" aria-label="${label('client.shared.hexColor')}" pattern="#[0-9a-fA-F]{6}" maxlength="7" required
-  autocomplete="off" spellcheck="false"><div class="dialog-actions">
-<button type="button" data-close="color-dialog">${label('client.accounts.cancel')}</button>
-<button class="primary" id="color-apply" type="button">${label('client.shared.useColor')}</button></div></dialog>`;
 }

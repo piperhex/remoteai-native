@@ -2,7 +2,8 @@ import { defaultText, type MessageKey } from '../localization/messages';
 import { validateChatImages } from '../remote-chat/attachments';
 import type { ConnectionMode } from '../remote-chat/protocol';
 import { getChatPolicy, KIB } from '../remote-chat/policy';
-import { imageEditorControls, imageEditorDialogs } from './imageEditorControls';
+import { imageEditorControls } from './imageEditorControls';
+import { imageEditorColorPicker, imageEditorColorStyles } from './imageEditorColorPicker';
 import { imageEditorScript } from './imageEditorScript';
 import { imageEditorStyles } from './imageEditorStyles';
 import { imageEditorDesktop } from './imageEditorDesktop';
@@ -49,12 +50,12 @@ export function imageEditorHtml(dataUrl: string, translate = defaultText, langua
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:;
   script-src ${scriptUrl ? "'self'" : "'unsafe-inline'"}; style-src 'unsafe-inline'">
 <style>${imageEditorStyles}${scriptUrl ? imageEditorDesktopStyles : ''}
-${imageEditorMobileStyles}${imageEditorCropStyles}${imageEditorTextStyles}</style></head>
+${imageEditorMobileStyles}${imageEditorCropStyles}${imageEditorTextStyles}${imageEditorColorStyles}</style></head>
 <body${scriptUrl ? ' data-browser-editor data-desktop-editor' : ' data-native-editor'}>
 ${scriptUrl ? imageEditorDesktop(label) : `<main id="stage">
 <canvas id="canvas" aria-label="${label("client.shared.imageAnnotationCanvas")}"></canvas>
 ${imageEditorTextControls(label)}${imageEditorCropControls(label)}</main>
-${imageEditorControls(label)}`}${imageEditorDialogs(label)}
+${imageEditorControls(label)}`}${imageEditorColorPicker(label)}
 ${scriptUrl
     ? `<script type="application/json" id="image-editor-config">${config}</script>
 <script src="${escapeHtml(scriptUrl)}"></script>`

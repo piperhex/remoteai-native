@@ -20,13 +20,22 @@ function prepareLayers() {
 function drawPath(target, stroke) {
   const start = stroke.points[0];
   target.beginPath();
+  if (stroke.points.every(point => point.x === start.x && point.y === start.y)) {
+    target.arc(start.x, start.y, target.lineWidth / 2, 0, Math.PI * 2);
+    target.fill();
+    return;
+  }
   target.moveTo(start.x, start.y);
   stroke.points.slice(1).forEach(point => target.lineTo(point.x, point.y));
+  if (stroke.tool === 'arrow') {
+    const end = stroke.points[stroke.points.length - 1];
+    const [left, right] = arrowHeadPoints(start, end, stroke.width);
+    target.moveTo(left.x, left.y);
+    target.lineTo(end.x, end.y);
+    target.lineTo(right.x, right.y);
+  }
+  // Paint the path once so translucent caps and arrowheads keep the same opacity.
   target.stroke();
-  // A tap is a dot, including taps with duplicate pointer-up coordinates.
-  target.beginPath();
-  target.arc(start.x, start.y, target.lineWidth / 2, 0, Math.PI * 2);
-  target.fill();
 }
 function drawMosaic(stroke) {
   brushContext.clearRect(0, 0, brush.width, brush.height);
@@ -40,14 +49,6 @@ function drawMosaic(stroke) {
   brushContext.drawImage(mosaic, 0, 0, image.naturalWidth, image.naturalHeight);
   brushContext.restore();
   drawing.drawImage(brush, imageBounds.left, imageBounds.top);
-}
-function drawArrowHead(start, end, width) {
-  const [left, right] = arrowHeadPoints(start, end, width);
-  drawing.beginPath();
-  drawing.moveTo(left.x, left.y);
-  drawing.lineTo(end.x, end.y);
-  drawing.lineTo(right.x, right.y);
-  drawing.stroke();
 }
 function textLayout(stroke) {
   const fontSize = stroke.width * BRUSH_SCALE;
@@ -80,7 +81,7 @@ function drawEllipse(start, end) {
 }
 function drawStroke(stroke) {
   drawing.save();
-  drawing.strokeStyle = drawing.fillStyle = stroke.color;
+  drawing.strokeStyle = drawing.fillStyle = stroke.tool === 'eraser' ? '#000' : stroke.color;
   drawing.lineWidth = stroke.width;
   drawing.lineCap = drawing.lineJoin = 'round';
   const start = stroke.points[0];
@@ -95,9 +96,7 @@ function drawStroke(stroke) {
       break;
     case 'rectangle': drawing.strokeRect(start.x, start.y, end.x - start.x, end.y - start.y); break;
     case 'circle': drawEllipse(start, end); break;
-    default:
-      drawPath(drawing, stroke);
-      if (stroke.tool === 'arrow') drawArrowHead(start, end, stroke.width);
+    default: drawPath(drawing, stroke);
   }
   drawing.restore();
 }

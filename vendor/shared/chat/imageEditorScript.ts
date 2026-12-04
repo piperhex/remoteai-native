@@ -6,6 +6,7 @@ import { imageEditorHistory } from './imageEditorHistory';
 import { imageEditorText } from './imageEditorText';
 import { imageEditorTextTouch } from './imageEditorTextTouch';
 import { imageEditorCrop } from './imageEditorCrop';
+import { imageEditorMosaicCursor } from './imageEditorMosaicCursor';
 
 // Kept as a self-contained script so it runs identically in the native WebView and sandboxed iframe.
 export const imageEditorScript = String.raw`
@@ -38,6 +39,7 @@ ${imageEditorTextTouch}
 ${imageEditorDialogScript}
 ${imageEditorViewport}
 ${imageEditorCrop}
+${imageEditorMosaicCursor}
 
 function send(message) {
   const payload = JSON.stringify(message);
@@ -192,13 +194,14 @@ done.addEventListener('click', () => {
   if (!ready || current || saving || cropping) return;
   finishInlineText(true);
   saving = true;
+  syncMosaicCursor();
   render();
   showNotice(config.labels.saving);
   // Let the saving state paint before encoding on the WebView thread.
   setTimeout(() => {
     try { send({ type: 'save', dataUrl: exportImage() }); }
     catch { showNotice(config.labels.saveFailed, true); }
-    finally { saving = false; render(); }
+    finally { saving = false; syncMosaicCursor(); render(); }
   }, 30);
 });
 image.onload = () => {
