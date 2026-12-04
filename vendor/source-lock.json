@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "1f3682f496394738d8607c8faf3d8f0f872a899a",
+  "revision": "1c1113ff4b895131d8de7bddb804b9f4bb723648",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "02160a316e8410f5b3e1b46c86eedcaf71d3eb9e"
+    "revision": "df3b20cd6efd97196b54e93d86b30dc34064ef65"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.69/remoteai-i18n-0.1.69.tgz",
   "files": {
@@ -21,7 +21,7 @@
     "shared/terminal/webviewTouch.js": "d85fa9e7fbdff13dece843eed1192c6df677612605ecd604713e95071fc64689",
     "shared/realtime/deviceStatusConnection.ts": "a56e4ec79fc1441aa7d8c38c5af6a384e21bd5efa3a69d99bbcd26e57c92b549",
     "shared/remote-chat/modelTarget.ts": "20cf3494ce5eb209df308a46361b0a404b2ce25751249d3ae6270b10a4bee856",
-    "shared/navigation/discovery.ts": "cbf3e50096ee169da0c708f5d414e1b50773204ac63ae72aa18b1f81c8ac8ad8",
+    "shared/navigation/discovery.ts": "abf15b66946caf2f574d57f25f4b5388727387edc72bc3ca97ba8b522473a7d0",
     "shared/notifications/useUnreadBadge.ts": "d0affa8f13c3741abf27f495a50a6c5b112b379054fffab88cbece36717ffb40",
     "shared/chat/DownloadedFileContext.tsx": "a16cc68f65403eca9d0cbf417b92e470359240879e4f97ba9cf47ed2ec0ce941",
     "shared/legal/useAgreementConsent.ts": "27e80e0c8b705249e25bc04a3c0a9280b7ab44cbf01f566d46769f9fe65eefd1",
@@ -410,6 +410,7 @@
     "shared/chat/virtualText.ts": "1f5a0bbfb3539f663f49d6b3cee98fca054a3e492e81fb4bc4759d92566667c7",
     "shared/sheets/dragDismiss.ts": "2b2ab19c531377d64a47ab89a254e01a1b3f0d83a726aa744deb9cb12ecf797f",
     "shared/remote-desktop/useScreenPowerStatus.ts": "58e3cb258910dd6dde15a855e0a8c59acb8e5c871f4eed22fd93725a50718e97",
+    "shared/project-explorer/useMobileFiles.ts": "3d126dd16ce0fd8bb826c4791640051d8112b263688362b6fcbbadc35697d3c1",
     "shared/terminal/useSshDiscovery.ts": "e5a5c312fb95d34a19480f4f7b4875a09ad5fa8e6d5b7cac6ffdaa6a681b9d23",
     "shared/remote-chat/bulkControl.ts": "a51f7c663fbebe3a69a86a9a034b333d43b29f7fbe130c911543fdf2ca8ebdf9",
     "shared/remote-chat/downloadManifest.ts": "1e7a19b877a7dde693edb2457a509fcd52c7af684c80d443913b67b702c19ba9",
@@ -705,6 +706,7 @@
     "shared/terminal/zmodemReceiver.ts": "b738867b6f6b4d84a438a33255e5c57cda65790d81f1f2c6c138cf9f2559c4cf",
     "shared/terminal/zmodemFilename.ts": "55379bb80e957bfebe3a153f4e7d5b58c2a41dc05e9828af24fa9190ade5e997",
     "shared/conversation/fileReference.ts": "2970842b6351eacd5b4d802bad7c6ff06c702c4ccd2c7374c0e19c73ab1b03c2",
+    "shared/project-explorer/loadDirectory.ts": "becbc5be8dcdecbb37d3b09e3bd538c244ce1876963031be5a4f28aab037ba05",
     "shared/remote-chat/nativePackets.ts": "d98162f8cef0999bee04621e69575eb41ef8080b6d9dcf88bc90d2948bab5265",
     "shared/remote-chat/sendQueue.ts": "51cfd4d770712e8483c222d53311387ebb98352b6f65cdabba61a677354fecec",
     "shared/remote-chat/hotLink.ts": "fcd78563f3a279f07a026ca6fc5be3fdee078c3bfa4be896cbe0aa4d31592403",

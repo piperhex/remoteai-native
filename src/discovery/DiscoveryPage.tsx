@@ -10,6 +10,7 @@ import { LoungeUnread } from '../lounge/LoungeMessage';
 
 const entryIcons = {
   lounge: 'cafe-outline',
+  files: 'folder-open-outline',
   devices: 'server-outline',
   ssh: 'terminal-outline',
   'port-mappings': 'swap-horizontal-outline',

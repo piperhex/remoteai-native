@@ -24,7 +24,7 @@ const adb = async (...args) => (await run('adb', ['-s', serial, ...args], {
 })).stdout.trim();
 const entries = [
   ['lounge', 'client.lounge.title'], ['port-mappings', 'client.portForwarding.portMapping'],
-  ['devices', 'client.app.devices'], ['ssh', 'client.discovery.ssh'],
+  ['devices', 'client.app.devices'], ['files', 'client.projectBrowser.browseFiles'], ['ssh', 'client.discovery.ssh'],
   ['totp', 'client.discovery.twoFactor'], ['downloads', 'client.downloads.downloads'],
   ['token-summary', 'client.chat.tokenSummary'],
 ].map(([id, key]) => ({ id, label: zh[key] }));

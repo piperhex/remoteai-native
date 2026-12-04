@@ -595,7 +595,7 @@ function DeviceManagementPage({
 }
 
 type AppPage = 'port-mappings' | 'accounts' | 'devices' | 'chat' | 'discover' | 'totp' | 'admin' | 'settings' | 'about'
-  | 'token-summary' | 'downloads' | 'lounge' | 'ssh' | 'browser';
+  | 'token-summary' | 'downloads' | 'lounge' | 'ssh' | 'browser' | 'files';
 const DEFAULT_APP_PAGE: AppPage = 'chat';
 
 function DeviceSwitchDrawer({ account, devices, switching, onClose, onSwitch }: {
@@ -958,7 +958,7 @@ function AppContent() {
   useEffect(() => {
     // Android's system Back action also covers the edge-swipe gesture. Keep
     // top-level tabs in the app before allowing the Activity to finish.
-    if (!session || [DEFAULT_APP_PAGE, 'admin', 'downloads', 'browser'].includes(activePage)) {
+    if (!session || [DEFAULT_APP_PAGE, 'admin', 'downloads', 'browser', 'files'].includes(activePage)) {
       return undefined;
     }
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -1224,7 +1224,7 @@ function AppContent() {
     <ThemeStatusBar />
     <IncomingShareProvider lounge={lounge} openAgent={() => setActivePage('chat')}>
     <PrimaryPagePager page={activePage} onChange={setActivePage} pageStyles={{
-      chat: activePage === 'token-summary' ? styles.app : styles.chatCanvas,
+      chat: activePage === 'files' || activePage === 'token-summary' ? styles.app : styles.chatCanvas,
       accounts: accountStyles.page, discover: styles.discoveryCanvas, settings: styles.settingsCanvas,
     }} pages={{
     chat: <ChatPage session={session} devices={devices} reportChatUnread={unreadBadge.reportChatUnread}
@@ -1232,7 +1232,8 @@ function AppContent() {
         ? { deviceId: desktopDeviceId, close: () => setDesktopDeviceId(undefined) } : undefined}
       acceptBrowserAnnotation={activePage === 'browser'}
       acceptDownload={activePage === 'downloads'}
-      active={activePage === 'chat' || activePage === 'token-summary'}
+      active={activePage === 'chat' || activePage === 'token-summary' || activePage === 'files'}
+      filesBack={activePage === 'files' ? () => setActivePage('discover') : undefined}
       openAccounts={openAccounts}
       devicesLoaded={devicesLoaded}
       tokenSummary={activePage === 'token-summary'} closeTokenSummary={() => setActivePage('discover')}
@@ -1260,7 +1261,7 @@ function AppContent() {
     }} />}
     {activePage === 'ssh' && directSsh && <SshPage client={directSsh} onBack={() => setActivePage('discover')} />}
     {isDiscoveryPage(activePage)
-      && !['downloads', 'token-summary', 'lounge', 'port-mappings', 'totp', 'devices', 'ssh', 'browser']
+      && !['files', 'downloads', 'token-summary', 'lounge', 'port-mappings', 'totp', 'devices', 'ssh', 'browser']
         .includes(activePage)
       && <DiscoveryBackButton onBack={() => setActivePage('discover')} />}
     {activePage === 'port-mappings'

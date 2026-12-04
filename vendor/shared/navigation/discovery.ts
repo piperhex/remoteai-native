@@ -3,6 +3,7 @@ export const discoveryEntries = [
   { page: 'browser', label: 'client.configLabels.browser' },
   { page: 'port-mappings', label: 'client.portForwarding.portMapping' },
   { page: 'devices', label: 'client.app.devices' },
+  { page: 'files', label: 'client.projectBrowser.browseFiles' },
   { page: 'ssh', label: 'client.discovery.ssh' },
   { page: 'totp', label: 'client.discovery.twoFactor' },
   { page: 'downloads', label: 'client.downloads.downloads' },

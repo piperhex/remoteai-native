@@ -11,8 +11,8 @@ import { palette } from './styles';
 
 const SHEET_INSET = 16;
 
-export function ChatDevices({ devices, choose, onClose }: {
-  devices: RemoteDevice[]; choose: (id: string) => void; onClose: () => void;
+export function ChatDevices({ devices, choose, onClose, requireOnline = false }: {
+  devices: RemoteDevice[]; choose: (id: string) => void; onClose: () => void; requireOnline?: boolean;
 }) {
   useLanguage();
   const styles = useStyles();
@@ -25,7 +25,8 @@ export function ChatDevices({ devices, choose, onClose }: {
         {onlineComputersFirst(devices).map(device => {
           const details = computerDetails(device);
           const tone = device.online ? color(palette.green, 'accent') : color(palette.danger, 'danger');
-          return <Pressable key={device.deviceId} accessibilityRole="button" onPress={() => choose(device.deviceId)}
+          return <Pressable key={device.deviceId} accessibilityRole="button" disabled={requireOnline && !device.online}
+            onPress={() => choose(device.deviceId)}
             style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
             <View style={styles.identity}>
               <Text style={styles.name}>{device.name}</Text>
