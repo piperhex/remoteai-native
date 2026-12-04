@@ -156,7 +156,7 @@ export function requestErrorLabel(turn: Turn, record: TurnRequestError) {
 export function timelineRequestErrors(turn: Turn): TurnRequestError[] {
   const records = turnRequestErrors(restoreRequestErrors(turn));
   const failures = turn.items.flatMap((item, index): TurnRequestError[] => {
-    if (!isFailedActivity(item)) return [];
+    if (item.type === 'commandExecution' || !isFailedActivity(item)) return [];
     const error = item.error;
     const reason = typeof error === 'string' ? error : error && typeof error === 'object' && 'message' in error
       && typeof error.message === 'string' ? error.message : item.failure?.message;

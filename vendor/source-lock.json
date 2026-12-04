@@ -3,7 +3,7 @@
   "revision": "1c1113ff4b895131d8de7bddb804b9f4bb723648",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "e542d0e8a5f665d827eb296d0562991d96f9efe7"
+    "revision": "2401bc7fa24a075ec676e3c94ce399d997ad2a4f"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.69/remoteai-i18n-0.1.69.tgz",
   "files": {
@@ -236,7 +236,7 @@
     "shared/remote-chat/client/useProjectSwitch.ts": "537e828864516990a5c494df43fac76fb8921aa6b9fa2b18d06066433c86e94e",
     "shared/remote-chat/client/useQueueSelection.ts": "de1886e18ffd2830338911582591ba07c4e35ab0a7603820711f5525125981be",
     "shared/chat/useScopedDraft.ts": "fd3abae3689fc3ce72e4d4bc4ddc16befe93c4cd0e2abadafaded9ba501a0e1e",
-    "shared/conversation/turnRequestErrors.ts": "3eb919e5e22e1ad86ecadbe3a6249eb93dc973ac59d34b9a2e9b5cec82937981",
+    "shared/conversation/turnRequestErrors.ts": "e149f6b06a195023f369d472a0a4618c13bc06ba62569a30cd2aeab84cfe4ddc",
     "shared/conversation/requestError.ts": "4907c15cddc057041127f6b47929b8ae1ba73e1bbd9138e6584062d26956b723",
     "shared/conversation/useRetrySeconds.ts": "6e39fd546e186251910cafcec3298b04245178646ab446bbd40994a9d8fb1cb2",
     "shared/chat/TurnRetryContext.tsx": "861a1588322d1fa6195e7f6c741dcd89e8fb2aad6d8ccf0370323adb7ddd2424",
