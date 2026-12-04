@@ -77,7 +77,6 @@ export function FilesPage(props: MobileFilesProps<RemoteDevice>) {
   const styles = useFilesStyles();
   const browser = useMobileFiles(props);
   const computer = t('client.settings.chooseAComputer');
-  const title = t('client.projectBrowser.browseFiles');
   const backLabel = browser.file || browser.panel || browser.searching ? t(textKey('back'))
     : browser.directory ? t(textKey('up')) : t('client.discovery.back');
   const [volume, tail] = splitVolume(browser.directory);
@@ -93,7 +92,8 @@ export function FilesPage(props: MobileFilesProps<RemoteDevice>) {
         <Text numberOfLines={1} style={styles.computerText}>{props.device?.name || computer}</Text>
         <Ionicons name="chevron-down" size={14} color={styles.name.color} />
       </Pressable>
-    </View><Text accessibilityRole="header" style={styles.title}>{browser.file ? t(textKey('details')) : title}</Text>
+    </View>
+      {browser.file && <Text accessibilityRole="header" style={styles.title}>{t(textKey('details'))}</Text>}
       <View style={styles.tools}>{!browser.file && <>
         <IconButton label={t(textKey('search'))} icon="search-outline"
           press={browser.toggleSearch} />
