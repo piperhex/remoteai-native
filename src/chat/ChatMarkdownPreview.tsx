@@ -11,8 +11,8 @@ import { textMetrics } from '../theme/text';
 
 const PREVIEW_MODES = [{ value: 'preview', get label() { return t("client.chat.preview"); } }, { value: 'source', get label() { return t("client.chat.source"); } }] as const;
 
-export function ChatMarkdownPreview({ text, line, source: controlledSource }: {
-  text: string; line?: number; source?: boolean;
+export function ChatMarkdownPreview({ text, documentPath, line, source: controlledSource }: {
+  text: string; documentPath?: string; line?: number; source?: boolean;
 }) {
   const previewStyles = usePreviewStyles();
   const styles = useStyles();
@@ -35,7 +35,8 @@ export function ChatMarkdownPreview({ text, line, source: controlledSource }: {
       {source && <ChatCodeBlock text={text} label={t("client.chat.source")} language="markdown"
         lineNumbers copyLabel={t("client.chat.copySource")} />}
       {!source && (text.trim()
-        ? <ChatMarkdown text={text} /> : <Text style={styles.subtitle}>{t("client.chat.emptyFile")}</Text>)}
+        ? <ChatMarkdown text={text} documentPath={documentPath} />
+        : <Text style={styles.subtitle}>{t("client.chat.emptyFile")}</Text>)}
     </SheetScrollView>
   </View>;
 }

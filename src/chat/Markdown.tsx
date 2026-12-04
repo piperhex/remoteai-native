@@ -125,9 +125,9 @@ function Block({ node, context = {} }: { node: MarkdownNode; context?: MarkdownC
 }
 
 export const ChatMarkdown = memo(function ChatMarkdown({
-  text, tone = 'default', copy, user = false, compact = false,
+  text, documentPath, tone = 'default', copy, user = false, compact = false,
 }: {
-  text: string; tone?: 'default' | 'process'; copy?: CopyAction; user?: boolean; compact?: boolean;
+  text: string; documentPath?: string; tone?: 'default' | 'process'; copy?: CopyAction; user?: boolean; compact?: boolean;
 }) {
   const markdownStyles = useMarkdownStyles();
   useLanguage();
@@ -141,7 +141,7 @@ export const ChatMarkdown = memo(function ChatMarkdown({
       const previous = content[index - 1];
       const followsParagraph = entry.node.token.type === 'paragraph_open'
         && previous?.type === 'block' && previous.node.token.type === 'paragraph_open';
-      return <Block key={index} node={entry.node} context={childContext({ tone, copy, compact,
+      return <Block key={index} node={entry.node} context={childContext({ tone, copy, compact, documentPath,
         flushTop: followsParagraph || (flushParagraph && index === 0),
         flushBottom: flushParagraph && index === content.length - 1 }, index, content.length)} />;
     }} /></View>;

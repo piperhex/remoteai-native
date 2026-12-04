@@ -1,7 +1,19 @@
 import type { Item } from "../remote-chat/client/types";
+import { fileResourceUrl } from "../file-preview/resourceAddress";
 
 export function isInlineImage(src: string) {
   return /^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(src);
+}
+
+/** Markdown image URLs are relative to the file returned by the host. Chat messages have no document path. */
+export function documentImageSource(source: string | undefined, documentPath?: string) {
+  if (!source || !documentPath) return source;
+  const relative = localImageSource(source);
+  if (!relative || /^(?:[a-z][\w+.-]*:|[\\/])/i.test(relative)) return source;
+  const directory = documentPath.replace(/\\/g, "/").replace(/[^/]*$/, "");
+  if (/^(?:[a-z]:\/|\/)/i.test(directory)) return fileResourceUrl(directory + relative);
+  // The chat image loader decodes the Markdown URL. Percent signs in the host's directory are literal.
+  return directory.replace(/%/g, "%25") + source;
 }
 
 /** Local references go through scoped IPC; they must never become WebView endpoint URLs. */

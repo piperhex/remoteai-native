@@ -2,6 +2,8 @@ import * as React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { setInterfaceLanguage } from "../../vendor/shared/localization/interfaceLanguage";
 import { isMarkdownPath } from '../../vendor/shared/remote-chat/textPreview';
+import { documentImageSource, localImageSource } from '../../vendor/shared/chat/imageSources';
+import { browserFileAddress } from '../../vendor/shared/file-preview/resourceAddress';
 import { ChatMarkdownPreview } from './ChatMarkdownPreview';
 
 const state = vi.hoisted(() => ({ mode: 'preview' }));
@@ -43,6 +45,19 @@ it('recognizes Markdown extensions without rendering ordinary source files', () 
   }
   for (const path of ['page.mdx', 'notes.mdown', 'notes.mkd']) expect(isMarkdownPath(path)).toBe(true);
   for (const path of ['source.ts', 'report.md.txt']) expect(isMarkdownPath(path)).toBe(false);
+});
+
+it('resolves Markdown images against Windows and POSIX documents with one level of URL decoding', () => {
+  const document = 'C:\\项目\\100%20\\备注\\报告.md';
+  const source = documentImageSource('../图片/第01页%20截图%2520.png', document)!;
+  expect(browserFileAddress(localImageSource(source)!)?.path).toBe('C:/项目/100%20/图片/第01页 截图%20.png');
+  expect(browserFileAddress(documentImageSource('./图.png', '/work/docs/note.md')!)?.path).toBe('/work/docs/图.png');
+  expect(localImageSource(documentImageSource('图%20片.png', '报告/备注.md')!)).toBe('报告/图 片.png');
+  for (const unchanged of ['https://example.com/a.png', 'file:///tmp/a.png', 'C:/pic.png', '/pic.png',
+    'data:image/png;base64,YQ==', 'chat-image://' + 'a'.repeat(64), '//host/file.png']) {
+    expect(documentImageSource(unchanged, document)).toBe(unchanged);
+  }
+  expect(documentImageSource('./图.png')).toBe('./图.png');
 });
 
 it('defaults to rendered content and switches to the unchanged source and back', () => {

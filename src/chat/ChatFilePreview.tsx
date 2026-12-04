@@ -117,7 +117,8 @@ function FilePreview({ file, threadId, ready, load, files, close, embedded }: Pr
     </SheetScrollView>}
     {result && html && <ChatHtmlPreview text={result.text} source={source}
       context={threadId ? { path: result.path, client: files, threadId } : undefined} />}
-    {result && markdown && <ChatMarkdownPreview text={result.text} line={file.line} source={source} />}
+    {result && markdown && <ChatMarkdownPreview text={result.text} documentPath={result.path}
+      line={file.line} source={source} />}
   </FilePreviewSheet>;
 }
 

@@ -3,6 +3,7 @@ import { useContext } from 'react';
 import { Text, View, type TextStyle } from 'react-native';
 import { useChatWebsite } from './useChatWebsite';
 import { parseFileReference } from '../../vendor/shared/chat/fileReference';
+import { documentImageSource } from '../../vendor/shared/chat/imageSources';
 import { ChatFileContext } from './ChatFilePreview';
 import { ChatImage } from './ChatImage';
 import { ChatMath } from './ChatMath';
@@ -13,6 +14,7 @@ import { SelectableChatText } from './SelectableChatText';
 import type { CopyAction } from './CopyTextButton';
 
 export interface MarkdownContext {
+  documentPath?: string;
   muted?: boolean; compact?: boolean; header?: boolean; textAlign?: TextStyle['textAlign'];
   tone?: 'default' | 'process';
   listItemStart?: boolean;
@@ -86,7 +88,8 @@ export function MarkdownParagraph({ nodes, heading, context = {} }: {
     const first = part[0];
     const copy = index === parts.length - 1 ? context.copy : undefined;
     if (first.token.type === 'image') return <View key={index}><ChatImage
-      source={String(first.token.attrGet('src') ?? '')} description={first.token.content || t("client.chat.image")} />
+      source={documentImageSource(String(first.token.attrGet('src') ?? ''), context.documentPath)}
+      description={first.token.content || t("client.chat.image")} />
       {copy && <SelectableChatText copy={copy} />}</View>;
     if (hasMarkdownImage(first)) return <MarkdownParagraph key={index}
       nodes={first.children} heading={heading} context={{ ...context, copy }} />;

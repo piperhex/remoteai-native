@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "80b6873f58f2fe3d65d4ab7f0e27568027a59680",
+  "revision": "3f448aaefa04fe9f818cb5f230b40c64fb7776e2",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "791ab9bc2ee06e0abdad4ff30efdbec15eb4ed15"
+    "revision": "6460686ef13f414b50db14f14507a5c20b3e409c"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.65/remoteai-i18n-0.1.65.tgz",
   "files": {
@@ -190,7 +190,7 @@
     "shared/navigation/drawerMotion.ts": "6c420dce576fcc68a56ced5f4590ee17b8f6f5926809d5b109df9424891f2eda",
     "shared/chat/fileReference.ts": "12c41ad7ff3879dfca073d8226eac47a0124e6ec6c60b7d8c28717e953924448",
     "shared/chat/useImageViewer.ts": "2c5fffaf0df0cb852829c0db5eb2fa2dc4e24ea8e88b1a0f608a3ea599428ec8",
-    "shared/chat/imageSources.ts": "0644a858cb3a6acc7e1e0aecfb175f563e5ae005b66903734365e7cd87842b81",
+    "shared/chat/imageSources.ts": "8bf89ab8ab119f3f031fcc402ca8f17a1fb48b1618a6fdd0cf73e05653b006ce",
     "shared/remote-chat/textPreview.ts": "6932000881358ab06453ac42b33fcde09c0211186ddd2756090d6e7b4cf27fe1",
     "shared/remote-chat/video.ts": "b594281d75165f754624f40ce0f0debdd0e6fd52b88055c651b7ff5d635ac5b0",
     "shared/remote-chat/previewProgress.ts": "aa69b912e3afed62cd78c5f2c60c04f5275fc42a6746ccca50fcf6cf7e2d00a8",
@@ -602,7 +602,7 @@
     "shared/chat/titleSettings.ts": "bfc75b48f8c8c17a344759e76577091afb475443a8cf16df0034f13218e72058",
     "shared/conversation/continuation.ts": "6ba4f87b80f292bf061118167cd89760637795136123f336d7ff966a6f7bebce",
     "shared/conversation/turnMessageGroups.ts": "7c2123485a73a46b5611c0e75f8cfce3e323d299c978640df3ed8dafcb94dd37",
-    "shared/provider-market/browserState.ts": "4aabf455f25f8913d1a67fcdf94bba84bd43c9e9ccb88a27300a0294044008e0",
+    "shared/provider-market/browserState.ts": "dbd9240b245690e8346843dc1468f1aaade440a0fd2fb54da0916260fbe6d67c",
     "shared/browser/data/passwordPageSource.ts": "7e5cdfcf523842382846e84df3e5ee20b264f86c606ba6c85b307829d88614c2",
     "shared/browser/data/passwordPageFields.ts": "c72d06f4483d66ed1f7d838e784a22d65eef694a047162957cf611dabe83739b",
     "shared/chat/turnOrder.ts": "378de41c67c41af32652ab052b1b1168507b431d655df0839fd21d3886a18160",

@@ -33,7 +33,7 @@ const files = {
     + '<h1>聊天页面预览</h1><input aria-label="draft" value="保留页面状态"><button '
     + 'onclick="this.textContent=\'点击成功\'">验证交互</button>',
   '说明文档.md': '# 中文预览标题\n\n聊天预览在独立的浏览器标签页中打开。\n\n[相关文件](代码预览.ts#L2)'
-    + '\n\n![文档插图](C:/fixture/photo.png)',
+    + '\n\n![文档插图](./第01页%20截图.png)',
   '代码预览.ts': ['const retained = true;', 'const files = [',
     ...Array.from({ length: 160 }, (_, i) => `  { id: ${i + 1}, path: "src/components/Document${i + 1}.tsx" },`),
     '];'].join('\n'),
@@ -60,9 +60,16 @@ const client = {
   close: async (_threadId: string, id: string) => { data.delete(id); },
 };
 const videos = { ...client, open: async () => { throw new Error('Unavailable fixture video'); } };
-const load = async (_threadId: string, path: string) => ({ path,
+const load = async (_threadId: string, path: string) => ({
+  path: path.endsWith('.md') ? 'C:/fixture/报告/说明文档.md' : path,
   text: files[path.split('/').at(-1) as keyof typeof files] ?? '' });
-const image = { threadId: 'fixture', ready: true, load: async () => statusBarTestImage };
+const image = { threadId: 'fixture', ready: true, load: async (_thread: string, source: string) => {
+  const path = source.startsWith('file:') ? decodeURIComponent(new URL(source).pathname).slice(1) : source;
+  if (!['C:/fixture/报告/第01页 截图.png', 'C:/fixture/photo.png', 'C:/fixture/图片预览.png'].includes(path)) {
+    throw new Error('Unknown fixture image: ' + path);
+  }
+  return statusBarTestImage;
+} };
 const message = [...Object.keys(files), '阅读文档.pdf', '下载文件.zip', '图片预览.png']
   .map(name => `[${name}](C:/fixture/${name}${name === '代码预览.ts' ? '#L79' : ''})`).join('\n\n')
   + '\n\n[网页链接](http://127.0.0.1:18408/page)\n\n![图片菜单](C:/fixture/photo.png)';

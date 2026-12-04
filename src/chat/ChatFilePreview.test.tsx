@@ -199,7 +199,8 @@ it.each(['./verification.md', 'C:/docs/README.MARKDOWN'])('opens Markdown with r
   const component = preview.type as (props: typeof preview.props) => React.ReactElement;
   const sheet = component(preview.props);
   const nodes = descendants(sheet);
-  expect(nodes.find(node => node.type === 'MarkdownPreview')?.props).toMatchObject({ text: state.text.text, line: 3 });
+  expect(nodes.find(node => node.type === 'MarkdownPreview')?.props)
+    .toMatchObject({ text: state.text.text, documentPath: path, line: 3 });
   expect(nodes.some(node => node.type === 'Code' || node.type === 'Html')).toBe(false);
   expect((sheet.props as { actions: { label: string }[] }).actions.map(action => action.label))
     .toEqual(['原文', '下载']);

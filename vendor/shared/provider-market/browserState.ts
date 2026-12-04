@@ -1,5 +1,6 @@
 import { randomUUID } from '../crypto/randomUUID';
-import type { BrowserClient } from '../browser/automation';
+import type { BrowserClient, ManagedBrowserTab } from '../browser/automation';
+import type { MarketKey } from './i18n';
 import type { BrowserFileAddress } from '../file-preview/resourceAddress';
 import { matchesOptionsPage, ownsOptionsLocation, type ExtensionOptionsPage } from '../browser/extensions/optionsPage';
 import { pageUrl, resolvedPageUrl, type ProviderMarketSource } from './pageLink';
@@ -23,6 +24,8 @@ export interface BrowserTab {
   automationThread?: string;
   /** Preserve the owning computer when a conversation tab moves into the menu browser. */
   automationClient?: BrowserClient;
+  destination?: ManagedBrowserTab['destination'];
+  commandError?: MarketKey;
 }
 export type BrowserAction = 'back' | 'forward' | 'reload' | 'stop';
 export interface BrowserPageTitle { url: string; title: string }
