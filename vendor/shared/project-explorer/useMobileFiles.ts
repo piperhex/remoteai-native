@@ -80,7 +80,7 @@ export function useMobileFiles({ load, ready, onBack }: Pick<MobileFilesProps<un
   const status = !ready ? 'client.downloads.connectToThisComputerToBrowseItsFiles'
     : failed ? textKey('loadError') : !listing ? 'client.mobile.loadingFolder'
     : !entries.length ? textKey(query.trim() ? 'noMatches' : 'empty') : undefined;
-  return { directory: listing?.directory || directory, entries, panel, setPanel, closePanel, file, query, setQuery,
+  return { directory: listing?.directory || directory, entries, panel, setPanel, closePanel, file, setFile, query, setQuery,
     searching, toggleSearch, layout, sort, order, back, open, chooseOption, status, truncated: listing?.truncated,
     refresh: () => setRevision(value => value + 1) };
 }

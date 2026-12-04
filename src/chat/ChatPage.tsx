@@ -72,6 +72,7 @@ interface Props {
   notification: ChatNotificationTarget | null; notificationError: string;
   notificationHandled: (id: string) => void;
   filesBack?: () => void;
+  onFilesReferenced?: () => void;
   tokenSummary: boolean; closeTokenSummary: () => void;
   openAccounts?: () => void;
   deviceDesktop?: { deviceId: string; close: () => void };
@@ -128,7 +129,7 @@ function ConnectedChat(props: ConnectedProps) {
 }
 
 function ConnectedChatContent({ session, device, devices, selected, active: pageActive, acceptDownload, acceptBrowserAnnotation, chooseDevice, notification,
-  notificationHandled, filesBack, tokenSummary, closeTokenSummary, openAccounts, deviceDesktop, chat }: ConnectedProps & {
+  notificationHandled, filesBack, onFilesReferenced, tokenSummary, closeTokenSummary, openAccounts, deviceDesktop, chat }: ConnectedProps & {
   chat: ReturnType<typeof useChat>;
 }) {
   const styles = useStyles();
@@ -214,6 +215,7 @@ function ConnectedChatContent({ session, device, devices, selected, active: page
     external, cli.state.selected?.id, cli.state.busy, cli.controller]);
   return <>
   {filesBack && pageActive && <FilesPage device={device} devices={devices} chooseDevice={chooseDevice}
+    client={controller.guiTools.projectBrowser} onReferenced={onFilesReferenced ?? filesBack}
     ready={!!device?.online && ready} load={controller.loadProjectDirectories} onBack={filesBack} />}
   {tokenSummary && pageActive && <TokenSummaryPage read={controller.readTokenSummary} ready={ready}
     scope={JSON.stringify([session.baseUrl, session.email, device?.deviceId ?? ''])}

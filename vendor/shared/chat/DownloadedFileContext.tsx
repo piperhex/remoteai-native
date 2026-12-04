@@ -16,7 +16,8 @@ export function downloadedFileReferenceError(cause: unknown) {
 }
 
 export function appendDownloadedFile(existing: AttachmentReference[], file: AttachmentReference, mode: ConnectionMode) {
-  const next = [...existing.filter(entry => !(entry.name === file.name && entry.data === file.data)), file];
+  const next = [...existing.filter(entry => file.path ? entry.path !== file.path
+    : !(entry.name === file.name && entry.data === file.data)), file];
   remoteAttachments(next, mode);
   return next;
 }

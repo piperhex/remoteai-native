@@ -11,7 +11,7 @@ export interface TreePrompt { entry: ProjectFile; action: 'createFile' | 'create
 interface Clipboard { entry: ProjectFile; cut: boolean }
 
 export function useTreeActions(options: {
-  cwd: string; connected: boolean; host: BrowserHost; documents: ProjectDocuments;
+  cwd: string; connected: boolean; host: BrowserHost; documents: Pick<ProjectDocuments, 'mutate'>;
   choose: (path: string) => void;
 }) {
   const [menu, setMenu] = useState<TreeMenu>();

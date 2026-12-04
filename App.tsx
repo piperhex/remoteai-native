@@ -1231,7 +1231,8 @@ function AppContent() {
       deviceDesktop={activePage === 'devices' && desktopDeviceId
         ? { deviceId: desktopDeviceId, close: () => setDesktopDeviceId(undefined) } : undefined}
       acceptBrowserAnnotation={activePage === 'browser'}
-      acceptDownload={activePage === 'downloads'}
+      acceptDownload={activePage === 'downloads' || activePage === 'files'}
+      onFilesReferenced={() => setActivePage('chat')}
       active={activePage === 'chat' || activePage === 'token-summary' || activePage === 'files'}
       filesBack={activePage === 'files' ? () => setActivePage('discover') : undefined}
       openAccounts={openAccounts}

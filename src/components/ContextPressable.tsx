@@ -1,11 +1,12 @@
 import { useMemo, type ReactNode } from 'react';
-import { Platform, Pressable } from 'react-native';
+import { Platform, Pressable, type PressableProps } from 'react-native';
 import { Gesture, GestureDetector, MouseButton, PointerType } from 'react-native-gesture-handler';
 
-export interface TabMenuPoint { x: number; y: number }
+export interface MenuPoint { x: number; y: number }
 
-export function BrowserTabPressable({ title, selected, select, openMenu, children }: {
-  title: string; selected: boolean; select: () => void; openMenu: (point: TabMenuPoint) => void; children: ReactNode;
+export function ContextPressable({ title, selected, select, openMenu, children, style }: {
+  title: string; selected?: boolean; select: () => void; openMenu: (point: MenuPoint) => void;
+  children: ReactNode; style?: PressableProps['style'];
 }) {
   const android = Platform.OS === 'android';
   // Android also delivers secondary mouse clicks to Pressable as ordinary taps.
@@ -16,7 +17,7 @@ export function BrowserTabPressable({ title, selected, select, openMenu, childre
     }).onStart(event => {
       if (event.pointerType !== PointerType.MOUSE) openMenu({ x: event.absoluteX, y: event.absoluteY });
     }), [openMenu]);
-  const card = <Pressable accessibilityRole="button" accessibilityLabel={title}
+  const card = <Pressable accessibilityRole="button" accessibilityLabel={title} style={style}
     accessibilityState={{ selected }} onPress={select}
     onLongPress={android ? undefined : ({ nativeEvent }) => openMenu({ x: nativeEvent.pageX, y: nativeEvent.pageY })}
     onPointerDown={({ nativeEvent }) => {

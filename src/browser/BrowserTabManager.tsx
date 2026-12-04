@@ -13,7 +13,7 @@ import { useBrowserBack } from './useBrowserNavigationGestures';
 import { BrowserTabPreview } from './BrowserTabPreview';
 import { useBrowserSafeAreaEdges } from './context';
 import { SwipeableBrowserTab } from './SwipeableBrowserTab';
-import { BrowserTabPressable, type TabMenuPoint } from './BrowserTabPressable';
+import { ContextPressable, type MenuPoint as TabMenuPoint } from '../components/ContextPressable';
 import { BrowserTabMenu } from './BrowserTabMenu';
 
 export function BrowserTabManager({ tabs, activeId, select, remove, add, close, closeAll, annotate }: {
@@ -72,13 +72,13 @@ export function BrowserTabManager({ tabs, activeId, select, remove, add, close, 
           style={[styles.card, { width: (width - 44) / 2 },
           activeId === tab.id && styles.selected]}>
           {selectTab => <>
-          <BrowserTabPressable title={title} selected={activeId === tab.id} select={selectTab}
+          <ContextPressable title={title} selected={activeId === tab.id} select={selectTab}
             openMenu={point => openTabMenu(tab.id, point)}>
             <View style={styles.cardHeader}><Text style={styles.title} numberOfLines={1}>{title}</Text></View>
             <View style={styles.preview}>{tab.preview ? <BrowserTabPreview uri={tab.preview} />
               : <Ionicons name="globe-outline" size={38} color={color('#718078', 'muted')} />}</View>
             <Text style={styles.url} numberOfLines={1}>{tab.url || text('market.browserNewTab')}</Text>
-          </BrowserTabPressable>
+          </ContextPressable>
           <Pressable accessibilityRole="button" accessibilityLabel={text('market.browserCloseTab', { name: title })}
             style={[styles.icon, styles.cardClose]} onPress={() => remove(tab.id)}>
             <Ionicons name="close" size={20} color={color('#17211b', 'ink')} />

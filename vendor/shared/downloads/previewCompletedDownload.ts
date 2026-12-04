@@ -13,9 +13,10 @@ export function downloadedDocument({ name, size, mimeType }: DownloadedDocument)
   return { name, size, mime: mimeType ?? '' };
 }
 
-export function canPreviewCompletedDownload({ name, size, mimeType }: DownloadedDocument) {
+export function canPreviewCompletedDownload({ name, size, mimeType }: DownloadedDocument,
+  mode: import('../remote-chat/protocol').ConnectionMode = 'relay') {
   if (size > PREVIEW_BYTE_LIMIT || isDownloadOnlyFile(name, { mediaPreview: true })) return false;
-  try { checkPreviewSize(size, name, 'relay'); } catch { return false; }
+  try { checkPreviewSize(size, name, mode); } catch { return false; }
   const filename = name.toLowerCase();
   const knownText = TEXT_NAMES.has(filename) || filename.includes('.') && TEXT_EXTENSIONS.has(filename.split('.').at(-1)!);
   return !!filePreviewKind(name) || knownText || /^text\//i.test(mimeType ?? '')

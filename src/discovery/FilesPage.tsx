@@ -1,12 +1,16 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { BackHandler, Pressable, Text, TextInput, View } from 'react-native';
-import { textKey } from '../../vendor/shared/project-explorer/model';
-import { fileCaption, fileDetails, fileOptionGroups, splitVolume, useMobileFiles,
-  type MobileFilesProps } from '../../vendor/shared/project-explorer/useMobileFiles';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { textKey, type ExplorerEntry } from '../../vendor/shared/project-explorer/model';
+import { fileCaption, fileDetails, fileOptionGroups, splitVolume, useMobileFiles }
+  from '../../vendor/shared/project-explorer/useMobileFiles';
+import type { DiscoveryFilesProps } from '../../vendor/shared/project-explorer/useMobileFileActions';
+import { ContextPressable } from '../components/ContextPressable';
+import { FileEntryActions, useEntryActions } from './FileEntryActions';
 import { IndicatorScrollView } from '../components/IndicatorScrollView';
 import { ChatDevices } from '../chat/ChatDevices';
-import { t, useLanguage, getLocale } from '../i18n';
+import { displayError, displayText, t, useLanguage, getLocale } from '../i18n';
 import { useThemeColor } from '../theme/store';
 import type { RemoteDevice } from '../types';
 import { useFilesStyles } from './filesStyles';
@@ -47,44 +51,66 @@ function FileOptions({ browser }: { browser: Browser }) {
   </View>;
 }
 
-function FileEntries({ browser, ready }: { browser: Browser; ready: boolean }) {
+function FileEntries({ browser, ready, actions }: {
+  browser: Browser; ready: boolean; actions: ReturnType<typeof useEntryActions>;
+}) {
   const styles = useFilesStyles();
   const color = useThemeColor();
   const grid = browser.layout === 'tiles';
   const root = !browser.directory;
   const locale = getLocale();
+  const menuOpen = useRef(false);
+  useLayoutEffect(() => { menuOpen.current = !!actions.entry || !!actions.prompt; }, [actions.entry, actions.prompt]);
+  const menu = (entry: ExplorerEntry) => {
+    if (actions.busy || !ready) return;
+    menuOpen.current = true;
+    actions.showEntry(entry);
+  };
   return <IndicatorScrollView label={t('client.projectBrowser.browseFiles')} thumbColor={styles.meta.color}>
     {browser.status && <Text accessibilityLiveRegion="polite" style={styles.status}>{t(browser.status)}</Text>}
     {ready && <View style={grid && styles.grid}>{browser.entries.map(entry => {
       const icon = root ? 'server-outline' : entry.directory ? 'folder' : 'document-text-outline';
       const tint = !root && entry.directory ? color('#dca62f', 'warning') : color('#4488ba', 'info');
-      return <Pressable key={entry.path} accessibilityRole="button" onPress={() => browser.open(entry)}
+      return <View key={entry.path} style={[styles.entry, grid && styles.tileEntry]}>
+        <ContextPressable title={entry.name} select={() => { if (!menuOpen.current) browser.open(entry); }}
+        openMenu={() => menu(entry)}
         style={({ pressed }) => [styles.row, grid && styles.tile, pressed && styles.pressed]}>
         <Ionicons name={icon} size={30} color={tint} />
         <View style={grid ? styles.tileLabels : styles.labels}>
           <Text style={[styles.name, grid && styles.center]}>{entry.name}</Text>
           {!root && <Text style={[styles.meta, grid && styles.center]}>{fileCaption(entry, locale, t)}</Text>}
         </View>
-        {entry.directory && !grid && <Ionicons name="chevron-forward" size={17} color={styles.meta.color} />}
-      </Pressable>;
+        </ContextPressable>
+        <View style={grid && styles.tileMore}><IconButton label={t('client.desktopGuiErrors.message',
+          { value1: t('client.projectBrowser.fileActions'), value2: entry.name })} icon="ellipsis-horizontal"
+          press={() => menu(entry)} /></View>
+      </View>;
     })}</View>}
     {browser.truncated && <Text style={styles.status}>{t(textKey('truncated'))}</Text>}
   </IndicatorScrollView>;
 }
 
-export function FilesPage(props: MobileFilesProps<RemoteDevice>) {
+export function FilesPage(props: DiscoveryFilesProps<RemoteDevice>) {
   useLanguage();
   const styles = useFilesStyles();
   const browser = useMobileFiles(props);
+  const actions = useEntryActions(browser, props);
+  const selected = browser.file ?? (browser.directory ? { name: browser.directory,
+    path: browser.directory, directory: true } : undefined);
   const computer = t('client.settings.chooseAComputer');
   const backLabel = browser.file || browser.panel || browser.searching ? t(textKey('back'))
     : browser.directory ? t(textKey('up')) : t('client.discovery.back');
   const [volume, tail] = splitVolume(browser.directory);
   useEffect(() => {
-    const handler = BackHandler.addEventListener('hardwareBackPress', () => { browser.back(); return true; });
+    const handler = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (actions.prompt) actions.cancel();
+      else if (actions.entry) actions.close();
+      else browser.back();
+      return true;
+    });
     return () => handler.remove();
-  }, [browser.back]);
-  return <View style={styles.page}>
+  }, [browser.back, actions]);
+  return <GestureHandlerRootView style={styles.page}>
     <View style={styles.header}><View style={styles.side}>
       <Pressable accessibilityRole="button" accessibilityLabel={computer} onPress={() => browser.setPanel('devices')}
         style={({ pressed }) => [styles.computer, pressed && styles.pressed]}>
@@ -94,7 +120,10 @@ export function FilesPage(props: MobileFilesProps<RemoteDevice>) {
       </Pressable>
     </View>
       {browser.file && <Text accessibilityRole="header" style={styles.title}>{t(textKey('details'))}</Text>}
-      <View style={styles.tools}>{!browser.file && <>
+      <View style={styles.tools}>
+        {browser.file && actions.canPreview(browser.file) && <IconButton label={t('client.filePreview.openInBuiltInBrowser')}
+          icon="eye-outline" press={() => actions.preview(browser.file!)} />}
+        {!browser.file && <>
         <IconButton label={t(textKey('search'))} icon="search-outline"
           press={browser.toggleSearch} />
         <IconButton label={t(textKey('sort'))} icon="options-outline" press={() => browser.setPanel('options')} />
@@ -109,6 +138,8 @@ export function FilesPage(props: MobileFilesProps<RemoteDevice>) {
       </View>
       {!browser.file && <IconButton label={t(textKey('refresh'))} icon="refresh-outline"
         press={browser.refresh} disabled={!props.ready} />}
+      {selected && <IconButton label={t('client.projectBrowser.fileActions')} icon="ellipsis-horizontal"
+        press={() => actions.showEntry(selected)} disabled={!props.ready} />}
     </View>
     {browser.file ? <IndicatorScrollView label={t(textKey('details'))} thumbColor={styles.meta.color}>
       {fileDetails(browser.file, getLocale(), t).map(([label, value]) => <View key={label} style={styles.detail}>
@@ -118,10 +149,15 @@ export function FilesPage(props: MobileFilesProps<RemoteDevice>) {
         style={styles.search}
         accessibilityLabel={t(textKey('search'))} placeholder={t(textKey('search'))}
         placeholderTextColor={styles.meta.color} />}
-      <View style={styles.list}><FileEntries key={browser.directory} browser={browser} ready={props.ready} /></View>
+      <View style={styles.list}><FileEntries key={browser.directory} browser={browser} ready={props.ready}
+        actions={actions} /></View>
     </>}
+    {!actions.entry && !actions.prompt && !!(actions.error || actions.message) && <Text style={styles.feedback}
+      accessibilityLiveRegion="polite">{actions.error ? displayError(actions.error) : displayText(actions.message)}</Text>}
+    {(actions.entry || actions.prompt) && <FileEntryActions key={actions.prompt?.action ?? 'menu'}
+      actions={actions} ready={props.ready} />}
     {browser.panel === 'options' && <FileOptions browser={browser} />}
     {browser.panel === 'devices' && <ChatDevices devices={props.devices} requireOnline onClose={browser.closePanel}
       choose={id => { browser.closePanel(); props.chooseDevice(id); }} />}
-  </View>;
+  </GestureHandlerRootView>;
 }
