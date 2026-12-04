@@ -92,7 +92,7 @@ export function ChatProfileMenu(props: Props) {
       onClose={() => setPanel(null)} onBack={() => setPanel('profile')} />}
     <BottomSheet fullWidthContent visible={panel !== null && panel !== 'update' && active}
       title={panel === 'accounts' ? t("client.chat.switchAccount") : t("client.chat.accountAndComputer")}
-      subtitle={panel === 'accounts' ? t("client.chat.useTheSameChatAccountAsYourComputer") : undefined}
+      hideHeader={panel === 'accounts'}
       onClose={() => setPanel(null)} dismissible={!accounts.saving}
       onBack={panel === 'accounts' && !accounts.saving ? () => setPanel(settings ? null : 'profile') : undefined}>
       {panel === 'profile' && props.variant !== 'settings'
