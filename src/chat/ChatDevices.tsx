@@ -18,7 +18,7 @@ export function ChatDevices({ devices, choose, onClose }: {
   const styles = useStyles();
   const color = useThemeColor();
   const title = t('client.settings.chooseAComputer');
-  return <BottomSheet fullWidthContent compactHeader horizontalPadding={SHEET_INSET} visible title={title}
+  return <BottomSheet fullWidthContent hideHeader horizontalPadding={SHEET_INSET} visible title={title}
     onClose={onClose}>
     <IndicatorScrollView label={title} thumbColor={styles.detail.color}>
       <View style={styles.list}>
