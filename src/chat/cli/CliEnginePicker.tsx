@@ -34,9 +34,9 @@ export function CliEnginePicker({ locked = false, active, ready, cwd }: {
       <Text style={row.value} numberOfLines={1}>{t(engineNames[engine])}{version ? ` · ${version}` : ''}</Text>
       <Feather name="chevron-right" size={20} color={row.value.color} />
     </Pressable>
-    <BottomSheet visible={open && active} title={t('client.cliGui.choose')} onClose={() => setOpen(false)}>
-      <SheetScrollView contentContainerStyle={styles.content}>
-        {fixed && <Text style={styles.hint}>{t('client.cliGui.fixedEngine')}</Text>}
+    <BottomSheet hideHeader fullWidthContent visible={open && active}
+      title={t('client.cliGui.choose')} onClose={() => setOpen(false)}>
+      <SheetScrollView contentContainerStyle={styles.engineOptions}>
         {engines.map(value => <Pressable key={value} accessibilityRole="radio"
           accessibilityLabel={t(engineNames[value])}
           accessibilityState={{ checked: value === engine, disabled: fixed && value !== engine }}

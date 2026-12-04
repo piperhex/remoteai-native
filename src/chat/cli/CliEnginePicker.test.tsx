@@ -15,7 +15,6 @@ vi.mock('react-native', () => ({ View: 'View', Pressable: 'Pressable', Text: 'Te
   Platform: { OS: 'android' }, StyleSheet: { create: <T,>(value: T) => value } }));
 vi.mock('@expo/vector-icons/Feather', () => ({ default: 'Icon' }));
 vi.mock('../../components/BottomSheet', () => ({ BottomSheet: 'BottomSheet' }));
-vi.mock('../../components/SheetScrollView', () => ({ SheetScrollView: 'Scroll' }));
 interface Props { children?: ReactNode; accessibilityLabel?: string; onPress?: () => void; disabled?: boolean }
 function nodes(tree: ReactNode): ReactElement<Props>[] {
   return Children.toArray(tree).flatMap(child => isValidElement<Props>(child)

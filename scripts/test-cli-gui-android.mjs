@@ -85,6 +85,16 @@ async function screenshot(name) {
   await adb('shell', 'screencap', '-p', '/sdcard/cli-gui-evidence.png');
   await adb('pull', '/sdcard/cli-gui-evidence.png', path.join(output, `${name}.png`));
 }
+async function checkLockedPicker(current) {
+  const xml = await waitFor('content-desc="Gemini GUI"');
+  for (const engine of ['Codex GUI', 'Claude GUI', 'Gemini GUI']) {
+    const selected = engine === current;
+    const row = xml.match(new RegExp(`<node\\b[^>]*content-desc="${engine}"[^>]*>`))?.[0] ?? '';
+    assert.ok(row.includes(`checked="${selected}"`) && row.includes(`enabled="${selected}"`), engine);
+  }
+  assert.ok(!xml.includes('当前对话使用的 CLI 已固定'));
+  assert.ok(!xml.includes('text="选择 CLI"'));
+}
 async function revealSettingsOptions() {
   const xml = await hierarchy();
   const bounds = xml.match(/scrollable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
@@ -232,7 +242,7 @@ async function check(scale) {
   console.log(`${prefix}: exact message and approval passed`);
   await tap('允许这一次'); await waitFor('已完成项目检查。');
   await openSettings();
-  await tap('选择 CLI'); await waitFor('当前对话使用的 CLI 已固定');
+  await tap('选择 CLI'); await checkLockedPicker('Claude GUI');
   await screenshot(`${prefix}-locked`);
   await adb('shell', 'input', 'keyevent', '4');
   await adb('shell', 'input', 'keyevent', '4');
@@ -244,7 +254,7 @@ async function check(scale) {
   await screenshot(`${prefix}-long-press`);
   await adb('shell', 'input', 'keyevent', '4');
   await tap('Codex 历史对话'); await openSettings();
-  await tap('选择 CLI'); await waitFor('当前对话使用的 CLI 已固定');
+  await tap('选择 CLI'); await checkLockedPicker('Codex GUI');
   await screenshot(`${prefix}-codex-locked`);
   console.log(`${prefix}: history, engine locks and long press passed`);
 }

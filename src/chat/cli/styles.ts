@@ -1,6 +1,7 @@
 import { createThemedStyles } from '../../theme/styles';
 import { textMetrics } from '../../theme/text';
 import { palette } from '../styles';
+import { SHEET_READABLE_WIDTH } from '../../components/SheetScrollView';
 
 export const useCliStyles = createThemedStyles(color => ({
   footer: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8,
@@ -12,6 +13,7 @@ export const useCliStyles = createThemedStyles(color => ({
   hint: { ...textMetrics(12, 18), color: color(palette.muted, 'muted'), maxWidth: 400 },
   error: { ...textMetrics(13, 20), color: color(palette.danger, 'danger'), maxWidth: 400 },
   content: { padding: 16, gap: 12, width: '100%', maxWidth: 600, alignSelf: 'center' },
+  engineOptions: { width: '100%', maxWidth: SHEET_READABLE_WIDTH, alignSelf: 'center', paddingBottom: 16 },
   option: { minHeight: 48, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10,
     flexDirection: 'row', alignItems: 'center', gap: 10 },
   selected: { backgroundColor: color(palette.pale, 'accentSoft') },
