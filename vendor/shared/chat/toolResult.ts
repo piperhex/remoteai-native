@@ -1,4 +1,6 @@
 interface ToolResultSource {
+  error?: unknown;
+  failure?: { message?: string } | null;
   result?: unknown;
   output?: unknown;
   contentItems?: unknown[];
@@ -21,7 +23,10 @@ export function toolResultPresentation(item: ToolResultSource) {
   const structured = result?.structuredContent;
   const hasStructured = structured != null;
   const content = item.contentItems ?? (Array.isArray(result?.content) ? result.content : undefined);
+  const message = typeof item.error === 'string' ? item.error : record(item.error)?.message;
   return {
+    hasError: item.error != null || item.failure != null,
+    errorMessage: typeof message === 'string' ? message : item.failure?.message,
     structured,
     hasStructured,
     content: hasStructured ? content?.filter(part => !isTextPart(part)) : content,

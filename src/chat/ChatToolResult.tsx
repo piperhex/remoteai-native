@@ -61,8 +61,7 @@ function Payload({ title, value }: { title: string; value: unknown }) {
 export function ChatToolResult({ item }: { item: Item }) {
   const styles = useStyles();
   useLanguage();
-  const { content, structured, hasStructured, rawText } = toolResultPresentation(item);
-  const error = toolRecord(item.error)?.message;
+  const { content, structured, hasStructured, rawText, hasError, errorMessage } = toolResultPresentation(item);
   return <View style={{ gap: 12 }}>
     {item.arguments != null && <Payload title={t("client.chat.input")} value={item.arguments} />}
     {item.progress?.map((text, index) => <ChatToolText key={index} text={text} prose />)}
@@ -71,9 +70,9 @@ export function ChatToolResult({ item }: { item: Item }) {
     {content?.map((part, index) => <OutputPart key={index} value={part} />)}
     {!hasStructured && !content && item.result != null && <OutputPart value={item.result} />}
     {!hasStructured && item.output != null && <OutputPart value={item.output} />}
-    {item.error != null && <Text style={styles.error}>
-      {typeof error === 'string' ? error : t("client.chat.theToolFailedPleaseTryAgain")}</Text>}
-    {item.result == null && item.output == null && !content && !item.error && <Text style={styles.subtitle}>
+    {hasError && <Text style={styles.error}>
+      {errorMessage || t("client.chat.theToolFailedPleaseTryAgain")}</Text>}
+    {item.result == null && item.output == null && !content && !hasError && <Text style={styles.subtitle}>
       {item.status === 'inProgress' ? t("client.chat.waitingForToolOutput") : t("client.chat.theToolReturnedNoText")}</Text>}
     {hasStructured && <CopyTextButton text={rawText} label={t("client.chat.copyRawData")} variant="labeled" />}
   </View>;

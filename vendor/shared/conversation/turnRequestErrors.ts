@@ -10,7 +10,6 @@ export interface TurnRequestError {
   willRetry: boolean;
   anchorOutputLength?: number;
   recovered?: boolean;
-  source?: 'item';
 }
 
 function streamedOutputLength(item?: Item) {
@@ -136,14 +135,13 @@ export function errorTime(record: TurnRequestError) {
 }
 
 export function requestErrorActions(turn: Turn, record: TurnRequestError) {
-  const latest = record.source !== 'item' && record.id === visibleTurnRequestErrors(turn).at(-1)?.id;
+  const latest = record.id === visibleTurnRequestErrors(turn).at(-1)?.id;
   const active = latest && record.willRetry && isRequestErrorVisible(turn, record);
   const stream = active && record.error?.retryAtMs ? { turnId: turn.id, retryAtMs: record.error.retryAtMs } : undefined;
   return { retry: latest && (!record.willRetry || (active && !stream && !!record.error?.eventId)), stream };
 }
 
 export function requestErrorLabel(turn: Turn, record: TurnRequestError) {
-  if (record.source === 'item') return 'client.shared.error';
   if (!record.willRetry) return 'client.chat.thisReplyStoppedBecauseOfAProblem';
   if (isRequestErrorVisible(turn, record)) return 'client.chat.connectionInterruptedCodexIsRetrying';
   const latest = !turn.requestErrors?.length || turn.requestErrors.at(-1)?.id === record.id;
@@ -154,17 +152,7 @@ export function requestErrorLabel(turn: Turn, record: TurnRequestError) {
 }
 
 export function timelineRequestErrors(turn: Turn): TurnRequestError[] {
-  const records = turnRequestErrors(restoreRequestErrors(turn));
-  const failures = turn.items.flatMap((item, index): TurnRequestError[] => {
-    if (item.type === 'commandExecution' || !isFailedActivity(item)) return [];
-    const error = item.error;
-    const reason = typeof error === 'string' ? error : error && typeof error === 'object' && 'message' in error
-      && typeof error.message === 'string' ? error.message : item.failure?.message;
-    const message = reason || item.aggregatedOutput || item.command || item.tool || item.type;
-    return [{ id: `${turn.id}:item-error:${item.id}`, afterItemId: item.id, itemCount: index + 1,
-      source: 'item', willRetry: false, error: { message } }];
-  });
-  return failures.length ? [...failures, ...records] : records;
+  return turnRequestErrors(restoreRequestErrors(turn));
 }
 
 export function isFailedActivity(item: Item) {
@@ -173,5 +161,5 @@ export function isFailedActivity(item: Item) {
 }
 
 export function visibleTurnRequestErrors(turn: Turn): TurnRequestError[] {
-  return turnRequestErrors(restoreRequestErrors(turn)).filter(record => isRequestErrorVisible(turn, record));
+  return timelineRequestErrors(turn).filter(record => isRequestErrorVisible(turn, record));
 }

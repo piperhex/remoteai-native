@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "1c1113ff4b895131d8de7bddb804b9f4bb723648",
+  "revision": "777a66d0eeb49d4eface5f65a823e832b5e3d5dc",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "2401bc7fa24a075ec676e3c94ce399d997ad2a4f"
+    "revision": "d0a26d0a354881dd59ceffc53a7d1cf15afd92d4"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.69/remoteai-i18n-0.1.69.tgz",
   "files": {
@@ -236,7 +236,7 @@
     "shared/remote-chat/client/useProjectSwitch.ts": "537e828864516990a5c494df43fac76fb8921aa6b9fa2b18d06066433c86e94e",
     "shared/remote-chat/client/useQueueSelection.ts": "de1886e18ffd2830338911582591ba07c4e35ab0a7603820711f5525125981be",
     "shared/chat/useScopedDraft.ts": "fd3abae3689fc3ce72e4d4bc4ddc16befe93c4cd0e2abadafaded9ba501a0e1e",
-    "shared/conversation/turnRequestErrors.ts": "e149f6b06a195023f369d472a0a4618c13bc06ba62569a30cd2aeab84cfe4ddc",
+    "shared/conversation/turnRequestErrors.ts": "d212bf96555bb08578d767e89127cb64d1a4a3603bc74c74d2275711b6e25eeb",
     "shared/conversation/requestError.ts": "4907c15cddc057041127f6b47929b8ae1ba73e1bbd9138e6584062d26956b723",
     "shared/conversation/useRetrySeconds.ts": "6e39fd546e186251910cafcec3298b04245178646ab446bbd40994a9d8fb1cb2",
     "shared/chat/TurnRetryContext.tsx": "861a1588322d1fa6195e7f6c741dcd89e8fb2aad6d8ccf0370323adb7ddd2424",
@@ -248,7 +248,7 @@
     "shared/remote-chat/client/useThreadActions.ts": "9f7d0f62c0bc3abd2a47195df0e0ae5c0daf404106806ece531b9751668d117f",
     "shared/remote-chat/client/useThreadGroups.ts": "562f43322f2f4dac0582fe8acf620b910641632a6f0b0f951b8105283f6bf02f",
     "shared/remote-chat/client/threadActions.ts": "bb23d8bf9583359bf06891685aefcf9da3823aa74ec4c76f144725ff16391065",
-    "shared/chat/toolResult.ts": "7c9c2a4fbfa543bd8bb2d7fb2a04d2db2a17919d31babe79ec6a1ef28d7a322b",
+    "shared/chat/toolResult.ts": "7a714dd0338efa93a0b5cae659e4d148f40cae9fb34c268bfee2be7ee89f0d6e",
     "shared/remote-desktop/useDesktopLauncher.ts": "8b312acf073fbec0cafc7c6780c133219ae20e13dabbdbd23ad060497aaeb22e",
     "shared/remote-chat/useRetainedProjects.ts": "00f52e925be2cb4bc223844e5c74bd2f9e52f7930cec8eda0bce200b9f59739e",
     "shared/remote-chat/accountCredits.ts": "19d4dc332288e78664ce5f80442a46f5da05759c59e2f35e8d327dfdac73bf8a",
