@@ -10,6 +10,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AgentShareContext } from '../incoming/AgentShare';
 import { isPhoto } from '../incoming/files';
 import { usePagePreview } from '../../vendor/shared/navigation/PageSwipeContext';
+import { RetainedView } from '../../vendor/shared/RetainedView';
 import { BackHandler, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AuthSession, RemoteDevice } from '../types';
@@ -214,9 +215,11 @@ function ConnectedChatContent({ session, device, devices, selected, active: page
   }, [active, drawer, drawerMoving, pickingDevice, state.selected?.id, state.sending, controller,
     external, cli.state.selected?.id, cli.state.busy, cli.controller]);
   return <>
-  {filesBack && pageActive && <FilesPage device={device} devices={devices} chooseDevice={chooseDevice}
-    client={controller.guiTools.projectBrowser} onReferenced={onFilesReferenced ?? filesBack}
-    ready={!!device?.online && ready} load={controller.loadProjectDirectories} onBack={filesBack} />}
+  <RetainedView active={pageActive && !!filesBack}>
+    <FilesPage device={device} devices={devices} chooseDevice={chooseDevice}
+      client={controller.guiTools.projectBrowser} onReferenced={() => (onFilesReferenced ?? filesBack)?.()}
+      ready={!!device?.online && ready} load={controller.loadProjectDirectories} onBack={() => filesBack?.()} />
+  </RetainedView>
   {tokenSummary && pageActive && <TokenSummaryPage read={controller.readTokenSummary} ready={ready}
     scope={JSON.stringify([session.baseUrl, session.email, device?.deviceId ?? ''])}
     foreground={foreground} deviceName={device?.name} onBack={closeTokenSummary} />}

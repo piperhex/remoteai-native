@@ -4,6 +4,7 @@ import { textMetrics } from '../theme/text';
 
 export const useFilesStyles = createThemedStyles(color => ({
   page: { flex: 1, backgroundColor: color('#fff', 'surface') },
+  hidden: { display: 'none' },
   header: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingHorizontal: 12, gap: 6 },
   side: { flex: 1, minWidth: 0 },
   tools: { flex: 1, flexDirection: 'row', justifyContent: 'flex-end' },

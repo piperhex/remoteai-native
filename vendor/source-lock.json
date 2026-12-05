@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "777a66d0eeb49d4eface5f65a823e832b5e3d5dc",
+  "revision": "4e2d2ac9d300613c704078598eb96b6d1d3a446b",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
     "revision": "d0a26d0a354881dd59ceffc53a7d1cf15afd92d4"
@@ -215,6 +215,7 @@
     "shared/remote-chat/client/imageAiSender.ts": "a2ddd549a798e4d1182842bd408e041065627124cc0b95cd4d86a5ac114645fd",
     "shared/remote-chat/client/promptSuggestion.ts": "966b8023f9522f8e6edc05fe3a6e1be51e55cff1d0db54eeeabd78d82d24d818",
     "shared/navigation/PageSwipeContext.ts": "7c84446bb0864d68c94d559cad8dfd686299b9a888a9827e385161130c7fca83",
+    "shared/RetainedView.tsx": "d473e46c1719410de2ee6ca0514659e2e7c1a88b2b76c9d20ef9592b45228ce9",
     "shared/chat/RemoteAttachmentMetadata.tsx": "8d3ac63c102485a02e3e4d5a85a07e2e9668871e33c10c5d03b97bd8496749e8",
     "shared/remote-chat/chatError.ts": "f03ce82f47ac413e9c954f5f01ecb3fcafb78e150c37d7419c103f29ebdde2e3",
     "shared/remote-chat/TaskReviewContext.tsx": "305b6a8bf51040c5b8ebe1b30c7e7e2df492b7c6793558cd52baf0545c87ef39",

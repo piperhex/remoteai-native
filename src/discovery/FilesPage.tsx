@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { BackHandler, Pressable, Text, TextInput, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useViewActive } from '../../vendor/shared/RetainedView';
 import { textKey, type ExplorerEntry } from '../../vendor/shared/project-explorer/model';
 import { fileCaption, fileDetails, fileOptionGroups, splitVolume, useMobileFiles }
   from '../../vendor/shared/project-explorer/useMobileFiles';
@@ -92,6 +93,7 @@ function FileEntries({ browser, ready, actions }: {
 
 export function FilesPage(props: DiscoveryFilesProps<RemoteDevice>) {
   useLanguage();
+  const active = useViewActive();
   const styles = useFilesStyles();
   const browser = useMobileFiles(props);
   const actions = useEntryActions(browser, props);
@@ -102,6 +104,7 @@ export function FilesPage(props: DiscoveryFilesProps<RemoteDevice>) {
     : browser.directory ? t(textKey('up')) : t('client.discovery.back');
   const [volume, tail] = splitVolume(browser.directory);
   useEffect(() => {
+    if (!active) return;
     const handler = BackHandler.addEventListener('hardwareBackPress', () => {
       if (actions.prompt) actions.cancel();
       else if (actions.entry) actions.close();
@@ -109,8 +112,8 @@ export function FilesPage(props: DiscoveryFilesProps<RemoteDevice>) {
       return true;
     });
     return () => handler.remove();
-  }, [browser.back, actions]);
-  return <GestureHandlerRootView style={styles.page}>
+  }, [active, browser.back, actions]);
+  return <GestureHandlerRootView style={[styles.page, !active && styles.hidden]}>
     <View style={styles.header}><View style={styles.side}>
       <Pressable accessibilityRole="button" accessibilityLabel={computer} onPress={() => browser.setPanel('devices')}
         style={({ pressed }) => [styles.computer, pressed && styles.pressed]}>
@@ -157,7 +160,7 @@ export function FilesPage(props: DiscoveryFilesProps<RemoteDevice>) {
     {(actions.entry || actions.prompt) && <FileEntryActions key={actions.prompt?.action ?? 'menu'}
       actions={actions} ready={props.ready} />}
     {browser.panel === 'options' && <FileOptions browser={browser} />}
-    {browser.panel === 'devices' && <ChatDevices devices={props.devices} requireOnline onClose={browser.closePanel}
+    {active && browser.panel === 'devices' && <ChatDevices devices={props.devices} requireOnline onClose={browser.closePanel}
       choose={id => { browser.closePanel(); props.chooseDevice(id); }} />}
   </GestureHandlerRootView>;
 }
