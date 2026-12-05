@@ -4,7 +4,7 @@ import { BackHandler, Pressable, Text, TextInput, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useViewActive } from '../../vendor/shared/RetainedView';
 import { textKey, type ExplorerEntry } from '../../vendor/shared/project-explorer/model';
-import { fileCaption, fileDetails, fileOptionGroups, splitVolume, useMobileFiles }
+import { fileCaption, fileDetails, fileOptionGroups, mobileFileShortcuts, splitVolume, useMobileFiles }
   from '../../vendor/shared/project-explorer/useMobileFiles';
 import type { DiscoveryFilesProps } from '../../vendor/shared/project-explorer/useMobileFileActions';
 import { ContextPressable } from '../components/ContextPressable';
@@ -17,6 +17,11 @@ import type { RemoteDevice } from '../types';
 import { useFilesStyles } from './filesStyles';
 
 type Browser = ReturnType<typeof useMobileFiles>;
+
+const shortcutIcons = {
+  home: 'home-outline', desktop: 'desktop-outline', documents: 'document-text-outline',
+  pictures: 'image-outline', videos: 'film-outline',
+} as const;
 
 function IconButton({ label, icon, press, disabled }: {
   label: string; icon: keyof typeof Ionicons.glyphMap; press: () => void; disabled?: boolean;
@@ -131,6 +136,10 @@ export function FilesPage(props: DiscoveryFilesProps<RemoteDevice>) {
           press={browser.toggleSearch} />
         <IconButton label={t(textKey('sort'))} icon="options-outline" press={() => browser.setPanel('options')} />
       </>}</View>
+    </View>
+    <View style={styles.shortcuts}>
+      {mobileFileShortcuts.map(({ key, label }) => <IconButton key={key} label={t(label)} icon={shortcutIcons[key]}
+        disabled={!props.ready || !browser.shortcuts?.[key]} press={() => browser.openShortcut(key)} />)}
     </View>
     <View style={styles.location}>
       <IconButton label={backLabel} icon="chevron-back" press={browser.back} />

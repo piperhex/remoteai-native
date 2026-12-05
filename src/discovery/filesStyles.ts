@@ -8,6 +8,7 @@ export const useFilesStyles = createThemedStyles(color => ({
   header: { flexDirection: 'row', alignItems: 'center', minHeight: 56, paddingHorizontal: 12, gap: 6 },
   side: { flex: 1, minWidth: 0 },
   tools: { flex: 1, flexDirection: 'row', justifyContent: 'flex-end' },
+  shortcuts: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4 },
   computer: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4, minHeight: 44 },
   computerText: { ...textMetrics(14, 20), flexShrink: 1, color: color('#202623', 'ink') },
   title: { ...textMetrics(18, 28), fontWeight: '600', color: color('#202623', 'ink') },
