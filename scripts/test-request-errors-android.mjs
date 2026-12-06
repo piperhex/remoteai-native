@@ -68,7 +68,17 @@ async function checkTimeline(label) {
   assert.ok(bounds(retrying, retryText)[1] < bounds(retrying, '查看任务计划')[1]);
   assert.equal([...retrying.matchAll(new RegExp(`text="${retryText}"`, 'g'))].length, 1);
   assert.ok(!retrying.includes('unexpected status 502'));
-  await screenshot(`${label}-retry-at-message-boundary`);
+  await emit('error', { willRetry: true, error: { ...failure.params.error,
+    eventId: 'second-retry', occurredAtMs: Date.now(), retryAtMs: Date.now() + 90_000 } });
+  await waitFor('×2');
+  const collapsed = await waitFor(retryText);
+  assert.match(collapsed, /(?:text|content-desc)="[^"]*重试 [^"]*秒后自动重试/);
+  assert.ok(!collapsed.includes('本次回复曾出现连接中断。'));
+  await screenshot(`${label}-collapsed`);
+  await tap('×2');
+  await waitFor('本次回复曾出现连接中断。');
+  await screenshot(`${label}-expanded`);
+  await tap('×2');
   await tap('查看报错详情');
   await waitFor('unexpected status 502');
   await screenshot(`${label}-retry-details`);

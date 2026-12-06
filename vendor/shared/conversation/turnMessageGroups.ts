@@ -5,7 +5,8 @@ import { requestErrorPosition, timelineRequestErrors, type TurnRequestError }
   from "./turnRequestErrors";
 import type { Item, Turn } from "./types";
 
-type ErrorGroup = { type: "error"; key: string; error: TurnRequestError; count?: number };
+export interface EarlierRequestError { turn: Turn; record: TurnRequestError }
+type ErrorGroup = { type: "error"; key: string; error: TurnRequestError; earlier?: EarlierRequestError[] };
 type MessageGroup = { type: "work" | "message"; key: string; items: Item[] };
 export type TurnMessageGroup = MessageGroup | ErrorGroup;
 interface GroupOptions {
@@ -26,7 +27,10 @@ function errorBoundaries(turn: Turn, visible: Set<string>): Map<string | null, E
     const position = requestErrorPosition(turn, error);
     if ((firstVisible > 0 && position <= firstVisible) || position < firstVisible || (lastVisible >= 0 && position > lastVisible + 1)) continue;
     const anchor = turn.items[position - 1]?.id ?? null;
-    boundaries.set(anchor, [...(boundaries.get(anchor) ?? []), { type: "error", key: error.id, error }]);
+    const group: ErrorGroup = { type: 'error', key: error.id, error };
+    const previous = boundaries.get(anchor);
+    if (previous) previous.push(group);
+    else boundaries.set(anchor, [group]);
   }
   return boundaries;
 }
@@ -100,6 +104,15 @@ export function turnMessageGroups(turn: Turn, options: { visibleItems: Item[]; f
   const continuation = new Set((options.followsInterruption
     ? visibleContinuationItems(turn.items) : turn.items).map((item) => item.id));
   const boundaries = errorBoundaries(turn, visible);
-  return [...(boundaries.get(null) ?? []), ...groupTurnItems(turn.items)
+  const groups = [...(boundaries.get(null) ?? []), ...groupTurnItems(turn.items)
     .flatMap((group) => splitGroup(group, { visible, continuation, boundaries }))];
+  const result: TurnMessageGroup[] = [];
+  for (const group of groups) {
+    const previous = result.at(-1);
+    if (group.type === 'error' && previous?.type === 'error') {
+      (previous.earlier ??= []).push({ turn, record: previous.error });
+      previous.error = group.error;
+    } else result.push(group);
+  }
+  return result;
 }

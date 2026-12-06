@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "ca18f5362c98ec5cbeeace5e85624d652ab41124",
+  "revision": "08b602b24c8c37a6f77aea3c8f4269c4ac984c12",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "9aad7ea04c1d0bd2501d661df4a36fe0faec08d7"
+    "revision": "1e42d3ba78116d3e075d96aa88d227ea89122281"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.70/remoteai-i18n-0.1.70.tgz",
   "files": {
@@ -114,7 +114,7 @@
     "shared/remote-chat/guiAccounts.ts": "e5455dd6b608e2c7ebe5ecda0e5d1654a77cb7ee0f1be550136593c62a5ceb35",
     "shared/testing/remoteComputers.ts": "efb7465c5895284db3da56d05b3d90c52e546ff257af4c448e1203952322bc88",
     "shared/conversation/types.ts": "9aac9dde39f2f854ede87ad3e0fe5dede9019f4bf6df495be9ecd49df8f6d326",
-    "shared/chat/turnPresentation.ts": "5903bb7e46ebff5b150c53fd554e6f7c134e1a5e992719dac52768952f362784",
+    "shared/chat/turnPresentation.ts": "0861db2d7ce7dc60e67528b70e58bee8cb624e10cd613bb78df4ab4a9a598a34",
     "shared/remote-chat/client/types.ts": "54c84706ca85205e6c99d7841af414994680a86118aa9977ac748b1a2d943652",
     "shared/theme/mode.ts": "d27ddb4c18a6bdae69e82278457d225466f600bdf003be6e7c34ff9b79f83550",
     "shared/accounts/maskEmail.ts": "39f70734fe1c75519130da3edba5766a7487fef76a433f9f9c7e3adba984abc5",
@@ -607,7 +607,8 @@
     "shared/conversation/capacityRetry.ts": "62af68f6fe4c7b62e63e38764176f7483b855fa9c4783d74c8404225be2d0894",
     "shared/chat/titleSettings.ts": "bfc75b48f8c8c17a344759e76577091afb475443a8cf16df0034f13218e72058",
     "shared/conversation/continuation.ts": "6ba4f87b80f292bf061118167cd89760637795136123f336d7ff966a6f7bebce",
-    "shared/conversation/turnMessageGroups.ts": "676077bb8ae33763b8f9a45dcf477dba4ebc443ff7be7e7c35f3e7c42b8b5a09",
+    "shared/conversation/visibleTurnGroups.ts": "99dc53e390e43f9dd0c8dab4a22ea01a994183ccadac6be723713ee38a34d04b",
+    "shared/conversation/turnMessageGroups.ts": "1e592c4fefe1dc137d76b3fc33feb669a338b0a1295c6aa23293fbefddd6ba58",
     "shared/provider-market/browserState.ts": "dbd9240b245690e8346843dc1468f1aaade440a0fd2fb54da0916260fbe6d67c",
     "shared/browser/data/passwordPageSource.ts": "7e5cdfcf523842382846e84df3e5ee20b264f86c606ba6c85b307829d88614c2",
     "shared/browser/data/passwordPageFields.ts": "c72d06f4483d66ed1f7d838e784a22d65eef694a047162957cf611dabe83739b",
@@ -779,7 +780,7 @@
     "shared/conversation/editMessage.ts": "0e5977e3af5cdd98e07865b545820e4a673cc3a58df6d366aed186d1f474fd79",
     "shared/chat/latestUserMessage.ts": "b996210743de81c7b21124181eec56de9a33af959084058feb2b86e71a48fc2e",
     "shared/conversation/editedMessageDraft.ts": "d4363f20340b10b9f431b35634dda6e10077709d0741a9473f08856328987d0a",
-    "shared/companionPet/types.ts": "ede631653d6c7be515a202c28d9115c9fb0dd5cf7eeba757213f853b59e83aa1",
+    "shared/companionPet/types.ts": "5b6ffda7a9e29155ebbe7f37c6ac22206e8476492dcda5421333c8e96c31d4a6",
     "shared/accounts/privacy.ts": "a62c6eb89d1559a0750ad3a28c2edcb8e4500880be6a3453d0b9f6b67c22cdf0",
     "shared/remote-chat/filePreviewText.ts": "034328ffddb5fd99b262adc1a0c502980ebb2fa42ffb085b428381c33bf4fce7",
     "shared/conversation/autoSwitchSettings.ts": "856dd57ac2081d1e012001502b93708261eb9def2cd708c77b97d02ca30535b4",

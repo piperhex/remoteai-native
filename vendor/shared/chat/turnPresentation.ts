@@ -2,7 +2,8 @@ import type { Item, Turn } from '../remote-chat/client/types';
 import { changedFiles, parseDiff } from './diff';
 import { followsStoppedTurn } from '../conversation/continuation';
 import { turnElapsedMs } from '../conversation/turnTiming';
-import { turnMessageGroups, type TurnMessageGroup } from '../conversation/turnMessageGroups';
+import { groupVisibleTurns } from '../conversation/visibleTurnGroups';
+import type { EarlierRequestError, TurnMessageGroup } from '../conversation/turnMessageGroups';
 import { processOutputs } from '../conversation/processDetails';
 import type { TurnRequestError } from '../conversation/turnRequestErrors';
 export { groupTurnItems } from './turnGroups';
@@ -10,11 +11,11 @@ export { groupTurnItems } from './turnGroups';
 export type MessageEntry = { id: string; kind: 'message' | 'process'; turn: Turn; item: Item };
 export type WorkEntry = { id: string; kind: 'work'; turn: Turn; items: Item[]; inline: boolean; timed?: boolean };
 export type TurnEntry = MessageEntry | WorkEntry | { id: string; kind: 'summary'; turn: Turn }
-  | { id: string; kind: 'error'; turn: Turn; error: TurnRequestError }
+  | { id: string; kind: 'error'; turn: Turn; error: TurnRequestError; earlier?: EarlierRequestError[] }
   | { id: string; kind: 'duration'; turn: Turn };
 
 // History reducers replace changed turns. Reuse unchanged turns without retaining discarded conversations.
-const entryCache = new WeakMap<Turn, Map<string, TurnEntry[]>>();
+const entryCache = new WeakMap<TurnMessageGroup[], Map<boolean, TurnEntry[]>>();
 
 /** Rejected or still-running edits are not completed file changes. A net diff takes precedence. */
 export function completedTurnFiles(turn: Turn) {
@@ -36,36 +37,37 @@ function hasSummary(turn: Turn) {
 
 /** Stable group IDs keep open drawers and measured list cells attached during streamed updates. */
 export function conversationEntries(turns: Turn[], inlineTurns: ReadonlyMap<string, boolean> = new Map()): TurnEntry[] {
-  return turns.flatMap((turn, index) => {
+  const visible = groupVisibleTurns(turns.map((turn, index) => ({
+    turn, items: turn.items, followsInterruption: followsStoppedTurn(turns[index - 1]),
+  })));
+  return visible.flatMap(({ turn, groups, foldedTail }) => {
     const inline = inlineTurns.get(turn.id) ?? ['inProgress', 'interrupted', 'failed'].includes(turn.status);
-    const continuation = followsStoppedTurn(turns[index - 1]);
-    const key = `${inline}:${continuation}`;
-    const cached = entryCache.get(turn)?.get(key);
+    const cached = entryCache.get(groups)?.get(inline);
     if (cached) return cached;
-    const entries = turnEntries(turn, { inline, continuation });
-    const cache = entryCache.get(turn) ?? new Map<string, TurnEntry[]>();
-    cache.set(key, entries);
-    entryCache.set(turn, cache);
+    const entries = turnEntries(turn, groups, { inline, foldedTail });
+    const cache = entryCache.get(groups) ?? new Map<boolean, TurnEntry[]>();
+    cache.set(inline, entries);
+    entryCache.set(groups, cache);
     return entries;
   });
 }
 
-function turnEntries(turn: Turn, { inline, continuation }: { inline: boolean; continuation: boolean }): TurnEntry[] {
-  const groups = turnMessageGroups(turn, { visibleItems: turn.items, followsInterruption: continuation });
-  const entries = groups.flatMap(group => groupEntries(group, turn, inline));
-  if (turn.status !== 'inProgress' && turnElapsedMs(turn, 0) != null) {
-    const response = entries.findIndex((entry) => entry.kind !== 'message' || entry.item.type !== 'userMessage');
+function turnEntries(turn: Turn, groups: TurnMessageGroup[], options: { inline: boolean; foldedTail: boolean }) {
+  const { inline, foldedTail } = options;
+  const entries: TurnEntry[] = groups.flatMap(group => groupEntries(group, turn, inline));
+  const response = entries.findIndex(entry => entry.kind !== 'message' || entry.item.type !== 'userMessage');
+  if ((!foldedTail || response >= 0) && turn.status !== 'inProgress' && turnElapsedMs(turn, 0) != null) {
     const first = entries[response];
     if (first?.kind === 'work') first.timed = true;
     else entries.splice(response < 0 ? entries.length : response, 0,
       { id: `${turn.id}:duration`, kind: 'duration', turn });
   }
-  if (hasSummary(turn)) entries.push({ id: `${turn.id}:summary`, kind: 'summary', turn });
+  if (!foldedTail && hasSummary(turn)) entries.push({ id: `${turn.id}:summary`, kind: 'summary', turn });
   return entries;
 }
 
 function groupEntries(group: TurnMessageGroup, turn: Turn, inline: boolean): TurnEntry[] {
-  if (group.type === 'error') return [{ id: group.key, kind: 'error', turn, error: group.error }];
+  if (group.type === 'error') return [{ id: group.key, kind: 'error', turn, error: group.error, earlier: group.earlier }];
   if (group.type === 'message') return [{ id: `${turn.id}:message:${group.key}`,
     kind: 'message', turn, item: group.items[0] }];
   const work: WorkEntry = { id: `${turn.id}:work:${group.key}`,

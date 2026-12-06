@@ -124,6 +124,19 @@ it('retains every turn plan, failure, interruption and changes instead of only t
   ]);
 });
 
+it('keeps a single error row across failed continuations and retains the original diagnostics', () => {
+  const turns: Turn[] = ['first', 'second', 'last'].map((id, index) => ({
+    id, status: 'failed', durationMs: 2000, error: { message: `Failure ${index}` },
+    items: [{ id: `question-${id}`, type: 'userMessage', content: [
+      { type: 'text', text: index ? CONTINUE_MESSAGE : 'Check the connection' },
+    ] }],
+  }));
+  const entries = conversationEntries(turns);
+  expect(entries.map(entry => entry.kind)).toEqual(['message', 'duration', 'error', 'summary']);
+  expect(entries[2]).toMatchObject({ id: 'first:error:0', turn: { id: 'last' }, error: { error: turns[2].error },
+    earlier: [{ turn: { id: 'first' } }, { turn: { id: 'second' } }] });
+});
+
 it('excludes failed and unfinished patches and prefers final net changes', () => {
   const turn: Turn = { id: 'turn', status: 'completed', items: ['completed', 'failed', 'declined', 'inProgress']
     .map((status) => ({ id: status, type: 'fileChange', status,

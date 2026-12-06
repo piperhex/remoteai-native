@@ -14,7 +14,8 @@ export interface CompanionPetItem {
 }
 
 type PetLabel = 'title' | 'enabled' | 'import' | 'importFolder' | 'importHint' | 'importError' | 'storageError'
-  | 'appearance' | 'dragon' | 'whale' | 'imported' | 'useDefault' | 'idle' | CompanionPetStatus | 'tasks' | 'close' | 'open'
+  | 'appearance' | 'dragon' | 'whale' | 'claude' | 'imported' | 'useDefault' | 'idle' | CompanionPetStatus
+  | 'tasks' | 'close' | 'open'
   | 'loading' | 'pendingCount' | 'size' | 'preview' | 'previewState' | 'autoPreview'
   | 'poseIdle' | 'poseRunning' | 'poseWaiting' | 'poseCompleted' | 'poseError' | 'usageTitle' | 'usageEnabled'
   | 'dataDetails';

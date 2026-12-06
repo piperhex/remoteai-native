@@ -9,12 +9,12 @@ import { ChatRetryButton } from './ChatRetryButton';
 import type { Turn } from './types';
 
 /** Keep each failure at its message boundary, independently of the turn summary. */
-export function ChatRequestError({ turn, record, onOpen }: {
-  turn: Turn; record: TurnRequestError; onOpen: () => void;
+export function ChatRequestError({ turn, record, onOpen, historical = false }: {
+  turn: Turn; record: TurnRequestError; onOpen: () => void; historical?: boolean;
 }) {
   const styles = useStyles();
   useLanguage();
-  const { retry, stream } = requestErrorActions(turn, record);
+  const { retry, stream } = historical ? {} : requestErrorActions(turn, record);
   const time = errorTime(record);
   if (isModelCapacityError(record.error)) return <ChatCapacityErrorNotice turnId={turn.id}
     time={time} retry={retry || !!stream} retryAtMs={stream?.retryAtMs} />;

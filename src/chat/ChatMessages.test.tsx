@@ -97,8 +97,10 @@ it('anchors failures outside collapsed work and opens the selected error record'
   expect(list.data.map(entry => entry.kind)).toEqual(['work', 'error', 'work', 'error', 'summary']);
   const cell = list.renderItem({ item: list.data[1] }) as ReactElement<{ children: ReactElement }>;
   const row = cell.props.children;
-  const component = row.type as (props: unknown) => ReactElement<{ onOpen: () => void }>;
-  component(row.props).props.onOpen();
+  const component = row.type as (props: unknown) => ReactElement;
+  const group = component(row.props);
+  const renderGroup = group.type as (props: unknown) => ReactElement<{ onOpen: () => void }>;
+  renderGroup(group.props).props.onOpen();
   expect(element<{ errorId: string }>(render(turn), 'TurnDetails').props.errorId).toBe('first-error');
 });
 

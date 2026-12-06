@@ -11,7 +11,7 @@ import { ChatProcessSummary } from './ChatProcessSummary';
 import { ChatProcessItems } from './ChatProcessItems';
 import { ChatTurnDuration, ChatTurnSummary } from './ChatTurnSummary';
 import { ChatTurnDetails } from './ChatTurnDetails';
-import { ChatRequestError } from './ChatRequestError';
+import { ChatRequestErrorGroup } from './ChatRequestErrorGroup';
 import { findWorkEntry } from './turnPresentation';
 import { activityTimeline, findActivityEntry, latestActivity, type TimelineEntry as Entry } from './activityTimeline';
 import { useConversationEntries } from './useConversationEntries';
@@ -63,8 +63,8 @@ const TimelineEntry = memo(function TimelineEntry({ entry, open, onInline, proce
     open({ type: 'item', id });
   }, [open, onInline, entry.kind, entry.turn.id]);
   if (entry.kind === 'duration') return <ChatTurnDuration turn={entry.turn} />;
-  if (entry.kind === 'error') return <ChatRequestError turn={entry.turn} record={entry.error}
-    onOpen={() => open({ type: 'turn', id: entry.turn.id, panel: 'error', errorId: entry.error.id })} />;
+  if (entry.kind === 'error') return <ChatRequestErrorGroup entry={entry}
+    onOpen={(id, errorId) => open({ type: 'turn', id, panel: 'error', errorId })} />;
   if (entry.kind === 'summary') return <>{processing}{processing && <View style={styles.messageSeparator} />}
     <ChatTurnSummary turn={entry.turn} onOpen={(id, panel) => open({ type: 'turn', id, panel })} /></>;
   if (entry.kind === 'work') return <ChatProcessSummary entry={entry} onInline={onInline}
