@@ -8,7 +8,7 @@ import type { DiffFile } from '../../vendor/shared/chat/diff';
 import { generatedImageSource } from '../../vendor/shared/chat/imageSources';
 import { formatTurnDuration, turnElapsedMs } from '../../vendor/shared/conversation/turnTiming';
 import { ChatImage } from './ChatImage';
-import { completedTurnFiles } from './turnPresentation';
+import { visibleTurnFiles } from './turnPresentation';
 import { processOutputs } from '../../vendor/shared/conversation/processDetails';
 import type { Turn } from './types';
 import { palette, useStyles } from './styles';
@@ -104,7 +104,7 @@ export function ChatTurnSummary({ turn, onOpen }: Props) {
   const color = useThemeColor();
   useLanguage();
   const reviewAvailable = useTaskReviewAvailable(turn.status);
-  const files = useMemo(() => completedTurnFiles(turn), [turn.diff, turn.items]);
+  const files = useMemo(() => visibleTurnFiles(turn), [turn]);
   const completed = turn.plan?.filter((step) => step.status === 'completed').length ?? 0;
   const generated = [...new Set(processOutputs(turn.items).filter((item) => item.type === 'imageGeneration'
     && item.status === 'completed' && !item.failure).map(generatedImageSource).filter((src) => !!src))];

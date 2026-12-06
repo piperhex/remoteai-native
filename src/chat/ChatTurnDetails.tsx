@@ -8,7 +8,7 @@ import { SheetScrollView } from '../components/SheetScrollView';
 import { ChatMarkdown } from './Markdown';
 import { ChatDiff } from './ChatDiff';
 import { SelectableChatText } from './SelectableChatText';
-import { completedTurnFiles } from './turnPresentation';
+import { visibleTurnFiles } from './turnPresentation';
 import { turnErrorNotice, type TurnPanel } from './ChatTurnSummary';
 import { requestErrorDetails } from '../../vendor/shared/conversation/requestError';
 import { palette, useStyles } from './styles';
@@ -65,7 +65,7 @@ export function ChatTurnDetails({ turn, panel, onClose, errorId }: Props) {
     <SheetScrollView style={detailStyles.scroll} contentContainerStyle={detailStyles.content}>
       {panel === 'result' && <TaskReviewPanel key={turn.id} turn={turn} />}
       {panel === 'plan' && <PlanDetails turn={turn} />}
-      {panel === 'changes' && <ChatDiff files={completedTurnFiles(turn)} />}
+      {panel === 'changes' && <ChatDiff files={visibleTurnFiles(turn)} />}
       {panel === 'error' && requestError && <ErrorDetails turn={turn} record={requestError} />}
     </SheetScrollView>
   </BottomSheet>;
