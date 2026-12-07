@@ -44,6 +44,26 @@ async function shot(name) {
   await writeFile(output + name + '.png', image.stdout);
 }
 
+async function toolbarBounds(tabCount, incognito) {
+  const entries = await nodes();
+  const labels = ['浏览器首页', '访问地址', '新标签页', `管理标签页（${tabCount}）`, '设置'];
+  const bounds = labels.map(label => {
+    const node = entries.find(entry => entry['content-desc'] === label);
+    assert.ok(node, 'Missing toolbar control: ' + label);
+    return node.bounds;
+  });
+  const icons = entries.filter(entry => entry['content-desc'] === '无痕模式');
+  assert.equal(icons.length, incognito ? 1 : 0);
+  assert.ok(!entries.some(entry => entry.text === '无痕模式'));
+  if (incognito) {
+    const [left, top, right, bottom] = bounds[1].match(/\d+/g).map(Number);
+    const [x1, y1, x2, y2] = icons[0].bounds.match(/\d+/g).map(Number);
+    assert.ok(x1 > (left + right) / 2 && x2 <= right && y1 >= top && y2 <= bottom,
+      'The private indicator must be inside the right side of the address field');
+  }
+  return bounds;
+}
+
 const states = new Map();
 const server = createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
@@ -106,18 +126,23 @@ try {
     await adb('shell', 'am', 'start', '-W', '-n', activity);
     await tap(theme);
     await visit('/' + prefix + '/regular');
+    const regularBounds = await toolbarBounds(1, false);
     await newPrivate(prefix);
     assert.deepEqual(await visit('/' + prefix + '/private'), ['', '']);
     await tap('Open child tab');
     assert.deepEqual(await check('/' + prefix + '/child'), ['scope=private', 'private']);
     await find('管理标签页（3）'); await find('无痕模式');
+    assert.deepEqual(await toolbarBounds(3, true), regularBounds);
     await shot(prefix + '-inherited-private-tab');
     await tap('Download private file');
     assert.equal(await check('/' + prefix + '/attachment'), 'scope=private');
     await tap('管理标签页（3）');
+    assert.ok(!(await nodes()).some(node => node['content-desc'] === '无痕模式'));
+    await shot(prefix + '-tab-manager');
     await tap('关闭 child'); await tap('关闭 private'); await tap('返回网页');
     await find('管理标签页（1）');
     assert.deepEqual(await visit('/' + prefix + '/regular-check'), ['scope=regular', 'regular']);
+    assert.deepEqual(await toolbarBounds(1, false), regularBounds);
     await shot(prefix + '-regular-tab');
     await newPrivate();
     assert.deepEqual(await visit('/' + prefix + '/fresh'), ['', '']);

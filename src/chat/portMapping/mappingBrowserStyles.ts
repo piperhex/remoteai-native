@@ -15,6 +15,8 @@ export const useMappingBrowserStyles = createThemedStyles(color => ({
   tabCount: { ...textMetrics(12, 18), minWidth: 24, textAlign: 'center', fontWeight: '600',
     borderWidth: 1.5, borderRadius: 6, borderColor: color('#0b8065', 'accent'), color: color('#0b8065', 'accent') },
   addressFrame: { flexBasis: 0, flexGrow: 1, minWidth: 0 },
+  privateAddress: { paddingRight: 36 },
+  addressIcon: { position: 'absolute', right: 10, top: 0, bottom: 0, justifyContent: 'center' },
   address: { ...textMetrics(13, 20), minHeight: 44, paddingHorizontal: 10, borderRadius: 12,
     color: color('#17211b', 'ink'), backgroundColor: color('#ffffff', 'surface'),
     borderWidth: 1, borderColor: color('#dfe5df', 'border') },

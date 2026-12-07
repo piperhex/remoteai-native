@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { Keyboard, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { pageUrl } from '../../vendor/shared/provider-market/pageLink';
@@ -79,8 +79,9 @@ export function BrowserTabManager({ tabs, activeId, select, remove, add, close, 
           {selectTab => <>
           <ContextPressable title={title} selected={activeId === tab.id} select={selectTab}
             openMenu={point => openTabMenu(tab.id, point)}>
-            <View style={styles.cardHeader}>{tab.incognito && <MaterialCommunityIcons name="incognito"
-              accessibilityLabel={text('market.browserIncognito')} size={18} color={color('#718078', 'muted')} />}
+            <View style={styles.cardHeader}>
+              {tab.incognito && Platform.OS !== 'android' && <MaterialCommunityIcons name="incognito"
+                accessibilityLabel={text('market.browserIncognito')} size={18} color={color('#718078', 'muted')} />}
               <Text style={styles.title} numberOfLines={1}>{title}</Text></View>
             <View style={styles.preview}>{tab.preview ? <BrowserTabPreview uri={tab.preview} />
               : <Ionicons name="globe-outline" size={38} color={color('#718078', 'muted')} />}</View>
