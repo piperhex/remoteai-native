@@ -7,7 +7,7 @@ export type ReferenceMessage = { type: 'register'; key: string; draft: boolean }
   | { type: 'reply'; key: string; operation: string; result?: unknown; error?: string };
 export interface BrowserAgentCatalog { selected: string; profiles: { id: string; name: string }[]; offline: boolean }
 export type BrowserCommand = { action: 'reference'; request: ReferenceMessage }
-  | { action: 'userAgents'; selected?: string }
+  | { action: 'userAgents'; selected?: string; cached?: boolean }
   | { action: 'extensions'; request: import('./extensions/model').ExtensionRequest }
   | { action: 'list' | 'snapshot' | 'screenshot' | 'back' | 'forward' | 'reload' | 'stop' | 'close' }
   | { action: 'navigate'; url: string }
@@ -42,6 +42,7 @@ export interface BrowserClient {
   subscribe: (callback: (event: BrowserEvent) => void) => Promise<() => void>;
 }
 export type BrowserEvent = { type: 'referenceAction'; tabId: string; operation: string }
+  | { type: 'profileChanged' }
   | { type: 'opened'; tab: ManagedBrowserTab }
   | { type: 'extensionOptions'; session: string; extension: string; url: string }
   | { type: 'extensionOptionsLocation'; session: string; url: string; title?: string }
@@ -51,6 +52,7 @@ export type BrowserEvent = { type: 'referenceAction'; tabId: string; operation: 
   | { type: 'loading'; threadId: string; tabId: string; loading: boolean }
   | { type: 'closed'; threadId: string; tabId: string };
 export function browserEvent(event: { method: string; params: object }): BrowserEvent | undefined {
+  if (event.method === 'browser/profileChanged') return { type: 'profileChanged' };
   if (event.method === 'browser/referenceAction') {
     const { tabId, operation } = event.params as Record<string, unknown>;
     if (typeof tabId === 'string' && typeof operation === 'string') return { type: 'referenceAction', tabId, operation };

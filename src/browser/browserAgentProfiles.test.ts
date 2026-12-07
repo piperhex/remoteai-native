@@ -40,7 +40,22 @@ it('handles edited and deleted active profiles and rejects incomplete or duplica
     expect(store.snapshot()).toMatchObject({ offline: true, selected: profile.id, profiles: [{ mobile: 'Mobile/2' }] });
   }
   await refresh([]);
-  expect(store.snapshot()).toMatchObject({ selected: 'chrome', offline: false });
+  expect(store.snapshot()).toMatchObject({ selected: 'system', offline: false });
+});
+
+it('uses WebView defaults for new and legacy implicit preferences and remembers subsequent explicit choices', async () => {
+  const disk = storage();
+  const key = 'remoteai.browser.agents.v1:' + base;
+  expect(new BrowserAgentProfiles(base, disk).snapshot().selected).toBe('system');
+  for (const selected of ['chrome', 'unknown', 'system', profile.id]) {
+    disk.setItemSync(key, JSON.stringify({ selected, profiles: [profile] }));
+    expect(new BrowserAgentProfiles(base, disk).snapshot().selected).toBe(selected === profile.id ? profile.id : 'system');
+  }
+  const store = new BrowserAgentProfiles(base, disk);
+  store.select('chrome');
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply([])));
+  await store.refresh();
+  expect(new BrowserAgentProfiles(base, disk).snapshot().selected).toBe('chrome');
 });
 
 it('reads the current selection when a pending refresh completes', async () => {

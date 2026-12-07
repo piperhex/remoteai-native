@@ -2,7 +2,7 @@ export interface BrowserAgentProfile { id: string; name: string; mobile: string;
 interface Preference { selected: string; profiles: BrowserAgentProfile[] }
 interface Storage { getItemSync(key: string): string | null; setItemSync(key: string, value: string): void }
 
-const defaultPreference: Preference = { selected: 'chrome', profiles: [] };
+const defaultPreference: Preference = { selected: 'system', profiles: [] };
 const profileId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const validHeader = (value: unknown) =>
   typeof value === 'string' && value.trim() === value && /^[ -~]{1,1024}$/.test(value);
@@ -20,7 +20,7 @@ function validProfiles(value: unknown): value is BrowserAgentProfile[] {
 }
 
 function resolveSelection(id: unknown, profiles: BrowserAgentProfile[]): string {
-  return typeof id === 'string' && (id === 'system' || profiles.some(p => p.id === id)) ? id : 'chrome';
+  return typeof id === 'string' && (id === 'chrome' || profiles.some(p => p.id === id)) ? id : 'system';
 }
 
 export class BrowserAgentProfiles {
@@ -34,11 +34,13 @@ export class BrowserAgentProfiles {
     this.key = 'remoteai.browser.agents.v1:' + this.baseUrl;
     try {
       const cache = JSON.parse(storage.getItemSync(this.key) ?? 'null');
-      if (cache && validProfiles(cache.profiles)) {
-        this.state = { ...this.state, selected: resolveSelection(cache.selected, cache.profiles),
+      if (cache && (cache.version === undefined || cache.version === 1) && validProfiles(cache.profiles)) {
+        // Older caches also recorded Chrome when nobody had made a choice.
+        const selected = cache.version === undefined && cache.selected === 'chrome' ? 'system' : cache.selected;
+        this.state = { ...this.state, selected: resolveSelection(selected, cache.profiles),
           profiles: cache.profiles };
       }
-    } catch { /* First navigation can still use the built-in Chrome pair. */ }
+    } catch { /* An unreadable cache leaves the native WebView in control. */ }
   }
 
   snapshot = () => this.state;
@@ -54,7 +56,7 @@ export class BrowserAgentProfiles {
 
   private save(selected: string, profiles: BrowserAgentProfile[], offline: boolean) {
     try {
-      this.storage.setItemSync(this.key, JSON.stringify({ selected, profiles }));
+      this.storage.setItemSync(this.key, JSON.stringify({ version: 1, selected, profiles }));
       this.publish({ selected, profiles, saveError: false, offline });
     } catch { this.publish({ ...this.state, saveError: true, offline }); }
   }

@@ -12,6 +12,7 @@ export function browserUserAgent(selected: string, profile: BrowserAgentProfile 
     if (!desktop) return undefined;
     if (device.systemAgent) return desktopUserAgent(device.systemAgent);
     if (device.ios) return `Mozilla/5.0 (${mac}) AppleWebKit/605.1.15 (KHTML, like Gecko) Safari/605.1.15`;
+    return undefined;
   }
   const major = device.systemAgent?.match(/\bChrome\/(\d+)/)?.[1] ?? COMPATIBILITY_MAJOR;
   if (device.ios && !desktop) {

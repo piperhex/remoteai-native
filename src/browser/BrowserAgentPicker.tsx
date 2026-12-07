@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { marketText } from '../../vendor/shared/provider-market/i18n';
-import { t, useLanguage } from '../i18n';
+import { useLanguage } from '../i18n';
 import { BottomSheet } from '../components/BottomSheet';
 import { IndicatorScrollView } from '../components/IndicatorScrollView';
 import { SHEET_HORIZONTAL_PADDING } from '../components/SheetScrollView';
@@ -17,7 +17,7 @@ export function BrowserAgentPicker({ close }: { close: () => void }) {
   const styles = useBrowserListStyles();
   useEffect(() => { void agents.refresh(); }, [agents.refresh]);
   const title = text('market.browserAgentProfile');
-  const choices = [{ id: 'chrome', name: 'Chrome' }, { id: 'system', name: t('client.settings.followSystem') },
+  const choices = [{ id: 'system', name: text('market.browserAgentSystem') }, { id: 'chrome', name: 'Chrome' },
     ...agents.profiles];
   return <BottomSheet visible title={title} onClose={close} maxWidth={400} fullWidthContent>
     <IndicatorScrollView label={title} thumbColor={color('#838892', 'muted')}>

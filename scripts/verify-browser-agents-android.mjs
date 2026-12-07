@@ -19,7 +19,8 @@ function createFixture(state) {
       state.requests.push(agent);
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       const escaped = agent.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
-      res.end('<meta name="viewport" content="width=device-width"><h1>HTTP User-Agent</h1><p>' + escaped + '</p>');
+      res.end('<title>Profile test</title><meta name="viewport" content="width=device-width">'
+        + '<h1>HTTP User-Agent</h1><p>' + escaped + '</p>');
     } else { res.writeHead(404); res.end(); }
   });
 }
@@ -28,7 +29,7 @@ async function scrollToLast({ nodes, adb }, last) {
   for (let i = 0; i < 12; i++) {
     const tree = await nodes();
     if (tree.some(n => n['content-desc'] === last)) return;
-    const scroll = tree.find(n => n.scrollable === 'true' && n['content-desc'] === 'User-Agent 配置')
+    const scroll = tree.find(n => n.scrollable === 'true' && n['content-desc'] === '全局浏览器配置')
       ?? tree.findLast(n => n.scrollable === 'true');
     assert.ok(scroll);
     const [l, t, r, b] = scroll.bounds.match(/\d+/g).map(Number);
@@ -55,7 +56,7 @@ export async function verifyBrowserAgents(driver) {
   const { adb, tap, find, screenshot, back, activity } = driver;
   const state = { profiles: [profile], offline: false, requests: [] };
   const server = createFixture(state);
-  const picker = async () => { await tap('设置'); await tap('User-Agent 配置'); };
+  const picker = async () => { await tap('设置'); await tap('全局浏览器配置'); };
   const verify = async expected => {
     for (let i = 0; i < 40 && !expected.test(state.requests.at(-1) ?? ''); i++) await delay(150);
     assert.match(state.requests.at(-1) ?? '', expected);
@@ -69,9 +70,16 @@ export async function verifyBrowserAgents(driver) {
       forwarded.push('tcp:' + devicePort);
     }
     await tap('浏览器'); await tap('PC bookmark'); await find('HTTP User-Agent');
-    await verify(/Android.*Chrome\/\d+\.0\.0\.0 Mobile Safari/);
-    await picker(); await tap(profile.name); await verify(/^RemoteAI-Mobile\/1.0$/);
-    await screenshot('ua-android-light-1.0'); await back();
+    const nativeAgent = state.requests.at(-1);
+    assert.match(nativeAgent, /; wv\).*Chrome\/.*Mobile/);
+    await picker(); assert.equal((await find('WebView 默认')).checked, 'true');
+    await screenshot('profile-android-default');
+    await tap('Chrome'); await verify(/Android.*Chrome\/\d+\.0\.0\.0 Mobile Safari/);
+    await back(); await tap('新标签页'); await picker();
+    assert.equal((await find('Chrome')).checked, 'true');
+    await tap(profile.name); await screenshot('ua-android-light-1.0'); await back();
+    await tap('管理标签页（2）'); await tap('Profile test');
+    await verify(/^RemoteAI-Mobile\/1.0$/);
     await tap('设置'); await tap('桌面版网站'); await verify(/^RemoteAI-Desktop\/1.0$/);
     await back(); await screenshot('ua-android-desktop-request'); await tap('设置');
     await tap('桌面版网站'); await verify(/^RemoteAI-Mobile\/1.0$/); await back();
@@ -79,9 +87,10 @@ export async function verifyBrowserAgents(driver) {
     state.offline = true; state.requests.length = 0;
     await adb('shell', 'am', 'start', '-S', '-n', activity); await tap('浏览器');
     await verify(/^RemoteAI-Mobile\/1.0$/); assert.equal(state.requests[0], profile.mobile);
-    await picker(); await find('无法刷新配置，仍可使用已保存的配置。'); await tap('跟随系统');
+    await picker(); await find('无法刷新配置，仍可使用已保存的配置。'); await tap('WebView 默认');
     await verify(/; wv\).*Chrome\/.*Mobile/); await tap(profile.name); await back();
-    state.offline = false; state.profiles = []; await picker(); await verify(/Android.*Chrome\/.*Mobile/); await back();
+    state.offline = false; state.profiles = []; await picker(); await verify(/; wv\).*Chrome\/.*Mobile/);
+    assert.equal(state.requests.at(-1), nativeAgent); await back();
     state.profiles = [profile, ...overflow];
     await verifyList(driver, picker);
     console.log('Verified actual mobile/desktop requests, offline restart, fallback, and accessible scrolling.');
