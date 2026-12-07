@@ -1,6 +1,6 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Platform, Pressable, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
+import { Pressable, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import { t, useLanguage } from '../../i18n';
 import { marketText } from '../../../vendor/shared/provider-market/i18n';
 import { useThemeColor } from '../../theme/store';
@@ -35,29 +35,22 @@ export function MappingBrowserToolbar({ browser, compact, settingsOpen, openSett
   const text = marketText(useLanguage());
   const color = useThemeColor();
   const [addressFocused, setAddressFocused] = useState(false);
-  const addressIcon = incognito && Platform.OS === 'android';
-  const showBadge = incognito && !addressIcon;
-  const stacked = compact || showBadge;
-  const address = <View style={!stacked && styles.addressFrame}>
+  const address = <View style={!compact && styles.addressFrame}>
     <TextInput accessibilityLabel={t('client.portMappingEditing.accessAddress')}
-      style={[styles.address, addressIcon && styles.privateAddress]}
+      style={[styles.address, incognito && styles.privateAddress]}
       placeholder={text('market.browserSearchOrAddress')} placeholderTextColor={color('#718078', 'muted')}
       value={browser.address} onChangeText={browser.setAddress}
       selection={addressFocused ? undefined : ADDRESS_START} textAlign="left"
       onFocus={() => setAddressFocused(true)} onBlur={() => setAddressFocused(false)}
       onSubmitEditing={event => browser.submit(event.nativeEvent.text)}
       keyboardType="url" returnKeyType="go" autoCapitalize="none" autoCorrect={false} selectTextOnFocus />
-    {addressIcon && <View style={styles.addressIcon} pointerEvents="none" accessible accessibilityRole="image"
+    {incognito && <View style={styles.addressIcon} pointerEvents="none" accessible accessibilityRole="image"
       accessibilityLabel={text('market.browserIncognito')}>
       <MaterialCommunityIcons name="incognito" size={18} color={color('#718078', 'muted')} />
     </View>}
   </View>;
   const home = <ToolbarButton icon="home-outline" label={text('market.browserHome')} onPress={browser.home} />;
   const actions = <>
-    {showBadge && <View accessible accessibilityLabel={text('market.browserIncognito')} style={styles.incognito}>
-      <MaterialCommunityIcons name="incognito" size={20} color={color('#17211b', 'ink')} />
-      <Text style={styles.incognitoText}>{text('market.browserIncognito')}</Text>
-    </View>}
     <Pressable accessibilityRole="button" accessibilityLabel={text('market.browserNewTab')}
       style={styles.icon} onPress={newTab}><Ionicons name="add" size={24} color={color('#0b8065', 'accent')} /></Pressable>
     <Pressable accessibilityRole="button" accessibilityLabel={text('market.browserManageTabs', { count: tabCount })}
@@ -65,8 +58,8 @@ export function MappingBrowserToolbar({ browser, compact, settingsOpen, openSett
     <ToolbarButton icon="settings-outline" label={t('client.app.settings')}
       expanded={settingsOpen} onPress={openSettings} />
   </>;
-  return <View style={[styles.toolbar, stacked && styles.compactToolbar]} onLayout={onLayout}>
-    {stacked ? <>
+  return <View style={[styles.toolbar, compact && styles.compactToolbar]} onLayout={onLayout}>
+    {compact ? <>
       {address}
       <View style={styles.compactToolbarActions}>{home}{actions}</View>
     </> : <>

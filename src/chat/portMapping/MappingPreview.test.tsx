@@ -11,7 +11,7 @@ import { PREVIEW_NETWORK_BUSY, PREVIEW_NETWORK_IDLE } from './previewNetworkActi
 vi.mock('../../browser/useLivePageReference', () => ({ useLivePageReference: () => ({ receive: () => false }) }));
 vi.mock('../../browser/BrowserTabMenu', () => ({ BrowserTabMenu: 'TabMenu' }));
 
-const runtime = vi.hoisted(() => ({ cursor: 0, states: [] as unknown[],
+const runtime = vi.hoisted(() => ({ platform: 'android', cursor: 0, states: [] as unknown[],
   refs: [] as { current: unknown }[], refCursor: 0,
   openURL: vi.fn(async (_url: string) => {}),
   webview: { reload: vi.fn(), goBack: vi.fn(), goForward: vi.fn(), injectJavaScript: vi.fn() } }));
@@ -33,8 +33,9 @@ vi.mock('react', async original => ({ ...await original<typeof React>(),
 vi.mock('react-native', () => ({ Linking: { openURL: runtime.openURL }, Keyboard: { dismiss: vi.fn() },
   StyleSheet: { absoluteFill: {} },
   useWindowDimensions: () => ({ width: 393, height: 852, scale: 1, fontScale: 1 }),
-  Modal: 'Modal', Platform: { OS: 'android' },
-  Pressable: 'Pressable', Text: 'Text', View: 'View' }));
+  Modal: 'Modal', Platform: { get OS() { return runtime.platform; } },
+  Pressable: 'Pressable', TextInput: 'TextInput', Text: 'Text', View: 'View' }));
+vi.mock('@expo/vector-icons', () => ({ Ionicons: 'Icon', MaterialCommunityIcons: 'Icon' }));
 vi.mock('react-native-safe-area-context', () => ({ SafeAreaProvider: 'Provider', SafeAreaView: 'SafeAreaView' }));
 vi.mock('react-native-webview', () => ({ WebView: 'WebView' }));
 vi.mock('expo-sqlite/kv-store', () => ({ default: { getItemSync: vi.fn(), setItemSync: vi.fn() } }));
@@ -87,7 +88,25 @@ const browser = () => render().find(node => node.type === 'Toolbar')!.props.brow
 const active = () => browser().activity.active;
 const message = (data: string) => webview().onMessage!({ nativeEvent: { data } } as WebViewMessageEvent);
 
-beforeEach(() => { vi.stubGlobal('React', React); vi.clearAllMocks(); runtime.states = []; runtime.refs = []; });
+beforeEach(() => {
+  vi.stubGlobal('React', React); vi.clearAllMocks(); runtime.states = []; runtime.refs = []; runtime.platform = 'android';
+});
+
+it.each([false, true])('keeps the iOS private indicator inside the address field (compact=%s)', async compact => {
+  runtime.platform = 'ios';
+  const { MappingBrowserToolbar: toolbar } = await vi.importActual<typeof import('./MappingBrowserToolbar')>(
+    './MappingBrowserToolbar');
+  const props = render().find(node => node.type === 'Toolbar')!.props as React.ComponentProps<typeof toolbar>;
+  const ordinary = toolbar({ ...props, compact, incognito: false });
+  const privateTab = toolbar({ ...props, compact, incognito: true });
+  expect(privateTab.props.style).toEqual(ordinary.props.style);
+  const frame = elements(privateTab).find(node => React.Children.toArray(node.props.children)
+    .some(child => React.isValidElement(child) && child.type === 'TextInput'));
+  const icons = elements(privateTab).filter(node => node.props.accessibilityRole === 'image');
+  expect(icons).toHaveLength(1);
+  expect(elements(frame?.props.children)).toContainEqual(icons[0]);
+  expect(elements(ordinary).some(node => node.props.accessibilityRole === 'image')).toBe(false);
+});
 
 it('opens the mouse from settings and removes it when switched off', () => {
   const panel = () => {
