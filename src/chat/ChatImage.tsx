@@ -12,10 +12,10 @@ import { fileResourceUrl } from '../../vendor/shared/file-preview/resourceAddres
 
 export const ChatImageContext = createContext<ImagePreviewOptions | null>(null);
 const PREVIEW_ASPECT_RATIO = 4 / 3;
-const SENT_IMAGE_HEIGHT = 120;
+const THUMBNAIL_SIZE = 120;
 
-export function ChatImage({ source, description = t("client.chat.image"), sent = false }: {
-  source?: string; description?: string; sent?: boolean;
+export function ChatImage({ source, description = t("client.chat.image"), sent = false, thumbnail = false }: {
+  source?: string; description?: string; sent?: boolean; thumbnail?: boolean;
 }) {
   const imageStyles = useImageStyles();
   const styles = useStyles();
@@ -29,8 +29,8 @@ export function ChatImage({ source, description = t("client.chat.image"), sent =
   const openPreview = useChatImagePreview();
   const previewReady = !image.failed && !image.loading && Boolean(image.url);
   // Full previews retain their measured frame; sent thumbnails fit within a compact height.
-  return <View style={[imageStyles.container, sent && imageStyles.sent,
-    sent && { width: SENT_IMAGE_HEIGHT * ratio, aspectRatio: ratio }]}>
+  return <View style={[imageStyles.container, thumbnail && imageStyles.square, sent && imageStyles.sent,
+    sent && { width: THUMBNAIL_SIZE * ratio, aspectRatio: ratio }]}>
     {image.failed && <View style={imageStyles.notice}>
       <Text style={styles.subtitle}>
         {context?.ready ? t("client.mobile.couldNotLoadImage", { value1: description }) : t("client.errors.connectToYourComputerToViewThisImage")}</Text>
@@ -68,8 +68,9 @@ const useImageStyles = createThemedStyles((color) => ({
   container: { width: '100%', aspectRatio: PREVIEW_ASPECT_RATIO, maxHeight: 420, marginVertical: 8,
     borderRadius: 12, backgroundColor: color(palette.pale, 'accentSoft'), alignItems: 'center', justifyContent: 'center',
     overflow: 'hidden' },
-  sent: { maxHeight: SENT_IMAGE_HEIGHT, maxWidth: '100%',
+  sent: { maxHeight: THUMBNAIL_SIZE, maxWidth: '100%',
     marginVertical: 0, alignSelf: 'flex-start' },
+  square: { width: THUMBNAIL_SIZE, aspectRatio: 1, maxWidth: '100%', marginVertical: 0 },
   thumbnail: { width: '100%', height: '100%' },
   notice: { maxWidth: 400, gap: 8, paddingVertical: 10 },
 }));

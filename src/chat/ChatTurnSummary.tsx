@@ -109,7 +109,10 @@ export function ChatTurnSummary({ turn, onOpen }: Props) {
   const generated = [...new Set(processOutputs(turn.items).filter((item) => item.type === 'imageGeneration'
     && item.status === 'completed' && !item.failure).map(generatedImageSource).filter((src) => !!src))];
   return <View style={summaryStyles.summary}>
-    {generated.map((source) => <ChatImage key={source} source={source} description={t("client.chat.generatedImage")} />)}
+    {!!generated.length && <View style={summaryStyles.images}>
+      {generated.map(source => <ChatImage key={source} source={source} thumbnail={generated.length > 1}
+        description={t("client.chat.generatedImage")} />)}
+    </View>}
     {!!turn.plan?.length && <Pressable accessibilityRole="button" accessibilityLabel={t("client.chat.viewTaskPlan")}
       style={summaryStyles.plan} onPress={() => onOpen(turn.id, 'plan')}>
       <Text style={[styles.messageText, styles.fill]}>{t("client.chat.taskPlan")}</Text>
@@ -125,6 +128,7 @@ export function ChatTurnSummary({ turn, onOpen }: Props) {
 
 const useSummaryStyles = createThemedStyles((color) => ({
   summary: { gap: 18, paddingBottom: 6 },
+  images: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 8 },
   duration: { color: color(palette.muted, 'muted'), fontSize: 12, lineHeight: 20, paddingVertical: 8,
     paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: color(palette.border, 'border') },
   plan: { flexDirection: 'row', alignItems: 'center', gap: 9, borderWidth: 1,
