@@ -72,6 +72,8 @@ async function checkTimeline(label) {
     eventId: 'second-retry', occurredAtMs: Date.now(), retryAtMs: Date.now() + 90_000 } });
   await waitFor('×2');
   const collapsed = await waitFor(retryText);
+  assert.ok(Math.abs(bounds(collapsed, '×2')[1] - bounds(collapsed, retryText)[1]) <= 1,
+    'The error count must start on the same line as the retry notice');
   assert.match(collapsed, /(?:text|content-desc)="[^"]*重试 [^"]*秒后自动重试/);
   assert.ok(!collapsed.includes('本次回复曾出现连接中断。'));
   await screenshot(`${label}-collapsed`);

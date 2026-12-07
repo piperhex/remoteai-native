@@ -25,6 +25,7 @@ export function ChatRequestErrorGroup({ entry, onOpen }: Props) {
   return <View>
     <View style={styles.header}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded }} style={styles.toggle}
+        hitSlop={{ top: 4, bottom: 4 }}
         accessibilityHint={t(expanded ? 'client.chat.collapse' : 'client.chat.expand')}
         onPress={() => setExpanded(value => !value)}>
         <Ionicons name={expanded ? 'chevron-down' : 'chevron-forward'} size={14} color={color(palette.muted, 'muted')} />
@@ -39,8 +40,8 @@ export function ChatRequestErrorGroup({ entry, onOpen }: Props) {
 }
 
 const useStyles = createThemedStyles(color => ({
-  header: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  toggle: { flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 28, paddingHorizontal: 3 },
+  header: { flexDirection: 'row', alignItems: 'flex-start', minHeight: 28, gap: 8 },
+  toggle: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 3 },
   count: { color: color(palette.muted, 'muted'), ...textMetrics(12, 20) },
   latest: { flex: 1, minWidth: 0 },
   earlier: { marginStart: 9, marginVertical: 4, paddingStart: 12, gap: 6, borderStartWidth: 1,
