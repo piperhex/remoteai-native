@@ -10,7 +10,7 @@ import { useCaptureSelectedTab, type TabAnnotationRequest } from '../../../vendo
 import { useBrowserPhotoAnnotation } from './useBrowserPhotoAnnotation';
 import { pageMenuScript } from '../../browser/pageMenuScript';
 import { useLivePageReference } from '../../browser/useLivePageReference';
-import { BrowserTabMenu } from '../../browser/BrowserTabMenu';
+import { BrowserTabMenu, newTabActions } from '../../browser/BrowserTabMenu';
 import { t } from '../../i18n';
 import { marketText } from '../../../vendor/shared/provider-market/i18n';
 import { MappingBrowserToolbar } from './MappingBrowserToolbar';
@@ -45,11 +45,11 @@ import { isPageDownloadUrl, PAGE_DOWNLOAD_SCRIPT } from '../../browser/pageDownl
 const COMPACT_TOOLBAR_WIDTH = 272;
 
 export function MappingPreview({ port, trustScope, initialUrl = '', resource, request, onRequestHandled,
-  visible = true, onNavigate, close, devices = [], incognito = false, newIncognitoTab, openChildTab,
+  visible = true, onNavigate, close, devices = [], incognito = false, newIncognitoTab, exitIncognito, openChildTab,
   tabCount = 1, newTab = () => {}, manageTabs = () => {}, onPreview, desktop = false, onDesktopChange = () => {},
   fullscreen = false, onFullscreenChange = () => {}, suspended = false, inspector, onInspectorObscuredChange,
   onDownload, pageDownloads, openDownloads, onReferenced, annotationRequest, referenceRequest }: {
-  incognito?: boolean; newIncognitoTab?: () => void; openChildTab?: (url: string) => void;
+  incognito?: boolean; exitIncognito?: () => void; newIncognitoTab?: () => void; openChildTab?: (url: string) => void;
   port?: number; trustScope?: string; initialUrl?: string; request?: { url: string }; visible?: boolean;
   resource?: NativeBrowserResource; onRequestHandled?: (request: { url: string }) => void;
   onNavigate?: (url: string, title: string) => void; close: () => void;
@@ -77,6 +77,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
   const downloadScript = pageDownloads ? PAGE_DOWNLOAD_SCRIPT : '';
   const injectedScript = pageMenuScript + site.script + PREVIEW_NETWORK_SCRIPT + records.script + downloadScript;
   const { activity } = browser;
+  const [modeMenu, setModeMenu] = useState<{ kind: 'exit' | 'new'; button: View | null }>();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [fullscreenMenuOpen, setFullscreenMenuOpen] = useState(false);
   const [drawer, setDrawer] = useState<'bookmarks' | 'mappings' | 'search' | 'history' | 'passwords'>();
@@ -95,7 +96,8 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
   const cancelPageMouse = useRef<(() => void) | undefined>(undefined);
   const [mouseEnabled, setMouseEnabled] = useBrowserMousePreference();
   const canInspect = !browser.homeVisible && !browser.resourceVisible;
-  const obscured = !!annotation.editor || settingsOpen || !!drawer || fullscreenMenuOpen || !!records.candidate || !!records.focus;
+  const menuVisible = settingsOpen || !!modeMenu;
+  const obscured = !!annotation.editor || menuVisible || !!drawer || fullscreenMenuOpen || !!records.candidate || !!records.focus;
   const capturing = useRef(false);
   const snapshotThen = async (action: () => void) => {
     if (capturing.current) return;
@@ -110,7 +112,8 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
     finally { capturing.current = false; action(); }
   };
   const navigate = (direction: 'back' | 'forward') => {
-    if (fullscreenMenuOpen) setFullscreenMenuOpen(false);
+    if (modeMenu) setModeMenu(undefined);
+    else if (fullscreenMenuOpen) setFullscreenMenuOpen(false);
     else if (drawer) setDrawer(undefined);
     else if (settingsOpen) setSettingsOpen(false);
     else if (inspector?.open) inspector.close();
@@ -141,7 +144,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
   }, [canInspect, inspector?.open, inspector?.close]);
   useEffect(() => {
     if (!visible) {
-      setPageMenu(undefined); setSettingsOpen(false); setDrawer(undefined);
+      setModeMenu(undefined); setPageMenu(undefined); setSettingsOpen(false); setDrawer(undefined);
       // Native keyboard dismissal does not blur focused inputs inside a retained WebView.
       browser.webview.current?.injectJavaScript('document.activeElement?.blur?.(); true;');
     }
@@ -149,9 +152,10 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
   return <SafeAreaView style={styles.page} edges={fullscreen ? ['left', 'right'] : safeAreaEdges} {...gestures}>
     <View style={styles.fill} onLayout={event => setPreviewHeight(event.nativeEvent.layout.height)}>
     {/* Keep the WebView's native parent stable when the menu changes accessibility visibility. */}
-    <View collapsable={false} style={styles.fill} accessibilityElementsHidden={settingsOpen}
-      importantForAccessibility={settingsOpen ? 'no-hide-descendants' : 'auto'}>
+    <View collapsable={false} style={styles.fill} accessibilityElementsHidden={menuVisible}
+      importantForAccessibility={menuVisible ? 'no-hide-descendants' : 'auto'}>
       {!fullscreen && <MappingBrowserToolbar incognito={incognito} browser={browser} settingsOpen={settingsOpen}
+        modeMenu={modeMenu?.kind} openModeMenu={(kind, button) => { Keyboard.dismiss(); setModeMenu({ kind, button }); }}
         compact={toolbar.width > 0 && toolbar.width < COMPACT_TOOLBAR_WIDTH}
         tabCount={tabCount} newTab={() => { void snapshotThen(newTab); }}
         manageTabs={() => { void snapshotThen(manageTabs); }}
@@ -247,6 +251,13 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
         bookmarks={() => setDrawer('bookmarks')} />}
       </BrowserMousePanel>
     </View>
+    {visible && modeMenu && <BrowserTabMenu top={toolbar.height} anchorButton={modeMenu.button}
+      dismiss={() => setModeMenu(undefined)} actions={modeMenu.kind === 'exit'
+        ? [{ label: labels('market.browserExitIncognito'), icon: 'close-outline', run: exitIncognito }]
+        : newTabActions(labels, privateTab => {
+          const create = privateTab ? newIncognitoTab : newTab;
+          if (create) void snapshotThen(create);
+        })} />}
     {settingsOpen && <MappingBrowserSettings newIncognitoTab={newIncognitoTab}
       top={toolbar.height} width={toolbar.width} height={previewHeight}
       reference={live.reference} annotate={annotation.enabled ? annotation.open : undefined} url={browser.currentUrl} title={browser.title}

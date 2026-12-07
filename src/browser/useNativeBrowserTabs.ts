@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Storage from 'expo-sqlite/kv-store';
-import { closeBrowserTab, createBrowserHome, newBrowserTab, restoreBrowserTabs, serializeBrowserTabs,
+import { closeBrowserTab, exitIncognitoTab, createBrowserHome, newBrowserTab, restoreBrowserTabs, serializeBrowserTabs,
   type NativeBrowserTab, type NativeBrowserResource } from './browserTabs';
 import { mappingBrowserUrl } from '../chat/portMapping/useMappingBrowser';
 
@@ -45,6 +45,7 @@ export function useNativeBrowserTabs(scope: string) {
     tabs: current.tabs.map(tab => tab.id === id && tab.request === request
       ? { ...tab, url: request.url, request: undefined } : tab) }));
   return { ...state, update, add, visit, setPreview, resetPreviews, consumeRequest,
+    exitIncognito: (id: string) => setState(current => exitIncognitoTab(current, id)),
     closeAll: () => setState(createBrowserHome()),
     select: (activeId: string) => setState(current => ({ ...current, activeId })),
     remove: (id: string) => setState(current => closeBrowserTab(current, id)) };

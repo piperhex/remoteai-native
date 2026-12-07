@@ -37,6 +37,15 @@ async function tap(label) {
   const [l, t, r, b] = node.bounds.match(/\d+/g).map(Number);
   await adb('shell', 'input', 'tap', String((l + r) >> 1), String((t + b) >> 1));
   await delay(250);
+  return node;
+}
+async function checkMenuAnchor(label) {
+  const trigger = await tap(label);
+  const menu = await find('更多操作');
+  const [, , right, bottom] = trigger.bounds.match(/\d+/g).map(Number);
+  const [, top, edge] = menu.bounds.match(/\d+/g).map(Number);
+  assert.ok(Math.abs(right - edge) <= 3 && Math.abs(bottom - top) <= 3,
+    'Menu should open directly below the trigger, aligned to its right edge: ' + trigger.bounds + ' ' + menu.bounds);
 }
 async function shot(name) {
   const image = await run('adb', ['-s', serial, 'exec-out', 'screencap', '-p'],
@@ -127,6 +136,9 @@ try {
     await tap(theme);
     await visit('/' + prefix + '/regular');
     const regularBounds = await toolbarBounds(1, false);
+    await tap('新标签页');
+    assert.deepEqual(await toolbarBounds(2, false), regularBounds);
+    await tap('管理标签页（2）'); await tap('关闭 新标签页'); await tap('返回网页');
     await newPrivate(prefix);
     assert.deepEqual(await visit('/' + prefix + '/private'), ['', '']);
     await tap('Open child tab');
@@ -139,13 +151,36 @@ try {
     await tap('管理标签页（3）');
     assert.ok(!(await nodes()).some(node => node['content-desc'] === '无痕模式'));
     await shot(prefix + '-tab-manager');
-    await tap('关闭 child'); await tap('关闭 private'); await tap('返回网页');
+    await tap('新标签页');
+    await tap('新建普通标签页');
+    await toolbarBounds(4, false);
+    await tap('管理标签页（4）');
+    await tap('关闭 新标签页'); await tap('child');
+    await checkMenuAnchor('新标签页'); await find('新建普通标签页');
+    await shot(prefix + '-new-menu'); await tap('新建无痕标签页');
+    await toolbarBounds(4, true);
+    await checkMenuAnchor('无痕模式'); await find('关闭无痕模式');
+    await shot(prefix + '-exit-menu');
+    await adb('shell', 'input', 'keyevent', '4');
+    await toolbarBounds(4, true);
+    await tap('无痕模式'); await tap('关闭无痕模式');
+    await toolbarBounds(3, false);
+    await tap('管理标签页（3）'); await tap('child');
+    await tap('无痕模式'); await tap('关闭无痕模式');
+    await toolbarBounds(2, false);
+    await tap('管理标签页（2）'); await tap('private');
+    await tap('无痕模式'); await tap('关闭无痕模式');
     await find('管理标签页（1）');
     assert.deepEqual(await visit('/' + prefix + '/regular-check'), ['scope=regular', 'regular']);
     assert.deepEqual(await toolbarBounds(1, false), regularBounds);
     await shot(prefix + '-regular-tab');
     await newPrivate();
     assert.deepEqual(await visit('/' + prefix + '/fresh'), ['', '']);
+    await tap('管理标签页（2）'); await tap('关闭 regular-check'); await tap('返回网页');
+    await tap('无痕模式'); await tap('关闭无痕模式');
+    assert.deepEqual(await toolbarBounds(1, false), regularBounds);
+    assert.ok(!(await find('访问地址')).text.includes('/fresh'));
+    await newPrivate();
     await adb('shell', 'am', 'start', '-W', '-S', '-n', activity);
     await find('管理标签页（1）');
     await tap('设置'); await tap('历史记录');

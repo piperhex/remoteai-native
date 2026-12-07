@@ -1,3 +1,4 @@
+import { nearestRegularTab } from '../../vendor/shared/browser/incognitoTabs';
 import type { ReactNode } from 'react';
 
 export interface NativeBrowserResource {
@@ -36,6 +37,15 @@ export function closeBrowserTab(state: NativeBrowserTabs, id: string): NativeBro
   if (!tabs.length) return createBrowserHome();
   const activeId = state.activeId === id ? tabs[Math.min(index, tabs.length - 1)].id : state.activeId;
   return { tabs, activeId };
+}
+
+export function exitIncognitoTab(state: NativeBrowserTabs, id: string): NativeBrowserTabs {
+  if (state.activeId !== id || !state.tabs.find(tab => tab.id === id)?.incognito) return state;
+  const tabs = state.tabs.filter(tab => tab.id !== id);
+  const regular = nearestRegularTab(state.tabs, id);
+  if (regular) return { tabs, activeId: regular.id };
+  const blank = newBrowserTab();
+  return { tabs: [...tabs, blank], activeId: blank.id };
 }
 
 export function restoreBrowserTabs(raw: string | null, fallbackUrl: string): NativeBrowserTabs {

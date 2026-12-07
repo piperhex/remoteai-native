@@ -9,7 +9,9 @@ import { mappingBrowserUrl, useMappingBrowser } from './useMappingBrowser';
 import { PREVIEW_NETWORK_BUSY, PREVIEW_NETWORK_IDLE } from './previewNetworkActivity';
 
 vi.mock('../../browser/useLivePageReference', () => ({ useLivePageReference: () => ({ receive: () => false }) }));
-vi.mock('../../browser/BrowserTabMenu', () => ({ BrowserTabMenu: 'TabMenu' }));
+vi.mock('../../browser/BrowserTabMenu', async original => ({
+  ...await original<typeof import('../../browser/BrowserTabMenu')>(), BrowserTabMenu: 'TabMenu',
+}));
 
 const runtime = vi.hoisted(() => ({ platform: 'android', cursor: 0, states: [] as unknown[],
   refs: [] as { current: unknown }[], refCursor: 0,
@@ -92,20 +94,49 @@ beforeEach(() => {
   vi.stubGlobal('React', React); vi.clearAllMocks(); runtime.states = []; runtime.refs = []; runtime.platform = 'android';
 });
 
-it.each([false, true])('keeps the iOS private indicator inside the address field (compact=%s)', async compact => {
-  runtime.platform = 'ios';
+it.each([{ platform: 'ios', compact: false }, { platform: 'ios', compact: true },
+  { platform: 'android', compact: false }, { platform: 'android', compact: true }])(
+  'opens private menus from the existing $platform toolbar (compact=$compact)', async ({ platform, compact }) => {
+  runtime.platform = platform;
   const { MappingBrowserToolbar: toolbar } = await vi.importActual<typeof import('./MappingBrowserToolbar')>(
     './MappingBrowserToolbar');
   const props = render().find(node => node.type === 'Toolbar')!.props as React.ComponentProps<typeof toolbar>;
   const ordinary = toolbar({ ...props, compact, incognito: false });
-  const privateTab = toolbar({ ...props, compact, incognito: true });
+  const openModeMenu = vi.fn(), newTab = vi.fn();
+  const privateTab = toolbar({ ...props, compact, incognito: true, openModeMenu, newTab });
   expect(privateTab.props.style).toEqual(ordinary.props.style);
   const frame = elements(privateTab).find(node => React.Children.toArray(node.props.children)
     .some(child => React.isValidElement(child) && child.type === 'TextInput'));
-  const icons = elements(privateTab).filter(node => node.props.accessibilityRole === 'image');
-  expect(icons).toHaveLength(1);
-  expect(elements(frame?.props.children)).toContainEqual(icons[0]);
-  expect(elements(ordinary).some(node => node.props.accessibilityRole === 'image')).toBe(false);
+  const badge = elements(frame?.props.children).find(node => node.props.accessibilityRole === 'button');
+  expect(badge).toBeDefined();
+  badge!.props.onPress!();
+  const plus = elements(privateTab).find(node => node.type === 'Pressable'
+    && node.props.accessibilityState?.expanded === false && node.props.accessibilityLabel !== badge!.props.accessibilityLabel);
+  plus!.props.onPress!();
+  expect(openModeMenu.mock.calls.map(([kind]) => kind)).toEqual(['exit', 'new']);
+  expect(newTab).not.toHaveBeenCalled();
+  expect(elements(ordinary).some(node => node.props.accessibilityLabel === badge!.props.accessibilityLabel)).toBe(false);
+});
+
+it.each(['ios', 'android'])('dispatches only the selected private menu action on %s', async platform => {
+  runtime.platform = platform;
+  const exitIncognito = vi.fn(), newTab = vi.fn(), newIncognitoTab = vi.fn();
+  const page = () => {
+    runtime.cursor = 0; runtime.refCursor = 0;
+    return elements(MappingPreview({ incognito: true, close: vi.fn(), exitIncognito, newTab, newIncognitoTab }));
+  };
+  const actions = (kind: 'new' | 'exit') => {
+    page().find(node => node.type === 'Toolbar')!.props.openModeMenu!(kind, null);
+    return (page().find(node => node.type === 'TabMenu')!.props as { actions: { run: () => void }[] }).actions;
+  };
+  const choices = actions('new');
+  expect(choices).toHaveLength(2);
+  choices[0].run(); choices[1].run();
+  expect(newTab).toHaveBeenCalledTimes(1); expect(newIncognitoTab).toHaveBeenCalledTimes(1);
+  expect(exitIncognito).not.toHaveBeenCalled();
+  const exit = actions('exit');
+  expect(exit).toHaveLength(1);
+  exit[0].run(); expect(exitIncognito).toHaveBeenCalledTimes(1);
 });
 
 it('opens the mouse from settings and removes it when switched off', () => {

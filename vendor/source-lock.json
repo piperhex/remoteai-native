@@ -1,11 +1,11 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "a15653cc795db93610e411ffd5d52e49f10e0514",
+  "revision": "a2938623f3622e6ce549c15c9e327314c837c93b",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "efb78aaf704400cc69f85641a7fb6f3313ad564c"
+    "revision": "a41d50481c506b7dbdba864b9ff2770333ed9f22"
   },
-  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.72/remoteai-i18n-0.1.72.tgz",
+  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.73/remoteai-i18n-0.1.73.tgz",
   "files": {
     "shared/browser/references/page.js": "5e739c89ff0a661137e7ad5b685bd17efe5dd7cf55e6aa4eca7016296082a67c",
     "shared/browser/references/keyboard.js": "4ab56ee06494f0f14eed2e19ad42ed6de75fdecf1bd774207735dc2617041b45",
@@ -140,6 +140,7 @@
     "shared/browser/searchEngine.ts": "e18ec650aa72f2343d87278970dde255001cf1f0197c1c5b9a6f45e8d97c6c51",
     "shared/browser/siteMode.ts": "f3a8bde3b6066ec266fa8191ab3a4976c164696eabc915b7001d49cc7072be62",
     "shared/provider-market/pageLink.ts": "cef18ddf701dd9befaceda9e05ee1c91b89e0c341cfa4c6660bda68bd95be03c",
+    "shared/browser/incognitoTabs.ts": "d01ad30cfc04f75f9df644c595e0890930b4487bf8c62341cea14fed2b80dce4",
     "shared/browser/useMobileBrowserRenderers.ts": "fca1b769e5811c611f6216fd33228c95e71104358b0cafbe7a6295b186fb4efe",
     "shared/browser/useTabAnnotationRequest.ts": "41eddc0e5c1a31bd09f94acdbfb29693ff3868c9ea7305c9e18f56f56634fc98",
     "shared/browser/data/passwordFocus.ts": "61f2804b7c6c8d88f34012877f359d3448bb182a59cdb33243fe25c30a20a58e",

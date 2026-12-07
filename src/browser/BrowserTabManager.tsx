@@ -15,16 +15,18 @@ import { BrowserTabPreview } from './BrowserTabPreview';
 import { useBrowserSafeAreaEdges } from './context';
 import { SwipeableBrowserTab } from './SwipeableBrowserTab';
 import { ContextPressable, type MenuPoint as TabMenuPoint } from '../components/ContextPressable';
-import { BrowserTabMenu } from './BrowserTabMenu';
+import { BrowserTabMenu, newTabActions } from './BrowserTabMenu';
 
 export function BrowserTabManager({ tabs, activeId, select, remove, add, close, closeAll, annotate, reference }: {
   tabs: NativeBrowserTab[]; activeId: string; select: (id: string) => void; remove: (id: string) => void;
   reference?: (id: string) => void; annotate?: (id: string) => void;
-  add: () => void; close: () => void; closeAll: () => void;
+  add: (incognito: boolean) => void; close: () => void; closeAll: () => void;
 }) {
   const [query, setQuery] = useState('');
-  const [menu, setMenu] = useState<'all' | { id: string; x: number; y: number }>();
+  const [menu, setMenu] = useState<'all' | 'new' | { id: string; x: number; y: number }>();
   const menuOpen = menu !== undefined;
+  const plus = useRef<View>(null);
+  const incognito = tabs.find(tab => tab.id === activeId)?.incognito;
   const content = useRef<View>(null);
   const contextPressed = useRef(false);
   const dismissMenu = () => { contextPressed.current = false; setMenu(undefined); };
@@ -57,8 +59,11 @@ export function BrowserTabManager({ tabs, activeId, select, remove, add, close, 
         style={styles.icon} onPress={close}><Ionicons name="chevron-back" size={24} color={color('#17211b', 'ink')} />
       </Pressable>
       <Text style={styles.heading}>{text('market.browserTabs')} ({tabs.length})</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel={text('market.browserNewTab')}
-        style={styles.icon} onPress={add}><Ionicons name="add" size={26} color={color('#0b8065', 'accent')} />
+      <Pressable ref={plus} accessibilityRole="button" accessibilityLabel={text('market.browserNewTab')}
+        accessibilityState={incognito ? { expanded: menu === 'new' } : undefined}
+        style={styles.icon} onPress={() => {
+          if (incognito) { Keyboard.dismiss(); setMenu('new'); } else add(false);
+        }}><Ionicons name="add" size={26} color={color('#0b8065', 'accent')} />
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={text('market.moreActions')}
         accessibilityState={{ expanded: menu === 'all' }} style={styles.icon}
@@ -94,7 +99,9 @@ export function BrowserTabManager({ tabs, activeId, select, remove, add, close, 
       {!filtered.length && <Text style={styles.empty}>{text('market.browserNoMatchingTabs')}</Text>}
     </ScrollView>
     </View>
-    {menu && <BrowserTabMenu top={toolbarHeight} dismiss={dismissMenu}
+    {menu === 'new' && <BrowserTabMenu top={toolbarHeight} anchorButton={plus.current}
+      dismiss={dismissMenu} actions={newTabActions(text, add)} />}
+    {menu && menu !== 'new' && <BrowserTabMenu top={toolbarHeight} dismiss={dismissMenu}
       anchor={menu === 'all' ? undefined : menu} actions={menu === 'all'
         ? [{ label: text('market.browserCloseAllTabs'), icon: 'close-outline', run: closeAll }]
         : [{ label: text('market.close'), shortcut: 'Ctrl+W', icon: 'close-outline', run: () => remove(menu.id) },

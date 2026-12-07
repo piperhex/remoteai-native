@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closeBrowserTab, newBrowserTab, restoreBrowserTabs, serializeBrowserTabs } from './browserTabs';
+import { closeBrowserTab, exitIncognitoTab, newBrowserTab, restoreBrowserTabs, serializeBrowserTabs } from './browserTabs';
 
 it('keeps private tabs and their selection out of restoration data', () => {
   const ordinary = newBrowserTab('https://ordinary.test');
@@ -9,6 +9,22 @@ it('keeps private tabs and their selection out of restoration data', () => {
   const restored = restoreBrowserTabs(raw, '');
   expect(restored.tabs.map(tab => tab.url)).toEqual([ordinary.url]);
   expect(restored.activeId).toBe(restored.tabs[0].id);
+});
+
+it('returns to a regular tab while keeping other private tabs, even when a blank regular tab is needed', () => {
+  const first = newBrowserTab();
+  const retained = { ...newBrowserTab('https://kept.test'), incognito: true };
+  const closed = { ...newBrowserTab('https://private.test'), incognito: true };
+  const last = newBrowserTab('https://regular.test');
+  const state = { tabs: [first, retained, closed, last], activeId: closed.id };
+  expect(exitIncognitoTab(state, closed.id)).toEqual({ tabs: [first, retained, last], activeId: last.id });
+  expect(exitIncognitoTab(state, retained.id)).toBe(state);
+  for (const tabs of [[closed], [closed, retained]]) {
+    const next = exitIncognitoTab({ tabs, activeId: closed.id }, closed.id);
+    expect(next.tabs.filter(tab => tab.incognito)).toEqual(tabs.slice(1));
+    expect(next.tabs.find(tab => tab.id === next.activeId)).toMatchObject({ url: '', title: '' });
+    expect(next.tabs).toHaveLength(tabs.length);
+  }
 });
 
 describe('retained native browser tabs', () => {

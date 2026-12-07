@@ -98,7 +98,6 @@ function BrowserProviderContents({ scope, channel, children, devices = [], foote
   const addTab = (incognito: boolean, url = '') => {
     Keyboard.dismiss(); browser.add(url, undefined, incognito); setManager(false);
   };
-  const add = () => addTab(!!browser.tabs.find(tab => tab.id === browser.activeId)?.incognito);
   const remove = (id: string) => {
     browser.remove(id);
     if (browser.tabs.length === 1 && browser.tabs[0].id === id) {
@@ -140,9 +139,9 @@ function BrowserProviderContents({ scope, channel, children, devices = [], foote
                     desktop={tab.desktop}
                     onDesktopChange={desktop => browser.update(tab.id, { desktop, preview: undefined })}
                     fullscreen={fullscreen && active} onFullscreenChange={setFullscreen}
-                    incognito={tab.incognito} newIncognitoTab={() => addTab(true)}
+                    incognito={tab.incognito} newIncognitoTab={() => addTab(true)} exitIncognito={() => browser.exitIncognito(tab.id)}
                     openChildTab={url => addTab(!!tab.incognito, url)}
-                    tabCount={browser.tabs.length} newTab={() => addTab(!!tab.incognito)}
+                    tabCount={browser.tabs.length} newTab={() => addTab(false)}
                     manageTabs={() => { inspector.close(); setManager(true); }}
                     onPreview={preview => browser.setPreview(tab.id, preview)}
                     onNavigate={(url, title) => browser.update(tab.id, {
@@ -151,7 +150,7 @@ function BrowserProviderContents({ scope, channel, children, devices = [], foote
                 </View>;
               })}
               {visible && manager && <View style={StyleSheet.absoluteFill}>
-                <BrowserTabManager tabs={browser.tabs} activeId={browser.activeId} add={add} remove={remove}
+                <BrowserTabManager tabs={browser.tabs} activeId={browser.activeId} add={addTab} remove={remove}
                   closeAll={closeAll} select={selectTab} reference={reference.annotate} annotate={annotation.annotate}
                   close={() => setManager(false)} />
               </View>}
