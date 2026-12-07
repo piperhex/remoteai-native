@@ -49,10 +49,13 @@ module.exports = function withBrowserGestures(config) {
     const name = result.modRequest.projectName;
     const directory = path.join(result.modRequest.platformProjectRoot, name);
     const source = path.join(__dirname, 'browserGestures');
-    await fs.copyFile(path.join(source, 'BrowserMouse.m'), path.join(directory, 'BrowserMouse.m'));
+    for (const file of ['BrowserMouse.m', 'BrowserCloseShortcut.m']) {
+      await fs.copyFile(path.join(source, file), path.join(directory, file));
+    }
     await bundlePageMouse(directory);
     const group = { groupName: name, project: result.modResults };
     IOSConfig.XcodeUtils.addBuildSourceFileToGroup({ ...group, filepath: name + '/BrowserMouse.m' });
+    IOSConfig.XcodeUtils.addBuildSourceFileToGroup({ ...group, filepath: name + '/BrowserCloseShortcut.m' });
     IOSConfig.XcodeUtils.addResourceFileToGroup({ ...group, filepath: name + '/BrowserPageMouse.js', isBuildFile: true });
     return result;
   });

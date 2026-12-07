@@ -1,7 +1,10 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { ConnectionMode } from '../remote-chat/protocol';
 
+import type { BrowserQuoteTarget } from '../browser/references/session';
+
 interface AnnotationTarget {
+  browser?: BrowserQuoteTarget;
   scope: string;
   add: (url: string) => void;
   focus: () => void;
@@ -45,6 +48,7 @@ export function useComposerImageAnnotations(options: AnnotationTarget & { enable
   useLayoutEffect(() => {
     if (!target || !options.enabled) return;
     return target.register({ owner: latest, scope: options.scope, mode: options.mode,
+      browser: options.browser && { ...options.browser, add: quote => latest.current.browser?.add(quote) ?? false },
       add: url => latest.current.add(url), focus: () => latest.current.focus() });
-  }, [target, options.scope, options.enabled, options.mode]);
+  }, [target, options.scope, options.enabled, options.mode, options.browser?.client, options.browser?.threadId, !!options.browser]);
 }

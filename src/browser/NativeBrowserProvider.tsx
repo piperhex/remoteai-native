@@ -12,6 +12,7 @@ import { NativeBrowserContext } from './context';
 import type { BrowserDevice } from './browserMappings';
 import { useNativeBrowserTabs } from './useNativeBrowserTabs';
 import { useBrowserSiteData } from './useBrowserSiteData';
+import { useBrowserCloseShortcut } from './useBrowserNavigationGestures';
 import { BrowserTabManager } from './BrowserTabManager';
 import { BrowserInspectorDock } from './inspector/BrowserInspectorDock';
 import { useBrowserInspector } from './inspector/useBrowserInspector';
@@ -54,6 +55,7 @@ function BrowserProviderContents({ scope, channel, children, devices = [], foote
   useEffect(() => { if (!visible) setFullscreen(false); }, [visible]);
   const [manager, setManager] = useState(false);
   const selectTab = (id: string) => { Keyboard.dismiss(); browser.select(id); setManager(false); };
+  const reference = useTabAnnotationRequest(visible && !manager ? browser.activeId : undefined, selectTab, 'reference');
   const annotation = useTabAnnotationRequest(visible && !manager ? browser.activeId : undefined, selectTab);
   const { generation, suspended, clearSiteData } = useBrowserSiteData(browser.resetPreviews);
   const [inspectorObscured, setInspectorObscured] = useState(false);
@@ -100,6 +102,7 @@ function BrowserProviderContents({ scope, channel, children, devices = [], foote
       Keyboard.dismiss(); setManager(false); setFullscreen(false);
     }
   };
+  useBrowserCloseShortcut(visible, () => remove(browser.activeId));
   const closeAll = () => {
     Keyboard.dismiss(); browser.closeAll(); setManager(false); setFullscreen(false);
   };
@@ -127,6 +130,7 @@ function BrowserProviderContents({ scope, channel, children, devices = [], foote
                   <MappingPreview trustScope={scope} suspended={suspended} initialUrl={tab.url} resource={tab.resource}
                     request={tab.request} onRequestHandled={request => browser.consumeRequest(tab.id, request)}
                     onReferenced={() => { close(); onReferenced?.(); }} visible={active} devices={devices}
+                    referenceRequest={active ? reference.request : undefined}
                     annotationRequest={active ? annotation.request : undefined}
                     onDownload={download} pageDownloads={pageDownloads} openDownloads={openDownloads}
                     inspector={selected ? inspector : undefined} onInspectorObscuredChange={setInspectorObscured}
@@ -143,7 +147,7 @@ function BrowserProviderContents({ scope, channel, children, devices = [], foote
               })}
               {visible && manager && <View style={StyleSheet.absoluteFill}>
                 <BrowserTabManager tabs={browser.tabs} activeId={browser.activeId} add={add} remove={remove}
-                  closeAll={closeAll} select={selectTab} annotate={annotation.annotate}
+                  closeAll={closeAll} select={selectTab} reference={reference.annotate} annotate={annotation.annotate}
                   close={() => setManager(false)} />
               </View>}
             </BrowserInspectorDock>

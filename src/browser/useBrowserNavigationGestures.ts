@@ -3,6 +3,7 @@ import { BackHandler, Keyboard, NativeEventEmitter, NativeModules, Platform, use
 import { useHorizontalSwipe } from '../navigation/useHorizontalSwipe';
 
 interface BrowserGestureBridge {
+  setCloseShortcutEnabled?: (enabled: boolean) => void;
   setEnabled: (enabled: boolean) => void;
   hideKeyboard?: () => void;
   addListener: (event: string) => void;
@@ -10,6 +11,17 @@ interface BrowserGestureBridge {
 }
 const bridge = NativeModules.BrowserGestures as BrowserGestureBridge | undefined;
 const EDGE_WIDTH = 28;
+
+export function useBrowserCloseShortcut(visible: boolean, close: () => void) {
+  const current = useRef(close); current.current = close;
+  useEffect(() => {
+    const shortcuts = Platform.OS === 'ios' ? NativeModules.BrowserCloseShortcut : bridge;
+    if (!visible || !shortcuts?.setCloseShortcutEnabled) return;
+    const listener = new NativeEventEmitter(shortcuts).addListener('browserCloseTab', () => current.current());
+    shortcuts.setCloseShortcutEnabled(true);
+    return () => { shortcuts.setCloseShortcutEnabled(false); listener.remove(); };
+  }, [visible]);
+}
 
 /** Both system Back edges follow the same browser history and overlay dismissal rules. */
 export function useBrowserBack(enabled: boolean, back: () => void, onDismissKeyboard?: () => void) {

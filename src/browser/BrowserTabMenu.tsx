@@ -6,7 +6,7 @@ import { useLanguage } from '../i18n';
 import { useThemeColor } from '../theme/store';
 import { useMappingBrowserStyles } from '../chat/portMapping/mappingBrowserStyles';
 
-interface MenuAction { label: string; icon: keyof typeof Ionicons.glyphMap; run?: () => void }
+interface MenuAction { label: string; shortcut?: string; icon: keyof typeof Ionicons.glyphMap; run?: () => void }
 
 export function BrowserTabMenu({ top, anchor, dismiss, actions }: {
   top: number; anchor?: { x: number; y: number }; dismiss: () => void; actions: MenuAction[];
@@ -26,12 +26,13 @@ export function BrowserTabMenu({ top, anchor, dismiss, actions }: {
     <View accessibilityRole="menu" accessibilityLabel={text(anchor ? 'market.browserTabActions' : 'market.moreActions')}
       onLayout={event => setMenu(event.nativeEvent.layout)}
       style={[styles.menu, position, { maxWidth: area.width ? Math.min(400, area.width - 24) : 400 }]}>
-      {actions.map(({ label, icon, run }) => <Pressable key={label} accessibilityRole="menuitem"
+      {actions.map(({ label, shortcut, icon, run }) => <Pressable key={label} accessibilityRole="menuitem"
         accessibilityLabel={label} disabled={!run} accessibilityState={{ disabled: !run }}
         onPress={() => { dismiss(); run?.(); }}
         style={({ pressed }) => [styles.menuItem, !run && styles.disabled, pressed && styles.pressed]}>
         <Ionicons name={icon} size={21} color={color('#17211b', 'ink')} />
         <Text style={styles.menuText}>{label}</Text>
+        {shortcut && <Text style={[styles.menuText, { marginLeft: 'auto', color: color('#718078', 'muted') }]}>{shortcut}</Text>}
       </Pressable>)}
     </View>
   </View>;

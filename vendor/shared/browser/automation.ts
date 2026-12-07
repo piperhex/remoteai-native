@@ -2,7 +2,11 @@ export interface ManagedBrowserTab {
   id: string; threadId: string; url: string; title: string; loading?: boolean; icons?: string[];
   destination?: 'agentHub' | 'standalone';
 }
-export type BrowserCommand = { action: 'extensions'; request: import('./extensions/model').ExtensionRequest }
+export type ReferenceMessage = { type: 'register'; key: string; draft: boolean } | { type: 'release'; key: string }
+  | { type: 'take'; key: string; operation: string }
+  | { type: 'reply'; key: string; operation: string; result?: unknown; error?: string };
+export type BrowserCommand = { action: 'reference'; request: ReferenceMessage }
+  | { action: 'extensions'; request: import('./extensions/model').ExtensionRequest }
   | { action: 'list' | 'snapshot' | 'screenshot' | 'back' | 'forward' | 'reload' | 'stop' | 'close' }
   | { action: 'navigate'; url: string }
   | { action: 'open'; url: string; requestId: string; destination?: 'agentHub' | 'standalone' }
@@ -13,6 +17,7 @@ export type BrowserCommand = { action: 'extensions'; request: import('./extensio
   | { action: 'key'; key: string };
 export interface BrowserRequest { threadId: string; tabId?: string; command: BrowserCommand }
 export interface BrowserReply {
+  command?: BrowserCommand;
   panelActivity?: boolean;
   popupSize?: { width: number; height: number } | null;
   preferences?: import('./extensions/model').AssistantPreferences;
@@ -33,7 +38,8 @@ export interface BrowserClient {
   request: (request: BrowserRequest) => Promise<BrowserReply>;
   subscribe: (callback: (event: BrowserEvent) => void) => Promise<() => void>;
 }
-export type BrowserEvent = { type: 'opened'; tab: ManagedBrowserTab }
+export type BrowserEvent = { type: 'referenceAction'; tabId: string; operation: string }
+  | { type: 'opened'; tab: ManagedBrowserTab }
   | { type: 'extensionOptions'; session: string; extension: string; url: string }
   | { type: 'extensionOptionsLocation'; session: string; url: string; title?: string }
   | { type: 'extensionOptionsLink'; session: string; url: string }
@@ -42,6 +48,11 @@ export type BrowserEvent = { type: 'opened'; tab: ManagedBrowserTab }
   | { type: 'loading'; threadId: string; tabId: string; loading: boolean }
   | { type: 'closed'; threadId: string; tabId: string };
 export function browserEvent(event: { method: string; params: object }): BrowserEvent | undefined {
+  if (event.method === 'browser/referenceAction') {
+    const { tabId, operation } = event.params as Record<string, unknown>;
+    if (typeof tabId === 'string' && typeof operation === 'string') return { type: 'referenceAction', tabId, operation };
+    return;
+  }
   if (event.method === 'browser/extensionPopupClosed') {
     const { session } = event.params as Record<string, unknown>;
     return typeof session === 'string' ? { type: 'extensionPopupClosed', session } : undefined;

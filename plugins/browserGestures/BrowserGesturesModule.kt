@@ -1,6 +1,8 @@
 package com.codexswitch.browser
 
 import android.app.Activity
+import android.view.KeyEvent
+import android.view.Window
 import android.os.Build
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
@@ -17,6 +19,41 @@ import com.facebook.react.modules.core.DeviceEventManagerModule
 /** Browser history owns Back only while a browser screen is visible. Never navigate on cancellation. */
 class BrowserGesturesModule(private val context: ReactApplicationContext) :
   ReactContextBaseJavaModule(context), LifecycleEventListener {
+  private var closeShortcutEnabled = false
+  private var shortcutWindow: Window? = null
+  private var shortcutCallback: Window.Callback? = null
+  private var originalCallback: Window.Callback? = null
+
+  @ReactMethod
+  fun setCloseShortcutEnabled(value: Boolean) {
+    UiThreadUtil.runOnUiThread { closeShortcutEnabled = value; updateShortcut() }
+  }
+
+  private fun updateShortcut() {
+    val previous = shortcutWindow
+    if (previous != null && previous.callback === shortcutCallback) previous.callback = originalCallback
+    shortcutWindow = null
+    shortcutCallback = null
+    originalCallback = null
+    if (!closeShortcutEnabled) return
+    val window = currentActivity?.window ?: return
+    val original = window.callback ?: return
+    val callback = object : Window.Callback by original {
+      override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode != KeyEvent.KEYCODE_W || !event.hasModifiers(KeyEvent.META_CTRL_ON)
+          || !closeShortcutEnabled || !context.hasActiveReactInstance()) return original.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+          context.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java).emit("browserCloseTab", null)
+        }
+        return true
+      }
+    }
+    shortcutWindow = window
+    originalCallback = original
+    shortcutCallback = callback
+    window.callback = callback
+  }
+
   private var enabled = false
   private var registration: AutoCloseable? = null
 
@@ -73,12 +110,12 @@ class BrowserGesturesModule(private val context: ReactApplicationContext) :
     registration = null
   }
 
-  override fun onHostResume() { update() }
+  override fun onHostResume() { update(); updateShortcut() }
   override fun onHostPause() { detach() }
   override fun onHostDestroy() { detach() }
   override fun invalidate() {
     context.removeLifecycleEventListener(this)
-    UiThreadUtil.runOnUiThread { enabled = false; detach() }
+    UiThreadUtil.runOnUiThread { enabled = false; closeShortcutEnabled = false; updateShortcut(); detach() }
     super.invalidate()
   }
 }

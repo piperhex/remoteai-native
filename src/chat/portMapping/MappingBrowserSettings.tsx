@@ -8,10 +8,11 @@ import { randomUUID } from 'expo-crypto';
 import { useCurrentBookmark } from '../../../vendor/shared/browser/bookmarks/useCurrentBookmark';
 import { bookmarkStatusKeys } from '../../../vendor/shared/browser/bookmarks/status';
 
-export function MappingBrowserSettings({ top, width, height, dismiss, annotate, reload, bookmarks, mappings, search, history,
+export function MappingBrowserSettings({ top, width, height, dismiss, annotate, reference, reload, bookmarks, mappings, search, history,
   passwords, downloads, external, url, title,
   desktop, onDesktopChange, mouseEnabled, toggleMouse, fullscreen, inspector }: {
   top: number; width: number; height: number; dismiss: () => void; reload: () => void; bookmarks: () => void;
+  reference?: () => void;
   annotate?: () => void;
   mappings: () => void; search: () => void;
   history: () => void; passwords: () => void;
@@ -39,6 +40,12 @@ export function MappingBrowserSettings({ top, width, height, dismiss, annotate, 
         style={({ pressed }) => [styles.menuItem, !url && styles.disabled, pressed && styles.pressed]}>
         <Ionicons name="reload-outline" size={21} color={color('#17211b', 'ink')} />
         <Text style={styles.menuText}>{text('market.browserReload')}</Text>
+      </Pressable>
+      <Pressable accessibilityRole="menuitem" accessibilityLabel={t('client.chat.quote')}
+        disabled={!reference} accessibilityState={{ disabled: !reference }} onPress={() => { dismiss(); reference?.(); }}
+        style={({ pressed }) => [styles.menuItem, !reference && styles.disabled, pressed && styles.pressed]}>
+        <Ionicons name="link-outline" size={21} color={color('#17211b', 'ink')} />
+        <Text style={styles.menuText}>{t('client.chat.quote')}</Text>
       </Pressable>
       <Pressable accessibilityRole="menuitem" accessibilityLabel={text('market.browserAnnotateAndReference')}
         disabled={!annotate} accessibilityState={{ disabled: !annotate }} onPress={() => { dismiss(); annotate?.(); }}

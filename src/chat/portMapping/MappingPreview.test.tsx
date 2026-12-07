@@ -8,6 +8,9 @@ import type { BrowserDownloadRequest } from '../../downloads/browserDownload';
 import { mappingBrowserUrl, useMappingBrowser } from './useMappingBrowser';
 import { PREVIEW_NETWORK_BUSY, PREVIEW_NETWORK_IDLE } from './previewNetworkActivity';
 
+vi.mock('../../browser/useLivePageReference', () => ({ useLivePageReference: () => ({ receive: () => false }) }));
+vi.mock('../../browser/BrowserTabMenu', () => ({ BrowserTabMenu: 'TabMenu' }));
+
 const runtime = vi.hoisted(() => ({ cursor: 0, states: [] as unknown[],
   refs: [] as { current: unknown }[], refCursor: 0,
   openURL: vi.fn(async (_url: string) => {}),

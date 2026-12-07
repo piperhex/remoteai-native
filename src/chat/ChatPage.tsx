@@ -1,3 +1,4 @@
+import { remoteBrowserClient } from '../../vendor/shared/browser/remoteClient';
 import { displayText } from '../i18n/index';
 import { displayError } from '../i18n/index';
 import { ImageAiContext } from '../../vendor/shared/chat/ImageAiContext';
@@ -6,7 +7,7 @@ import { prepareImageEdit } from './prepareImageEdit';
 import { remotePromptSuggestion } from '../../vendor/shared/remote-chat/client/promptSuggestion';
 import Storage from 'expo-sqlite/kv-store';
 import { t, useLanguage } from '../i18n';
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AgentShareContext } from '../incoming/AgentShare';
 import { isPhoto } from '../incoming/files';
 import { usePagePreview } from '../../vendor/shared/navigation/PageSwipeContext';
@@ -138,6 +139,7 @@ function ConnectedChatContent({ session, device, devices, selected, active: page
   const active = pageActive && !tokenSummary && !filesBack;
   const insets = useSafeAreaInsets();
   const { state, controller, foreground, catalog } = chat;
+  const browserClient = useMemo(() => remoteBrowserClient(controller), [controller]);
   const cli = useCliGui()!;
   const external = cli.state.engine !== 'codex';
   const codexTitle = state.selected ? threadPresentation(state.selected, state.sidebar, displayText).title
@@ -226,7 +228,7 @@ function ConnectedChatContent({ session, device, devices, selected, active: page
   <View style={[styles.fill, (tokenSummary || !!filesBack) && styles.hidden]}>
   <ChatFileReferencesProvider enabled={active && !external && !state.selectedArchived}>
   <ChatQuotesProvider active={active} scope={state.draftScope ?? state.selected?.id ?? null}
-    enabled={active && !external && !state.selectedArchived}>
+    enabled={(active || !!acceptBrowserAnnotation && selected) && !external && !state.selectedArchived}>
   <ChatDrawer ref={drawerRef} enabled={active && !pickingDevice}
     onOpen={() => { setDrawer(true); setDrawerMoving(false); }}
     onMoving={() => setDrawerMoving(true)} onClose={closed}
@@ -309,7 +311,7 @@ function ConnectedChatContent({ session, device, devices, selected, active: page
       disabled={!ready || state.sending || state.settingsBusy || state.selectedArchived || state.queueBusy
         || state.compacting === state.selected?.id}
       answer={controller.answerAsyncQuestion} />
-    <ChatComposer suggestions={remotePromptSuggestion(state, controller.suggestNextPrompt, {
+    <ChatComposer browserClient={browserClient} suggestions={remotePromptSuggestion(state, controller.suggestNextPrompt, {
       scope: JSON.stringify([session.baseUrl, session.email, device?.deviceId]), storage: Storage,
     })}
       browserAnnotationMode={acceptBrowserAnnotation && selected && !external && !state.selectedArchived

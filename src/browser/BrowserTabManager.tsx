@@ -3,8 +3,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { Keyboard, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { pageUrl } from '../../vendor/shared/provider-market/pageLink';
 import { marketText } from '../../vendor/shared/provider-market/i18n';
-import { useLanguage } from '../i18n';
+import { t, useLanguage } from '../i18n';
 import { useThemeColor } from '../theme/store';
 import { createThemedStyles } from '../theme/styles';
 import { textMetrics } from '../theme/text';
@@ -16,9 +17,9 @@ import { SwipeableBrowserTab } from './SwipeableBrowserTab';
 import { ContextPressable, type MenuPoint as TabMenuPoint } from '../components/ContextPressable';
 import { BrowserTabMenu } from './BrowserTabMenu';
 
-export function BrowserTabManager({ tabs, activeId, select, remove, add, close, closeAll, annotate }: {
+export function BrowserTabManager({ tabs, activeId, select, remove, add, close, closeAll, annotate, reference }: {
   tabs: NativeBrowserTab[]; activeId: string; select: (id: string) => void; remove: (id: string) => void;
-  annotate?: (id: string) => void;
+  reference?: (id: string) => void; annotate?: (id: string) => void;
   add: () => void; close: () => void; closeAll: () => void;
 }) {
   const [query, setQuery] = useState('');
@@ -42,6 +43,10 @@ export function BrowserTabManager({ tabs, activeId, select, remove, add, close, 
   const { width } = useWindowDimensions();
   useBrowserBack(true, () => { if (menuOpen) dismissMenu(); else close(); });
   const filtered = tabs.filter(tab => `${tab.title} ${tab.url}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+  const targetIndex = typeof menu === 'object' ? tabs.findIndex(tab => tab.id === menu.id) : -1;
+  const target = tabs[targetIndex];
+  const canReference = target && !target.resource && pageUrl(target.url);
+  const right = targetIndex < 0 ? [] : tabs.slice(targetIndex + 1);
   return <SafeAreaView style={styles.page} edges={safeAreaEdges}>
     <GestureHandlerRootView style={styles.content}>
     <View ref={content} collapsable={false} style={styles.content}>
@@ -92,7 +97,12 @@ export function BrowserTabManager({ tabs, activeId, select, remove, add, close, 
     {menu && <BrowserTabMenu top={toolbarHeight} dismiss={dismissMenu}
       anchor={menu === 'all' ? undefined : menu} actions={menu === 'all'
         ? [{ label: text('market.browserCloseAllTabs'), icon: 'close-outline', run: closeAll }]
-        : [{ label: text('market.close'), icon: 'close-outline', run: () => remove(menu.id) },
+        : [{ label: text('market.close'), shortcut: 'Ctrl+W', icon: 'close-outline', run: () => remove(menu.id) },
+          { label: text('market.browserCloseOtherTabs'), icon: 'close-outline',
+            run: tabs.length > 1 ? () => tabs.filter(tab => tab.id !== menu.id).forEach(tab => remove(tab.id)) : undefined },
+          { label: text('market.browserCloseRightTabs'), icon: 'close-outline',
+            run: right.length ? () => right.forEach(tab => remove(tab.id)) : undefined },
+          { label: t('client.chat.quote'), icon: 'link-outline', run: canReference && reference ? () => reference(menu.id) : undefined },
           { label: text('market.browserAnnotateAndReference'), icon: 'pencil-outline',
             run: annotate && (() => annotate(menu.id)) }]} />}
     </View>

@@ -85,6 +85,7 @@ interface Props {
   threadId: string | null;
   draftScope?: string | null;
   active: boolean;
+  browserClient?: import('../../vendor/shared/browser/automation').BrowserClient;
   browserAnnotationMode?: ConnectionMode;
   downloadAttachmentMode?: ConnectionMode;
   incomingMode?: ConnectionMode;
@@ -108,7 +109,7 @@ export function ChatComposer({ loadComputers, sshProfiles, dictation, projectPic
   settingsBusy, settingsError,
   updateSettings, refreshModels,
   readUsage, readConversationMetrics, usageActive, tokenUsage, contextSettings, connection, queue, goals, goal, goalBusy,
-  threadId, draftScope = threadId, active, browserAnnotationMode, downloadAttachmentMode, incomingMode, ready, sending, running, upload,
+  threadId, draftScope = threadId, active, browserClient, browserAnnotationMode, downloadAttachmentMode, incomingMode, ready, sending, running, upload,
   reconnecting = false, interrupted = false, send, interrupt,
   catalog, cwd, compactReason, compacting, compact, loadCatalog, loadFiles, loadConversations }: Props) {
   const styles = useStyles();
@@ -177,7 +178,8 @@ export function ChatComposer({ loadComputers, sshProfiles, dictation, projectPic
     enabled: active && !disabled && !attachmentBusy && !goalMode.enabled, add: attachments.add,
     addQuote: quote => quoteDraft?.add({ ...quote, role: 'tool' }) ?? false,
     focus: () => menu.input.current?.focus() });
-  useComposerImageAnnotations({ scope: JSON.stringify([draftScope, cwd]), mode: browserAnnotationMode,
+  useComposerImageAnnotations({ browser: browserClient && quoteDraft
+    ? { client: browserClient, threadId, add: quote => quoteDraft.add({ ...quote, role: 'tool' }) } : undefined, scope: JSON.stringify([draftScope, cwd]), mode: browserAnnotationMode,
     enabled: !!browserAnnotationMode && !disabled && !attachmentBusy && !dictationBusy && !goalMode.enabled,
     add: photos.addAnnotated, focus: () => menu.input.current?.focus() });
   useDownloadedFileReceiver({ scope: JSON.stringify([draftScope, cwd]), add: attachments.addDownloadedFile,

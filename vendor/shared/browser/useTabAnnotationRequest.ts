@@ -6,7 +6,8 @@ type Capture = () => void;
 export type TabAnnotationRequest = (capture: Capture) => void;
 
 /** A tab can be restored asynchronously. Bind the request to both the chosen tab and its chat draft. */
-export function useTabAnnotationRequest(visibleId: string | undefined, select: (id: string) => void) {
+export function useTabAnnotationRequest(visibleId: string | undefined, select: (id: string) => void,
+  purpose: 'annotation' | 'reference' = 'annotation') {
   const target = useImageAnnotationTarget();
   const receiver = useSyncExternalStore(target?.subscribe ?? noSubscription, () => target?.current);
   const [pending, setPending] = useState<{ id: string; receiver: NonNullable<typeof receiver> }>();
@@ -17,7 +18,7 @@ export function useTabAnnotationRequest(visibleId: string | undefined, select: (
     if (pending && target?.current === pending.receiver) capture();
   }, [pending, target]);
   return {
-    annotate: !receiver ? undefined : ((id: string) => { setPending({ id, receiver }); select(id); }),
+    annotate: !receiver || (purpose === 'reference' && !receiver.browser) ? undefined : ((id: string) => { setPending({ id, receiver }); select(id); }),
     request: matches ? consume : undefined,
   };
 }

@@ -88,14 +88,43 @@ function FixtureFooter() {
   </View>;
 }
 
+const referenceListeners = new Set<(event: import('../vendor/shared/browser/automation').BrowserEvent) => void>();
+let referencedId = '';
+let command: import('../vendor/shared/browser/automation').BrowserCommand = { action: 'snapshot' };
+let answer: ((value: unknown) => void) | undefined;
+const referenceClient: import('../vendor/shared/browser/automation').BrowserClient = {
+  native: false, subscribe: async listener => { referenceListeners.add(listener); return () => referenceListeners.delete(listener); },
+  request: async request => {
+    if (request.command.action !== 'reference') return {};
+    const control = request.command.request;
+    if (control.type === 'register') referencedId = request.tabId!;
+    if (control.type === 'take') return { command };
+    if (control.type === 'reply') answer?.(control.result);
+    return {};
+  },
+};
+async function snapshotReference() {
+  command = { action: 'snapshot' };
+  return new Promise<unknown>(resolve => {
+    answer = resolve;
+    referenceListeners.forEach(listener => listener({ type: 'referenceAction', tabId: referencedId, operation: 'fixture' }));
+  });
+}
+
 function BrowserDraft() {
   const styles = useStyles();
   const [draft, setDraft] = useState('请查看我圈出的内容');
   const photos = useChatPhotos({ threadId: 'fixture', sending: false });
-  useComposerImageAnnotations({ scope: 'fixture', enabled: !photos.busy, mode: 'relay',
+  const [quote, setQuote] = useState('');
+  useComposerImageAnnotations({ browser: { client: referenceClient, threadId: 'fixture', add: item => {
+    setQuote(item.text);
+    void snapshotReference().then(result => setQuote(item.text + '\n' + String((result as { text?: string })?.text)));
+    return true;
+  } }, scope: 'fixture', enabled: !photos.busy, mode: 'relay',
     add: photos.addAnnotated, focus: () => {} });
-  if (!photos.photos.length) return null;
+  if (!photos.photos.length && !quote) return null;
   return <View style={styles.composerDock}><View style={styles.composer}>
+    {quote && <Text accessibilityLabel="Quoted page" style={textMetrics(14, 22)}>{quote}</Text>}
     <ChatPhotoPicker photos={photos} active disabled={false} />
     <TextInput accessibilityLabel="消息" value={draft} onChangeText={setDraft} style={styles.input} />
   </View></View>;
