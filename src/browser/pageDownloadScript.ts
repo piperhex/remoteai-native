@@ -66,18 +66,19 @@ export const PAGE_DOWNLOAD_SCRIPT = `
     }
     return new Blob([bytes.subarray(0, end)], { type });
   };
-  const read = async (url) => {
+  const read = async (url, privateRequest) => {
     if (objects.has(url)) return objects.get(url);
     if (/^data:/i.test(url)) return readData(url);
-    if (!/^blob:/i.test(url)) throw new Error('Invalid browser export URL');
-    const response = await fetch(url);
+    const network = privateRequest && ['https:', 'http:'].includes(new URL(url).protocol);
+    if (!network && !/^blob:/i.test(url)) throw new Error('Invalid browser export URL');
+    const response = await fetch(url, network ? { credentials: 'include' } : undefined);
     if (!response.ok) throw new Error('Download unavailable');
     return response.blob();
   };
-  const start = async (url, name) => {
+  const start = async (url, name, privateRequest = false) => {
     const id = pageId + '-' + (++nextId);
     try {
-      const blob = await read(url);
+      const blob = await read(url, privateRequest);
       await request({ action: 'start', id, name, mimeType: blob.type, size: blob.size });
       for (let offset = 0; offset < blob.size; offset += chunkSize) {
         const data = await encode(blob.slice(offset, offset + chunkSize));

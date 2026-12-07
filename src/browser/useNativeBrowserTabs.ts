@@ -35,8 +35,8 @@ export function useNativeBrowserTabs(scope: string) {
       return tab.preview && !kept.includes(tab.id) ? { ...tab, preview: undefined } : tab;
     }) }));
   };
-  const add = (url = '', resource?: NativeBrowserResource) => {
-    const tab = { ...newBrowserTab(url), resource, title: resource?.title ?? '' };
+  const add = (url = '', resource?: NativeBrowserResource, incognito = false) => {
+    const tab = { ...newBrowserTab(url), incognito, resource, title: resource?.title ?? '' };
     setState(current => ({ tabs: [...current.tabs, tab], activeId: tab.id }));
   };
   const visit = (url: string) => setState(current => ({ ...current,

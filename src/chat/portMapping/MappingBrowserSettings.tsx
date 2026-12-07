@@ -9,9 +9,10 @@ import { useCurrentBookmark } from '../../../vendor/shared/browser/bookmarks/use
 import { bookmarkStatusKeys } from '../../../vendor/shared/browser/bookmarks/status';
 
 export function MappingBrowserSettings({ top, width, height, dismiss, annotate, reference, reload, bookmarks, mappings, search, history,
-  passwords, downloads, external, url, title,
+  passwords, downloads, external, url, title, newIncognitoTab,
   desktop, onDesktopChange, mouseEnabled, toggleMouse, fullscreen, inspector }: {
   top: number; width: number; height: number; dismiss: () => void; reload: () => void; bookmarks: () => void;
+  newIncognitoTab?: () => void;
   reference?: () => void;
   annotate?: () => void;
   mappings: () => void; search: () => void;
@@ -53,6 +54,13 @@ export function MappingBrowserSettings({ top, width, height, dismiss, annotate, 
         <Ionicons name="pencil-outline" size={21} color={color('#17211b', 'ink')} />
         <Text style={styles.menuText}>{text('market.browserAnnotateAndReference')}</Text>
       </Pressable>
+      {newIncognitoTab && <Pressable accessibilityRole="menuitem"
+        accessibilityLabel={text('market.browserNewIncognitoTab')}
+        onPress={() => { dismiss(); newIncognitoTab(); }}
+        style={({ pressed }) => [styles.menuItem, pressed && styles.pressed]}>
+        <MaterialCommunityIcons name="incognito" size={21} color={color('#17211b', 'ink')} />
+        <Text style={styles.menuText}>{text('market.browserNewIncognitoTab')}</Text>
+      </Pressable>}
       <Pressable accessibilityRole="menuitem" onPress={current.add} disabled={!current.available || current.saved}
         accessibilityLabel={text('market.bookmarkAdd')}
         accessibilityState={{ disabled: !current.available || current.saved, selected: current.saved }}

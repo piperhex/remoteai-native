@@ -95,7 +95,10 @@ function BrowserProviderContents({ scope, channel, children, devices = [], foote
       browser.add(resource.url, resource); reveal();
     },
   }), [visible, hasBottomNavigation, close, onActiveChange, browser.tabs, clearSiteData]);
-  const add = () => { Keyboard.dismiss(); browser.add(); setManager(false); };
+  const addTab = (incognito: boolean, url = '') => {
+    Keyboard.dismiss(); browser.add(url, undefined, incognito); setManager(false);
+  };
+  const add = () => addTab(!!browser.tabs.find(tab => tab.id === browser.activeId)?.incognito);
   const remove = (id: string) => {
     browser.remove(id);
     if (browser.tabs.length === 1 && browser.tabs[0].id === id) {
@@ -137,7 +140,9 @@ function BrowserProviderContents({ scope, channel, children, devices = [], foote
                     desktop={tab.desktop}
                     onDesktopChange={desktop => browser.update(tab.id, { desktop, preview: undefined })}
                     fullscreen={fullscreen && active} onFullscreenChange={setFullscreen}
-                    tabCount={browser.tabs.length} newTab={add}
+                    incognito={tab.incognito} newIncognitoTab={() => addTab(true)}
+                    openChildTab={url => addTab(!!tab.incognito, url)}
+                    tabCount={browser.tabs.length} newTab={() => addTab(!!tab.incognito)}
                     manageTabs={() => { inspector.close(); setManager(true); }}
                     onPreview={preview => browser.setPreview(tab.id, preview)}
                     onNavigate={(url, title) => browser.update(tab.id, {

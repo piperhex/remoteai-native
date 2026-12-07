@@ -28,8 +28,8 @@ export async function prepareBrowserInput({ adb, output }) {
   await adb('push', jar, deviceJar);
 }
 
-export async function enterBrowserText(adb, text) {
+export async function enterBrowserText(adb, text, packageName = 'com.codexswitch.mobile.portmappingtest') {
   const result = await adb('shell', 'uiautomator', 'runtest', '/system/framework/android.test.base.jar',
-    deviceJar, '-c', 'dev.remoteai.testing.BrowserTestInput', '-e', 'text', text);
+    deviceJar, '-c', 'dev.remoteai.testing.BrowserTestInput', '-e', 'text', text, '-e', 'package', packageName);
   assert.ok(result.includes('OK (1 test)'), result);
 }

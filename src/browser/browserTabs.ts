@@ -10,6 +10,7 @@ export interface NativeBrowserTab {
   id: string;
   url: string;
   title: string;
+  incognito?: boolean;
   preview?: string;
   visitedAt?: number;
   request?: { url: string };
@@ -61,7 +62,7 @@ export function restoreBrowserTabs(raw: string | null, fallbackUrl: string): Nat
 
 export function serializeBrowserTabs(state: NativeBrowserTabs): string {
   // Conversation resources depend on live, scoped clients and must never be restored as ordinary URLs.
-  const tabs = state.tabs.filter(tab => !tab.resource);
+  const tabs = state.tabs.filter(tab => !tab.resource && !tab.incognito);
   return JSON.stringify({ tabs: tabs.map(({ url, title, desktop, visitedAt }) => ({ url, title, desktop, visitedAt })),
     activeIndex: Math.max(0, tabs.findIndex(tab => tab.id === state.activeId)) });
 }

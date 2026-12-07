@@ -11,12 +11,13 @@ import com.android.uiautomator.testrunner.UiAutomatorTestCase;
 public final class BrowserTestInput extends UiAutomatorTestCase {
     public void testEnter() {
         Configurator.getInstance().setWaitForIdleTimeout(0);
-        assertTrue(new Editor().enter(getParams().getString("text")));
+        String packageName = getParams().getString("package", "com.codexswitch.mobile.portmappingtest");
+        assertTrue(new Editor(packageName).enter(getParams().getString("text")));
     }
 
     private static final class Editor extends UiObject {
-        Editor() {
-            super(new UiSelector().packageName("com.codexswitch.mobile.portmappingtest")
+        Editor(String packageName) {
+            super(new UiSelector().packageName(packageName)
                 .className("android.widget.EditText").focused(true));
         }
 

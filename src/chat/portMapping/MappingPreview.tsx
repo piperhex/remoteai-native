@@ -45,10 +45,11 @@ import { isPageDownloadUrl, PAGE_DOWNLOAD_SCRIPT } from '../../browser/pageDownl
 const COMPACT_TOOLBAR_WIDTH = 272;
 
 export function MappingPreview({ port, trustScope, initialUrl = '', resource, request, onRequestHandled,
-  visible = true, onNavigate, close, devices = [],
+  visible = true, onNavigate, close, devices = [], incognito = false, newIncognitoTab, openChildTab,
   tabCount = 1, newTab = () => {}, manageTabs = () => {}, onPreview, desktop = false, onDesktopChange = () => {},
   fullscreen = false, onFullscreenChange = () => {}, suspended = false, inspector, onInspectorObscuredChange,
   onDownload, pageDownloads, openDownloads, onReferenced, annotationRequest, referenceRequest }: {
+  incognito?: boolean; newIncognitoTab?: () => void; openChildTab?: (url: string) => void;
   port?: number; trustScope?: string; initialUrl?: string; request?: { url: string }; visible?: boolean;
   resource?: NativeBrowserResource; onRequestHandled?: (request: { url: string }) => void;
   onNavigate?: (url: string, title: string) => void; close: () => void;
@@ -66,11 +67,11 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
   const safeAreaEdges = useBrowserSafeAreaEdges();
   const browserStyles = useMappingBrowserStyles();
   const browser = useMappingBrowser(port ? `http://127.0.0.1:${port}` : initialUrl, resource);
-  const certificate = useMappingCertificate(trustScope, browser.source.uri);
+  const certificate = useMappingCertificate(incognito ? undefined : trustScope, browser.source.uri);
   const mappings = useDeviceMappings();
   const [failure, setFailure] = useState<Parameters<NonNullable<WebViewProps['onError']>>[0]['nativeEvent']>();
   const site = useBrowserSiteMode(desktop, browser.webview);
-  const records = useNativeBrowserRecords(browser.webview, visible && !suspended);
+  const records = useNativeBrowserRecords(browser.webview, visible && !suspended, incognito);
   const downloads = useRef<PageDownloads | undefined>(undefined);
   downloads.current ??= new PageDownloads();
   const downloadScript = pageDownloads ? PAGE_DOWNLOAD_SCRIPT : '';
@@ -150,7 +151,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
     {/* Keep the WebView's native parent stable when the menu changes accessibility visibility. */}
     <View collapsable={false} style={styles.fill} accessibilityElementsHidden={settingsOpen}
       importantForAccessibility={settingsOpen ? 'no-hide-descendants' : 'auto'}>
-      {!fullscreen && <MappingBrowserToolbar browser={browser} settingsOpen={settingsOpen}
+      {!fullscreen && <MappingBrowserToolbar incognito={incognito} browser={browser} settingsOpen={settingsOpen}
         compact={toolbar.width > 0 && toolbar.width < COMPACT_TOOLBAR_WIDTH}
         tabCount={tabCount} newTab={() => { void snapshotThen(newTab); }}
         manageTabs={() => { void snapshotThen(manageTabs); }}
@@ -172,11 +173,15 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
         userAgent={site.userAgent} contentMode="mobile"
         importantForAccessibility={failure || certificate.current ? 'no-hide-descendants' : 'auto'}
         accessibilityElementsHidden={!!(failure || certificate.current)}
-        incognito={false} domStorageEnabled
-        originWhitelist={['http://*', 'https://*']} allowFileAccess={false}
+        incognito={incognito} cacheEnabled={!incognito} domStorageEnabled
+        originWhitelist={incognito ? ['*'] : ['http://*', 'https://*']} allowFileAccess={false}
         allowFileAccessFromFileURLs={false} allowUniversalAccessFromFileURLs={false}
-        sharedCookiesEnabled thirdPartyCookiesEnabled={false}
-        javaScriptCanOpenWindowsAutomatically={false} setSupportMultipleWindows={false}
+        sharedCookiesEnabled={!incognito} thirdPartyCookiesEnabled={false}
+        javaScriptCanOpenWindowsAutomatically={false} setSupportMultipleWindows={!!openChildTab && incognito}
+        onOpenWindow={incognito && openChildTab ? event => {
+          const url = event.nativeEvent.targetUrl;
+          if (/^https?:\/\//i.test(url)) openChildTab(url);
+        } : undefined}
         // Ask before first capture; Android retains successful consent for this tab's current site.
         geolocationEnabled mediaCapturePermissionGrantType="prompt" allowsInlineMediaPlayback
         injectedJavaScriptBeforeContentLoaded={injectedScript}
@@ -201,11 +206,11 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
         onFileDownload={onDownload && (event => {
           activity.reset();
           const request: BrowserDownloadRequest = event.nativeEvent;
-          if (pageDownloads && isPageDownloadUrl(request.downloadUrl)) {
-            // The native listener covers downloads that did not originate from an observable anchor.
-            const args = JSON.stringify([request.downloadUrl, request.downloadName ?? '']);
+          if (pageDownloads && (incognito || isPageDownloadUrl(request.downloadUrl))) {
+            // The ordinary download manager shares the device cookie jar. Read private downloads in their WebView.
+            const args = JSON.stringify([request.downloadUrl, request.downloadName ?? '', incognito]);
             browser.webview.current?.injectJavaScript(`window.__remoteAiPageDownload?.start(...${args}); true;`);
-          } else onDownload(request);
+          } else if (!incognito) onDownload(request);
         })}
         onLoadStart={() => { cancelPageMouse.current?.(); activity.onLoadStart(); }}
         onLoad={() => setFailure(undefined)} onLoadEnd={activity.onLoadEnd}
@@ -216,7 +221,10 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
           browser.onNavigationStateChange(state);
           records.navigate(state);
         }}
-        renderError={() => certificate.current ? <MappingCertificateWarning key={certificate.current.fingerprint}
+        renderError={(_domain, code) => code === -27842
+          ? <Text accessibilityRole="alert" style={browserStyles.message}>
+            {labels('market.browserIncognitoUnavailable')}</Text>
+          : certificate.current ? <MappingCertificateWarning key={certificate.current.fingerprint}
           url={certificate.current.url} fingerprint={certificate.current.fingerprint} changed={certificate.changed}
           back={() => { certificate.dismiss(); browser.navigate('goBack'); }}
           trust={() => { browser.retry(certificate.current!.url); certificate.trust(); }} /> : <BrowserLoadError
@@ -239,7 +247,8 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
         bookmarks={() => setDrawer('bookmarks')} />}
       </BrowserMousePanel>
     </View>
-    {settingsOpen && <MappingBrowserSettings top={toolbar.height} width={toolbar.width} height={previewHeight}
+    {settingsOpen && <MappingBrowserSettings newIncognitoTab={newIncognitoTab}
+      top={toolbar.height} width={toolbar.width} height={previewHeight}
       reference={live.reference} annotate={annotation.enabled ? annotation.open : undefined} url={browser.currentUrl} title={browser.title}
       desktop={desktop} onDesktopChange={onDesktopChange}
       mouseEnabled={mouseEnabled} toggleMouse={() => { setMouseEnabled(!mouseEnabled); setSettingsOpen(false); }}

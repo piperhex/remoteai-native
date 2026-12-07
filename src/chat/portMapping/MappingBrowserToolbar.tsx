@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Pressable, Text, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import { t, useLanguage } from '../../i18n';
@@ -25,9 +25,9 @@ function ToolbarButton({ icon, label, onPress, disabled, expanded }: {
   </Pressable>;
 }
 
-export function MappingBrowserToolbar({ browser, compact, settingsOpen, openSettings,
+export function MappingBrowserToolbar({ browser, compact, settingsOpen, openSettings, incognito,
   onLayout, tabCount, newTab, manageTabs }: {
-  compact: boolean;
+  compact: boolean; incognito?: boolean;
   browser: Browser; settingsOpen: boolean; openSettings: () => void; onLayout: (event: LayoutChangeEvent) => void;
   tabCount: number; newTab: () => void; manageTabs: () => void;
 }) {
@@ -44,6 +44,10 @@ export function MappingBrowserToolbar({ browser, compact, settingsOpen, openSett
     keyboardType="url" returnKeyType="go" autoCapitalize="none" autoCorrect={false} selectTextOnFocus />;
   const home = <ToolbarButton icon="home-outline" label={text('market.browserHome')} onPress={browser.home} />;
   const actions = <>
+    {incognito && <View accessible accessibilityLabel={text('market.browserIncognito')} style={styles.incognito}>
+      <MaterialCommunityIcons name="incognito" size={20} color={color('#17211b', 'ink')} />
+      <Text style={styles.incognitoText}>{text('market.browserIncognito')}</Text>
+    </View>}
     <Pressable accessibilityRole="button" accessibilityLabel={text('market.browserNewTab')}
       style={styles.icon} onPress={newTab}><Ionicons name="add" size={24} color={color('#0b8065', 'accent')} /></Pressable>
     <Pressable accessibilityRole="button" accessibilityLabel={text('market.browserManageTabs', { count: tabCount })}
@@ -51,8 +55,8 @@ export function MappingBrowserToolbar({ browser, compact, settingsOpen, openSett
     <ToolbarButton icon="settings-outline" label={t('client.app.settings')}
       expanded={settingsOpen} onPress={openSettings} />
   </>;
-  return <View style={[styles.toolbar, compact && styles.compactToolbar]} onLayout={onLayout}>
-    {compact ? <>
+  return <View style={[styles.toolbar, (compact || incognito) && styles.compactToolbar]} onLayout={onLayout}>
+    {compact || incognito ? <>
       {address}
       <View style={styles.compactToolbarActions}>{home}{actions}</View>
     </> : <>

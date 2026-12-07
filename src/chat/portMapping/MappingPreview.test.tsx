@@ -130,6 +130,16 @@ it('forwards files from the native browser listener and clears navigation progre
   expect(active()).toBe(false);
 });
 
+it('reads private attachments in the originating WebView', () => {
+  const download = vi.fn(), pageDownloads = { begin: vi.fn(), finished: vi.fn(), failed: vi.fn() };
+  const props = elements(MappingPreview({ port: 3002, close: vi.fn(), incognito: true, onDownload: download,
+    pageDownloads })).find(node => node.type === 'WebView')!.props;
+  props.onFileDownload!({ nativeEvent: { downloadUrl: 'https://example.test/file', downloadName: 'file' } } as never);
+  const args = JSON.stringify(['https://example.test/file', 'file', true]);
+  expect(runtime.webview.injectJavaScript).toHaveBeenCalledWith(expect.stringContaining(args));
+  expect(download).not.toHaveBeenCalled();
+});
+
 it('shows activity from initial navigation through outstanding page requests', () => {
   expect(active()).toBe(true);
   message(PREVIEW_NETWORK_BUSY);

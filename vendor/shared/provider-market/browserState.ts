@@ -12,6 +12,7 @@ export interface BrowserTab {
   id: string;
   title: string;
   url: string;
+  incognito?: boolean;
   headerOrigin: string;
   headers: Record<string, string>;
   history: string[];
@@ -44,7 +45,9 @@ export function createBrowserTab(source?: { name: string; marketSource: Provider
 }
 
 export function openBrowserDataTab(tabs: BrowserTab[], kind: BrowserDataPageKind, opener: string, client?: BrowserClient) {
-  const existing = tabs.find(tab => tab.dataPage?.kind === kind && tab.dataPage.client === client);
+  const incognito = tabs.find(tab => tab.id === opener)?.incognito;
+  const existing = tabs.find(tab => tab.dataPage?.kind === kind && tab.dataPage.client === client
+    && Boolean(tab.incognito) === Boolean(incognito));
   const source = tabs.find(tab => tab.id === opener && !tab.dataPage);
   const sourceId = kind === 'passwords' || kind === 'extensions' ? source?.id : undefined;
   const dataPage = { kind, sourceId, client };
@@ -52,7 +55,7 @@ export function openBrowserDataTab(tabs: BrowserTab[], kind: BrowserDataPageKind
     return { activeId: existing.id, tabs: sourceId ? tabs.map(tab => tab.id === existing.id
       ? { ...tab, dataPage } : tab) : tabs };
   }
-  const tab = { ...createBrowserTab(), dataPage };
+  const tab = { ...createBrowserTab(), incognito, dataPage };
   return { activeId: tab.id, tabs: [...tabs, tab] };
 }
 

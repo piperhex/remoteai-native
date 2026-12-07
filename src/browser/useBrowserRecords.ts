@@ -9,7 +9,7 @@ import type { DataControls } from '../../vendor/shared/browser/data/clear';
 import { NativeBrowserContext } from './context';
 import { isPasswordFocus, matchingPasswords, type PasswordFocus } from '../../vendor/shared/browser/data/passwordFocus';
 
-export function useNativeBrowserRecords(webview: RefObject<WebView | null>, visible: boolean) {
+export function useNativeBrowserRecords(webview: RefObject<WebView | null>, visible: boolean, incognito = false) {
   const { store, vault, random } = useBrowserData(), browser = useContext(NativeBrowserContext);
   const previous = useRef(''), current = useRef(''), [candidate, setCandidate] = useState<Login>();
   const [focus, setFocus] = useState<PasswordFocus>();
@@ -26,13 +26,14 @@ export function useNativeBrowserRecords(webview: RefObject<WebView | null>, visi
   const navigate = (state: WebViewNavigation) => {
     if (current.current !== state.url) { closeSuggestions(); pendingFill.current?.reject(); pendingFill.current = undefined; }
     current.current = state.url;
-    if (state.loading || !browserUrl(state.url) || previous.current === state.url) return;
+    if (incognito || state.loading || !browserUrl(state.url) || previous.current === state.url) return;
     previous.current = state.url;
     try { store.visit({ id: newDataId(random), kind: 'visit', url: state.url,
       title: state.title.slice(0, 512), at: Date.now() }); }
     catch { /* Persistence errors remain visible in the data manager. */ }
   };
   const receive = (event: WebViewMessageEvent) => {
+    if (incognito) return false;
     try {
       if (event.nativeEvent.data.length > 20000) return false;
       const message = JSON.parse(event.nativeEvent.data);
@@ -58,7 +59,9 @@ export function useNativeBrowserRecords(webview: RefObject<WebView | null>, visi
     } catch { return false; }
   };
   const fill = (login: Login, focusId?: string) => new Promise<void>((resolve, reject) => {
-    if (login.origin !== loginOrigin(current.current) || !webview.current) { reject(new Error('password-origin')); return; }
+    if (incognito || login.origin !== loginOrigin(current.current) || !webview.current) {
+      reject(new Error('password-origin')); return;
+    }
     pendingFill.current?.reject();
     const id = newDataId(random), timer = setTimeout(() => {
       if (pendingFill.current?.id === id) pendingFill.current = undefined;
@@ -73,5 +76,5 @@ export function useNativeBrowserRecords(webview: RefObject<WebView | null>, visi
   const controls: DataControls = { tabs: browser?.tabs ?? [], closeTabs: ids => browser?.closeTabs?.(ids),
     clearSiteData: browser?.clearSiteData };
   return { navigate, receive, fill, controls, candidate, closeCapture, focus, closeSuggestions,
-    script: passwordScript({ action: 'install', native: true }) + ';true;' };
+    script: incognito ? '' : passwordScript({ action: 'install', native: true }) + ';true;' };
 }

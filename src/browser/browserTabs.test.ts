@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { closeBrowserTab, newBrowserTab, restoreBrowserTabs, serializeBrowserTabs } from './browserTabs';
 
+it('keeps private tabs and their selection out of restoration data', () => {
+  const ordinary = newBrowserTab('https://ordinary.test');
+  const privateTab = { ...newBrowserTab('https://private.test'), incognito: true, title: 'Secret' };
+  const raw = serializeBrowserTabs({ tabs: [privateTab, ordinary], activeId: privateTab.id });
+  expect(raw).not.toMatch(/private|Secret/);
+  const restored = restoreBrowserTabs(raw, '');
+  expect(restored.tabs.map(tab => tab.url)).toEqual([ordinary.url]);
+  expect(restored.activeId).toBe(restored.tabs[0].id);
+});
+
 describe('retained native browser tabs', () => {
   it('restores URLs and selection without serializing page previews or pending navigation', () => {
     const first = newBrowserTab('https://example.org/one');

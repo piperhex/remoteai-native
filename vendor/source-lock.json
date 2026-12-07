@@ -1,11 +1,11 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "fc0858c018074e992232e0ccb574e5cfc167432b",
+  "revision": "a15653cc795db93610e411ffd5d52e49f10e0514",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "cda34573b0b3e5a76529caa173d66babc8eccf67"
+    "revision": "efb78aaf704400cc69f85641a7fb6f3313ad564c"
   },
-  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.70/remoteai-i18n-0.1.70.tgz",
+  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.72/remoteai-i18n-0.1.72.tgz",
   "files": {
     "shared/browser/references/page.js": "5e739c89ff0a661137e7ad5b685bd17efe5dd7cf55e6aa4eca7016296082a67c",
     "shared/browser/references/keyboard.js": "4ab56ee06494f0f14eed2e19ad42ed6de75fdecf1bd774207735dc2617041b45",
@@ -618,7 +618,7 @@
     "shared/conversation/continuation.ts": "6ba4f87b80f292bf061118167cd89760637795136123f336d7ff966a6f7bebce",
     "shared/conversation/visibleTurnGroups.ts": "99dc53e390e43f9dd0c8dab4a22ea01a994183ccadac6be723713ee38a34d04b",
     "shared/conversation/turnMessageGroups.ts": "1e592c4fefe1dc137d76b3fc33feb669a338b0a1295c6aa23293fbefddd6ba58",
-    "shared/provider-market/browserState.ts": "dbd9240b245690e8346843dc1468f1aaade440a0fd2fb54da0916260fbe6d67c",
+    "shared/provider-market/browserState.ts": "9fc59fb894dce87d7c0424ad1fe9121436a94919f095874e6875d1589baa012a",
     "shared/browser/data/passwordPageSource.ts": "7e5cdfcf523842382846e84df3e5ee20b264f86c606ba6c85b307829d88614c2",
     "shared/browser/data/passwordPageFields.ts": "c72d06f4483d66ed1f7d838e784a22d65eef694a047162957cf611dabe83739b",
     "shared/chat/turnOrder.ts": "378de41c67c41af32652ab052b1b1168507b431d655df0839fd21d3886a18160",
