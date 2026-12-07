@@ -1208,7 +1208,7 @@ function AppContent() {
   </View>;
   return <MappingProvider key={JSON.stringify([session.baseUrl, session.email])} session={session} devices={devices}>
     <DownloadedFileProvider owner={downloadOwner(session)}>
-    <NativeBrowserProvider scope={JSON.stringify([session.baseUrl, session.email])}
+    <NativeBrowserProvider baseUrl={session.baseUrl} scope={JSON.stringify([session.baseUrl, session.email])}
       channel={lounge.controller.bookmarks} devices={devices}
       onReferenced={() => setActivePage('chat')}
       active={activePage === 'browser'} onActiveChange={handleBrowserActiveChange}

@@ -1,8 +1,29 @@
 import { DESKTOP_SITE_WIDTH } from '../../vendor/shared/browser/siteMode';
+import type { BrowserAgentProfile } from './browserAgentProfiles';
 
-export const BROWSER_USER_AGENT_MESSAGE = 'remoteaiBrowserUserAgent';
-export const BROWSER_USER_AGENT_SCRIPT = `window.ReactNativeWebView.postMessage(JSON.stringify({
-  type: '${BROWSER_USER_AGENT_MESSAGE}', userAgent: navigator.userAgent })); true;`;
+const COMPATIBILITY_MAJOR = '158';
+type Device = { ios: boolean; tablet: boolean; osVersion: string; systemAgent?: string };
+
+export function browserUserAgent(selected: string, profile: BrowserAgentProfile | undefined,
+  desktop: boolean, device: Device) {
+  if (profile) return desktop ? profile.desktop : profile.mobile;
+  const mac = 'Macintosh; Intel Mac OS X 10_15_7';
+  if (selected === 'system') {
+    if (!desktop) return undefined;
+    if (device.systemAgent) return desktopUserAgent(device.systemAgent);
+    if (device.ios) return `Mozilla/5.0 (${mac}) AppleWebKit/605.1.15 (KHTML, like Gecko) Safari/605.1.15`;
+  }
+  const major = device.systemAgent?.match(/\bChrome\/(\d+)/)?.[1] ?? COMPATIBILITY_MAJOR;
+  if (device.ios && !desktop) {
+    const model = device.tablet ? 'iPad; CPU OS' : 'iPhone; CPU iPhone OS';
+    const os = device.osVersion.replace(/\./g, '_');
+    return `Mozilla/5.0 (${model} ${os} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) `
+      + `CriOS/${major}.0.0.0 Mobile/15E148 Safari/604.1`;
+  }
+  const platform = desktop ? (device.ios ? mac : 'X11; Linux x86_64') : 'Linux; Android 10; K';
+  return `Mozilla/5.0 (${platform}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 `
+    + (desktop ? 'Safari/537.36' : 'Mobile Safari/537.36');
+}
 
 /** Retain the actual WebView engine/version while removing its mobile platform markers. */
 export function desktopUserAgent(userAgent: string) {

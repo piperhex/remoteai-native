@@ -11,6 +11,7 @@ import { MappingPreview } from '../chat/portMapping/MappingPreview';
 import { NativeBrowserContext } from './context';
 import type { BrowserDevice } from './browserMappings';
 import { useNativeBrowserTabs } from './useNativeBrowserTabs';
+import { BrowserAgentProvider, useBrowserAgents } from './BrowserAgentContext';
 import { useBrowserSiteData } from './useBrowserSiteData';
 import { useBrowserCloseShortcut } from './useBrowserNavigationGestures';
 import { BrowserTabManager } from './BrowserTabManager';
@@ -31,14 +32,16 @@ const bookmarkStorage = {
 
 /** Tab metadata outlives evicted WebViews so older pages can reopen at their last address. */
 interface BrowserProviderProps {
-  scope: string; channel?: BookmarkChannel; children: ReactNode; devices?: readonly BrowserDevice[];
+  scope: string; baseUrl?: string; channel?: BookmarkChannel; children: ReactNode; devices?: readonly BrowserDevice[];
   footer?: ReactNode; active?: boolean; onActiveChange?: (active: boolean) => void;
   onReferenced?: () => void;
   openDownloads?: () => void;
 }
 
 export function NativeBrowserProvider(props: BrowserProviderProps) {
-  return <ImageAnnotationsProvider><BrowserProviderContents {...props} /></ImageAnnotationsProvider>;
+  return <BrowserAgentProvider baseUrl={props.baseUrl}>
+    <ImageAnnotationsProvider><BrowserProviderContents {...props} /></ImageAnnotationsProvider>
+  </BrowserAgentProvider>;
 }
 
 function BrowserProviderContents({ scope, channel, children, devices = [], footer, active, onActiveChange,
@@ -47,6 +50,8 @@ function BrowserProviderContents({ scope, channel, children, devices = [], foote
   const [requestedVisible, setVisible] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const visible = active ?? requestedVisible;
+  const { refresh } = useBrowserAgents();
+  useEffect(() => { if (visible) void refresh(); }, [visible, refresh]);
   const { resident, releaseBackground } = useMobileBrowserRenderers(browser.activeId, visible, browser.tabs);
   useEffect(() => {
     const pressure = AppState.addEventListener('memoryWarning', releaseBackground);

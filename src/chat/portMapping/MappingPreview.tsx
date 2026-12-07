@@ -28,6 +28,7 @@ import { BrowserMousePanel, useBrowserMousePreference } from '../../browser/Brow
 import { BrowserPortMappings } from '../../browser/BrowserPortMappings';
 import type { BrowserDevice } from '../../browser/browserMappings';
 import { BrowserSearchEngines } from '../../browser/BrowserSearchEngines';
+import { BrowserAgentPicker } from '../../browser/BrowserAgentPicker';
 import { useBrowserNavigationGestures } from '../../browser/useBrowserNavigationGestures';
 import { useBrowserSafeAreaEdges } from '../../browser/context';
 import { useBrowserSiteMode } from '../../browser/useBrowserSiteMode';
@@ -70,7 +71,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
   const certificate = useMappingCertificate(incognito ? undefined : trustScope, browser.source.uri);
   const mappings = useDeviceMappings();
   const [failure, setFailure] = useState<Parameters<NonNullable<WebViewProps['onError']>>[0]['nativeEvent']>();
-  const site = useBrowserSiteMode(desktop, browser.webview);
+  const site = useBrowserSiteMode(desktop, browser.webview, visible && !suspended);
   const records = useNativeBrowserRecords(browser.webview, visible && !suspended, incognito);
   const downloads = useRef<PageDownloads | undefined>(undefined);
   downloads.current ??= new PageDownloads();
@@ -80,7 +81,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
   const [modeMenu, setModeMenu] = useState<{ kind: 'exit' | 'new'; button: View | null }>();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [fullscreenMenuOpen, setFullscreenMenuOpen] = useState(false);
-  const [drawer, setDrawer] = useState<'bookmarks' | 'mappings' | 'search' | 'history' | 'passwords'>();
+  const [drawer, setDrawer] = useState<'bookmarks' | 'mappings' | 'search' | 'agents' | 'history' | 'passwords'>();
   const [toolbar, setToolbar] = useState({ height: 0, width: 0 });
   const [previewHeight, setPreviewHeight] = useState(0);
   const page = useRef<View>(null);
@@ -173,7 +174,6 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
         key={certificate.policy} ref={browser.webview}
         mappingCertificatePolicy={certificate.policy}
         source={browser.source} style={styles.fill}
-        // Keep the system's default UA mobile; desktop mode overrides it without replacing the WebView.
         userAgent={site.userAgent} contentMode="mobile"
         importantForAccessibility={failure || certificate.current ? 'no-hide-descendants' : 'auto'}
         accessibilityElementsHidden={!!(failure || certificate.current)}
@@ -205,7 +205,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
           const handled = pageDownloads && downloads.current?.receive(data, url, pageDownloads, (id, ok) => {
             browser.webview.current?.injectJavaScript(`window.__remoteAiPageDownload?.acknowledge(${JSON.stringify(id)}, ${ok}); true;`);
           });
-          if (!handled && !records.receive(event) && !site.receive(event)) activity.onMessage(event);
+          if (!handled && !records.receive(event)) activity.onMessage(event);
         }}
         onFileDownload={onDownload && (event => {
           activity.reset();
@@ -271,6 +271,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
       bookmarks={() => { setSettingsOpen(false); setDrawer('bookmarks'); }}
       mappings={() => { setSettingsOpen(false); setDrawer('mappings'); }}
       search={() => { setSettingsOpen(false); setDrawer('search'); }}
+      agents={() => { setSettingsOpen(false); setDrawer('agents'); }}
       history={() => { setSettingsOpen(false); setDrawer('history'); }}
       downloads={openDownloads && (() => { setSettingsOpen(false); openDownloads(); })}
       passwords={() => { setSettingsOpen(false); setDrawer('passwords'); }}
@@ -286,6 +287,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
     {drawer === 'mappings' && <BrowserPortMappings devices={devices}
       visit={url => { setDrawer(undefined); browser.visit(url); }} close={() => setDrawer(undefined)} />}
     {drawer === 'search' && <BrowserSearchEngines close={() => setDrawer(undefined)} />}
+    {drawer === 'agents' && <BrowserAgentPicker close={() => setDrawer(undefined)} />}
     {drawer === 'history' && <BrowserHistory controls={records.controls} close={() => setDrawer(undefined)}
       visit={url => { setDrawer(undefined); browser.visit(url); }} />}
     {drawer === 'passwords' && <BrowserPasswords currentUrl={browser.currentUrl} fill={records.fill}

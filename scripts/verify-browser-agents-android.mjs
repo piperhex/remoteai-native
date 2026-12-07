@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const port = 18467;
+const profile = { id: '00000000-0000-4000-8000-000000000001', name: '移动兼容性测试',
+  mobile: 'RemoteAI-Mobile/1.0', desktop: 'RemoteAI-Desktop/1.0' };
+const overflow = Array.from({ length: 29 }, (_, i) => ({ ...profile,
+  id: '00000000-0000-4000-8000-' + String(i + 2).padStart(12, '0'), name: '设备 ' + (i + 2) }));
+
+function createFixture(state) {
+  return createServer((req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.url === '/browser-agents') {
+      res.writeHead(state.offline ? 503 : 200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ revision: 1, profiles: state.profiles }));
+    } else if (req.url === '/') {
+      const agent = req.headers['user-agent'];
+      state.requests.push(agent);
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      const escaped = agent.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+      res.end('<meta name="viewport" content="width=device-width"><h1>HTTP User-Agent</h1><p>' + escaped + '</p>');
+    } else { res.writeHead(404); res.end(); }
+  });
+}
+
+async function scrollToLast({ nodes, adb }, last) {
+  for (let i = 0; i < 12; i++) {
+    const tree = await nodes();
+    if (tree.some(n => n['content-desc'] === last)) return;
+    const scroll = tree.find(n => n.scrollable === 'true' && n['content-desc'] === 'User-Agent 配置')
+      ?? tree.findLast(n => n.scrollable === 'true');
+    assert.ok(scroll);
+    const [l, t, r, b] = scroll.bounds.match(/\d+/g).map(Number);
+    const x = String((l + r) >> 1);
+    await adb('shell', 'input', 'swipe', x, String(b - 24), x, String(t + 24), '350');
+  }
+  assert.fail('Could not reach the last profile');
+}
+
+async function verifyList(driver, picker) {
+  const { adb, tap, find, screenshot, back } = driver;
+  for (const scale of ['1.0', '1.3']) for (const theme of ['Light', 'Dark']) {
+    await tap('Return to fixture'); await adb('shell', 'settings', 'put', 'system', 'font_scale', scale);
+    await tap(theme); await tap('浏览器'); await picker(); await find(profile.name);
+    const suffix = 'ua-android-' + theme.toLowerCase() + '-' + scale + '-list';
+    await screenshot(suffix);
+    const last = overflow.at(-1).name;
+    await scrollToLast(driver, last);
+    await tap(last); await screenshot(suffix + '-end'); await back();
+  }
+}
+
+export async function verifyBrowserAgents(driver) {
+  const { adb, tap, find, screenshot, back, activity } = driver;
+  const state = { profiles: [profile], offline: false, requests: [] };
+  const server = createFixture(state);
+  const picker = async () => { await tap('设置'); await tap('User-Agent 配置'); };
+  const verify = async expected => {
+    for (let i = 0; i < 40 && !expected.test(state.requests.at(-1) ?? ''); i++) await delay(150);
+    assert.match(state.requests.at(-1) ?? '', expected);
+  };
+  await new Promise((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve));
+  const forwarded = [];
+  try {
+    // The existing fixture bookmark points at device port 18406.
+    for (const devicePort of [port, 18406]) {
+      await adb('reverse', '--no-rebind', 'tcp:' + devicePort, 'tcp:' + port);
+      forwarded.push('tcp:' + devicePort);
+    }
+    await tap('浏览器'); await tap('PC bookmark'); await find('HTTP User-Agent');
+    await verify(/Android.*Chrome\/\d+\.0\.0\.0 Mobile Safari/);
+    await picker(); await tap(profile.name); await verify(/^RemoteAI-Mobile\/1.0$/);
+    await screenshot('ua-android-light-1.0'); await back();
+    await tap('设置'); await tap('桌面版网站'); await verify(/^RemoteAI-Desktop\/1.0$/);
+    await back(); await screenshot('ua-android-desktop-request'); await tap('设置');
+    await tap('桌面版网站'); await verify(/^RemoteAI-Mobile\/1.0$/); await back();
+    await screenshot('ua-android-mobile-request');
+    state.offline = true; state.requests.length = 0;
+    await adb('shell', 'am', 'start', '-S', '-n', activity); await tap('浏览器');
+    await verify(/^RemoteAI-Mobile\/1.0$/); assert.equal(state.requests[0], profile.mobile);
+    await picker(); await find('无法刷新配置，仍可使用已保存的配置。'); await tap('跟随系统');
+    await verify(/; wv\).*Chrome\/.*Mobile/); await tap(profile.name); await back();
+    state.offline = false; state.profiles = []; await picker(); await verify(/Android.*Chrome\/.*Mobile/); await back();
+    state.profiles = [profile, ...overflow];
+    await verifyList(driver, picker);
+    console.log('Verified actual mobile/desktop requests, offline restart, fallback, and accessible scrolling.');
+  } finally {
+    server.close();
+    for (const target of forwarded) await adb('reverse', '--remove', target);
+  }
+}

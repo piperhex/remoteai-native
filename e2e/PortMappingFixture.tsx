@@ -63,7 +63,8 @@ function PortMappingFixture() {
   }, []);
   return <SafeAreaProvider>
     <DeviceMappingProvider registry={fixture.registry} deviceIds={devices.map(device => device.deviceId)}>
-    <NativeBrowserProvider scope="browser-fixture" channel={bookmarkFixture} devices={devices}
+    <NativeBrowserProvider scope="browser-fixture" baseUrl="http://127.0.0.1:18467"
+      channel={bookmarkFixture} devices={devices}
       footer={<BrowserFixtureFooter />}>
     <SafeAreaView style={{ flex: 1, backgroundColor: color('#f8fafc', 'canvas') }}>
     <StatusBar barStyle="dark-content" backgroundColor="#f8fafc" />

@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { verifyBrowserAgents } from './verify-browser-agents-android.mjs';
 
 const run = promisify(execFile);
 const serial = process.env.ANDROID_SERIAL;
@@ -57,12 +58,7 @@ async function search(query, host) {
   assert.ok(address.includes(query), 'Typed query must be preserved');
 }
 
-await mkdir(output, { recursive: true });
-const originalScale = await adb('shell', 'settings', 'get', 'system', 'font_scale');
-try {
-  await adb('shell', 'pm', 'clear', app);
-  await adb('shell', 'settings', 'put', 'system', 'font_scale', '1.0');
-  await adb('shell', 'am', 'start', '-S', '-n', activity);
+async function verifySettings() {
   await tap('浏览器'); await tap('设置'); await tap('默认搜索引擎');
   assert.equal((await find('谷歌')).checked, 'true', 'Google must be selected initially');
   await screenshot('android-default-google'); await back();
@@ -97,6 +93,17 @@ try {
   }
   await writeFile(path.join(output, 'result.json'), JSON.stringify({ physicalDevice: serial,
     searchDefaults: true, persistence: true, activeMapping: true, disconnect: true, fontScales: ['1.0', '1.3'] }));
+}
+
+await mkdir(output, { recursive: true });
+const originalScale = await adb('shell', 'settings', 'get', 'system', 'font_scale');
+try {
+  await adb('shell', 'pm', 'clear', app);
+  await adb('shell', 'settings', 'put', 'system', 'font_scale', '1.0');
+  await adb('shell', 'am', 'start', '-S', '-n', activity);
+  if (process.argv.includes('--user-agents')) {
+    await verifyBrowserAgents({ adb, find, tap, nodes, back, screenshot, activity });
+  } else await verifySettings();
 } catch (error) {
   await screenshot('failure');
   await writeFile(path.join(output, 'failure-ui.json'), JSON.stringify(await nodes(), null, 2));

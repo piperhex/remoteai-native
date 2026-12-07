@@ -1,29 +1,21 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
-import { useWindowDimensions } from 'react-native';
-import type { WebView, WebViewMessageEvent } from 'react-native-webview';
-import { BROWSER_USER_AGENT_MESSAGE, BROWSER_USER_AGENT_SCRIPT, desktopViewportScript,
-  desktopUserAgent } from './browserSiteMode';
+import { useEffect, useRef, type RefObject } from 'react';
+import { NativeModules, Platform, useWindowDimensions } from 'react-native';
+import type { WebView } from 'react-native-webview';
+import { useBrowserAgents } from './BrowserAgentContext';
+import { browserUserAgent, desktopViewportScript } from './browserSiteMode';
 
-let defaultUserAgent: string | undefined;
-
-export function useBrowserSiteMode(desktop: boolean, webview: RefObject<WebView | null>) {
+export function useBrowserSiteMode(desktop: boolean, webview: RefObject<WebView | null>, visible: boolean) {
   const { width } = useWindowDimensions();
-  const [original, setOriginal] = useState(defaultUserAgent);
-  const userAgent = desktop && original ? desktopUserAgent(original) : undefined;
+  const { profiles, selected } = useBrowserAgents();
+  const userAgent = browserUserAgent(selected, profiles.find(p => p.id === selected), desktop, {
+    ios: Platform.OS === 'ios', tablet: Platform.OS === 'ios' && Platform.isPad,
+    osVersion: String(Platform.Version), systemAgent: NativeModules.BrowserData?.systemUserAgent,
+  });
   const previous = useRef({ desktop, userAgent });
   useEffect(() => {
+    if (!visible) return;
     if (previous.current.desktop !== desktop || previous.current.userAgent !== userAgent) webview.current?.reload();
     previous.current = { desktop, userAgent };
-  }, [desktop, userAgent, webview]);
-  const receive = (event: WebViewMessageEvent) => {
-    try {
-      const value = JSON.parse(event.nativeEvent.data);
-      if (value.type !== BROWSER_USER_AGENT_MESSAGE) return false;
-      if (!original && typeof value.userAgent === 'string' && value.userAgent.length <= 1024) {
-        defaultUserAgent = value.userAgent; setOriginal(value.userAgent);
-      }
-      return true;
-    } catch { return false; }
-  };
-  return { userAgent, receive, script: BROWSER_USER_AGENT_SCRIPT + (desktop ? desktopViewportScript(width) : '') };
+  }, [desktop, userAgent, visible, webview]);
+  return { userAgent, script: desktop ? desktopViewportScript(width) : '' };
 }

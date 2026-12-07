@@ -2,6 +2,7 @@ package com.codexswitch.browserdata
 
 import android.webkit.CookieManager
 import android.webkit.WebStorage
+import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.webkit.Profile
 import androidx.webkit.ProfileStore
@@ -18,6 +19,10 @@ import javax.crypto.spec.PBEKeySpec
 
 class BrowserDataModule(context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
   override fun getName() = "BrowserData"
+
+  override fun getConstants(): Map<String, Any> = runCatching {
+    mapOf("systemUserAgent" to WebSettings.getDefaultUserAgent(reactApplicationContext))
+  }.getOrDefault(emptyMap())
 
   @ReactMethod
   fun derive(passphrase: String, salt: String, promise: Promise) {

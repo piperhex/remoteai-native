@@ -5,7 +5,9 @@ export interface ManagedBrowserTab {
 export type ReferenceMessage = { type: 'register'; key: string; draft: boolean } | { type: 'release'; key: string }
   | { type: 'take'; key: string; operation: string }
   | { type: 'reply'; key: string; operation: string; result?: unknown; error?: string };
+export interface BrowserAgentCatalog { selected: string; profiles: { id: string; name: string }[]; offline: boolean }
 export type BrowserCommand = { action: 'reference'; request: ReferenceMessage }
+  | { action: 'userAgents'; selected?: string }
   | { action: 'extensions'; request: import('./extensions/model').ExtensionRequest }
   | { action: 'list' | 'snapshot' | 'screenshot' | 'back' | 'forward' | 'reload' | 'stop' | 'close' }
   | { action: 'navigate'; url: string }
@@ -17,6 +19,7 @@ export type BrowserCommand = { action: 'reference'; request: ReferenceMessage }
   | { action: 'key'; key: string };
 export interface BrowserRequest { threadId: string; tabId?: string; command: BrowserCommand }
 export interface BrowserReply {
+  userAgents?: BrowserAgentCatalog;
   command?: BrowserCommand;
   panelActivity?: boolean;
   popupSize?: { width: number; height: number } | null;

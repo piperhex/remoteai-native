@@ -9,13 +9,13 @@ import { useCurrentBookmark } from '../../../vendor/shared/browser/bookmarks/use
 import { bookmarkStatusKeys } from '../../../vendor/shared/browser/bookmarks/status';
 
 export function MappingBrowserSettings({ top, width, height, dismiss, annotate, reference, reload, bookmarks, mappings, search, history,
-  passwords, downloads, external, url, title, newIncognitoTab,
+  passwords, downloads, external, url, title, newIncognitoTab, agents,
   desktop, onDesktopChange, mouseEnabled, toggleMouse, fullscreen, inspector }: {
   top: number; width: number; height: number; dismiss: () => void; reload: () => void; bookmarks: () => void;
   newIncognitoTab?: () => void;
   reference?: () => void;
   annotate?: () => void;
-  mappings: () => void; search: () => void;
+  mappings: () => void; search: () => void; agents: () => void;
   history: () => void; passwords: () => void;
   downloads?: () => void;
   external?: () => void;
@@ -76,6 +76,11 @@ export function MappingBrowserSettings({ top, width, height, dismiss, annotate, 
         <Text style={[styles.menuText, { flex: 1 }]}>{text('market.browserDesktopSite')}</Text>
         <Ionicons name={desktop ? 'checkbox-outline' : 'square-outline'} size={23}
           color={color('#0b8065', 'accent')} />
+      </Pressable>
+      <Pressable accessibilityRole="menuitem" accessibilityLabel={text('market.browserAgentProfile')}
+        onPress={agents} style={({ pressed }) => [styles.menuItem, pressed && styles.pressed]}>
+        <Ionicons name="phone-portrait-outline" size={21} color={color('#17211b', 'ink')} />
+        <Text style={styles.menuText}>{text('market.browserAgentProfile')}</Text>
       </Pressable>
       <Pressable accessibilityRole="menuitem" accessibilityLabel={text('market.browserFullscreen')}
         onPress={fullscreen} style={({ pressed }) => [styles.menuItem, pressed && styles.pressed]}>

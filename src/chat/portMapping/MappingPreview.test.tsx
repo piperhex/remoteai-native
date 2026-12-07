@@ -33,7 +33,7 @@ vi.mock('react', async original => ({ ...await original<typeof React>(),
   },
 }));
 vi.mock('react-native', () => ({ Linking: { openURL: runtime.openURL }, Keyboard: { dismiss: vi.fn() },
-  StyleSheet: { absoluteFill: {} },
+  StyleSheet: { absoluteFill: {} }, NativeModules: {},
   useWindowDimensions: () => ({ width: 393, height: 852, scale: 1, fontScale: 1 }),
   Modal: 'Modal', Platform: { get OS() { return runtime.platform; } },
   Pressable: 'Pressable', TextInput: 'TextInput', Text: 'Text', View: 'View' }));
@@ -62,6 +62,10 @@ vi.mock('../../browser/BrowserMousePanel', () => ({
 }));
 vi.mock('../../browser/BrowserPortMappings', () => ({ BrowserPortMappings: 'Mappings' }));
 vi.mock('../../browser/BrowserSearchEngines', () => ({ BrowserSearchEngines: 'SearchEngines' }));
+vi.mock('../../browser/BrowserAgentPicker', () => ({ BrowserAgentPicker: 'AgentPicker' }));
+vi.mock('../../browser/BrowserAgentContext', () => ({ useBrowserAgents: () => ({
+  selected: 'test', profiles: [{ id: 'test', mobile: 'Mobile/1', desktop: 'Desktop/1' }],
+}) }));
 vi.mock('../../browser/BrowserHistory', () => ({ BrowserHistory: 'History' }));
 vi.mock('../../browser/BrowserPasswords', () => ({ BrowserPasswords: 'Passwords', NativePasswordCapture: 'Capture' }));
 vi.mock('../../browser/PasswordSuggestions', () => ({ NativePasswordSuggestions: 'Suggestions' }));
@@ -92,6 +96,14 @@ const message = (data: string) => webview().onMessage!({ nativeEvent: { data } }
 
 beforeEach(() => {
   vi.stubGlobal('React', React); vi.clearAllMocks(); runtime.states = []; runtime.refs = []; runtime.platform = 'android';
+});
+
+it.each(['ios', 'android'])('passes both halves of the selected pair to the %s WebView before navigation', platform => {
+  runtime.platform = platform;
+  expect(webview().userAgent).toBe('Mobile/1');
+  runtime.cursor = 0; runtime.refCursor = 0;
+  const page = elements(MappingPreview({ initialUrl: 'https://example.test', desktop: true, close: vi.fn() }));
+  expect(page.find(node => node.type === 'WebView')?.props.userAgent).toBe('Desktop/1');
 });
 
 it.each([{ platform: 'ios', compact: false }, { platform: 'ios', compact: true },
