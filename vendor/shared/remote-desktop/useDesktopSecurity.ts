@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { AUTO_UNLOCK_ERRORS, DEFAULT_DESKTOP_SECURITY, type DesktopSecurity, type DesktopSecurityChange } from './security';
-import type { DesktopDisplaySession } from './displaySession';
+import type { DisplayController } from './windowSession';
 
-export function useDesktopSecurity(receiver: { current?: DesktopDisplaySession }, active: boolean) {
+export function useDesktopSecurity(receiver: { current?: DisplayController }, active: boolean) {
   const [value, setValue] = useState(DEFAULT_DESKTOP_SECURITY);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');

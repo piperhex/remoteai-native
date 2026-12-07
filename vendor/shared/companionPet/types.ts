@@ -26,7 +26,9 @@ type UsageLabel = 'providers.table.balance' | 'providers.table.todayTokens' | 'p
   | 'settings.quotaDisplay.stale';
 
 export type CompanionPetTranslate = (
-  key: `companionPet.${PetLabel}` | UsageLabel, values?: Record<string, string | number>,
+  key: `companionPet.${PetLabel}` | UsageLabel | 'settings.sections.shortcuts.title'
+    | `settings.shortcuts.${'unassigned' | 'clear' | 'hint' | 'error.invalid'}`,
+  values?: Record<string, string | number>,
 ) => string;
 
 export interface CompanionPetProps {

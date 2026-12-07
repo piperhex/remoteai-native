@@ -1,10 +1,12 @@
+import { displaySettingsError } from './displayActions';
 import { DesktopReceiver, type ReceiverOptions } from './receiver';
 import type { DesktopSecurityChange } from './security';
 import type { DesktopCapabilities, DesktopDisplays, DesktopResolution, DesktopSettings, DesktopStats } from './protocol';
 
 export const BACKGROUND_DISPLAY_FPS = 1;
 
-interface DisplaySession {
+export interface DisplaySession {
+  external?: { events: ReceiverOptions; close: () => void; muted: boolean };
   receiver: DesktopReceiver;
   settings: DesktopSettings;
   displays: DesktopDisplays;
@@ -30,10 +32,15 @@ export class DesktopDisplaySession {
   constructor(private readonly options: ReceiverOptions, private readonly privacyRestore = { failed: false }) {}
 
   get displayId() { return this.selected?.displays.displayId; }
-  async security(change: DesktopSecurityChange) {
-    if (this.stopped || !this.selected || this.switching) throw new Error('请等待桌面连接后重试。');
-    const state = await this.selected.receiver.security(change);
-    for (const entry of this.sessions) entry.displays.security = state;
+  get preferredSettings() { return this.selected?.settings; }
+  async security(change: DesktopSecurityChange, target = this.selected) {
+    if (this.stopped || !target || !this.sessions.has(target) || this.switching) throw new Error('请等待桌面连接后重试。');
+    const state = await target.receiver.security(change);
+    for (const entry of this.sessions) {
+      entry.displays.security = state;
+      entry.external?.events.displays?.(entry.displays);
+    }
+    if (this.selected) this.options.displays?.(this.selected.displays);
     return state;
   }
   get clipboard() {
@@ -48,7 +55,7 @@ export class DesktopDisplaySession {
     return !this.stopped && !this.switching && this.selected === selected ? focus : null;
   }
   frameRendered(stream: MediaStream | undefined) { this.selected?.receiver.frameRendered(stream); }
-  mute(value: boolean) { this.muted = value; this.selected?.receiver.mute(value); }
+  mute(value: boolean) { this.muted = value; if (!this.selected?.external) this.selected?.receiver.mute(value); }
 
   // Visibility changes share the capture settings channel with opening and switching displays.
   private enqueue(change: () => Promise<void>) {
@@ -65,11 +72,43 @@ export class DesktopDisplaySession {
     return this.enqueue(async () => {
       if (this.background === background) return;
       const entry = this.selected;
-      // All other visited displays are already at the background rate.
-      if (entry && !entry.receiver.closed && entry.settings.fps !== BACKGROUND_DISPLAY_FPS) {
+      if (entry && !entry.external && !entry.receiver.closed && entry.settings.fps !== BACKGROUND_DISPLAY_FPS) {
         await entry.receiver.settings(this.captureSettings(entry.settings, background));
       }
       this.background = background;
+    });
+  }
+
+  displayWindow(id: string) {
+    if (this.stopped) return;
+    return [...this.sessions].find(entry => entry.displays.displayId === id && !entry.receiver.closed);
+  }
+
+  attachWindow(entry: DisplaySession, binding: NonNullable<DisplaySession['external']>) {
+    entry.external = binding;
+    entry.receiver.mute(binding.muted);
+    return this.enqueue(async () => {
+      if (entry.external === binding && (this.background || entry !== this.selected)) {
+        await entry.receiver.settings(entry.settings);
+      }
+    });
+  }
+
+  releaseWindow(entry: DisplaySession) {
+    entry.external = undefined;
+    entry.receiver.mute(this.selected !== entry || this.muted);
+    return this.enqueue(async () => {
+      if (!this.sessions.has(entry) || entry.external || entry.receiver.closed) return;
+      await entry.receiver.settings(this.captureSettings(entry.settings, this.background || this.selected !== entry));
+    }).catch(error => { if (!this.stopped) this.options.status(displaySettingsError(error)); });
+  }
+
+  windowSettings(entry: DisplaySession, settings: DesktopSettings) {
+    return this.enqueue(async () => {
+      if (!entry.external || settings.displayId !== entry.displays.displayId) return;
+      await entry.receiver.settings(settings);
+      entry.settings = settings;
+      if (this.selected === entry) this.options.displays?.(entry.displays);
     });
   }
 
@@ -96,19 +135,25 @@ export class DesktopDisplaySession {
   private create(settings: DesktopSettings): DisplaySession {
     const visible = () => !this.stopped && this.selected === entry;
     const receiver = new DesktopReceiver({ ...this.options,
-      stream: value => { entry.stream = value; if (visible()) this.options.stream(value); },
-      status: value => { entry.status = value; if (visible()) this.options.status(value); },
-      stats: value => { entry.stats = value; if (visible()) this.options.stats(value); },
-      audio: value => { entry.audio = value; if (visible()) this.options.audio?.(value); },
-      capabilities: value => { entry.capabilities = value; if (visible()) this.options.capabilities?.(value); },
+      stream: value => { entry.stream = value; entry.external?.events.stream?.(value);
+        if (visible()) this.options.stream(value); },
+      status: value => { entry.status = value; entry.external?.events.status?.(value);
+        if (visible()) this.options.status(value); },
+      stats: value => { entry.stats = value; entry.external?.events.stats?.(value);
+        if (visible()) this.options.stats(value); },
+      audio: value => { entry.audio = value; entry.external?.events.audio?.(value);
+        if (visible()) this.options.audio?.(value); },
+      capabilities: value => { entry.capabilities = value; entry.external?.events.capabilities?.(value);
+        if (visible()) this.options.capabilities?.(value); },
       displays: value => {
         entry.displays = { ...entry.displays, ...value };
         entry.settings = { ...entry.settings, displayId: value.displayId };
+        entry.external?.events.displays?.(value);
         if (visible()) this.options.displays?.(value);
       },
       connected: () => { entry.connected = true; if (visible()) this.options.connected?.(); },
       failed: message => {
-        entry.failure = message;
+        entry.failure = message; entry.external?.close();
         if (visible() && !this.switching) this.options.failed?.(message);
         if (!visible()) { this.sessions.delete(entry); void entry.receiver.stop(); }
       },
@@ -121,9 +166,9 @@ export class DesktopDisplaySession {
   }
 
   private select(entry: DisplaySession) {
-    this.selected?.receiver.mute(true);
+    if (!this.selected?.external) this.selected?.receiver.mute(true);
     this.selected = entry;
-    entry.receiver.mute(this.muted);
+    entry.receiver.mute(entry.external?.muted ?? this.muted);
     this.options.stream(entry.stream);
     this.options.status(entry.status);
     this.options.audio?.(entry.audio);
@@ -154,18 +199,21 @@ export class DesktopDisplaySession {
   private async switchDisplay(previous: DisplaySession, next: DesktopSettings) {
     this.options.status('正在切换显示器…');
     if (!previous.capabilities.displaySessions) {
+      previous.external?.close();
       await previous.receiver.stop(); this.sessions.delete(previous);
       if (!this.stopped) await this.open(next);
       return;
     }
     let target: DisplaySession | undefined;
     try {
-      await previous.receiver.settings(this.captureSettings(previous.settings, true));
+      if (!previous.external) await previous.receiver.settings(this.captureSettings(previous.settings, true));
       if (this.stopped) return;
       target = [...this.sessions].find(entry =>
         entry.displays.displayId === next.displayId && !entry.failure && !entry.receiver.closed);
       if (target) {
-        await target.receiver.settings(this.captureSettings(next)); target.settings = next;
+        if (!target.external) {
+          await target.receiver.settings(this.captureSettings(next)); target.settings = next;
+        }
       } else {
         target = this.create(next);
         await target.receiver.start({ ...this.captureSettings(next), retainedSession: previous.receiver.sessionId });
@@ -176,17 +224,22 @@ export class DesktopDisplaySession {
     } catch (error) {
       if (target) { this.sessions.delete(target); await target.receiver.stop(); }
       if (!this.stopped) {
-        await previous.receiver.settings(this.captureSettings(previous.settings));
+        if (!previous.external) await previous.receiver.settings(this.captureSettings(previous.settings));
         this.select(previous);
       }
       throw error;
     }
   }
 
-  async privacy(enabled: boolean) {
+  async privacy(enabled: boolean, target = this.selected) {
     // Physical displays can disappear during privacy setup; release their captures before changing topology.
-    await this.closeBackground();
-    return this.selected?.receiver.privacy(enabled);
+    return this.enqueue(async () => {
+      if (!target || !this.sessions.has(target)) return;
+      for (const entry of this.sessions) entry.external?.close();
+      if (this.selected !== target) this.select(target);
+      await this.closeBackground();
+      await target.receiver.privacy(enabled);
+    });
   }
   async resolution(size: DesktopResolution) {
     if (!this.selected || this.stopped) throw new Error('桌面连接已结束。');
@@ -199,6 +252,7 @@ export class DesktopDisplaySession {
   }
   stop() {
     this.stopped = true;
+    for (const entry of this.sessions) entry.external?.close();
     this.closing ??= Promise.all([...this.sessions].map(entry => entry.receiver.stop())).then(() => {
       this.sessions.clear(); this.selected = undefined;
     });

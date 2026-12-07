@@ -1,15 +1,15 @@
 import type { MutableRefObject } from 'react';
-import type { DesktopDisplaySession } from './displaySession';
+import type { DisplayController } from './windowSession';
 
 export interface DisplayAction {
   allowed: boolean;
-  receiver: MutableRefObject<DesktopDisplaySession | undefined>;
+  receiver: MutableRefObject<DisplayController | undefined>;
   updating: MutableRefObject<boolean>;
   saving: (value: boolean) => void;
   status: (value: string) => void;
   release: () => void;
   message: string;
-  run: (receiver: DesktopDisplaySession) => Promise<unknown>;
+  run: (receiver: DisplayController) => Promise<unknown>;
 }
 
 /** One display transaction owns input release and UI feedback until its receiver changes. */
@@ -22,8 +22,12 @@ export async function changeDesktopDisplay(action: DisplayAction) {
     if (action.receiver.current === current) action.status('');
   } catch (error) {
     if (action.receiver.current === current) {
-      action.status(typeof error === 'string' ? error
-        : error instanceof Error ? error.message : '显示设置未能保存，请重试。');
+      action.status(displaySettingsError(error));
     }
   } finally { action.updating.current = false; action.saving(false); }
+}
+
+export function displaySettingsError(error: unknown) {
+  if (typeof error === 'string') return error;
+  return error instanceof Error ? error.message : 'client.remoteDesktop.unableToSaveDisplaySettingsPleaseTryAgain';
 }

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { windowSession, type DisplayController, type WindowCapture } from './windowSession';
+import type { ReceiverOptions } from './receiver';
 import { DesktopDisplaySession } from './displaySession';
 import { DesktopPointer } from './input';
 import { DesktopRecovery, DESKTOP_OFFLINE_STATUS } from './recovery';
 import { DesktopDirectRetry } from './directRetry';
-import { changeDesktopDisplay } from './displayActions';
+import { changeDesktopDisplay, displaySettingsError } from './displayActions';
 import { waitingForDesktopPermission } from './permissionWait';
 import { sessionClipboard } from './sessionClipboard';
 import { useDesktopSecurity } from './useDesktopSecurity';
@@ -16,13 +18,15 @@ interface Options {
   client: DesktopClient;
   active: boolean;
   background?: boolean;
+  capture?: WindowCapture;
   connected?: boolean;
   createPeer: (configuration: RTCConfiguration) => RTCPeerConnection;
 }
-export function useDesktopSession({ client, active, background = false, connected = true, createPeer }: Options) {
+export function useDesktopSession({ client, active, background = false, connected = true, createPeer, capture }: Options) {
   const available = useRef(connected); available.current = connected;
   const takeover = useDesktopTakeover(client, active);
-  const receiver = useRef<DesktopDisplaySession>();
+  const receiver = useRef<DisplayController>();
+  const owner = useRef<DesktopDisplaySession>();
   const privacyRestore = useRef({ failed: false });
   const security = useDesktopSecurity(receiver, active);
   const settingsRef = useRef(DEFAULT_SETTINGS);
@@ -37,8 +41,8 @@ export function useDesktopSession({ client, active, background = false, connecte
   const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [privacyScreen, setPrivacyScreen] = useState(false);
-  const [muted, setMuted] = useState(false);
-  const mutedRef = useRef(false);
+  const [muted, setMuted] = useState(capture?.initiallyMuted ?? false);
+  const mutedRef = useRef(capture?.initiallyMuted ?? false);
   const [hasAudio, setHasAudio] = useState(false);
   const [capabilities, setCapabilities] = useState<DesktopCapabilities>({});
   const pointer = useMemo(() => new DesktopPointer(input => receiver.current?.input(input)), []);
@@ -61,8 +65,8 @@ export function useDesktopSession({ client, active, background = false, connecte
     setResolutions([]);
     security.receive();
     if (!active) return;
-    if (!available.current) { recovery.current?.failed(DESKTOP_OFFLINE_STATUS); return; }
-    const session = new DesktopDisplaySession({ client: takeover.client,
+    if (!capture && !available.current) { recovery.current?.failed(DESKTOP_OFFLINE_STATUS); return; }
+    const events: ReceiverOptions = { client: takeover.client,
       createPeer, directRetry, stream: setStream, status: setStatus,
       connected: () => recovery.current?.connected(),
       failed: message => {
@@ -75,25 +79,31 @@ export function useDesktopSession({ client, active, background = false, connecte
       stats: setStats, audio: setHasAudio, capabilities: setCapabilities, displays: value => {
         if (value.security) security.receive(value.security);
         setPrivacyScreen(value.privacyScreen === true);
-        setDisplays(value.displays ?? []);
+        setDisplays((value.displays ?? []).filter(display => !capture || display.id === value.displayId));
         setResolutions(value.resolutions ?? []);
-        settingsRef.current = { ...settingsRef.current, displayId: value.displayId };
+        settingsRef.current = { ...(receiver.current?.preferredSettings ?? settingsRef.current), displayId: value.displayId };
         setSettings(settingsRef.current);
-      } }, privacyRestore.current);
+      } };
+    const session = capture ? windowSession(capture, events) : new DesktopDisplaySession(events, privacyRestore.current);
+    owner.current = session instanceof DesktopDisplaySession ? session : undefined;
     session.mute(mutedRef.current);
     receiver.current = session;
-    void closing.current.then(() => { if (receiver.current === session) return session.start(settingsRef.current); });
+    void closing.current.then(async () => {
+      if (receiver.current !== session) return;
+      try { await session.start(settingsRef.current); }
+      catch (error) { if (receiver.current === session) events.status(displaySettingsError(error)); }
+    });
     return () => {
-      pointer.release(); receiver.current = undefined; pointer.dispose(); closing.current = session.stop();
+      owner.current = undefined; pointer.release(); receiver.current = undefined; pointer.dispose();
+      closing.current = session.stop();
     };
-  }, [client, active, createPeer, pointer, attempt, directRetry]);
+  }, [client, active, createPeer, pointer, attempt, directRetry, capture]);
 
   useEffect(() => {
     const session = receiver.current;
     if (!connected) return;
     void session?.setBackground(background).catch(error => {
-      if (receiver.current === session) setStatus(typeof error === 'string' ? error
-        : error instanceof Error ? error.message : 'client.remoteDesktop.unableToSaveDisplaySettingsPleaseTryAgain');
+      if (receiver.current === session) setStatus(displaySettingsError(error));
     });
   }, [background, connected, client, active, createPeer, attempt]);
 
@@ -109,7 +119,7 @@ export function useDesktopSession({ client, active, background = false, connecte
       }
       await current.settings(next);
       if (receiver.current !== current) return;
-      settingsRef.current = { ...next, displayId: current.displayId ?? next.displayId };
+      settingsRef.current = { ...(current.preferredSettings ?? next), displayId: current.displayId ?? next.displayId };
       setSettings(settingsRef.current);
     } catch (error) { setStatus(error instanceof Error ? error.message : '显示设置未能保存，请重试。'); }
     finally { updating.current = false; setSaving(false); }
@@ -132,7 +142,7 @@ export function useDesktopSession({ client, active, background = false, connecte
     recovery.current = new DesktopRecovery(() => setAttempt(value => value + 1), setStatus, client.permissionStatus);
     setAttempt(value => value + 1);
   };
-  return { stream, status, stats, settings, displays, update, saving, pointer, muted, mute, hasAudio, clipboard, capabilities,
+  return { owner, stream, status, stats, settings, displays, update, saving, pointer, muted, mute, hasAudio, clipboard, capabilities,
     takeover: { pending: takeover.pending,
       confirm: () => { if (active && available.current && takeover.confirm()) retry(); },
       cancel: () => { takeover.cancel(); setStatus('client.remoteDesktop.connectionCancelled'); } },
