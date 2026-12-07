@@ -69,7 +69,8 @@ class BrowserDataModule(context: ReactApplicationContext) : ReactContextBaseJava
   private fun mappingProfiles(): List<Profile> {
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return emptyList()
     val profiles = ProfileStore.getInstance()
-    return profiles.allProfileNames.filter { it.startsWith("mapping-") }.mapNotNull { profiles.getProfile(it) }
+    return profiles.allProfileNames.filter { it.startsWith("mapping-") || it.startsWith("remoteai-profile-") }
+      .mapNotNull { profiles.getProfile(it) }
   }
 
   private fun clearCache(profiles: List<Profile>) {

@@ -64,7 +64,7 @@ vi.mock('../../browser/BrowserPortMappings', () => ({ BrowserPortMappings: 'Mapp
 vi.mock('../../browser/BrowserSearchEngines', () => ({ BrowserSearchEngines: 'SearchEngines' }));
 vi.mock('../../browser/BrowserAgentPicker', () => ({ BrowserAgentPicker: 'AgentPicker' }));
 vi.mock('../../browser/BrowserAgentContext', () => ({ useBrowserAgents: () => ({
-  selected: 'test', profiles: [{ id: 'test', mobile: 'Mobile/1', desktop: 'Desktop/1' }],
+  selected: 'test', network: { ready: true, failed: false }, profiles: [{ id: 'test', mobile: 'Mobile/1', desktop: 'Desktop/1' }],
 }) }));
 vi.mock('../../browser/BrowserHistory', () => ({ BrowserHistory: 'History' }));
 vi.mock('../../browser/BrowserPasswords', () => ({ BrowserPasswords: 'Passwords', NativePasswordCapture: 'Capture' }));

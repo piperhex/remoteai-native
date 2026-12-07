@@ -18,6 +18,7 @@ import type { RemoteDevice } from '../src/types';
 import { NativeBrowserProvider } from '../src/browser/NativeBrowserProvider';
 import { useNativeBrowser } from '../src/browser/context';
 import { t } from '../src/i18n';
+import { activateSession, beginLogin, clearSession } from '../src/api/sessionStore';
 import { bookmarkFixture, updatePcBookmark } from './BrowserBookmarksFixture';
 
 setInterfaceLanguage('zh');
@@ -57,13 +58,19 @@ function PortMappingFixture() {
   const color = useThemeColor();
   const [fonts] = useFonts(Ionicons.font);
   const [page, setPage] = useState('discover');
+  const [session, setSession] = useState<import('../src/types').AuthSession>();
+  const login = async () => {
+    const next = { baseUrl: 'http://127.0.0.1:18467', email: 'fixture@example.test',
+      accessToken: 'fixture-member', refreshToken: 'fixture-refresh' };
+    await activateSession(next, beginLogin()); setSession(next);
+  };
   useEffect(() => {
     const listener = BackHandler.addEventListener('hardwareBackPress', () => { setPage('discover'); return true; });
     return () => listener.remove();
   }, []);
   return <SafeAreaProvider>
     <DeviceMappingProvider registry={fixture.registry} deviceIds={devices.map(device => device.deviceId)}>
-    <NativeBrowserProvider scope="browser-fixture" baseUrl="http://127.0.0.1:18467"
+    <NativeBrowserProvider scope="browser-fixture" baseUrl="http://127.0.0.1:18467" session={session}
       channel={bookmarkFixture} devices={devices}
       footer={<BrowserFixtureFooter />}>
     <SafeAreaView style={{ flex: 1, backgroundColor: color('#f8fafc', 'canvas') }}>
@@ -73,6 +80,8 @@ function PortMappingFixture() {
         : <DiscoveryPage onOpen={setPage} />)}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, padding: 8 }}>
         <BrowserFixtureEntry />
+        <Pressable onPress={session ? () => { void clearSession(); setSession(undefined); } : login}>
+          <Text style={textMetrics(14, 22)}>{session ? 'Sign out fixture' : 'Sign in fixture'}</Text></Pressable>
         <Pressable onPress={updatePcBookmark}><Text style={textMetrics(14, 22)}>PC update</Text></Pressable>
         <Pressable onPress={() => fixture.controls.forEach(control => control.ready(false))}>
           <Text style={textMetrics(14, 22)}>Disconnect fixture</Text></Pressable>

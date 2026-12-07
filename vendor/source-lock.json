@@ -1,11 +1,11 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "afa0d70f2d650962c0933491166f4e3730e033d2",
+  "revision": "70bc6bdfd5419b0daf4cae69da31ea4069b51ff6",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "82d4f0610eeb925b4f08a7b203c8a4f87d88ba1e"
+    "revision": "b77be6a8f1309973bca9c210e39faa9099705b91"
   },
-  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.76/remoteai-i18n-0.1.76.tgz",
+  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.77/remoteai-i18n-0.1.77.tgz",
   "files": {
     "shared/browser/references/page.js": "5e739c89ff0a661137e7ad5b685bd17efe5dd7cf55e6aa4eca7016296082a67c",
     "shared/browser/references/keyboard.js": "4ab56ee06494f0f14eed2e19ad42ed6de75fdecf1bd774207735dc2617041b45",

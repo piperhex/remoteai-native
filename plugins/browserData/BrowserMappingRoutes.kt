@@ -10,31 +10,56 @@ class BrowserMappingRoutes(context: ReactApplicationContext) : ReactContextBaseJ
   override fun getConstants(): Map<String, Any> = mapOf("supported" to
     WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE_REVERSE_BYPASS))
   companion object { private var activeOwner: BrowserMappingRoutes? = null }
+  private var mapped: ProxyConfig? = null
+  private var endpoint: String? = null
+
+  private fun apply(config: ProxyConfig?, promise: Promise) {
+    if (config == null && activeOwner !== this) { promise.resolve(null); return }
+    val proxy = ProxyController.getInstance()
+    val executor = java.util.concurrent.Executor { it.run() }
+    if (config == null) {
+      activeOwner = null
+      proxy.clearProxyOverride(executor) { promise.resolve(null) }
+    } else {
+      activeOwner = this
+      proxy.setProxyOverride(config, executor) { promise.resolve(null) }
+    }
+  }
+
+  @ReactMethod
+  fun profileProxy(value: String?, promise: Promise) {
+    UiThreadUtil.runOnUiThread {
+      try {
+        if (value != null && mapped != null) throw IllegalStateException("Active browser mappings")
+        val config = value?.let {
+          val endpoint = java.net.URI(it)
+          require(endpoint.scheme in listOf("http", "socks5") && endpoint.host != null &&
+            endpoint.port in 1..65535 && endpoint.userInfo == null && endpoint.path.isNullOrEmpty())
+          ProxyConfig.Builder().addProxyRule(it.replaceFirst("socks5://", "socks://")).build()
+        }
+        apply(config ?: mapped, promise)
+        endpoint = value
+      } catch (error: Exception) { promise.reject("browser-profile", error) }
+    }
+  }
 
   @ReactMethod
   fun configure(port: Int, routes: ReadableArray, promise: Promise) {
     UiThreadUtil.runOnUiThread {
       try {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE_REVERSE_BYPASS)) {
-          if (routes.size() == 0) promise.resolve(null) else promise.reject("unsupported", "WebView update required")
-          return@runOnUiThread
+        if (routes.size() == 0 && mapped == null) { promise.resolve(null); return@runOnUiThread }
+        if (endpoint != null) throw IllegalStateException("Active browser proxy")
+        val config = if (routes.size() == 0) null else {
+          require(port in 1..65535)
+          val builder = ProxyConfig.Builder().addProxyRule("socks://127.0.0.1:$port").setReverseBypassEnabled(true)
+          for (index in 0 until routes.size()) {
+            val route = requireNotNull(routes.getMap(index))
+            builder.addBypassRule("${route.getString("domain")}:${route.getInt("port")}")
+          }
+          builder.build()
         }
-        val proxy = ProxyController.getInstance()
-        val executor = java.util.concurrent.Executor { it.run() }
-        if (routes.size() == 0) {
-          if (activeOwner !== this) { promise.resolve(null); return@runOnUiThread }
-          activeOwner = null
-          proxy.clearProxyOverride(executor) { promise.resolve(null) }
-          return@runOnUiThread
-        }
-        require(port in 1..65535)
-        val config = ProxyConfig.Builder().addProxyRule("socks://127.0.0.1:$port").setReverseBypassEnabled(true)
-        for (index in 0 until routes.size()) {
-          val route = requireNotNull(routes.getMap(index))
-          config.addBypassRule("${route.getString("domain")}:${route.getInt("port")}")
-        }
-        proxy.setProxyOverride(config.build(), executor) { promise.resolve(null) }
-        activeOwner = this
+        apply(config, promise)
+        mapped = config
       } catch (error: Exception) { promise.reject("browser-mappings", error) }
     }
   }

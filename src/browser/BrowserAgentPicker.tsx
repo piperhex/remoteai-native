@@ -17,7 +17,8 @@ export function BrowserAgentPicker({ close }: { close: () => void }) {
   const styles = useBrowserListStyles();
   useEffect(() => { void agents.refresh(); }, [agents.refresh]);
   const title = text('market.browserAgentProfile');
-  const choices = [{ id: 'system', name: text('market.browserAgentSystem') }, { id: 'chrome', name: 'Chrome' },
+  const choices = [{ id: 'system', name: text('market.browserAgentSystem') },
+    { id: 'chrome', name: text('market.browserAgentChrome') },
     ...agents.profiles];
   return <BottomSheet visible title={title} onClose={close} maxWidth={400} fullWidthContent>
     <IndicatorScrollView label={title} thumbColor={color('#838892', 'muted')}>

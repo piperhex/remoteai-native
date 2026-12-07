@@ -32,6 +32,7 @@ import { BrowserAgentPicker } from '../../browser/BrowserAgentPicker';
 import { useBrowserNavigationGestures } from '../../browser/useBrowserNavigationGestures';
 import { useBrowserSafeAreaEdges } from '../../browser/context';
 import { useBrowserSiteMode } from '../../browser/useBrowserSiteMode';
+import { useManagedBrowserPage } from '../../browser/managedBrowserPage';
 import type { NativeBrowserResource } from '../../browser/browserTabs';
 import { BrowserFullscreenExit } from '../../browser/BrowserFullscreenExit';
 import { BrowserHistory } from '../../browser/BrowserHistory';
@@ -72,7 +73,9 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
   const mappings = useDeviceMappings();
   const [failure, setFailure] = useState<Parameters<NonNullable<WebViewProps['onError']>>[0]['nativeEvent']>();
   const site = useBrowserSiteMode(desktop, browser.webview, visible && !suspended);
-  const records = useNativeBrowserRecords(browser.webview, visible && !suspended, incognito);
+  const managed = useManagedBrowserPage(site.profile, { scope: trustScope, private: incognito,
+    certificate: certificate.policy, source: browser.source, currentUrl: browser.currentUrl });
+  const records = useNativeBrowserRecords(browser.webview, visible && !suspended, managed.temporary);
   const downloads = useRef<PageDownloads | undefined>(undefined);
   downloads.current ??= new PageDownloads();
   const downloadScript = pageDownloads ? PAGE_DOWNLOAD_SCRIPT : '';
@@ -170,17 +173,18 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
       <BrowserMousePanel page={page} cancelOnLoad={cancelPageMouse} enabled={mouseEnabled}
         active={visible && !obscured} home={browser.homeVisible}>
       <View style={[StyleSheet.absoluteFill, (browser.resourceVisible || browser.homeVisible) && { display: 'none' }]}>
-      {!suspended && !!browser.source.uri && <WebView<{ mappingCertificatePolicy?: string }>
-        key={certificate.policy} ref={browser.webview}
+      {site.failed && <Text accessibilityRole="alert" style={browserStyles.message}>{labels('market.browserFailed')}</Text>}
+      {!suspended && site.ready && !!browser.source.uri && <WebView<{ mappingCertificatePolicy?: string; managedBrowserStore?: string }>
+        key={managed.key} managedBrowserStore={managed.store} ref={browser.webview}
         mappingCertificatePolicy={certificate.policy}
-        source={browser.source} style={styles.fill}
+        source={managed.source} style={styles.fill}
         userAgent={site.userAgent} contentMode="mobile"
         importantForAccessibility={failure || certificate.current ? 'no-hide-descendants' : 'auto'}
         accessibilityElementsHidden={!!(failure || certificate.current)}
-        incognito={incognito} cacheEnabled={!incognito} domStorageEnabled
+        incognito={managed.temporary && !managed.store} cacheEnabled={!managed.temporary} domStorageEnabled
         originWhitelist={incognito ? ['*'] : ['http://*', 'https://*']} allowFileAccess={false}
         allowFileAccessFromFileURLs={false} allowUniversalAccessFromFileURLs={false}
-        sharedCookiesEnabled={!incognito} thirdPartyCookiesEnabled={false}
+        sharedCookiesEnabled={!managed.temporary && !managed.store} thirdPartyCookiesEnabled={false}
         javaScriptCanOpenWindowsAutomatically={false} setSupportMultipleWindows={!!openChildTab && incognito}
         onOpenWindow={incognito && openChildTab ? event => {
           const url = event.nativeEvent.targetUrl;
@@ -210,11 +214,11 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
         onFileDownload={onDownload && (event => {
           activity.reset();
           const request: BrowserDownloadRequest = event.nativeEvent;
-          if (pageDownloads && (incognito || isPageDownloadUrl(request.downloadUrl))) {
+          if (pageDownloads && (managed.store || managed.temporary || isPageDownloadUrl(request.downloadUrl))) {
             // The ordinary download manager shares the device cookie jar. Read private downloads in their WebView.
-            const args = JSON.stringify([request.downloadUrl, request.downloadName ?? '', incognito]);
+            const args = JSON.stringify([request.downloadUrl, request.downloadName ?? '', Boolean(managed.store || managed.temporary)]);
             browser.webview.current?.injectJavaScript(`window.__remoteAiPageDownload?.start(...${args}); true;`);
-          } else if (!incognito) onDownload(request);
+          } else if (!managed.temporary && !managed.store) onDownload(request);
         })}
         onLoadStart={() => { cancelPageMouse.current?.(); activity.onLoadStart(); }}
         onLoad={() => setFailure(undefined)} onLoadEnd={activity.onLoadEnd}
@@ -225,7 +229,9 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
           browser.onNavigationStateChange(state);
           records.navigate(state);
         }}
-        renderError={(_domain, code) => code === -27842
+        renderError={(_domain, code) => code === -27843
+          ? <Text accessibilityRole="alert" style={browserStyles.message}>{labels('market.browserFailed')}</Text>
+          : code === -27842
           ? <Text accessibilityRole="alert" style={browserStyles.message}>
             {labels('market.browserIncognitoUnavailable')}</Text>
           : certificate.current ? <MappingCertificateWarning key={certificate.current.fingerprint}

@@ -12,6 +12,7 @@ import { NativeBrowserContext } from './context';
 import type { BrowserDevice } from './browserMappings';
 import { useNativeBrowserTabs } from './useNativeBrowserTabs';
 import { BrowserAgentProvider, useBrowserAgents } from './BrowserAgentContext';
+import type { AuthSession } from '../types';
 import { useBrowserSiteData } from './useBrowserSiteData';
 import { useBrowserCloseShortcut } from './useBrowserNavigationGestures';
 import { BrowserTabManager } from './BrowserTabManager';
@@ -32,14 +33,15 @@ const bookmarkStorage = {
 
 /** Tab metadata outlives evicted WebViews so older pages can reopen at their last address. */
 interface BrowserProviderProps {
-  scope: string; baseUrl?: string; channel?: BookmarkChannel; children: ReactNode; devices?: readonly BrowserDevice[];
+  scope: string; baseUrl?: string; session?: AuthSession; channel?: BookmarkChannel;
+  children: ReactNode; devices?: readonly BrowserDevice[];
   footer?: ReactNode; active?: boolean; onActiveChange?: (active: boolean) => void;
   onReferenced?: () => void;
   openDownloads?: () => void;
 }
 
 export function NativeBrowserProvider(props: BrowserProviderProps) {
-  return <BrowserAgentProvider baseUrl={props.baseUrl}>
+  return <BrowserAgentProvider baseUrl={props.baseUrl} session={props.session}>
     <ImageAnnotationsProvider><BrowserProviderContents {...props} /></ImageAnnotationsProvider>
   </BrowserAgentProvider>;
 }

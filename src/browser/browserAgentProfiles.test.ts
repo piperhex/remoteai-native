@@ -12,60 +12,66 @@ function storage() {
 const reply = (profiles: unknown) => new Response(JSON.stringify({ profiles }));
 afterEach(() => vi.unstubAllGlobals());
 
-it('restores the saved pair before navigation, isolates servers and keeps cached pairs offline', async () => {
-  const disk = storage();
-  const store = new BrowserAgentProfiles(base, disk);
-  const fetch = vi.fn().mockResolvedValueOnce(reply([profile])).mockRejectedValueOnce(new Error());
-  vi.stubGlobal('fetch', fetch);
-  await store.refresh();
-  store.select(profile.id);
-  const restored = new BrowserAgentProfiles(base + '/', disk);
-  expect(restored.snapshot().selected).toBe(profile.id);
-  expect(new BrowserAgentProfiles(base + '/other', disk).snapshot().profiles).toEqual([]);
-  await restored.refresh();
-  expect(restored.snapshot()).toMatchObject({ selected: profile.id, offline: true });
-  restored.select('chrome'); restored.select(profile.id);
-  expect(restored.snapshot().selected).toBe(profile.id);
-});
+const account = (owner: string, read = vi.fn<() => Promise<Response>>()) => ({ owner, read, current: () => true });
 
-it('handles edited and deleted active profiles and rejects incomplete or duplicate pairs', async () => {
-  const store = new BrowserAgentProfiles(base, storage());
-  const fetch = vi.fn();
-  vi.stubGlobal('fetch', fetch);
-  const refresh = async (profiles: unknown) => { fetch.mockResolvedValueOnce(reply(profiles)); await store.refresh(); };
-  await refresh([profile]); store.select(profile.id);
-  await refresh([{ ...profile, mobile: 'Mobile/2' }]);
-  for (const invalid of [[{ ...profile, desktop: '' }], [profile, profile], [{ ...profile, mobile: 'A\r\nB' }]]) {
-    await refresh(invalid);
-    expect(store.snapshot()).toMatchObject({ offline: true, selected: profile.id, profiles: [{ mobile: 'Mobile/2' }] });
-  }
-  await refresh([]);
-  expect(store.snapshot()).toMatchObject({ selected: 'system', offline: false });
-});
-
-it('uses WebView defaults for new and legacy implicit preferences and remembers subsequent explicit choices', async () => {
+it('ignores named public caches and never requests managed profiles while signed out', async () => {
   const disk = storage();
-  const key = 'remoteai.browser.agents.v1:' + base;
-  expect(new BrowserAgentProfiles(base, disk).snapshot().selected).toBe('system');
-  for (const selected of ['chrome', 'unknown', 'system', profile.id]) {
-    disk.setItemSync(key, JSON.stringify({ selected, profiles: [profile] }));
-    expect(new BrowserAgentProfiles(base, disk).snapshot().selected).toBe(selected === profile.id ? profile.id : 'system');
-  }
+  disk.setItemSync('remoteai.browser.agents.v1:' + base, JSON.stringify({ version: 1, selected: profile.id, profiles: [profile] }));
+  const fetch = vi.fn(); vi.stubGlobal('fetch', fetch);
   const store = new BrowserAgentProfiles(base, disk);
+  await store.refresh(); store.select(profile.id);
+  expect(store.snapshot()).toMatchObject({ selected: 'system', profiles: [] });
+  expect(fetch).not.toHaveBeenCalled();
   store.select('chrome');
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply([])));
-  await store.refresh();
   expect(new BrowserAgentProfiles(base, disk).snapshot().selected).toBe('chrome');
 });
 
-it('reads the current selection when a pending refresh completes', async () => {
-  const store = new BrowserAgentProfiles(base, storage());
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(reply([profile])));
-  const request = store.refresh();
-  expect(store.refresh()).toBe(request);
-  store.select('system');
-  await request;
-  expect(store.snapshot().selected).toBe('system');
+it('restores a managed preference only after that account obtains a new authorized catalog', async () => {
+  const disk = storage();
+  const user = account('alice');
+  user.read.mockResolvedValueOnce(reply([profile])).mockResolvedValueOnce(reply([profile]));
+  const store = new BrowserAgentProfiles(base, disk, user);
+  await store.refresh(); store.select(profile.id);
+  const restored = new BrowserAgentProfiles(base, disk, user);
+  expect(restored.snapshot()).toMatchObject({ profiles: [], awaitingProfile: true });
+  await restored.refresh();
+  expect(restored.snapshot().selected).toBe(profile.id);
+  expect(new BrowserAgentProfiles(base, disk, account('bob')).snapshot().awaitingProfile).toBe(false);
+  const other = new BrowserAgentProfiles(base + '/other', disk, user);
+  expect(other.snapshot()).toMatchObject({ profiles: [], selected: 'system' });
+});
+
+it('drops late results after logout, including responses from the previous login of the same account', async () => {
+  const user = account('alice'); let send!: (r: Response) => void;
+  user.read.mockReturnValue(new Promise(resolve => { send = resolve; }));
+  const store = new BrowserAgentProfiles(base, storage(), user);
+  const pending = store.refresh();
+  expect(store.refresh()).toBe(pending);
+  store.revoke(); send(reply([profile])); await pending;
+  expect(store.snapshot()).toMatchObject({ profiles: [], selected: 'system' });
+});
+
+it('keeps a live authorized catalog on a network failure and removes it on denial or deletion', async () => {
+  const user = account('alice');
+  const store = new BrowserAgentProfiles(base, storage(), user);
+  user.read.mockResolvedValueOnce(reply([profile])).mockRejectedValueOnce(new Error())
+    .mockResolvedValueOnce(reply([profile, profile])).mockResolvedValueOnce(new Response(null, { status: 403 }))
+    .mockResolvedValueOnce(reply([]));
+  await store.refresh(); store.select(profile.id); await store.refresh();
+  expect(store.snapshot()).toMatchObject({ selected: profile.id, offline: true });
+  await store.refresh(); expect(store.snapshot().profiles).toHaveLength(1);
+  await store.refresh(); expect(store.snapshot()).toMatchObject({ profiles: [], selected: 'system', offline: false });
+  await store.refresh(); expect(store.snapshot().selected).toBe('system');
+});
+
+it('rejects malformed device metrics before they reach the page', async () => {
+  const user = account('alice');
+  const store = new BrowserAgentProfiles(base, storage(), user);
+  user.read.mockResolvedValueOnce(reply([{ ...profile, environment: { mobile: {
+    viewport: { width: '390', height: 844 },
+  } } }]));
+  await store.refresh();
+  expect(store.snapshot()).toMatchObject({ profiles: [], selected: 'system', offline: true });
 });
 
 it('uses the exact selected mobile and desktop headers, including on iPad', () => {

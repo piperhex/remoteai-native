@@ -33,15 +33,15 @@ export function desktopUserAgent(userAgent: string) {
     .replace(/\sMobile(?:\/[^\s]+)?/g, '').replace(/\sVersion\/[^\s]+/g, '');
 }
 
-export function desktopViewportScript(screenWidth: number) {
-  const scale = Math.min(1, screenWidth / DESKTOP_SITE_WIDTH);
+export function desktopViewportScript(screenWidth: number, viewportWidth = DESKTOP_SITE_WIDTH, viewportHeight?: number) {
+  const scale = Math.min(1, screenWidth / viewportWidth);
   return `(function () {
   function update() {
     if (!document.head) return;
     var viewport = document.querySelector('meta[name="viewport"]');
     if (!viewport) { viewport = document.createElement('meta'); viewport.name = 'viewport';
       document.head.appendChild(viewport); }
-    var content = 'width=${DESKTOP_SITE_WIDTH},initial-scale=${scale}';
+    var content = 'width=${viewportWidth}${viewportHeight ? ',height=' + viewportHeight : ''},initial-scale=${scale}';
     // Android preserves the old zoom on reload; constrain it for layout, then restore pinch zoom.
     var fitting = content + ',minimum-scale=${scale},maximum-scale=${scale}';
     viewport.content = fitting;

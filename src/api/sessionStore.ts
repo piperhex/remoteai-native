@@ -14,6 +14,12 @@ function queueWrite(write: () => Promise<void>) {
   return pending;
 }
 
+const listeners = new Set<() => void>();
+export function onSessionChange(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+export function isCurrentSession(session: AuthSession) { return currentSession === session; }
 export function sessionEpoch() { return epoch; }
 
 export function assertSessionEpoch(expected: number) {
@@ -55,6 +61,7 @@ export async function activateSession(session: AuthSession, expected: number) {
   assertSessionEpoch(expected);
   currentSession = session;
   epoch += 1;
+  listeners.forEach(listener => listener());
   await persistSession(session);
 }
 
@@ -67,5 +74,6 @@ export function beginLogin() {
 export function clearSession() {
   currentSession = null;
   epoch += 1;
+  listeners.forEach(listener => listener());
   return queueWrite(() => SecureStore.deleteItemAsync(SESSION_KEY)).catch(() => undefined);
 }
