@@ -1,5 +1,6 @@
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import type { DownloadTask } from './types';
+import { DeviceNetworkError, downloadRequest } from './networkRetry';
 
 export interface BrowserDownloadRequest {
   downloadUrl: string;
@@ -52,14 +53,15 @@ export async function transferBrowserDownload({ task, directory, signal, update 
   const cancel = () => { cancelled = new Promise(resolve => { transfer.cancel(() => resolve()); }); };
   signal.addEventListener('abort', cancel, { once: true });
   try {
-    const result = await transfer.progress({ interval: 300 }, (received, size) => {
+    const result = await downloadRequest(() => transfer.progress({ interval: 300 }, (received, size) => {
       if (signal.aborted) return;
       task.received = Number(received);
       task.size = Math.max(0, Number(size) || 0);
       task.bytesPerSecond = task.received * 1000 / Math.max(1, Date.now() - started);
       update();
-    });
+    }));
     const { status, headers: responseHeaders } = result.info();
+    if (status === 408 || status === 429 || status >= 500) throw new DeviceNetworkError(FAILURE);
     const contentType = Object.entries(responseHeaders).find(([key]) => key.toLowerCase() === 'content-type')?.[1];
     const mimeType = typeof contentType === 'string' ? contentType.split(';')[0].toLowerCase() : undefined;
     if (signal.aborted || status < 200 || status >= 300 || status === 206

@@ -56,6 +56,7 @@ export interface DownloadRequest {
   epoch?: string; manifestId?: string; block?: number; granted?: number; requestNumber?: number;
 }
 export interface DownloadNative {
+  setRetrySettings?: (maxRetries: number, intervalSeconds: number) => Promise<void>;
   preparationProgress?: (requestId: string, progress: string) => Promise<void>;
   bulkBinaryAvailable?: boolean;
   manifestPage?: (id: string, page: string) => Promise<void>;

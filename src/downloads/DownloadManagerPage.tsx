@@ -8,6 +8,7 @@ import { DownloadBrowser } from './DownloadBrowser';
 import { DownloadCard } from './DownloadCard';
 import { DownloadEmptyState } from './DownloadEmptyState';
 import { DownloadPageHeader } from './DownloadPageHeader';
+import { DownloadRetrySettings } from './DownloadRetrySettings';
 import { DownloadSources } from './DownloadSources';
 import { useDownloadTasks } from './useDownloadTasks';
 import { useStyles } from './styles';
@@ -50,7 +51,7 @@ export function DownloadManagerPage({ session, onBack, fromBrowser, onReference 
   return <View ref={page} collapsable={false} style={styles.page}
     onLayout={({ nativeEvent: { layout: { width, height } } }) => setViewport({ width, height })}>
     <View style={styles.pageContent} importantForAccessibility={menuTask ? 'no-hide-descendants' : 'auto'}>
-      <DownloadPageHeader title={t('client.downloads.downloads')} back={onBack}
+      <DownloadPageHeader title={t('client.downloads.downloads')} back={onBack} action={<DownloadRetrySettings />}
         backLabel={t(fromBrowser ? 'client.mobile.back' : 'client.discovery.back')} />
       <FlatList data={tasks} keyExtractor={task => task.id} style={styles.list}
         onScroll={menuTask ? closeMenu : undefined} scrollEventThrottle={16}

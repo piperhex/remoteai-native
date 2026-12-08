@@ -26,6 +26,8 @@ class DownloadModule(private val context: ReactApplicationContext) : ReactContex
   }
 
   @ReactMethod fun list(promise: Promise) = run(promise) { engine.snapshot() }
+  @ReactMethod fun setRetrySettings(limit: Int, seconds: Int, promise: Promise) =
+    run(promise) { engine.setRetrySettings(limit, seconds); null }
   @ReactMethod fun enqueue(source: String, promise: Promise) = run(promise) { engine.enqueue(JSONObject(source)) }
   @ReactMethod fun previewText(id: String, promise: Promise) = run(promise) { engine.previewText(id) }
   @ReactMethod fun previewUri(id: String, promise: Promise) = run(promise) { engine.previewUri(id) }

@@ -24,6 +24,8 @@ export function DownloadCard({ task, connected, busy, action, share, remove, sel
   const completion = complete ? downloadCompletionDetails(task) : undefined;
   const paused = task.status === 'paused';
   const failed = task.status === 'failed';
+  const attachmentMessage = task.status === 'queued'
+    ? 'client.downloads.workspace.waitingRetry' : 'client.lounge.fileUnavailable';
   const disabled = busy || (!connected && !active && !complete && !task.readyToSave);
   const label = active ? t('client.downloads.pause') : complete ? t('client.portForwarding.open')
     : task.readyToSave ? t('client.downloads.saveAgain') : t('client.downloads.resumeDownload');
@@ -68,7 +70,7 @@ export function DownloadCard({ task, connected, busy, action, share, remove, sel
       <Text style={styles.completionText}>{completion.summary}</Text>
     </ScrollView>}
     {!complete && !!task.message && <Text style={failed ? styles.error : styles.text}>
-      {task.source.attachment ? t('client.lounge.fileUnavailable') : displayError(task.message)}</Text>}
+      {task.source.attachment ? t(attachmentMessage) : displayError(task.message)}</Text>}
     {!connected && !complete && !task.readyToSave && <Text style={styles.text}>
       {t(task.source.attachment ? 'client.lounge.fileUnavailable' : 'client.mobile.connectToThisComputerToContinue')}</Text>}
     <View style={[styles.toolbar, styles.cardActions]}>

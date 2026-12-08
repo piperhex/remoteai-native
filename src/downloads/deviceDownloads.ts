@@ -6,6 +6,9 @@ import type { DownloadClient } from '../../vendor/shared/remote-chat/downloads';
 import type { DownloadSource, DownloadTask } from './types';
 import { browserDownloadTask, transferBrowserDownload, type BrowserDownloadRequest } from './browserDownload';
 import { openBrowserExport, type BrowserExportMetadata } from './browserExport';
+import { DownloadRetry } from '../../vendor/shared/remote-chat/downloadRetry';
+import { deviceRetrySettings } from './retrySettings';
+import { DeviceNetworkError, downloadRequest } from './networkRetry';
 
 const INDEX = 'lounge-downloads:v1';
 const MAX_TASKS = 500;
@@ -23,6 +26,8 @@ export class DeviceDownloads {
   private connections = new Map<string, Connection>();
   private flights = new Map<string, { abort: AbortController; done: Promise<void> }>();
   private pending = new Set<string>();
+  private retries = new DownloadRetry();
+  private retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
   constructor(private readonly changed: (tasks: DownloadTask[]) => void) {}
   initialize = () => this.initialized ??= (async () => {
     if (!await fs.exists(DIRECTORY)) await fs.mkdir(DIRECTORY);
@@ -41,7 +46,11 @@ export class DeviceDownloads {
   bind(owner: string, connection?: Connection) {
     if (connection) this.connections.set(owner, connection); else this.connections.delete(owner);
     if (!connection?.ready) this.tasks.filter(task => !task.website && task.source.owner === owner)
-      .forEach(task => this.flights.get(task.id)?.abort.abort());
+      .forEach(task => {
+        this.flights.get(task.id)?.abort.abort();
+        if (this.retryTimers.has(task.id)) void this.pause(task.id)
+          .catch(() => console.warn('Could not checkpoint disconnected downloads.'));
+      });
     this.schedule();
   }
   async enqueue(source: DownloadSource) {
@@ -81,14 +90,18 @@ export class DeviceDownloads {
     return task.id;
   }
   async pause(id: string) {
+    this.clearRetry(id);
+    const task = this.tasks.find(item => item.id === id);
+    const queued = task?.status === 'queued';
+    if (task && queued) { task.status = 'paused'; task.message = ''; }
     const flight = this.flights.get(id);
     if (flight) { flight.abort.abort(); await flight.done; }
-    const task = this.tasks.find(item => item.id === id);
-    if (task?.status === 'queued') { task.status = 'paused'; await this.persist(); }
+    if (queued) await this.persist();
   }
   async resume(id: string) {
     const task = this.tasks.find(item => item.id === id);
     if (!task || this.flights.has(id) || task.status === 'completed') return;
+    this.clearRetry(id);
     task.status = 'queued'; task.message = ''; await this.persist(); this.schedule();
   }
   async remove(id: string) {
@@ -104,7 +117,7 @@ export class DeviceDownloads {
       if (this.flights.size >= MAX_ACTIVE) return;
       const connection = this.connections.get(task.source.owner);
       if ((!task.website && !connection?.ready) || task.status !== 'queued'
-        || this.flights.has(task.id) || this.pending.has(task.id)) continue;
+        || this.flights.has(task.id) || this.pending.has(task.id) || this.retryTimers.has(task.id)) continue;
       const abort = new AbortController();
       const done = Promise.resolve().then(() => task.website ? this.runBrowser(task, abort.signal)
         : this.runAttachment(task, connection!.client, abort.signal)).finally(() => {
@@ -113,13 +126,29 @@ export class DeviceDownloads {
       this.flights.set(task.id, { abort, done });
     }
   }
+  private clearRetry(id: string) {
+    clearTimeout(this.retryTimers.get(id)); this.retryTimers.delete(id); this.retries.clear(id);
+  }
+  private failed(task: DownloadTask, error: unknown, signal: AbortSignal, message: string) {
+    const delay = !signal.aborted && error instanceof DeviceNetworkError
+      ? this.retries.next(task.id, deviceRetrySettings.read()) : undefined;
+    task.bytesPerSecond = undefined;
+    if (delay !== undefined) {
+      task.status = 'queued'; task.message = 'client.downloads.workspace.waitingRetry';
+      this.retryTimers.set(task.id, setTimeout(() => { this.retryTimers.delete(task.id); this.schedule(); }, delay));
+    } else {
+      this.clearRetry(task.id);
+      task.status = signal.aborted ? 'paused' : 'failed'; task.message = signal.aborted ? '' : message;
+    }
+  }
   private async runBrowser(task: DownloadTask, signal: AbortSignal) {
     try {
       await transferBrowserDownload({ task, directory: `${BROWSER_DIRECTORY}/${task.id}`, signal,
         update: () => this.changed([...this.tasks]) });
-    } catch {
-      Object.assign(task, { status: signal.aborted ? 'paused' : 'failed', received: 0, bytesPerSecond: undefined,
-        message: signal.aborted ? '' : 'client.mobile.downloadFailedTryAgainLater' });
+      this.clearRetry(task.id);
+    } catch (error) {
+      task.received = 0;
+      this.failed(task, error, signal, 'client.mobile.downloadFailedTryAgainLater');
     }
     await this.persist().catch(() => console.warn('Could not checkpoint browser download.'));
   }
@@ -127,7 +156,7 @@ export class DeviceDownloads {
     let remoteId: string | undefined;
     try {
       task.status = 'preparing'; await this.persist();
-      const info = await client.open({ ...task.source, transferId: task.id }, { signal });
+      const info = await downloadRequest(() => client.open({ ...task.source, transferId: task.id }, { signal }));
       remoteId = info.id; validateFileInfo(info, undefined, client.checkSize);
       const directory = `${DIRECTORY}/${task.id}`, partial = `${directory}/.partial`;
       if (!await fs.exists(directory)) await fs.mkdir(directory);
@@ -138,7 +167,8 @@ export class DeviceDownloads {
         name: info.name, status: 'downloading', message: '' });
       await this.persist();
       const started = Date.now(), initial = task.received;
-      await transferFileChunks({ client, threadId: task.id, info, signal, offset: task.received, checkSize: client.checkSize,
+      const reader = { read: (...args: Parameters<typeof client.read>) => downloadRequest(() => client.read(...args)) };
+      await transferFileChunks({ client: reader, threadId: task.id, info, signal, offset: task.received, checkSize: client.checkSize,
         write: async (chunk, received) => {
           await fs.appendFile(partial, chunk.data, 'base64'); task.received = received;
           task.bytesPerSecond = (received - initial) * 1000 / Math.max(1, Date.now() - started);
@@ -146,12 +176,12 @@ export class DeviceDownloads {
         } });
       const destination = `${directory}/${info.name}`;
       await fs.mv(partial, destination);
+      this.clearRetry(task.id);
       Object.assign(task, { status: 'completed', uri: `file://${encodeURI(destination)}`, completedAt: Date.now(),
         bytesPerSecond: undefined });
       await this.persist();
-    } catch {
-      Object.assign(task, { status: signal.aborted ? 'paused' : 'failed', bytesPerSecond: undefined,
-        message: signal.aborted ? '' : 'client.lounge.fileUnavailable' });
+    } catch (error) {
+      this.failed(task, error, signal, 'client.lounge.fileUnavailable');
       await this.persist().catch(() => console.warn('Could not checkpoint lounge download.'));
     } finally {
       if (remoteId) await client.close(task.id, remoteId).catch(() => console.warn('Attachment handle will expire.'));

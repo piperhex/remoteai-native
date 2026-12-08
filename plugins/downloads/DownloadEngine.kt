@@ -7,6 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -31,6 +32,7 @@ internal class DownloadEngine(
   private val deleting = mutableSetOf<String>()
   private var shuttingDown = false
   private val retries = DownloadRetries()
+  private var retryTimer: ScheduledFuture<*>? = null
   private val bulkStorage = BulkDownloadStorage(storage)
   private val bulk = BulkDownloads(bulkStorage, BulkCallbacks(
     execute = { worker.execute(it) }, request = { emit("downloadRequest", it.toString()) },
@@ -40,7 +42,6 @@ internal class DownloadEngine(
   private val stallTimer = worker.scheduleWithFixedDelay({
     bulk.stalled()
     jobs().values.filter { it.status == "downloading" }.forEach { recordProgress(it, 0) }
-    if (retries.releaseReady(clock())) pump()
     if (uncheckpointedBytes > 0 && clock() - lastCheckpoint >= CHECKPOINT_INTERVAL_MS) checkpoint()
   }, 1, 1, TimeUnit.SECONDS)
   private fun jobs(): LinkedHashMap<String, DownloadTask> = tasks ?: storage.load().also { tasks = it }
@@ -57,6 +58,7 @@ internal class DownloadEngine(
   }
 
   fun snapshot(): String = JSONArray().apply { jobs().values.forEach { put(it.data) } }.toString()
+  fun setRetrySettings(limit: Int, seconds: Int) = retries.configure(limit, seconds)
   fun shareIntent(id: String) = storage.shareIntent(requireNotNull(jobs()[id]))
 
   fun previewText(id: String): String {
@@ -261,9 +263,19 @@ internal class DownloadEngine(
     if (code == null || code in listOf("PATH_UNAVAILABLE", "EPOCH_EXPIRED", "RESOURCE_LIMIT")) {
       if (windows.containsKey(key(task.source)) && retries.defer(task, clock())) {
         task.status = "queued"; task.data.put("message", "下载暂时中断，正在重试…")
+        scheduleRetry()
       }
     }
     changed(); pump()
+  }
+
+  private fun scheduleRetry() {
+    retryTimer?.cancel(false)
+    val delay = retries.nextDelay(clock()) ?: return
+    retryTimer = worker.schedule({
+      if (retries.releaseReady(clock())) pump()
+      scheduleRetry()
+    }, delay, TimeUnit.MILLISECONDS)
   }
 
   private fun opened(task: DownloadTask, info: JSONObject) {
@@ -413,7 +425,7 @@ internal class DownloadEngine(
 
   fun shutdown() {
     worker.execute {
-      shuttingDown = true; stallTimer.cancel(false)
+      shuttingDown = true; stallTimer.cancel(false); retryTimer?.cancel(false)
       saving.values.forEach { it.set(true) }; publisher.shutdown()
       jobs().values.filter { it.status in listOf("queued", "preparing", "downloading", "verifying", "saving") }.forEach {
         release(it); it.status = "paused"

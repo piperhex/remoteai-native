@@ -313,13 +313,14 @@ class DownloadEngineTest : InstrumentationTestCase() {
   }
 
   fun testUnavailableBulkPathRetriesWithABudgetAndSourceChangeRemainsAnExplicitFailure() {
+    run { engine.setRetrySettings(5, 1) }
     taskId = run { engine.enqueue(source) } as String
     repeat(6) { attempt ->
       val request = requests("open").last().getString("requestId")
       run { engine.accept(request, JSONObject().put("code", "PATH_UNAVAILABLE").toString(), true) }
       if (attempt < 5) {
         assertEquals("queued", snapshot().getString("status"))
-        run { tick += 16000 }; awaitOpens(attempt + 2)
+        run { tick += 1000 }; awaitOpens(attempt + 2)
       }
     }
     assertEquals("failed", snapshot().getString("status"))
@@ -344,18 +345,20 @@ class DownloadEngineTest : InstrumentationTestCase() {
     assertEquals("paused", snapshot().getString("status")); assertEquals(2, requests("open").size)
   }
 
-  fun testOrdinaryRequestFailuresRetryFiveTimesAndProgressDoesNotResetTheBudget() {
+  fun testOrdinaryRequestFailuresRespectConfiguredLimitAndProgressDoesNotResetTheBudget() {
+    run { engine.setRetrySettings(5, 1) }
     taskId = run { engine.enqueue(source) } as String
     repeat(6) { attempt ->
       val request = requests("open").last().getString("requestId")
       run { engine.accept(request, null, true) }
       if (attempt < 5) {
         assertEquals("queued", snapshot().getString("status"))
-        run { tick += 16000 }; awaitOpens(attempt + 2)
+        run { tick += 1000 }; awaitOpens(attempt + 2)
       }
     }
     assertEquals("failed", snapshot().getString("status"))
     val retries = DownloadRetries()
+    retries.configure(5, 1)
     val task = DownloadTask.create(source)
     repeat(5) { index ->
       task.received = index.toLong()
@@ -365,6 +368,24 @@ class DownloadEngineTest : InstrumentationTestCase() {
     assertFalse(retries.defer(task, tick))
     retries.clear(task.id)
     assertTrue(retries.defer(task, tick))
+  }
+
+  fun testDefaultRetryBudgetAndFixedIntervalMatchTheDownloadSettings() {
+    val retries = DownloadRetries()
+    val task = DownloadTask.create(source)
+    repeat(100) {
+      assertTrue(retries.defer(task, tick))
+      assertEquals(1000L, retries.nextDelay(tick))
+      assertFalse(retries.releaseReady(tick + 999))
+      assertTrue(retries.releaseReady(tick + 1000))
+    }
+    assertFalse(retries.defer(task, tick))
+    retries.clear(task.id)
+    retries.configure(2, 3)
+    assertTrue(retries.defer(task, tick))
+    assertEquals(3000L, retries.nextDelay(tick))
+    retries.configure(0, 1)
+    assertFalse(retries.defer(task, tick))
   }
 
   fun testPauseResumeDoesNotDowngradeAPersistedBulkCheckpointOrTruncateItsFile() {

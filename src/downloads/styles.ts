@@ -10,6 +10,12 @@ export const colors = {
 export const useStyles = createThemedStyles((color) => ({
   page: { flex: 1, backgroundColor: color(colors.canvas, 'canvas') },
   pageContent: { flex: 1 },
+  retryForm: { gap: 10 },
+  retryField: { gap: 5 },
+  retryLabel: { ...textMetrics(14, 22), color: color(colors.ink, 'ink') },
+  retryHint: { ...textMetrics(12, 19), color: color(colors.muted, 'muted') },
+  retryInput: { ...textMetrics(14, 22), minHeight: 42, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8,
+    borderWidth: 1, borderColor: color(colors.border, 'border'), color: color(colors.ink, 'ink') },
   navigation: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, minHeight: 60,
     backgroundColor: color(colors.surface, 'surface'), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color(colors.border, 'border') },
   back: { width: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 14 },

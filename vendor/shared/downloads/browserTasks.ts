@@ -23,5 +23,5 @@ export function browserDownloadConnected(task: DownloadTask) {
 
 export async function controlBrowserDownload(task: DownloadTask, action: BrowserDownloadAction) {
   if (!transport || !task.browser) throw new Error('client.downloads.browser.unavailable');
-  await transport(task.browser.id, action);
+  await transport(task.browser.id, action === 'action' && task.status === 'queued' ? 'pause' : action);
 }

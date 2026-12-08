@@ -83,6 +83,11 @@ export const downloadManager = {
     if (Platform.OS === 'ios') return local;
     initializedRemote ??= Promise.resolve().then(async () => {
       const bridge = requireNative();
+      if (bridge.setRetrySettings) {
+        const { deviceRetrySettings } = await import('./retrySettings');
+        const { maxRetries, intervalSeconds } = deviceRetrySettings.read();
+        await bridge.setRetrySettings(maxRetries, intervalSeconds);
+      }
       const changed = DeviceEventEmitter.addListener('downloadTasksChanged', (json: string) => {
         remoteTasks = JSON.parse(json) as DownloadTask[]; refreshTasks();
       });

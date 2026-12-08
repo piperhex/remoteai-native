@@ -3,9 +3,10 @@ import { t, useLanguage } from '../i18n';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, Text, View } from 'react-native';
 import { colors, useStyles } from './styles';
+import type { ReactNode } from 'react';
 
-export function DownloadPageHeader({ title, back, backLabel = t("client.downloads.goBack") }: {
-  title: string; back: () => void; backLabel?: string;
+export function DownloadPageHeader({ title, back, backLabel = t("client.downloads.goBack"), action }: {
+  title: string; back: () => void; backLabel?: string; action?: ReactNode;
 }) {
   const styles = useStyles();
   const color = useThemeColor();
@@ -16,6 +17,6 @@ export function DownloadPageHeader({ title, back, backLabel = t("client.download
       <Ionicons name="chevron-back" size={24} color={color(colors.ink, 'ink')} />
     </Pressable>
     <Text accessibilityRole="header" style={styles.pageTitle}>{title}</Text>
-    <View style={styles.back} />
+    {action ?? <View style={styles.back} />}
   </View>;
 }
