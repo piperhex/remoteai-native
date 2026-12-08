@@ -165,7 +165,9 @@ export class WebDownloadManager {
       throw new Error('CONVERSATION_SYNC_FAILED');
     }
     await this.storeQueued(task);
-    this.tasks = [...this.tasks, task]; this.emit(); this.schedule();
+    // A host refresh can publish the newly stored id while the native claim is pending.
+    this.tasks = [...this.tasks.filter(current => current.id !== task.id), task];
+    this.emit(); this.schedule();
     return task.id;
   }
   async enqueue(source: DownloadSource) {

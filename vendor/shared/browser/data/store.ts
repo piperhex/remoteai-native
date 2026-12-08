@@ -1,6 +1,7 @@
 import { isBrowserRecord, MAX_DATA_BYTES, MAX_PASSWORDS, mergeBrowserData, readBrowserDocument,
   type BrowserDocument, type BrowserEdits, type BrowserRecord, type Visit } from './model';
 import type { BrowserDataChannel } from './channel';
+import { syncableRecord, withLocalHistory } from './retention';
 export type BrowserStorage = Pick<Storage, 'getItem' | 'setItem'>;
 export type DataStatus = 'local' | 'syncing' | 'synced' | 'offline' | 'storage-error' | 'conflict' | 'capacity';
 interface Snapshot { entries: BrowserRecord[]; status: DataStatus; hydrated: boolean }
@@ -72,8 +73,8 @@ export class BrowserDataStore {
   resolveVaultConflict = (document: BrowserDocument, encrypted: BrowserEdits) => {
     if (this.conflict !== document) throw new Error('vault-changed');
     const pending = { ...this.pending, ...encrypted }; delete pending.vault;
-    this.remote = document; this.conflict = undefined; this.pending = pending;
-    this.state = { entries: mergeBrowserData(document.entries, pending), status: 'syncing', hydrated: true };
+    this.remote = withLocalHistory(document, this.state.entries); this.conflict = undefined; this.pending = pending;
+    this.state = { entries: mergeBrowserData(this.remote.entries, pending), status: 'syncing', hydrated: true };
     if (!this.publish()) throw new Error('browser-data-storage');
     this.refresh();
   };
@@ -82,10 +83,10 @@ export class BrowserDataStore {
     const localVault = this.pending.vault, remoteVault = document.entries.find(entry => entry.kind === 'vault');
     if (localVault?.kind === 'vault' && remoteVault?.kind === 'vault' && localVault.salt !== remoteVault.salt) {
       // Preserve the local encrypted edits; never silently overwrite another device's newly created vault.
-      this.conflict = document; this.status('conflict'); return;
+      this.conflict = withLocalHistory(document, this.state.entries); this.status('conflict'); return;
     }
-    this.remote = document;
-    this.state = { ...this.state, entries: mergeBrowserData(document.entries, this.pending) };
+    this.remote = withLocalHistory(document, this.state.entries);
+    this.state = { ...this.state, entries: mergeBrowserData(this.remote.entries, this.pending) };
     this.publish();
   }
   refresh = () => {
@@ -107,10 +108,10 @@ export class BrowserDataStore {
         this.state = { ...this.state, hydrated: true };
       }
       if (!current()) return;
-      if (Object.keys(this.pending).length) {
+      const document = this.pendingDocument();
+      if (document) {
         const sent = this.pending;
-        const reply = await channel.exchange({ revision: this.remote.revision,
-          entries: mergeBrowserData(this.remote.entries, sent) });
+        const reply = await channel.exchange(document);
         if (!current()) return;
         if (reply.accepted) {
           const remaining = { ...this.pending };
@@ -127,6 +128,18 @@ export class BrowserDataStore {
         this.timer = setTimeout(this.refresh, this.again ? 0 : 5000);
       }
     }
+  }
+  private pendingDocument(): BrowserDocument | undefined {
+    if (!Object.keys(this.pending).length) return;
+    const now = Date.now();
+    const entries = this.state.entries.filter(entry => syncableRecord(entry, now));
+    const previous = new Set(this.remote.entries.filter(entry => syncableRecord(entry, now)));
+    if (entries.length === previous.size && entries.every(entry => previous.has(entry))) {
+      this.remote = { ...this.remote, entries: this.state.entries };
+      this.pending = {};
+      return;
+    }
+    return { revision: this.remote.revision, entries };
   }
   private status(status: DataStatus) { this.state = { ...this.state, status }; this.publish(); }
   private publish() {
