@@ -9,18 +9,27 @@ import { setTimeout as delay } from 'node:timers/promises';
 import zh from '@remoteai/i18n/catalogs/client/zh';
 import { hierarchy, prepareHierarchy } from '../vendor/apps/desktop/e2e/android-hierarchy.mjs';
 import { prepareComposerInput } from './fixtures/computer-composer-input.mjs';
+import { connectionFixture } from './fixtures/mail-connection-methods.mjs';
 import { unifiedFixture } from './fixtures/unified-mailbox.mjs';
+import { connectionLabels, verifyMailConnections } from './fixtures/verify-mail-connections.mjs';
 import { unifiedLabels, verifyUnifiedMailbox } from './fixtures/verify-unified-mailbox.mjs';
 
 // Install the isolated APK built with scripts/discovery-back-fixture.init.gradle.
 // Pass --unified to exercise merging, account-specific replies and recovery with two connected mailboxes.
+// Pass --connection-methods to verify provider capabilities, sign-in, setup links and manual server settings.
+// Use --font-scale=1.0 or --font-scale=1.3 to repeat one size across both themes.
 const port = 18427;
 const app = 'com.codexswitch.mobile.discoverybacktest';
 const serial = process.env.ANDROID_SERIAL;
 assert.ok(serial, 'Set ANDROID_SERIAL to the physical test device.');
 const unified = process.argv.includes('--unified');
-const output = fileURLToPath(new URL(unified ? '../.codex-tmp/mailbox-unified-android/'
-  : '../.codex-tmp/mailbox-redesign-android/', import.meta.url));
+const connections = process.argv.includes('--connection-methods');
+const fontScales = ['1.0', '1.3'];
+const selectedScale = process.argv.find(arg => arg.startsWith('--font-scale='))?.split('=')[1];
+if (selectedScale !== undefined) assert.ok(fontScales.includes(selectedScale), 'Choose a supported font scale.');
+const evidenceFolder = connections ? 'mailbox-gmail-auth-android' : unified ? 'mailbox-unified-android'
+  : 'mailbox-redesign-android';
+const output = fileURLToPath(new URL('../.codex-tmp/' + evidenceFolder + '/', import.meta.url));
 const exec = promisify(execFile);
 const flags = { windowsHide: true, timeout: 30_000, maxBuffer: 16 * 1024 * 1024 };
 const adb = async (...args) => (await exec('adb', ['-s', serial, ...args], flags)).stdout.trim();
@@ -47,9 +56,16 @@ let theme = 'light';
 let sent;
 let fixtureError;
 let unifiedData;
+let connectionData;
 
 function mailboxRoute(request, pathname, body, url) {
   assert.equal(request.headers.authorization, 'Bearer fixture-access');
+  if (connections) {
+    if (pathname === '/accounts' && request.method === 'GET') {
+      assert.equal(url.searchParams.get('include'), connectionData.mode === 'legacy' ? null : 'other');
+    }
+    return connectionData.route(pathname, request.method, body);
+  }
   if (pathname === '/providers') return { providers: ['qq', 'netease163', 'netease126', 'icloud', 'gmail', 'outlook'] };
   if (unified) return unifiedData.route(pathname, url, body);
   if (pathname === '/accounts' && request.method === 'POST') {
@@ -89,11 +105,18 @@ function mailboxRoute(request, pathname, body, url) {
 
 const server = createServer(async (request, response) => {
   const url = new URL(request.url, 'http://127.0.0.1');
-  const routes = { '/fixture/config': { theme }, '/devices': { devices: [] }, '/devices/providers': { providers: [] },
+  const routes = { '/fixture/config': { theme, recordMailLinks: connections },
+    '/devices': { devices: [] }, '/devices/providers': { providers: [] },
     '/sync/accounts/summary': { accounts: [] }, '/sync/ssh-profiles': [], '/auth/me': { id: 'discovery',
       email: 'discovery@example.test', role: 'user' }, '/sync/totp': { entries: [], tombstones: [], modifiedAt: '' } };
   const mailbox = '/api/mailbox';
   let result = routes[url.pathname];
+  if (connections && request.method === 'POST' && url.pathname === '/fixture/mail-link') {
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    connectionData.links.push(JSON.parse(body).url);
+    result = {};
+  }
   if (url.pathname.startsWith(mailbox)) {
     let body = '';
     for await (const chunk of request) body += chunk;
@@ -129,7 +152,7 @@ async function type(label, text) {
   await tap(label, { field: true });
   const entered = await adb('shell', 'uiautomator', 'runtest', '/system/framework/android.test.base.jar',
     '/data/local/tmp/computer-input.jar', '-c', 'dev.codexswitch.testing.ComputerComposerInput',
-    '-e', 'package', app, '-e', 'focused', 'true', '-e', 'text', "'" + text.replaceAll("'", "'\\''") + "'");
+    '-e', 'package', app, '-e', 'focused', 'true', '-e', 'text64', Buffer.from(text, 'utf8').toString('base64'));
   assert.ok(entered.includes('OK (1 test)'), entered);
   await delay(350);
   if ((await adb('shell', 'dumpsys', 'input_method')).includes('mInputShown=true')) {
@@ -173,17 +196,20 @@ async function verify(scale) {
   accounts = []; sent = undefined;
   messages = sample;
   if (unified) unifiedData = unifiedFixture();
+  if (connections) connectionData = connectionFixture();
   await adb('shell', 'settings', 'put', 'system', 'font_scale', scale);
   await adb('shell', 'am', 'force-stop', app);
   await adb('shell', 'am', 'start', '-W', '-n', app + '/com.codexswitch.mobile.MainActivity');
   await enterDiscovery();
-  if (unified) {
+  if (unified || connections) {
     await tap(mail('title'));
-    await verifyUnifiedMailbox({ tap, find, type, swipe, mail, xml: () => hierarchy(adb),
+    const ui = { tap, find, type, swipe, mail, xml: () => hierarchy(adb),
       snap: state => screenshot(prefix + state), back: () => adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'),
-    }, unifiedData);
+    };
+    if (connections) await verifyMailConnections(ui, connectionData);
+    else await verifyUnifiedMailbox(ui, unifiedData);
     await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await find(zh['client.discovery.ssh']);
-    console.log('PASS unified Android', theme, scale);
+    console.log('PASS', connections ? 'mail connections' : 'unified inbox', 'Android', theme, scale);
     return;
   }
   await screenshot(prefix + 'discover');
@@ -232,7 +258,7 @@ async function verify(scale) {
 
 async function writeGallery() {
   const names = await readdir(output);
-  const labels = unified ? unifiedLabels : { discover: '发现页入口', empty: '尚未连接邮箱',
+  const labels = connections ? connectionLabels : unified ? unifiedLabels : { discover: '发现页入口', empty: '尚未连接邮箱',
     connect: '客户端授权码登录', oauth: 'Gmail 授权入口',
     confirmation: '授权确认码', accounts: '管理邮箱', inbox: '收件箱', folders: '选择文件夹', 'empty-folder': '空文件夹',
     read: '阅读邮件', reply: '回复邮件',
@@ -266,7 +292,7 @@ try {
   await adb('shell', 'pm', 'grant', app, 'android.permission.POST_NOTIFICATIONS');
   for (const mode of ['light', 'dark']) {
     theme = mode;
-    for (const scale of ['1.0', '1.3']) await verify(scale);
+    for (const scale of selectedScale ? [selectedScale] : fontScales) await verify(scale);
   }
   await writeGallery();
 } finally {

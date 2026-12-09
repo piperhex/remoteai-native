@@ -2,11 +2,13 @@ package dev.codexswitch.testing;
 
 import android.app.UiAutomation;
 import android.os.Bundle;
+import android.util.Base64;
 import android.view.accessibility.AccessibilityNodeInfo;
 import com.android.uiautomator.core.UiDevice;
 import com.android.uiautomator.testrunner.UiAutomatorTestCase;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
 
 /** Set fixture text through accessibility so a user's IME cannot rewrite scripted queries. */
 public final class ComputerComposerInput extends UiAutomatorTestCase {
@@ -26,7 +28,9 @@ public final class ComputerComposerInput extends UiAutomatorTestCase {
         assertEquals(targetPackage, String.valueOf(root.getPackageName()));
         AccessibilityNodeInfo input = findInput(root);
         assertNotNull("The fixture composer must be visible", input);
-        String text = getParams().getString("text");
+        String encoded = getParams().getString("text64");
+        String text = encoded == null ? getParams().getString("text")
+            : new String(Base64.decode(encoded, Base64.DEFAULT), StandardCharsets.UTF_8);
         assertNotNull("A fixture query is required", text);
         Bundle arguments = new Bundle();
         arguments.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);

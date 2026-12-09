@@ -1,8 +1,12 @@
 import {
-  authorizedProviderUrl, isOAuthProvider, locateMail, type MailAccount, type MailboxClient, type MailDraft,
-  type MailFolder, type LocatedMailMessage, type LocatedMailSummary, type MailProvider,
+  authorizedProviderUrl, locateMail, type MailAccount, type MailboxClient, type MailDraft,
+  type MailConnectionOptions, type MailFolder, type LocatedMailMessage, type LocatedMailSummary, type MailProvider,
 } from './client';
 import { CombinedInbox, INBOX_FOLDER } from './combinedInbox';
+import {
+  isValidGmailAppPassword, legacyMailMethod, normalizeGmailAppPassword, type MailAuthMethod, type MailProviderMethods,
+} from './providers';
+import { isValidMailServers } from './servers';
 
 const errors = [
   'client.mail.invalid', 'client.mail.authFailed', 'client.mail.unavailable', 'client.mail.notFound',
@@ -22,7 +26,8 @@ function emptyView() {
 }
 function initialState() {
   return {
-    accounts: [] as MailAccount[], accountId: '', allInboxes: false, providers: [] as MailProvider[], ...emptyView(),
+    accounts: [] as MailAccount[], accountId: '', allInboxes: false, providers: [] as MailProvider[],
+    providerMethods: {} as MailProviderMethods, ...emptyView(),
     busy: false, error: '' as '' | ReturnType<typeof mailError>, oauthPending: false, authorizationUrl: '',
   };
 }
@@ -32,6 +37,7 @@ export class MailboxStore {
   private epoch = 0;
   private readerVersion = 0;
   private mutating = false;
+  private catalogLoaded = false;
   private combined: CombinedInbox | null = null;
   private authorizationId = '';
   private listeners = new Set<() => void>();
@@ -63,6 +69,7 @@ export class MailboxStore {
     ++this.epoch;
     this.combined = null;
     this.mutating = false;
+    this.catalogLoaded = false;
     this.authorizationId = '';
     this.state = initialState();
   };
@@ -100,7 +107,7 @@ export class MailboxStore {
     await this.loadCombined(epoch);
   }
   private async reloadAccounts(epoch: number, preferred?: string) {
-    const accounts = await this.client.accounts();
+    const accounts = await this.client.accounts(Boolean(this.state.providerMethods.other?.length));
     if (epoch !== this.epoch) return;
     const id = accounts.find(item => item.id === (preferred || this.state.accountId))?.id ?? accounts[0]?.id ?? '';
     this.update({ accounts });
@@ -108,9 +115,10 @@ export class MailboxStore {
     await this.loadAccount(epoch, id, id === this.state.accountId ? this.state.folderId : '');
   }
   refresh = () => this.run(async epoch => {
-    const providers = await this.client.providers();
+    const catalog = await this.client.providers();
     if (epoch !== this.epoch) return false;
-    this.update({ providers });
+    this.catalogLoaded = true;
+    this.update(catalog);
     await this.reloadAccounts(epoch);
     return true;
   });
@@ -172,17 +180,31 @@ export class MailboxStore {
     catch (error) { if (epoch === this.epoch) this.update({ error: mailError(error) }); }
     return true;
   }
-  connect = (provider: MailProvider, email: string, code: string) => this.run(async epoch => {
-    if (isOAuthProvider(provider)) {
-      const grant = await this.client.start(provider, email.trim());
-      if (epoch !== this.epoch) return false;
-      const authorizationUrl = authorizedProviderUrl(provider, grant.url);
-      this.authorizationId = grant.id;
-      this.update({ oauthPending: true, authorizationUrl });
-      await this.openUrl(authorizationUrl);
-      return false;
-    }
-    const account = await this.client.connect(provider, email.trim(), code.trim());
+  private async startOAuth(epoch: number, provider: MailProvider, email: string) {
+    const grant = await this.client.start(provider, email.trim());
+    if (epoch !== this.epoch) return false;
+    const authorizationUrl = authorizedProviderUrl(provider, grant.url);
+    this.authorizationId = grant.id;
+    this.update({ oauthPending: true, authorizationUrl });
+    await this.openUrl(authorizationUrl);
+    return false;
+  }
+  connect = (
+    provider: MailProvider, email: string, code: string, options?: MailAuthMethod | MailConnectionOptions,
+  ) => this.run(async epoch => {
+    const { method, servers } = typeof options === 'string' ? { method: options, servers: undefined } : options ?? {};
+    const available = this.state.providerMethods[provider];
+    const selected = method ?? available?.[0] ?? legacyMailMethod(provider);
+    if ((method || this.catalogLoaded) && !available?.includes(selected)) throw new Error('client.mail.unavailable');
+    if (selected === 'oauth') return this.startOAuth(epoch, provider, email);
+    if (!code.trim()) throw new Error('client.mail.invalid');
+    if (provider === 'gmail' && !isValidGmailAppPassword(code)) throw new Error('client.mail.invalid');
+    let credential = code.trim();
+    if (provider === 'other') credential = code;
+    if (provider === 'gmail') credential = normalizeGmailAppPassword(code);
+    if (provider === 'other' && (!servers || !isValidMailServers(servers))) throw new Error('client.mail.invalid');
+    const settings = servers && { ...servers, imapHost: servers.imapHost.trim(), smtpHost: servers.smtpHost.trim() };
+    const account = await this.client.connect(provider, email.trim(), credential, { method: selected, servers: settings });
     return this.accountChanged(epoch, account.id);
   }, 'mutation');
   finishOAuth = (code: string) => this.run(async epoch => {

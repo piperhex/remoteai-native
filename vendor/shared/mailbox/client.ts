@@ -1,8 +1,12 @@
-export const providerLabels = {
-  qq: 'client.mail.qq', netease163: 'client.mail.netease163', netease126: 'client.mail.netease126',
-  icloud: 'client.mail.icloud', gmail: 'client.mail.gmail', outlook: 'client.mail.outlook',
-} as const;
-export type MailProvider = keyof typeof providerLabels;
+import { isOAuthProvider, mailProviderCatalog, type MailAuthMethod, type MailProvider } from './providers';
+import type { MailServerSettings } from './servers';
+export {
+  mailCredentialGuides, isOAuthProvider, isValidGmailAppPassword, providerLabels, type MailAuthMethod,
+  type MailProvider,
+} from './providers';
+export { DEFAULT_MAIL_SERVERS, formatMailServerPort, isValidMailServers, mailServerPorts,
+  type MailServerSettings } from './servers';
+export interface MailConnectionOptions { method?: MailAuthMethod; servers?: MailServerSettings }
 export interface MailAccount { id: string; provider: MailProvider; email: string }
 export interface MailFolder { id: string; name: string }
 export interface MailSummary { id: string; subject: string; from: string; date: string; unread: boolean }
@@ -16,8 +20,7 @@ export interface MailDraft { to: string; subject: string; body: string; inReplyT
 export function locateMail<T extends MailSummary>(item: T, accountId: string, folderId: string): T & MailLocation {
   return { ...item, accountId, folderId, key: JSON.stringify([accountId, folderId, item.id]) };
 }
-export type MailRequest = <T>(path: string, method: 'GET' | 'POST' | 'DELETE', body?: Record<string, string>) => Promise<T>;
-export const isOAuthProvider = (provider: MailProvider) => provider === 'gmail' || provider === 'outlook';
+export type MailRequest = <T>(path: string, method: 'GET' | 'POST' | 'DELETE', body?: Record<string, unknown>) => Promise<T>;
 export const replySubject = (subject: string) => /^re:\s*/i.test(subject) ? subject : 'Re: ' + subject;
 export function requireSecureMailServer(baseUrl: string) {
   const url = new URL(baseUrl);
@@ -40,11 +43,15 @@ export function createMailboxClient(request: MailRequest) {
   const base = '/api/mailbox';
   const account = (id: string) => base + '/accounts/' + encodeURIComponent(id);
   return {
-    providers: async () => (await request<{ providers: string[] }>(base + '/providers', 'GET')).providers
-      .filter((id): id is MailProvider => Object.prototype.hasOwnProperty.call(providerLabels, id)),
-    accounts: async () => (await request<{ accounts: MailAccount[] }>(base + '/accounts', 'GET')).accounts,
-    connect: (provider: MailProvider, email: string, authorizationCode: string) =>
-      request<MailAccount>(base + '/accounts', 'POST', { provider, email, authorizationCode }),
+    providers: async () => mailProviderCatalog(await request(base + '/providers', 'GET')),
+    accounts: async (includeOther = false) => (await request<{ accounts: MailAccount[] }>(
+      base + '/accounts' + (includeOther ? '?include=other' : ''), 'GET')).accounts,
+    connect: (provider: MailProvider, email: string, authorizationCode: string, options: MailConnectionOptions = {}) =>
+      request<MailAccount>(base + '/accounts', 'POST', {
+        provider, email, authorizationCode,
+        ...(provider === 'gmail' && options.method === 'appPassword' && { authMethod: options.method }),
+        ...(provider === 'other' && { authMethod: 'appPassword', servers: options.servers }),
+      }),
     start: (provider: MailProvider, email: string) =>
       request<{ url: string; id: string }>(base + '/oauth/start', 'POST', { provider, email }),
     finish: (id: string, code: string) => request<MailAccount>(base + '/oauth/finish', 'POST', { id, code }),

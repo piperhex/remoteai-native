@@ -15,6 +15,7 @@ export const providerMarks = {
   icloud: { initial: 'iC', tone: 'blue' },
   gmail: { initial: 'M', tone: 'rose' },
   outlook: { initial: 'O', tone: 'blue' },
+  other: { initial: '@', tone: 'mint' },
 } as const satisfies Record<MailProvider, { initial: string; tone: MailTone }>;
 const tones = Object.keys(mailTones) as MailTone[];
 

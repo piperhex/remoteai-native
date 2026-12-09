@@ -21,7 +21,14 @@ global.fetch = (input, init) => {
 
 async function prepare() {
   const response = await fetch('http://127.0.0.1:18427/fixture/config');
-  const config = await response.json() as { theme: 'light' | 'dark' };
+  const config = await response.json() as { theme: 'light' | 'dark'; recordMailLinks?: boolean };
+  if (config.recordMailLinks) {
+    Linking.openURL = async url => {
+      await fetchLocal('http://127.0.0.1:18427/fixture/mail-link', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }),
+      });
+    };
+  }
   await Promise.all([setLanguage('zh'), setThemeMode(config.theme), activateSession({
     baseUrl: 'http://127.0.0.1:18427', email: 'discovery@example.test',
     accessToken: 'fixture-access', refreshToken: 'fixture-refresh',
