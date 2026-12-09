@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "e0f204c619c684b940bd875d4de5b947dc0e8cc4",
+  "revision": "852c8a88ee17179c17e443981f484bf0b4029886",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "96ed4afb2c5f8fe4ee72c94347ce5a7e26a395ce"
+    "revision": "bfe5e036e49d65e70ce03ba4237c4f9103aeca23"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.84/remoteai-i18n-0.1.84.tgz",
   "files": {
@@ -480,7 +480,9 @@
     "shared/lounge/runtime.ts": "d9d5037350802f04fc3e46306dc89ec8e23145aaccdd59ab446b2dd793cadb5d",
     "shared/lounge/useLounge.ts": "3f1dc2149c0ef20a3c8428926059d459f83c435b6657663a0d0a9cffc2b1e208",
     "shared/mailbox/client.ts": "23554fd4d0736b69e84d9fca49ef2ad72af38bde7db0d7eae522a3abf34c48c1",
+    "shared/mailbox/presentation.ts": "b5f1386202a95e16bade1ac5f57bf5d64c86c5ce42ecc476c8ad4151650c2839",
     "shared/mailbox/useMailbox.ts": "23011e337f824205ee4af209ae25092e77e76edff9d850286f3cf9ff2ec513ff",
+    "shared/mailbox/welcome-envelope.webp": "91a1dcfc7b1ec515e90893cde5c64c32f7c129986f37f382a71a7b73adbee1d6",
     "shared/navigation/usePageTransition.ts": "6cb31e3b350c2c95999cccd2cfda3348ab721b8f9a29bd4cbd54908e5c2d67b3",
     "shared/notifications/unreadBadge.test.ts": "79ae934a23e64db8db1c65edeef6f78d7d0e6c6060cb11f6eb9b005e1a6fad67",
     "shared/port-mapping/deviceRuntime.ts": "a88a9904a5746def1a003e4779fdafc3a4bff06b32c17893675d030e02480937",

@@ -3,12 +3,16 @@ import { registerRootComponent } from 'expo';
 import { useEffect, useState } from 'react';
 import { useFonts } from 'expo-font';
 import { Ionicons } from '@expo/vector-icons';
+import { Linking } from 'react-native';
 import { activateSession, beginLogin } from '../src/api/sessionStore';
 import { setLanguage } from '../src/i18n/preference';
 import { setThemeMode } from '../src/theme/preference';
 import App from '../App';
 
 const fetchLocal = global.fetch;
+const openUrl = Linking.openURL;
+Linking.openURL = url => url === 'https://accounts.google.com/o/oauth2/v2/auth?client_id=mailbox-fixture'
+  ? Promise.resolve() : openUrl.call(Linking, url);
 global.fetch = (input, init) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   if (!url.startsWith('http://127.0.0.1:18427/')) return Promise.reject(new Error('Fixture is offline'));

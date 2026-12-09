@@ -1,60 +1,85 @@
+import { StyleSheet } from 'react-native';
 import { createThemedStyles } from '../theme/styles';
 import { textMetrics } from '../theme/text';
-import type { ThemeColor } from '../../vendor/shared/theme/mode';
 
-// Match the shared Mail primary button's 72% ink / 28% accent contrast in the host palette.
-function primaryBackground(color: ThemeColor) {
-  const ink = color('#17251f', 'ink');
-  const accent = color('#0b9b7c', 'accent');
-  const channels = [1, 3, 5].map(start => {
-    const a = parseInt(ink.slice(start, start + 2), 16);
-    const b = parseInt(accent.slice(start, start + 2), 16);
-    return Math.round(a * 0.72 + b * 0.28);
-  });
-  return 'rgb(' + channels.join(',') + ')';
-}
-
-export const useMailStyles = createThemedStyles(color => ({
-  page: { flex: 1, backgroundColor: color('#ffffff', 'surface') },
-  header: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    backgroundColor: color('#ffffff', 'surface'), borderBottomWidth: 1, borderColor: color('#dee6e1', 'border') },
-  side: { minWidth: 52, alignItems: 'center' },
-  title: { ...textMetrics(18, 28), fontWeight: '600', flex: 1, color: color('#19261f', 'ink') },
-  toolbar: { paddingHorizontal: 16, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 6,
-    backgroundColor: color('#ffffff', 'surface'), borderBottomWidth: 1, borderColor: color('#dee6e1', 'border') },
-  choice: { flexGrow: 1, flexShrink: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8,
-    minHeight: 44, paddingHorizontal: 12, borderWidth: 1, borderRadius: 7, borderColor: color('#cfdcd4', 'border') },
-  option: { minHeight: 48, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  label: { ...textMetrics(15, 22), flexShrink: 1, color: color('#34453b', 'ink') },
-  name: { ...textMetrics(16, 24), fontWeight: '600', color: color('#1c2921', 'ink'), flexShrink: 1 },
-  text: { ...textMetrics(16, 24), color: color('#26352c', 'ink'), flexShrink: 1 },
-  muted: { ...textMetrics(14, 20), color: color('#627069', 'muted'), flexShrink: 1 },
-  error: { ...textMetrics(14, 20), color: color('#a13631', 'danger'), paddingHorizontal: 16 },
-  success: { ...textMetrics(14, 20), color: color('#137d56', 'accent'), paddingHorizontal: 16 },
-  iconButton: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' },
-  button: { minHeight: 44, borderRadius: 7, paddingHorizontal: 16, paddingVertical: 6, alignSelf: 'flex-start',
-    alignItems: 'center', justifyContent: 'center', backgroundColor: primaryBackground(color) },
-  buttonText: { ...textMetrics(15, 22), fontWeight: '600', color: color('#ffffff', 'surface') },
-  pressed: { opacity: 0.65 },
-  disabled: { opacity: 0.5 },
-  empty: { paddingHorizontal: 24, paddingVertical: 64, gap: 10, alignItems: 'center' },
-  emblem: { padding: 12, borderRadius: 18, backgroundColor: color('#e7f5ed', 'accentSoft') },
-  centerText: { textAlign: 'center', maxWidth: 400 },
-  form: { padding: 16, gap: 16 },
-  field: { gap: 4 },
-  input: { ...textMetrics(16, 24), paddingVertical: 8, paddingHorizontal: 12, minHeight: 46,
-    color: color('#19261f', 'ink'), borderWidth: 1, borderRadius: 8,
-    borderColor: color('#cfdcd4', 'border'), backgroundColor: color('#ffffff', 'surface') },
-  messageInput: { minHeight: 156, textAlignVertical: 'top' },
-  messageRow: { flexDirection: 'row', alignItems: 'center', gap: 12,
-    paddingVertical: 12, paddingHorizontal: 16, backgroundColor: color('#ffffff', 'surface'),
-    borderBottomWidth: 1, borderColor: color('#e2eae5', 'border') },
-  summary: { flex: 1, minWidth: 0 },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-  unread: { backgroundColor: color('#147b56', 'accent') },
-  metadata: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
-  reading: { gap: 12, padding: 18 },
-  readerTitle: { ...textMetrics(21, 30), color: color('#17241c', 'ink'), fontWeight: '600' },
-  accent: { color: color('#147b56', 'accent') },
-  thumb: { color: color('#79867f', 'muted') },
-}));
+export const useMailStyles = createThemedStyles(color => {
+  const ink = color('#192d29', 'ink');
+  const muted = color('#586c65', 'muted');
+  const line = color('#dce6e0', 'border');
+  const surface = color('#ffffff', 'surface');
+  const soft = color('#f3f7f4', 'elevated');
+  const accent = color('#0c7357', 'accent');
+  return {
+    page: { flex: 1, backgroundColor: surface },
+    header: { minHeight: 52, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 4,
+      borderBottomWidth: StyleSheet.hairlineWidth, borderColor: line },
+    title: { ...textMetrics(17, 24), flex: 1, fontWeight: '600', color: ink },
+    iconButton: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 14 },
+    accountButton: { minHeight: 44, paddingHorizontal: 7, flexDirection: 'row', alignItems: 'center', gap: 4 },
+    headingBar: { paddingHorizontal: 20, paddingTop: 15, paddingBottom: 13, flexDirection: 'row',
+      gap: 10, alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: line },
+    headingMain: { flex: 1, minWidth: 0, gap: 2 },
+    headingChoice: { minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: 7, alignSelf: 'flex-start' },
+    heading: { ...textMetrics(25, 32), flexShrink: 1, fontWeight: '700', color: ink },
+    caption: { ...textMetrics(13, 18), flexShrink: 1, color: muted },
+    label: { ...textMetrics(14, 20), fontWeight: '600', color: ink },
+    name: { ...textMetrics(16, 23), color: ink, fontWeight: '600', flexShrink: 1 },
+    text: { ...textMetrics(16, 23), color: ink, flexShrink: 1 },
+    preview: { ...textMetrics(15, 22), color: muted, flexShrink: 1 },
+    bold: { fontWeight: '700', color: ink },
+    body: { ...textMetrics(16, 26), color: ink },
+    muted: { ...textMetrics(14, 20), color: muted, flexShrink: 1 },
+    listViewport: { flex: 1, minHeight: 0 },
+    hiddenList: { ...StyleSheet.absoluteFillObject, opacity: 0 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, minHeight: 72 },
+    rowContent: { flex: 1, minWidth: 0, alignSelf: 'stretch', justifyContent: 'center', paddingVertical: 9,
+      gap: 2, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: line },
+    rowFirst: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'space-between' },
+    rowSecond: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    unreadDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: accent },
+    avatar: { width: 40, minHeight: 40, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+    mark: { width: 32, minHeight: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+    avatarText: { ...textMetrics(16, 21), fontWeight: '700' },
+    markText: { ...textMetrics(12, 17), fontWeight: '700' },
+    section: { paddingHorizontal: 18, paddingVertical: 16, gap: 14 },
+    group: { gap: 9 },
+    softBox: { padding: 12, borderRadius: 12, backgroundColor: soft, flexDirection: 'row', gap: 9,
+      alignItems: 'flex-start' },
+    field: { gap: 6 },
+    input: { ...textMetrics(16, 23), paddingVertical: 9, paddingHorizontal: 12, minHeight: 46,
+      borderWidth: 1, borderRadius: 10, borderColor: line, color: ink, backgroundColor: surface },
+    focused: { borderColor: accent },
+    button: { minHeight: 44, paddingHorizontal: 18, paddingVertical: 6, borderRadius: 13, alignSelf: 'flex-start',
+      flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, backgroundColor: accent },
+    stretch: { alignSelf: 'stretch' },
+    buttonText: { ...textMetrics(15, 22), fontWeight: '700', color: surface, flexShrink: 1, textAlign: 'center' },
+    quietButton: { borderWidth: 1, borderColor: line, backgroundColor: surface },
+    quietText: { color: accent },
+    floating: { position: 'absolute', bottom: 16, right: 16, borderRadius: 17, backgroundColor: accent,
+      paddingHorizontal: 18, minHeight: 50, elevation: 4, shadowColor: '#122f25', shadowOffset: { width: 0, height: 3 },
+      shadowRadius: 7, shadowOpacity: 0.15 },
+    listEnd: { minHeight: 74, flexDirection: 'row', justifyContent: 'center', paddingVertical: 8 },
+    emptyWrap: { paddingHorizontal: 20, paddingTop: 26, paddingBottom: 12 },
+    welcome: { alignItems: 'center', gap: 9, paddingHorizontal: 22, paddingTop: 24, paddingBottom: 26,
+      borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: line, backgroundColor: soft },
+    welcomeImage: { width: 148, height: 148, marginBottom: 4 },
+    emptyTitle: { ...textMetrics(22, 29), color: ink, fontWeight: '700', textAlign: 'center' },
+    centerText: { textAlign: 'center', maxWidth: 360 },
+    emptyAction: { marginTop: 8 },
+    emptyFolder: { paddingVertical: 52, paddingHorizontal: 24, gap: 12, alignItems: 'center' },
+    emptyIcon: { padding: 14, backgroundColor: soft, borderRadius: 16 },
+    option: { minHeight: 52, paddingHorizontal: 20, paddingVertical: 6, flexDirection: 'row',
+      alignItems: 'center', gap: 12 },
+    optionMain: { flex: 1, minWidth: 0 },
+    selected: { backgroundColor: color('#edf7f1', 'accentSoft') },
+    sheetActions: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: line, marginTop: 6, paddingTop: 5 },
+    dangerText: { color: color('#a23e43', 'danger') },
+    notice: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 7, paddingHorizontal: 16 },
+    error: { backgroundColor: color('#fff1ef', 'dangerSoft') },
+    success: { backgroundColor: color('#ebf7ef', 'accentSoft') },
+    accent: { color: accent },
+    thumb: { color: muted },
+    pressed: { opacity: 0.62 },
+    disabled: { opacity: 0.48 },
+  };
+});

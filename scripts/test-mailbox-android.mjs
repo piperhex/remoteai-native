@@ -15,14 +15,27 @@ const port = 18427;
 const app = 'com.codexswitch.mobile.discoverybacktest';
 const serial = process.env.ANDROID_SERIAL;
 assert.ok(serial, 'Set ANDROID_SERIAL to the physical test device.');
-const output = fileURLToPath(new URL('../.codex-tmp/mailbox-android/', import.meta.url));
+const output = fileURLToPath(new URL('../.codex-tmp/mailbox-redesign-android/', import.meta.url));
 const exec = promisify(execFile);
 const flags = { windowsHide: true, timeout: 30_000, maxBuffer: 16 * 1024 * 1024 };
 const adb = async (...args) => (await exec('adb', ['-s', serial, ...args], flags)).stdout.trim();
 const mail = key => zh['client.mail.' + key];
 const account = { id: 'account-1', provider: 'qq', email: 'reader@example.test' };
-const secondAccount = { id: 'account-2', provider: 'icloud', email: 'review@example.test' };
-const message = { id: '1', subject: '本周会议安排', from: '林海 <lin@example.test>', date: '2026-05-18T10:00:00Z' };
+const secondAccount = { id: 'account-2', provider: 'gmail', email: 'review@example.test' };
+const message = { id: '1', subject: '本周会议安排', from: '林海 <lin@example.test>', date: '2026-12-09T02:05:00Z' };
+const sample = [
+  { ...message, unread: true },
+  { id: '2', from: '设计团队 <design@example.test>', subject: '移动端收件箱的第二版设计',
+    date: '2026-12-09T01:12:00Z', unread: false },
+  { id: '3', from: '客户成功 <customer@example.test>', subject: '周五回访记录：三个值得跟进的问题',
+    date: '2026-12-08T08:20:00Z', unread: true },
+  { id: '4', from: '沈秋 <qiu@example.test>', subject: '请确认十二月预算', date: '2026-12-08T02:00:00Z', unread: false },
+  { id: '5', from: '安娜 <anna@example.test>', subject: '回复：周三的工作坊', date: '2026-12-07T07:00:00Z', unread: false },
+  { id: '6', from: '产品运营 <product@example.test>', subject: '十二月产品简报', date: '2026-12-06T03:00:00Z', unread: true },
+];
+const letter = ['大家好，', '本周的设计评审安排在周五下午三点。我们会一起确认移动端收件箱的交互细节，并留出时间讨论上次收集的意见。',
+  '会前请整理好需要讨论的问题。', '林海'].join('\n\n');
+const reply = '收到，我会提前整理好这次评审的问题。';
 let accounts = [];
 let messages = [];
 let theme = 'light';
@@ -38,12 +51,31 @@ function mailboxRoute(request, pathname, body, url) {
     return account;
   }
   if (pathname === '/accounts') return { accounts };
+  if (pathname === '/oauth/start') {
+    assert.deepEqual(body, { provider: 'gmail', email: secondAccount.email });
+    return { url: 'https://accounts.google.com/o/oauth2/v2/auth?client_id=mailbox-fixture', id: 'fixture-grant' };
+  }
+  if (pathname === '/oauth/finish') {
+    assert.deepEqual(body, { id: 'fixture-grant', code: '123456' });
+    accounts = [account, secondAccount]; return secondAccount;
+  }
   if (pathname.endsWith('/folders')) return { folders: [{ id: 'INBOX', name: '收件箱' }, { id: 'Sent', name: '已发送' }] };
   if (pathname === '/accounts/account-2/messages') return { messages: [], next: '' };
-  if (pathname.endsWith('/messages')) return { messages: url.searchParams.get('folder') === 'INBOX' ? messages : [], next: '' };
-  if (pathname.endsWith('/messages/1')) return { ...message, body: '请查收本周的会议安排。', unread: false,
-    replyTo: 'lin@example.test', internetMessageId: '<meeting@example.test>' };
-  if (pathname.endsWith('/send')) { sent = body; return {}; }
+  if (pathname.endsWith('/messages')) {
+    if (url.searchParams.get('folder') !== 'INBOX') return { messages: [], next: '' };
+    if (messages === sample && url.searchParams.get('before') === '2') {
+      return { messages: [{ ...message, id: '7', subject: '项目进展', unread: false }], next: '' };
+    }
+    return { messages, next: messages === sample ? '2' : '' };
+  }
+  const messageId = pathname.match(/\/messages\/(\d+)$/)?.[1];
+  if (messageId) {
+    const item = messages.find(entry => entry.id === messageId);
+    assert.ok(item);
+    return { ...item, body: letter, unread: false, replyTo: 'lin@example.test',
+      internetMessageId: '<meeting@example.test>' };
+  }
+  if (pathname.endsWith('/send')) { sent = { pathname, ...body }; return {}; }
   if (request.method === 'DELETE') { accounts = []; return {}; }
   throw new Error('Unexpected fixture route ' + pathname);
 }
@@ -89,7 +121,7 @@ async function type(label, text) {
   await tap(label, { field: true });
   const entered = await adb('shell', 'uiautomator', 'runtest', '/system/framework/android.test.base.jar',
     '/data/local/tmp/computer-input.jar', '-c', 'dev.codexswitch.testing.ComputerComposerInput',
-    '-e', 'package', app, '-e', 'focused', 'true', '-e', 'text', text);
+    '-e', 'package', app, '-e', 'focused', 'true', '-e', 'text', "'" + text.replaceAll("'", "'\\''") + "'");
   assert.ok(entered.includes('OK (1 test)'), entered);
   await delay(350);
   if ((await adb('shell', 'dumpsys', 'input_method')).includes('mInputShown=true')) {
@@ -101,13 +133,26 @@ async function screenshot(label) {
   const { stdout } = await exec('adb', ['-s', serial, 'exec-out', 'screencap', '-p'], { ...flags, encoding: 'buffer' });
   await writeFile(path.join(output, label + '.png'), stdout);
 }
+async function verifyReadingPosition(prefix) {
+  const last = '通知 24';
+  const before = await find(last, { contains: true });
+  await screenshot(prefix + 'last');
+  await tap(last, { contains: true }); await find(mail('reply'));
+  assert.ok(!(await hierarchy(adb)).includes('通知 23'), 'The background inbox must be hidden from accessibility.');
+  await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
+  await find(mail('compose'));
+  const after = await find(last, { contains: true });
+  assert.equal(after.bounds, before.bounds, 'Returning from a message must preserve the inbox position.');
+  await screenshot(prefix + 'return');
+}
 async function verify(scale) {
   const prefix = 'android-' + theme + '-' + scale + '-';
   const size = (await adb('shell', 'wm', 'size')).match(/(\d+)x(\d+)(?![\s\S]*\d+x\d+)/);
-  const swipe = () => adb('shell', 'input', 'swipe', String(Number(size[1]) / 2),
-    String(Math.round(Number(size[2]) * 0.76)), String(Number(size[1]) / 2), String(Math.round(Number(size[2]) * .3)), '280');
+  const center = String(Math.round(Number(size[1]) / 2));
+  const y = fraction => String(Math.round(Number(size[2]) * fraction));
+  const swipe = () => adb('shell', 'input', 'swipe', center, y(.76), center, y(.3), '280');
   accounts = []; sent = undefined;
-  messages = [{ ...message, unread: true }];
+  messages = sample;
   await adb('shell', 'settings', 'put', 'system', 'font_scale', scale);
   await adb('shell', 'am', 'force-stop', app);
   await adb('shell', 'am', 'start', '-W', '-n', app + '/com.codexswitch.mobile.MainActivity');
@@ -115,40 +160,43 @@ async function verify(scale) {
   await find(mail('title'));
   await screenshot(prefix + 'discover');
   await tap(mail('title')); await find(mail('emptyTitle')); await screenshot(prefix + 'empty');
-  await tap(mail('addAccount')); await find(mail('authorizationCode')); await screenshot(prefix + 'connect');
-  if (scale === '1.0') {
-    await tap(mail('chooseProvider') + ', ' + mail('qq'));
-    await tap(mail('gmail')); await find(mail('continueConnection')); await screenshot(prefix + 'oauth');
-    await tap(mail('chooseProvider') + ', ' + mail('gmail')); await tap(mail('qq'));
-  }
-  await type(mail('email'), account.email); await type(mail('authorizationCode'), 'fixturecode');
+  await tap(mail('addAccount')); await find(mail('authorizationCode'));
+  await type(mail('email'), account.email); await screenshot(prefix + 'connect');
+  await type(mail('authorizationCode'), 'fixturecode');
   await swipe(); await tap(mail('connect'));
   await find(message.subject, { contains: true }); await screenshot(prefix + 'inbox');
-  if (scale === '1.0') {
-    await tap(mail('folders') + ', 收件箱'); await tap('已发送'); await find(mail('empty'));
-    await tap(mail('folders') + ', 已发送'); await tap('收件箱');
-  }
+  await tap(mail('more')); await find('项目进展', { contains: true });
+  await tap(mail('folders') + ', 收件箱'); await find('已发送'); await screenshot(prefix + 'folders');
+  await tap('已发送'); await find(mail('empty')); await screenshot(prefix + 'empty-folder');
+  await tap(mail('folders') + ', 已发送'); await tap('收件箱');
   await tap(message.subject, { contains: true }); await find(mail('reply')); await screenshot(prefix + 'read');
-  await tap(mail('reply')); await find(mail('send')); await screenshot(prefix + 'reply');
-  await type(mail('body'), 'fixture-reply'); await swipe(); await tap(mail('send'));
-  await find(mail('sent')); assert.deepEqual(sent, { to: 'lin@example.test', subject: 'Re: ' + message.subject,
-    body: 'fixture-reply', inReplyTo: '<meeting@example.test>' });
-  if (scale === '1.0') {
-    accounts = [account, secondAccount];
-    await tap(mail('refresh'));
-    await tap(mail('accounts') + ', ' + account.email); await tap(secondAccount.email);
-    await find(mail('empty')); await screenshot(prefix + 'switch');
-    await tap(mail('compose')); await find(mail('body'), { field: true }); await screenshot(prefix + 'compose');
-    await type(mail('to'), 'test@example.test'); await type(mail('subject'), 'Meeting');
-    await type(mail('body'), 'Fixture'); await swipe(); await tap(mail('send')); await find(mail('sent'));
-    assert.deepEqual(sent, { to: 'test@example.test', subject: 'Meeting', body: 'Fixture' });
-    accounts = [account];
-  }
+  await tap(mail('reply')); await find(account.email);
+  await type(mail('body'), reply); await screenshot(prefix + 'reply');
+  await swipe(); await tap(mail('send'));
+  await find(mail('sent')); assert.deepEqual(sent, { pathname: '/accounts/account-1/send',
+    to: 'lin@example.test', subject: 'Re: ' + message.subject,
+    body: reply, inReplyTo: '<meeting@example.test>' });
+  await tap(mail('accounts')); await tap(mail('addAccount')); await tap(mail('gmail'));
+  await type(mail('email'), secondAccount.email); await screenshot(prefix + 'oauth');
+  await swipe(); await tap(mail('continueConnection')); await find(mail('confirmationCode'));
+  await type(mail('confirmationCode'), '123456'); await delay(450);
+  await swipe(); await swipe(); await screenshot(prefix + 'confirmation');
+  await tap(mail('finishConnection')); await find(mail('empty')); await tap(mail('accounts'));
+  await find(secondAccount.email); await screenshot(prefix + 'accounts'); await tap(account.email);
+  await find(message.subject, { contains: true }); await tap(mail('accounts')); await tap(secondAccount.email);
+  await find(mail('empty')); await screenshot(prefix + 'switch');
+  await tap(mail('compose')); await find(secondAccount.email); await type(mail('to'), 'design@example.test');
+  await type(mail('subject'), '评审会前准备'); await type(mail('body'), '材料已整理好，我们周五见。');
+  await screenshot(prefix + 'compose'); await swipe(); await tap(mail('send')); await find(mail('sent'));
+  assert.deepEqual(sent, { pathname: '/accounts/account-2/send', to: 'design@example.test',
+    subject: '评审会前准备', body: '材料已整理好，我们周五见。' });
+  accounts = [account];
   messages = Array.from({ length: 24 }, (_, i) => ({ ...message, subject: '通知 ' + (i + 1), id: String(i + 1) }));
   await tap(mail('refresh')); await find('通知 1', { contains: true }); await screenshot(prefix + 'overflow');
   for (let i = 0; i < 8; i++) await swipe();
-  await find('通知 24', { contains: true }); await screenshot(prefix + 'last');
-  await tap(mail('disconnect')); await find(mail('confirmDisconnect')); await screenshot(prefix + 'disconnect');
+  await verifyReadingPosition(prefix);
+  await tap(mail('accounts')); await tap(mail('disconnect')); await find(mail('confirmDisconnect'));
+  await screenshot(prefix + 'disconnect');
   await tap(mail('disconnect')); await find(mail('emptyTitle'));
   await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await find(zh['client.discovery.ssh']);
   console.log('PASS Android', theme, scale);
@@ -157,8 +205,10 @@ async function verify(scale) {
 async function writeGallery() {
   const names = await readdir(output);
   const labels = { discover: '发现页入口', empty: '尚未连接邮箱', connect: '客户端授权码登录', oauth: 'Gmail 授权入口',
-    inbox: '收件箱', read: '阅读邮件', reply: '回复邮件', switch: '切换账号', compose: '写邮件',
-    overflow: '长列表', last: '长列表末条', disconnect: '移除邮箱确认' };
+    confirmation: '授权确认码', accounts: '管理邮箱', inbox: '收件箱', folders: '选择文件夹', 'empty-folder': '空文件夹',
+    read: '阅读邮件', reply: '回复邮件',
+    switch: '切换账号', compose: '写邮件',
+    overflow: '长列表', last: '长列表末条', return: '读信后返回原位置', disconnect: '移除邮箱确认' };
   const sections = ['light', 'dark'].flatMap(mode => ['1.0', '1.3'].map(scale => {
     const heading = 'Android · ' + (mode === 'light' ? '浅色' : '深色') + ' · 系统字体 ' + scale;
     const entries = Object.entries(labels).flatMap(([state, label]) => {

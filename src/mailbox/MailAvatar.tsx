@@ -1,0 +1,18 @@
+import { Text, View } from 'react-native';
+import { mailTones, providerMarks, type MailTone } from '../../vendor/shared/mailbox/presentation';
+import type { MailProvider } from '../../vendor/shared/mailbox/client';
+import { useThemeMode } from '../theme/store';
+import { useMailStyles } from './styles';
+
+export function MailAvatar({ initial, tone, square = false }: { initial: string; tone: MailTone; square?: boolean }) {
+  const styles = useMailStyles();
+  const [backgroundColor, color] = mailTones[tone][useThemeMode()];
+  return <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+    style={[square ? styles.mark : styles.avatar, { backgroundColor }]}>
+    <Text style={[square ? styles.markText : styles.avatarText, { color }]}>{initial}</Text>
+  </View>;
+}
+
+export function MailProviderMark({ provider }: { provider: MailProvider }) {
+  return <MailAvatar {...providerMarks[provider]} square />;
+}
