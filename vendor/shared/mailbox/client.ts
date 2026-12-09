@@ -9,6 +9,13 @@ export interface MailSummary { id: string; subject: string; from: string; date: 
 export interface MailMessage extends MailSummary {
   replyTo: string; body: string; truncated?: boolean; internetMessageId?: string;
 }
+export interface MailLocation { accountId: string; folderId: string; key: string }
+export type LocatedMailSummary = MailSummary & MailLocation;
+export type LocatedMailMessage = MailMessage & MailLocation;
+export interface MailDraft { to: string; subject: string; body: string; inReplyTo?: string }
+export function locateMail<T extends MailSummary>(item: T, accountId: string, folderId: string): T & MailLocation {
+  return { ...item, accountId, folderId, key: JSON.stringify([accountId, folderId, item.id]) };
+}
 export type MailRequest = <T>(path: string, method: 'GET' | 'POST' | 'DELETE', body?: Record<string, string>) => Promise<T>;
 export const isOAuthProvider = (provider: MailProvider) => provider === 'gmail' || provider === 'outlook';
 export const replySubject = (subject: string) => /^re:\s*/i.test(subject) ? subject : 'Re: ' + subject;
@@ -43,11 +50,13 @@ export function createMailboxClient(request: MailRequest) {
     finish: (id: string, code: string) => request<MailAccount>(base + '/oauth/finish', 'POST', { id, code }),
     remove: (id: string) => request<void>(account(id), 'DELETE'),
     folders: async (id: string) => (await request<{ folders: MailFolder[] }>(account(id) + '/folders', 'GET')).folders,
-    messages: (id: string, folder: string, before: string) => request<{ messages: MailSummary[]; next: string }>(
-      account(id) + '/messages?folder=' + encodeURIComponent(folder) + '&before=' + encodeURIComponent(before), 'GET'),
+    messages: (id: string, folder: string, before: string, order?: 'date') => request<{
+      messages: MailSummary[]; next: string;
+    }>(account(id) + '/messages?folder=' + encodeURIComponent(folder) + '&before=' + encodeURIComponent(before)
+      + (order ? '&order=' + order : ''), 'GET'),
     message: (id: string, folder: string, uid: string) => request<MailMessage>(
       account(id) + '/messages/' + encodeURIComponent(uid) + '?folder=' + encodeURIComponent(folder), 'GET'),
-    send: (id: string, draft: { to: string; subject: string; body: string; inReplyTo?: string }) =>
+    send: (id: string, draft: MailDraft) =>
       request<void>(account(id) + '/send', 'POST', { to: draft.to, subject: draft.subject, body: draft.body,
         ...(draft.inReplyTo ? { inReplyTo: draft.inReplyTo } : {}) }),
   };

@@ -6,9 +6,9 @@ export function useMailbox(client: MailboxClient, openUrl: (url: string) => Prom
   const store = useMemo(() => new MailboxStore(client, openUrl), [client, openUrl]);
   const state = useSyncExternalStore(store.subscribe, store.snapshot);
   useEffect(() => { void store.refresh(); return store.dispose; }, [store]);
-  const { refresh, selectAccount, selectFolder, more, openMessage, closeMessage, clearError,
-    connect, cancelOAuth, finishOAuth, disconnect, send } = store;
-  return { ...state, refresh, selectAccount, selectFolder, more, openMessage, closeMessage, clearError,
-    connect, cancelOAuth, finishOAuth, disconnect, send };
+  const { refresh, selectAccount, selectAllInboxes, retryInboxes, selectFolder, more, openMessage, closeMessage,
+    clearError, connect, cancelOAuth, finishOAuth, disconnect, send, sendFrom } = store;
+  return { ...state, refresh, selectAccount, selectAllInboxes, retryInboxes, selectFolder, more, openMessage,
+    closeMessage, clearError, connect, cancelOAuth, finishOAuth, disconnect, send, sendFrom };
 }
 export type MailboxState = ReturnType<typeof useMailbox>;

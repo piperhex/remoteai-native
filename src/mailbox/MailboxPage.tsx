@@ -14,7 +14,6 @@ import { EmptyMailbox, MailList } from './MailMessages';
 import { useMailStyles } from './styles';
 import { createNativeMailbox } from './transport';
 
-const emptyDraft: Draft = { to: '', subject: '', body: '' };
 const openProvider = (url: string) => Linking.openURL(url);
 
 export function MailboxPage({ session, onBack }: { session: AuthSession; onBack: () => void }) {
@@ -29,6 +28,8 @@ export function MailboxPage({ session, onBack }: { session: AuthSession; onBack:
   const [sent, setSent] = useState(false);
   const home = !connecting && !draft && !state.message;
   const account = state.accounts.find(item => item.id === state.accountId);
+  const source = state.allInboxes && state.message
+    ? state.accounts.find(item => item.id === state.message?.accountId)?.email : undefined;
   const add = () => { setAccountsOpen(false); state.clearError(); setSent(false); setConnecting(true); };
   const back = () => {
     if (home) { onBack(); return; }
@@ -46,8 +47,15 @@ export function MailboxPage({ session, onBack }: { session: AuthSession; onBack:
     const message = state.message;
     if (!message) return;
     setSent(false);
-    setDraft({ to: message.replyTo || message.from, subject: replySubject(message.subject), body: '',
+    setDraft({ accountId: message.accountId, to: message.replyTo || message.from,
+      subject: replySubject(message.subject), body: '',
       inReplyTo: message.internetMessageId });
+  };
+  const compose = () => {
+    const accountId = state.accountId || state.accounts[0]?.id;
+    if (!accountId) return;
+    setSent(false);
+    setDraft({ accountId, chooseSender: state.allInboxes && state.accounts.length > 1, to: '', subject: '', body: '' });
   };
   const title = connecting ? 'client.mail.addAccount' : draft ? 'client.mail.compose' : 'client.mail.title';
   return <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -55,7 +63,7 @@ export function MailboxPage({ session, onBack }: { session: AuthSession; onBack:
       <MailIcon label={t(home ? 'client.discovery.back' : 'client.mail.back')}
         icon="chevron-back" action={back} disabled={!home && state.busy} />
       <Text accessibilityRole="header" style={styles.title}>{t(title)}</Text>
-      {home && account && <AccountButton account={account} disabled={state.busy}
+      {home && (account || state.allInboxes) && <AccountButton account={account} disabled={state.busy}
         open={() => { setSent(false); setAccountsOpen(true); }} />}
     </View>
     {state.busy && <ActivityIndicator color={styles.accent.color}
@@ -71,14 +79,13 @@ export function MailboxPage({ session, onBack }: { session: AuthSession; onBack:
       {!!state.accounts.length && <View style={home ? styles.listViewport : styles.hiddenList}
         pointerEvents={home ? 'auto' : 'none'} accessibilityElementsHidden={!home}
         importantForAccessibility={home ? 'auto' : 'no-hide-descendants'}>
-        <MailList state={state} navigated={() => setSent(false)}
-          compose={() => { setSent(false); setDraft(emptyDraft); }} />
+        <MailList state={state} navigated={() => setSent(false)} compose={compose} />
       </View>}
       {connecting && <ConnectMail state={state} done={() => setConnecting(false)} />}
       {draft && <ComposeMail initial={draft} state={state} sent={() => {
         setDraft(null); state.closeMessage(); setSent(true); void state.refresh();
       }} />}
-      {!connecting && !draft && state.message && <ReadMail item={state.message} reply={reply} />}
+      {!connecting && !draft && state.message && <ReadMail item={state.message} source={source} reply={reply} />}
       {home && !state.accounts.length && !state.busy && !state.error && <EmptyMailbox add={add} />}
       {home && !state.accounts.length && !!state.error &&
         <MailButton label={t('client.mail.refresh')} action={state.refresh} />}

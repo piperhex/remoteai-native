@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 import { formatMailDate, mailSender } from '../../vendor/shared/mailbox/presentation';
-import type { MailSummary } from '../../vendor/shared/mailbox/client';
+import type { LocatedMailSummary } from '../../vendor/shared/mailbox/client';
 import { BottomSheet } from '../components/BottomSheet';
 import { getLocale, t } from '../i18n';
 import { MailButton, MailIcon, MailScroll } from './Controls';
@@ -30,6 +30,13 @@ function MailFolderHeading({ state, clearNotice }: { state: MailState; clearNoti
   const [open, setOpen] = useState(false);
   const title = state.folders.find(folder => folder.id === state.folderId)?.name || t('client.mail.folders');
   const account = state.accounts.find(item => item.id === state.accountId);
+  const refresh = () => { clearNotice(); void state.refresh(); };
+  if (state.allInboxes) return <View style={styles.headingBar}>
+    <View style={styles.headingMain}>
+      <Text accessibilityRole="header" style={styles.heading}>{t('client.mail.allAccounts')}</Text>
+      <Text style={styles.caption}>{t('client.mail.allInboxesHint')}</Text>
+    </View><MailIcon label={t('client.mail.refresh')} icon="refresh-outline" action={refresh} disabled={state.busy} />
+  </View>;
   return <View style={styles.headingBar}><View style={styles.headingMain}>
     <Pressable accessibilityRole="button" accessibilityLabel={t('client.mail.folders') + ', ' + title}
       disabled={state.busy || !state.folders.length} onPress={() => setOpen(true)}
@@ -38,8 +45,7 @@ function MailFolderHeading({ state, clearNotice }: { state: MailState; clearNoti
       <Ionicons name="chevron-down" size={17} color={styles.thumb.color} />
     </Pressable>
     {!!account && <Text numberOfLines={1} style={styles.caption}>{account.email}</Text>}
-  </View><MailIcon label={t('client.mail.refresh')} icon="refresh-outline" disabled={state.busy}
-    action={() => { clearNotice(); void state.refresh(); }} />
+  </View><MailIcon label={t('client.mail.refresh')} icon="refresh-outline" disabled={state.busy} action={refresh} />
     {open && <BottomSheet visible title={t('client.mail.folders')} onClose={() => setOpen(false)} fullWidthContent>
       <MailScroll label={t('client.mail.folders')}>{state.folders.map(folder => {
         const selected = folder.id === state.folderId;
@@ -56,12 +62,16 @@ function MailFolderHeading({ state, clearNotice }: { state: MailState; clearNoti
   </View>;
 }
 
-function MessageRow({ item, open, disabled }: { item: MailSummary; open: () => void; disabled: boolean }) {
+function MessageRow({ item, source, open, disabled }: {
+  item: LocatedMailSummary; source?: string; open: () => void; disabled: boolean;
+}) {
   const styles = useMailStyles();
   const sender = mailSender(item.from);
   const subject = item.subject || t('client.mail.noSubject');
   const date = mailDate(item.date);
-  const label = [item.unread && t('client.mail.unread'), sender.name, subject, date].filter(Boolean).join(', ');
+  const accountLabel = source && t('client.mail.sourceAccount', { email: source });
+  const label = [item.unread && t('client.mail.unread'), sender.name, subject, date, accountLabel]
+    .filter(Boolean).join(', ');
   return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={open}
     style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
     <MailAvatar initial={sender.initial} tone={sender.tone} />
@@ -74,6 +84,7 @@ function MessageRow({ item, open, disabled }: { item: MailSummary; open: () => v
         {item.unread && <View style={styles.unreadDot} />}
         <Text numberOfLines={2} style={[styles.preview, item.unread && styles.bold]}>{subject}</Text>
       </View>
+      {!!source && <Text style={styles.caption} numberOfLines={1}>{source}</Text>}
     </View>
   </Pressable>;
 }
@@ -82,20 +93,33 @@ export function MailList({ state, compose, navigated }: {
   state: MailState; compose: () => void; navigated: () => void;
 }) {
   const styles = useMailStyles();
+  const addresses = new Map(state.accounts.map(account => [account.id, account.email]));
+  const partial = state.allInboxes && state.partialAccountIds.length > 0;
+  const unavailable = partial && !state.messages.length && state.partialAccountIds.length === state.accounts.length;
+  const empty = !state.messages.length && !state.busy && !state.error && !partial;
   return <>
     <MailFolderHeading state={state} clearNotice={navigated} />
+    {partial && <View style={styles.notice}>
+      <Ionicons name="alert-circle-outline" size={18} color={styles.thumb.color} />
+      <Text accessibilityLiveRegion="polite" style={[styles.muted, styles.optionMain]}>
+        {t(unavailable ? 'client.mail.unavailable' : 'client.mail.partialInbox')}</Text>
+      <MailButton label={t('client.mail.retryInboxes')} quiet action={state.retryInboxes} disabled={state.busy} />
+    </View>}
     <View style={styles.listViewport}>
-      <MailScroll key={state.accountId + '/' + state.folderId} label={t('client.mail.title')}>
-        {state.messages.map(item => <MessageRow key={item.id} item={item} disabled={state.busy}
-          open={() => { navigated(); void state.openMessage(item.id); }} />)}
-        {!state.messages.length && !state.busy && !state.error && <View style={styles.emptyFolder}>
-          <View style={styles.emptyIcon}>
-            <Ionicons name="file-tray-outline" size={26} color={styles.thumb.color} /></View>
-          <Text style={styles.muted}>{t('client.mail.empty')}</Text>
-        </View>}
-        <View style={styles.listEnd}>{!!state.next &&
-          <MailButton label={t('client.mail.more')} quiet action={state.more} disabled={state.busy} />}</View>
-      </MailScroll>
+      {(state.messages.length > 0 || empty) &&
+        <MailScroll key={state.accountId + '/' + state.folderId} label={t('client.mail.title')}>
+          {state.messages.map(item => <MessageRow key={item.key} item={item} disabled={state.busy}
+            source={state.allInboxes ? addresses.get(item.accountId) : undefined}
+            open={() => { navigated(); void state.openMessage(item); }} />)}
+          {empty && <View style={styles.emptyFolder}>
+            <View style={styles.emptyIcon}>
+              <Ionicons name="file-tray-outline" size={26} color={styles.thumb.color} /></View>
+            <Text style={styles.muted}>
+              {t(state.allInboxes ? 'client.mail.allInboxesEmpty' : 'client.mail.empty')}</Text>
+          </View>}
+          <View style={styles.listEnd}>{!!state.next &&
+            <MailButton label={t('client.mail.more')} quiet action={state.more} disabled={state.busy} />}</View>
+        </MailScroll>}
       <MailButton label={t('client.mail.compose')} icon="pencil-outline" style={styles.floating}
         action={compose} disabled={state.busy} />
     </View>

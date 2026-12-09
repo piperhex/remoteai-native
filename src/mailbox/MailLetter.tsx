@@ -1,19 +1,24 @@
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { mailSender } from '../../vendor/shared/mailbox/presentation';
-import type { MailMessage } from '../../vendor/shared/mailbox/client';
+import type { MailAccount, MailMessage } from '../../vendor/shared/mailbox/client';
+import { BottomSheet } from '../components/BottomSheet';
 import { t } from '../i18n';
 import { createThemedStyles } from '../theme/styles';
 import { textMetrics } from '../theme/text';
 import { MailButton, MailScroll } from './Controls';
 import { MailAvatar, MailProviderMark } from './MailAvatar';
+import { MailAccountRows } from './MailAccounts';
 import type { MailState } from './MailForms';
 import { mailDate } from './MailMessages';
 import { useMailStyles } from './styles';
 
-export interface Draft { to: string; subject: string; body: string; inReplyTo?: string }
+export interface Draft {
+  accountId: string; chooseSender?: boolean; to: string; subject: string; body: string; inReplyTo?: string;
+}
 
-export function ReadMail({ item, reply }: { item: MailMessage; reply: () => void }) {
+export function ReadMail({ item, source, reply }: { item: MailMessage; source?: string; reply: () => void }) {
   const styles = useMailStyles();
   const paper = useLetterStyles();
   const sender = mailSender(item.from);
@@ -26,6 +31,7 @@ export function ReadMail({ item, reply }: { item: MailMessage; reply: () => void
         {!!sender.address && sender.address !== sender.name &&
           <Text selectable style={styles.caption}>{sender.address}</Text>}
         {!!item.date && <Text style={styles.caption}>{mailDate(item.date, true)}</Text>}
+        {!!source && <Text selectable style={styles.caption}>{t('client.mail.sourceAccount', { email: source })}</Text>}
       </View>
     </View>
     <Text selectable style={paper.prose}>{item.body}</Text>
@@ -35,20 +41,35 @@ export function ReadMail({ item, reply }: { item: MailMessage; reply: () => void
   </View></MailScroll>;
 }
 
+function SenderAccount({ account, change }: { account: MailAccount; change?: () => void }) {
+  const styles = useMailStyles();
+  const paper = useLetterStyles();
+  const contents = <><MailProviderMark provider={account.provider} />
+    <Text selectable={!change} style={[styles.label, styles.optionMain]}>{account.email}</Text></>;
+  if (!change) return <View style={paper.fromAccount}>{contents}</View>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={t('client.mail.fromAccount') + ', ' + account.email}
+    onPress={change} style={({ pressed }) => [paper.fromAccount, pressed && styles.pressed]}>
+    {contents}<Ionicons name="chevron-down" size={17} color={styles.thumb.color} />
+  </Pressable>;
+}
+
 export function ComposeMail({ initial, state, sent }: { initial: Draft; state: MailState; sent: () => void }) {
   const styles = useMailStyles();
   const paper = useLetterStyles();
   const [draft, setDraft] = useState(initial);
-  const account = state.accounts.find(item => item.id === state.accountId);
+  const [picking, setPicking] = useState(false);
+  const account = state.accounts.find(item => item.id === draft.accountId);
   const field = (key: 'to' | 'subject' | 'body') => (value: string) =>
     setDraft(current => ({ ...current, [key]: value }));
-  const ready = !!draft.to.trim() && !!draft.body.trim();
+  const ready = !!account && !!draft.to.trim() && !!draft.body.trim();
   const submit = async () => {
-    if (ready && !state.busy && await state.send(draft.to.trim(), draft.subject, draft.body, draft.inReplyTo)) sent();
+    if (!ready || state.busy) return;
+    const { to, subject, body, inReplyTo } = draft;
+    if (await state.sendFrom(draft.accountId, { to: to.trim(), subject, body, inReplyTo })) sent();
   };
   return <MailScroll label={t('client.mail.compose')}><View style={paper.letter}>
-    {account && <View style={paper.fromAccount}><MailProviderMark provider={account.provider} />
-      <Text selectable style={[styles.label, styles.optionMain]}>{account.email}</Text></View>}
+    {account && <SenderAccount account={account} change={draft.chooseSender && !state.busy
+      ? () => setPicking(true) : undefined} />}
     <View style={paper.recipient}><Text style={styles.label}>{t('client.mail.to')}</Text>
       <TextInput accessibilityLabel={t('client.mail.to')} value={draft.to} onChangeText={field('to')}
         autoCorrect={false} keyboardType="email-address" autoComplete="email"
@@ -62,6 +83,11 @@ export function ComposeMail({ initial, state, sent }: { initial: Draft; state: M
       autoCapitalize="sentences" editable={!state.busy} multiline style={paper.bodyInput} />
     <View style={paper.send}><MailButton label={t('client.mail.send')} icon="paper-plane-outline"
       style={paper.sendButton} disabled={!ready || state.busy} action={() => void submit()} /></View>
+    {picking && <BottomSheet visible title={t('client.mail.fromAccount')} onClose={() => setPicking(false)}
+      fullWidthContent><MailScroll label={t('client.mail.fromAccount')}>
+        <MailAccountRows accounts={state.accounts} selectedId={draft.accountId} select={accountId => {
+          setDraft(current => ({ ...current, accountId })); setPicking(false);
+        }} /></MailScroll></BottomSheet>}
   </View></MailScroll>;
 }
 
