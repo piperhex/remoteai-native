@@ -25,7 +25,8 @@ export function richFixture(attachments) {
     if (uid) {
       const item = rows[index].find(item => item.id === uid);
       assert.ok(item);
-      return { ...item, html: rich, body: '评审纪要，确认首页布局。', replyTo: 'lin@example.test', unread: false,
+      return { ...item, html: rich, body: '评审纪要，确认首页布局。', replyTo: 'lin@example.test',
+        internetMessageId: '<review@example.test>', unread: false,
         ...(attachments && { attachments }) };
     }
     const query = url.searchParams.get('q') ?? '';

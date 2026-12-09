@@ -53,6 +53,17 @@ it('renders plain mail with template padding as literal, selectable text in the 
   expect(article.childElementCount).toBe(0);
 });
 
+it('preserves nested layout tables, links and lists in an HTML bulletin', () => {
+  const html = '<table><tr><td><table><tr><td><b>Sky watch</b></td></tr></table>' +
+    '<ul><li><a href="https://example.test/map">Star map</a></li></ul></td></tr></table>';
+  window.displayMail({ ...base, reader: {
+    title: 'Sky notes', sender: 'Observatory', address: '', initial: 'O', source: '', date: '', avatar: ['', ''],
+    html, text: 'Plain bulletin', truncated: '', reply: 'Reply',
+  } });
+  expect(document.querySelector('article table td table td b')?.textContent).toBe('Sky watch');
+  expect(document.querySelector('article table td ul li a')?.getAttribute('href')).toBe('https://example.test/map');
+});
+
 it('emits separately usable HTML and plain text, and disables all controls during submission', () => {
   window.displayMail({ ...base, editor: {
     body: '', html: '<p><b>Draft</b></p>', label: 'Body', toolbar: 'Format', formats: {
@@ -62,9 +73,18 @@ it('emits separately usable HTML and plain text, and disables all controls durin
   const area = document.querySelector<HTMLElement>('[role=textbox]')!;
   expect(document.querySelectorAll('[role=toolbar] button')).toHaveLength(5);
   expect(area.querySelector('b')?.textContent).toBe('Draft');
-  Object.defineProperty(area, 'innerText', { value: 'Draft', configurable: true });
+  area.innerHTML = '<b>Updated</b>';
+  Object.defineProperty(area, 'innerText', { value: 'Updated', configurable: true });
   area.dispatchEvent(new Event('input'));
-  expect(postMessage).toHaveBeenCalledWith(JSON.stringify({ type: 'change', body: 'Draft', html: '<p><b>Draft</b></p>' }));
+  expect(postMessage).toHaveBeenLastCalledWith(JSON.stringify({ type: 'change', body: 'Updated', html: '<b>Updated</b>' }));
+  Object.defineProperty(document, 'execCommand', { configurable: true, value: () => {
+    area.innerHTML = '<i><b>Updated</b></i>';
+    return true;
+  } });
+  document.querySelector<HTMLButtonElement>('button.italic')!.click();
+  expect(postMessage).toHaveBeenLastCalledWith(JSON.stringify({
+    type: 'change', body: 'Updated', html: '<i><b>Updated</b></i>',
+  }));
   window.enableMailEditor(false);
   expect(area.contentEditable).toBe('false');
   expect(document.querySelectorAll('button:disabled')).toHaveLength(5);

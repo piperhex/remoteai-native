@@ -81,7 +81,7 @@ function formatIcon(command: Format) {
     : 'M4 6h.01M4 12h.01M4 18h.01';
   return lineIcon(marks + 'M10 6h11M10 12h11M10 18h11');
 }
-function createToolbar(input: EditorInput, area: HTMLElement) {
+function createToolbar(input: EditorInput, area: HTMLElement, publish: () => void) {
   const toolbar = node('div', 'toolbar');
   toolbar.setAttribute('role', 'toolbar');
   toolbar.setAttribute('aria-label', input.toolbar);
@@ -112,6 +112,7 @@ function createToolbar(input: EditorInput, area: HTMLElement) {
       }
       document.execCommand(command);
       remember();
+      publish();
     };
     toolbar.append(button);
   }
@@ -128,7 +129,16 @@ function renderEditor(input: EditorInput) {
   area.dataset.placeholder = input.label;
   if (input.html) area.innerHTML = sanitizeMailHtml(input.html);
   else area.innerText = input.body;
-  const toolbar = createToolbar(input, area);
+  // Formatting a selection need not produce a text input event in every WebView.
+  // Send the final markup even when the user immediately taps Send after formatting.
+  let previousMarkup = area.innerHTML;
+  const publish = () => {
+    const markup = area.innerHTML;
+    if (markup === previousMarkup) return;
+    previousMarkup = markup;
+    post({ type: 'change', body: area.innerText, html: sanitizeMailHtml(markup) });
+  };
+  const toolbar = createToolbar(input, area, publish);
   area.onpaste = event => {
     event.preventDefault();
     const rich = event.clipboardData?.getData('text/html');
@@ -136,7 +146,7 @@ function renderEditor(input: EditorInput) {
     else document.execCommand('insertText', false, event.clipboardData?.getData('text/plain') ?? '');
   };
   area.ondrop = event => event.preventDefault();
-  area.oninput = () => post({ type: 'change', body: area.innerText, html: sanitizeMailHtml(area.innerHTML) });
+  area.oninput = publish;
   bridge.enableMailEditor = enabled => {
     area.contentEditable = String(enabled);
     toolbar.querySelectorAll('button').forEach(button => { button.disabled = !enabled; });
