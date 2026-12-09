@@ -17,13 +17,15 @@ const port = 18427;
 const extrasOnly = process.env.DISCOVERY_BACK_EXTRAS === '1';
 const buttonsOnly = process.env.DISCOVERY_BACK_BUTTONS === '1';
 const MIUI_BACK_BUTTON_WIDTH_FRACTION = 0.78;
+const AOSP_BACK_BUTTON_WIDTH_FRACTION = 0.22;
+const AOSP_NAVIGATION_OVERLAY = 'com.android.internal.systemui.navbar.';
 const output = fileURLToPath(new URL(`../.codex-tmp/discovery-back/${serial}/`, import.meta.url));
 const run = promisify(execFile);
 const adb = async (...args) => (await run('adb', ['-s', serial, ...args], {
   timeout: 30_000, windowsHide: true, maxBuffer: 16 * 1024 * 1024,
 })).stdout.trim();
 const entries = [
-  ['lounge', 'client.lounge.title'], ['port-mappings', 'client.portForwarding.portMapping'],
+  ['lounge', 'client.lounge.title'], ['mailbox', 'client.mail.title'], ['port-mappings', 'client.portForwarding.portMapping'],
   ['devices', 'client.app.devices'], ['files', 'client.projectBrowser.browseFiles'], ['ssh', 'client.discovery.ssh'],
   ['totp', 'client.discovery.twoFactor'], ['downloads', 'client.downloads.downloads'],
   ['token-summary', 'client.chat.tokenSummary'],
@@ -79,13 +81,12 @@ async function systemBack(method) {
     const button = current.find(node => node['resource-id'] === 'com.android.systemui:id/back');
     if (button) await tapNode(button);
     else {
-      // MIUI omits SystemUI from the active app's hierarchy. The inspected device screenshot places
-      // Back on the right; use the OS-provided navigation-bar bounds, never the app's bottom tabs.
-      assert.equal(await adb('shell', 'settings', 'get', 'global', 'force_fsg_nav_bar'), '0');
+      // Android can omit SystemUI from the app hierarchy. Target the OS bar on the primary display.
       const bar = current.find(node => node['resource-id'] === 'android:id/navigationBarBackground');
-      assert.ok(bar, 'The system navigation bar must have visible bounds');
-      const [left, top, right, bottom] = bar.rect;
-      const x = Math.round(left + (right - left) * MIUI_BACK_BUTTON_WIDTH_FRACTION);
+      const bounds = bar?.rect ?? await systemBarBounds();
+      const [left, top, right, bottom] = bounds;
+      const fraction = miui ? MIUI_BACK_BUTTON_WIDTH_FRACTION : AOSP_BACK_BUTTON_WIDTH_FRACTION;
+      const x = Math.round(left + (right - left) * fraction);
       await adb('shell', 'input', 'tap', String(x), String((top + bottom) >> 1));
     }
   } else {
@@ -97,6 +98,15 @@ async function systemBack(method) {
     await adb('shell', 'input', 'swipe', String(start), y, String(Math.round(end)), y, '350');
   }
   await delay(500);
+}
+async function systemBarBounds() {
+  const display = await adb('shell', 'wm', 'size');
+  const [, width, height] = [...display.matchAll(/(\d+)x(\d+)/g)].at(-1);
+  const windows = await adb('shell', 'dumpsys', 'window');
+  const bar = [...windows.matchAll(/type=navigationBars frame=\[(\d+),(\d+)\]\[(\d+),(\d+)\] visible=true/g)]
+    .find(match => match[3] === width && match[4] === height && Number(match[2]) > Number(height) / 2);
+  assert.ok(bar, 'The bottom system navigation bar must have visible bounds on the primary display');
+  return bar.slice(1).map(Number);
 }
 async function assertDiscovery() {
   await foreground();
@@ -114,6 +124,7 @@ async function verifyEntry(entry, methods, mode) {
     const visible = await nodes();
     assert.ok(!visible.some(node => matches(node, zh['client.discovery.twoFactor']))
       || entry.id === 'totp', `${entry.id} must open its page`);
+    if (entry.id === 'mailbox') await find(zh['client.mail.emptyTitle']);
     if (method === methods[0]) await screenshot(`${mode}-${entry.id}-open`);
     await systemBack(method);
     await assertDiscovery();
@@ -168,6 +179,7 @@ const server = createServer((request, response) => {
     '/devices': { devices: [] }, '/devices/providers': { providers: [] },
     '/auth/me': { id: 'discovery', email: 'discovery@example.test', role: 'user' },
     '/sync/ssh-profiles': [], '/sync/totp': { entries: [], tombstones: [], modifiedAt: '2026-01-01T00:00:00Z' },
+    '/api/mailbox/providers': { providers: ['qq'] }, '/api/mailbox/accounts': { accounts: [] },
   };
   response.writeHead(url.pathname in routes ? 200 : 503, { 'Content-Type': 'application/json' });
   response.end(JSON.stringify(routes[url.pathname] ?? { message: 'Fixture service unavailable' }));
@@ -177,6 +189,10 @@ await prepareHierarchy({ adb, output });
 await new Promise(resolve => server.listen(port, '127.0.0.1', resolve));
 const originalScale = await adb('shell', 'settings', 'get', 'system', 'font_scale');
 const originalGestures = await adb('shell', 'settings', 'get', 'global', 'force_fsg_nav_bar');
+const miui = originalGestures !== 'null';
+const originalOverlay = miui ? undefined : (await adb('shell', 'cmd', 'overlay', 'list')).split(/\r?\n/)
+  .find(line => line.startsWith('[x] ' + AOSP_NAVIGATION_OVERLAY + 'gestural'))?.slice(4);
+const setOverlay = name => adb('shell', 'cmd', 'overlay', 'enable-exclusive', '--category', name);
 async function launch() {
   await adb('shell', 'am', 'force-stop', app);
   await adb('shell', 'am', 'start', '-W', '-n', `${app}/com.codexswitch.mobile.MainActivity`);
@@ -186,7 +202,7 @@ async function launch() {
 try {
   await adb('reverse', `tcp:${port}`, `tcp:${port}`);
   await adb('shell', 'pm', 'grant', app, 'android.permission.POST_NOTIFICATIONS');
-  assert.equal(originalGestures, '1', 'This physical-device run requires MIUI system gestures initially enabled.');
+  assert.ok(miui ? originalGestures === '1' : originalOverlay, 'Enable system gesture navigation for this test.');
   const modes = extrasOnly || buttonsOnly ? [] : [{ theme: 'light', scale: '1.0' }, { theme: 'dark', scale: '1.3' }];
   for (const mode of modes) {
     theme = mode.theme;
@@ -200,8 +216,11 @@ try {
   } else {
     theme = 'dark';
     await adb('shell', 'settings', 'put', 'system', 'font_scale', '1.3');
-    await adb('shell', 'settings', 'put', 'global', 'force_fsg_nav_bar', '0');
+    if (miui) await adb('shell', 'settings', 'put', 'global', 'force_fsg_nav_bar', '0');
+    else await setOverlay(AOSP_NAVIGATION_OVERLAY + 'threebutton');
     await delay(1500);
+    assert.equal(miui ? await adb('shell', 'settings', 'get', 'global', 'force_fsg_nav_bar')
+      : await adb('shell', 'settings', 'get', 'secure', 'navigation_mode'), '0');
     await launch();
     for (const entry of entries) await verifyEntry(entry, ['button'], 'dark-1.3-system-buttons');
   }
@@ -212,7 +231,8 @@ try {
   throw error;
 } finally {
   await adb('shell', 'settings', 'put', 'system', 'font_scale', originalScale);
-  await adb('shell', 'settings', 'put', 'global', 'force_fsg_nav_bar', originalGestures);
+  if (miui) await adb('shell', 'settings', 'put', 'global', 'force_fsg_nav_bar', originalGestures);
+  else if (originalOverlay) await setOverlay(originalOverlay);
   await adb('shell', 'am', 'force-stop', app);
   await adb('reverse', '--remove', `tcp:${port}`);
   server.close();
