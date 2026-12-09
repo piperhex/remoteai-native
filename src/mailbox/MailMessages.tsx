@@ -30,7 +30,7 @@ export function EmptyMailbox({ add }: { add: () => void }) {
 function MailFolderHeading({ state, clearNotice }: { state: MailState; clearNotice: () => void }) {
   const styles = useMailStyles();
   const [open, setOpen] = useState(false);
-  const title = state.folders.find(folder => folder.id === state.folderId)?.name || t('client.mail.folders');
+  const title = state.folders.find(folder => folder.id === state.folderId)?.label || t('client.mail.folders');
   const account = state.accounts.find(item => item.id === state.accountId);
   const refresh = () => { clearNotice(); void state.refresh(); };
   if (state.allInboxes) return <View style={styles.headingBar}>
@@ -51,12 +51,12 @@ function MailFolderHeading({ state, clearNotice }: { state: MailState; clearNoti
     {open && <BottomSheet visible title={t('client.mail.folders')} onClose={() => setOpen(false)} fullWidthContent>
       <MailScroll label={t('client.mail.folders')}>{state.folders.map(folder => {
         const selected = folder.id === state.folderId;
-        return <Pressable key={folder.id} accessibilityRole="radio" accessibilityLabel={folder.name}
+        return <Pressable key={folder.id} accessibilityRole="radio" accessibilityLabel={folder.label}
           accessibilityState={{ selected }} onPress={() => {
             setOpen(false); clearNotice(); if (!selected) void state.selectFolder(folder.id);
           }} style={({ pressed }) => [styles.option, selected && styles.selected, pressed && styles.pressed]}>
           <Ionicons name="folder-outline" size={19} color={styles.thumb.color} />
-          <Text style={[styles.text, styles.optionMain]}>{folder.name}</Text>
+          <Text style={[styles.text, styles.optionMain]}>{folder.label}</Text>
           {selected && <Ionicons name="checkmark" size={18} color={styles.accent.color} />}
         </Pressable>;
       })}</MailScroll>

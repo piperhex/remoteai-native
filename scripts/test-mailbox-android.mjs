@@ -43,6 +43,8 @@ const adb = async (...args) => (await exec('adb', ['-s', serial, ...args], flags
 const mail = key => zh['client.mail.' + key];
 const account = { id: 'account-1', provider: 'qq', email: 'reader@example.test' };
 const secondAccount = { id: 'account-2', provider: 'gmail', email: 'review@example.test' };
+const customFolder = '其他文件夹/QQ邮件订阅';
+const folderIds = ['INBOX', 'Deleted Messages', 'Drafts', 'Junk', 'Sent Messages', customFolder];
 const message = { id: '1', subject: '本周会议安排', from: '林海 <lin@example.test>', date: '2026-12-09T02:05:00Z' };
 const sample = [
   { ...message, unread: true },
@@ -92,9 +94,10 @@ function mailboxRoute(request, pathname, body, url) {
     assert.deepEqual(body, { id: 'fixture-grant', code: '123456' });
     accounts = [account, secondAccount]; return secondAccount;
   }
-  if (pathname.endsWith('/folders')) return { folders: [{ id: 'INBOX', name: '收件箱' }, { id: 'Sent', name: '已发送' }] };
+  if (pathname.endsWith('/folders')) return { folders: folderIds.map(id => ({ id, name: id })) };
   if (pathname === '/accounts/account-2/messages') return { messages: [], next: '' };
   if (pathname.endsWith('/messages')) {
+    assert.ok(folderIds.includes(url.searchParams.get('folder')), 'Use the original IMAP mailbox ID');
     if (url.searchParams.get('folder') !== 'INBOX') return { messages: [], next: '' };
     if (messages === sample && url.searchParams.get('before') === '2') {
       return { messages: [{ ...message, id: '7', subject: '项目进展', unread: false }], next: '' };
@@ -280,9 +283,11 @@ async function verify(scale) {
   for (let i = 0; i < 3; i++) await swipe();
   await find('项目进展', { contains: true });
   for (let i = 0; i < 3; i++) await swipe(true);
-  await tap(mail('folders') + ', 收件箱'); await find('已发送'); await screenshot(prefix + 'folders');
-  await tap('已发送'); await find(mail('empty')); await screenshot(prefix + 'empty-folder');
-  await tap(mail('folders') + ', 已发送'); await tap('收件箱');
+  await tap(mail('folders') + ', ' + mail('inbox'));
+  for (const role of ['trash', 'drafts', 'junk', 'sent']) await find(mail('folder.' + role));
+  await find(customFolder); await screenshot(prefix + 'folders');
+  await tap(mail('folder.sent')); await find(mail('empty')); await screenshot(prefix + 'empty-folder');
+  await tap(mail('folders') + ', ' + mail('folder.sent')); await tap(mail('inbox'));
   await tap(message.subject, { contains: true }); await find(mail('reply')); await screenshot(prefix + 'read');
   await tap(mail('reply')); await find(account.email);
   await type(mail('body'), reply); await screenshot(prefix + 'reply');
