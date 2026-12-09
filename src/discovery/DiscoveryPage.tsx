@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { discoveryEntries, type DiscoveryPage as DiscoveryDestination } from '../../vendor/shared/navigation/discovery';
 import { t, useLanguage } from '../i18n';
 import { useThemeColor } from '../theme/store';
@@ -34,7 +34,6 @@ export function DiscoveryPage({ owner, loungeUnread = 0, onOpen }: {
     </View>
     <ScrollView contentContainerStyle={styles.content}>
       {discoveryEntries.filter(entry => entry.page !== 'browser')
-        .filter(entry => entry.page !== 'downloads' || Platform.OS === 'android')
         .map(entry => <Pressable key={entry.page} accessibilityRole="button"
         onPress={() => onOpen(entry.page)}
         style={({ pressed }) => [styles.row, pressed && styles.pressed]}>

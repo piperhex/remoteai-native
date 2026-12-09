@@ -1,7 +1,7 @@
 import { displayError } from '../i18n/index';
 import { t, useLanguage } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, FlatList, Text, View } from 'react-native';
+import { BackHandler, FlatList, Platform, Text, View } from 'react-native';
 import { BottomSheet } from '../components/BottomSheet';
 import type { AuthSession } from '../types';
 import { DownloadBrowser } from './DownloadBrowser';
@@ -57,7 +57,7 @@ export function DownloadManagerPage({ session, onBack, fromBrowser, onReference 
         onScroll={menuTask ? closeMenu : undefined} scrollEventThrottle={16}
         contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}
         ListHeaderComponent={<>
-          <DownloadSources connection={connection} browse={setView} />
+          {Platform.OS === 'android' && <DownloadSources connection={connection} browse={setView} />}
           {!!error && <Text accessibilityRole="alert" style={styles.error}>{displayError(error)}</Text>}
           <DownloadTaskHeading count={tasks.length} selected={selected.size} busy={!!busy}
             allSelected={allSelected} toggleAll={toggleAll}
@@ -65,7 +65,7 @@ export function DownloadManagerPage({ session, onBack, fromBrowser, onReference 
         </>}
         renderItem={({ item }) => <DownloadCard task={item} busy={!!busy}
           selected={selected.has(item.id)} toggleSelection={() => toggle(item.id)}
-          connected={!!item.website || !!downloadManager.connectionForSource(item.source)?.ready}
+          connected={!!item.website || !!item.mail || !!downloadManager.connectionForSource(item.source)?.ready}
           action={() => { void run(item, 'action'); }} share={() => { void run(item, 'share'); }}
           menuOpen={menuTask?.id === item.id} openMenu={anchor => setMenu({ id: item.id, anchor })}
           remove={() => setDeleting([item])} />}
@@ -74,7 +74,8 @@ export function DownloadManagerPage({ session, onBack, fromBrowser, onReference 
     {menu && menuTask && viewport && <DownloadOpenMenu key={menu.id}
       placement={{ page, anchor: menu.anchor, viewport }} close={closeMenu} actions={{
         open: () => { void run(menuTask, 'action'); },
-        preview: preview && menuTask.uri && canPreviewCompletedDownload(menuTask) ? () => preview(menuTask) : undefined,
+        preview: preview && menuTask.uri && canPreviewCompletedDownload(menuTask)
+          ? () => { void run(menuTask, async () => { preview(menuTask); }); } : undefined,
         reference: reference && menuTask.uri ? () => { void run(menuTask, () => reference(menuTask)); } : undefined,
       }} />}
     <BottomSheet visible={!!deleting.length} maxWidth={400} dismissible={!busy}

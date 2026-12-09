@@ -4,7 +4,11 @@ import { deviceRetrySettings } from './retrySettings';
 import type { DownloadSource, DownloadTask } from './types';
 import type { DownloadClient } from '../../vendor/shared/remote-chat/downloads';
 
-const mock = vi.hoisted(() => ({ files: new Map<string, Buffer>(), settings: '', index: '', count: 0, fetch: vi.fn() }));
+const mock = vi.hoisted(() => ({
+  files: new Map<string, Buffer>(), settings: '', index: '', count: 0, fetch: vi.fn(), mailTransfer: vi.fn(),
+}));
+vi.mock('./mailOwner', () => ({ assertMailDownloadAccess: vi.fn() }));
+vi.mock('./mailDownload', () => ({ transferMailDownload: mock.mailTransfer }));
 vi.mock('expo-crypto', () => ({ randomUUID: () => `10000000-0000-4000-8000-${String(++mock.count).padStart(12, '0')}` }));
 vi.mock('expo-sqlite/kv-store', () => ({ default: {
   getItem: async () => mock.index, setItem: async (_: string, value: string) => { mock.index = value; },
@@ -38,6 +42,33 @@ function client(): DownloadClient {
   close: vi.fn(async () => {}), browse: vi.fn(), checkSize: vi.fn() };
 }
 beforeEach(() => { mock.files.clear(); mock.index = ''; mock.settings = ''; mock.count = 0; });
+
+it('reuses pending, paused and failed mail downloads across clicks and queue reloads', async () => {
+  const request = { name: 'report.pdf', size: 2, source: { ...source, attachment: undefined, deviceId: 'mailbox' },
+    mail: { owner: 'reader', accountId: 'inbox1', folderId: 'INBOX', messageId: '27', partId: '2' } };
+  let tasks: DownloadTask[] = [];
+  let reject!: (cause: Error) => void;
+  mock.mailTransfer.mockImplementation(({ signal, task }) => new Promise<void>((_, fail) => {
+    task.status = 'downloading'; reject = fail;
+    signal.addEventListener('abort', () => fail(new Error('paused')), { once: true });
+  }));
+  const downloads = new DeviceDownloads(value => { tasks = value; });
+  const [id, duplicate] = await Promise.all([downloads.enqueueMail(request), downloads.enqueueMail(request)]);
+  expect(duplicate).toBe(id);
+  await vi.waitFor(() => expect(tasks[0].status).toBe('downloading'));
+  expect(await downloads.enqueueMail(request)).toBe(id);
+  await downloads.pause(id);
+  expect(tasks[0].status).toBe('paused');
+  const restored = new DeviceDownloads(value => { tasks = value; });
+  expect(await restored.enqueueMail(request)).toBe(id);
+  await vi.waitFor(() => expect(tasks[0].status).toBe('downloading'));
+  reject(new Error('unavailable'));
+  await vi.waitFor(() => expect(tasks[0].status).toBe('failed'));
+  expect(await restored.enqueueMail(request)).toBe(id);
+  await vi.waitFor(() => expect(tasks[0].status).toBe('downloading'));
+  expect(tasks).toHaveLength(1);
+  await restored.pause(id);
+});
 
 it('retries interrupted website transfers at the configured interval and cancels a pending retry on pause', async () => {
   vi.useFakeTimers();

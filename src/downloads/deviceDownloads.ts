@@ -17,6 +17,12 @@ const DIRECTORY = `${ReactNativeBlobUtil.fs.dirs.DocumentDir}/lounge-downloads`;
 const BROWSER_DIRECTORY = `${ReactNativeBlobUtil.fs.dirs.DocumentDir}/browser-downloads`;
 const { fs } = ReactNativeBlobUtil;
 interface Connection { ready: boolean; client: DownloadClient }
+type MailDownloadRequest = Pick<DownloadTask, 'mail' | 'source' | 'name' | 'mimeType' | 'size'>;
+
+function mailKey(task: MailDownloadRequest) {
+  const part = task.mail;
+  return part && JSON.stringify([task.source.owner, part.owner, part.accountId, part.folderId, part.messageId, part.partId]);
+}
 
 /** Website downloads and iOS attachments are stored on the device and use the same queue. */
 export class DeviceDownloads {
@@ -26,6 +32,7 @@ export class DeviceDownloads {
   private connections = new Map<string, Connection>();
   private flights = new Map<string, { abort: AbortController; done: Promise<void> }>();
   private pending = new Set<string>();
+  private enqueuingMail = new Map<string, Promise<string>>();
   private retries = new DownloadRetry();
   private retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
   constructor(private readonly changed: (tasks: DownloadTask[]) => void) {}
@@ -45,7 +52,7 @@ export class DeviceDownloads {
   }
   bind(owner: string, connection?: Connection) {
     if (connection) this.connections.set(owner, connection); else this.connections.delete(owner);
-    if (!connection?.ready) this.tasks.filter(task => !task.website && task.source.owner === owner)
+    if (!connection?.ready) this.tasks.filter(task => !task.website && !task.mail && task.source.owner === owner)
       .forEach(task => {
         this.flights.get(task.id)?.abort.abort();
         if (this.retryTimers.has(task.id)) void this.pause(task.id)
@@ -67,6 +74,26 @@ export class DeviceDownloads {
     await this.initialize();
     if (this.tasks.length >= MAX_TASKS) throw new Error('client.mobile.downloadFailedTryAgainLater');
     return this.add(browserDownloadTask(owner, randomUUID(), request));
+  }
+  enqueueMail(request: MailDownloadRequest) {
+    const key = mailKey(request);
+    if (!key) return Promise.reject(new Error('client.mail.attachmentDownloadFailed'));
+    const current = this.enqueuingMail.get(key);
+    if (current) return current;
+    const pending = this.queueMail(request, key).finally(() => this.enqueuingMail.delete(key));
+    this.enqueuingMail.set(key, pending);
+    return pending;
+  }
+  private async queueMail(request: MailDownloadRequest, key: string) {
+    await this.initialize();
+    (await import('./mailOwner')).assertMailDownloadAccess(request);
+    const existing = this.tasks.find(task => task.status !== 'completed' && mailKey(task) === key);
+    if (existing) {
+      if (existing.status === 'paused' || existing.status === 'failed') await this.resume(existing.id);
+      return existing.id;
+    }
+    if (this.tasks.length >= MAX_TASKS) throw new Error('client.mail.attachmentDownloadFailed');
+    return this.add({ ...request, id: randomUUID(), status: 'queued', received: 0, createdAt: Date.now(), message: '' });
   }
   async beginBrowserExport(owner: string, metadata: BrowserExportMetadata) {
     await this.initialize();
@@ -101,6 +128,7 @@ export class DeviceDownloads {
   async resume(id: string) {
     const task = this.tasks.find(item => item.id === id);
     if (!task || this.flights.has(id) || task.status === 'completed') return;
+    if (task.mail) (await import('./mailOwner')).assertMailDownloadAccess(task);
     this.clearRetry(id);
     task.status = 'queued'; task.message = ''; await this.persist(); this.schedule();
   }
@@ -108,7 +136,8 @@ export class DeviceDownloads {
     await this.pause(id);
     const task = this.tasks.find(item => item.id === id);
     if (!task || !/^[a-f\d-]{36}$/i.test(id)) return;
-    const directory = `${task.website ? BROWSER_DIRECTORY : DIRECTORY}/${id}`;
+    if (task.mail) (await import('./mailOwner')).assertMailDownloadAccess(task);
+    const directory = `${task.website || task.mail ? BROWSER_DIRECTORY : DIRECTORY}/${id}`;
     if (await fs.exists(directory)) await fs.unlink(directory);
     this.tasks = this.tasks.filter(item => item.id !== id); await this.persist();
   }
@@ -116,10 +145,10 @@ export class DeviceDownloads {
     for (const task of this.tasks) {
       if (this.flights.size >= MAX_ACTIVE) return;
       const connection = this.connections.get(task.source.owner);
-      if ((!task.website && !connection?.ready) || task.status !== 'queued'
+      if ((!task.website && !task.mail && !connection?.ready) || task.status !== 'queued'
         || this.flights.has(task.id) || this.pending.has(task.id) || this.retryTimers.has(task.id)) continue;
       const abort = new AbortController();
-      const done = Promise.resolve().then(() => task.website ? this.runBrowser(task, abort.signal)
+      const done = Promise.resolve().then(() => task.website || task.mail ? this.runHttpDownload(task, abort.signal)
         : this.runAttachment(task, connection!.client, abort.signal)).finally(() => {
         this.flights.delete(task.id); this.schedule();
       });
@@ -141,14 +170,15 @@ export class DeviceDownloads {
       task.status = signal.aborted ? 'paused' : 'failed'; task.message = signal.aborted ? '' : message;
     }
   }
-  private async runBrowser(task: DownloadTask, signal: AbortSignal) {
+  private async runHttpDownload(task: DownloadTask, signal: AbortSignal) {
     try {
-      await transferBrowserDownload({ task, directory: `${BROWSER_DIRECTORY}/${task.id}`, signal,
+      const transfer = task.mail ? (await import('./mailDownload')).transferMailDownload : transferBrowserDownload;
+      await transfer({ task, directory: `${BROWSER_DIRECTORY}/${task.id}`, signal,
         update: () => this.changed([...this.tasks]) });
       this.clearRetry(task.id);
     } catch (error) {
       task.received = 0;
-      this.failed(task, error, signal, 'client.mobile.downloadFailedTryAgainLater');
+      this.failed(task, error, signal, task.mail ? 'client.mail.attachmentDownloadFailed' : 'client.mobile.downloadFailedTryAgainLater');
     }
     await this.persist().catch(() => console.warn('Could not checkpoint browser download.'));
   }

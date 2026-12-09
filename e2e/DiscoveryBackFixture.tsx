@@ -5,7 +5,9 @@ import { useFonts } from 'expo-font';
 import { Ionicons } from '@expo/vector-icons';
 import { Linking } from 'react-native';
 import { activateSession, beginLogin } from '../src/api/sessionStore';
-import { clearNativeMailCache } from '../src/mailbox/localCache';
+import { clearNativeMailCache, mailboxOwner } from '../src/mailbox/localCache';
+import { downloadManager } from '../src/downloads/manager';
+import { mailAttachmentFilename } from '../vendor/shared/mailbox/attachmentName';
 import { setLanguage } from '../src/i18n/preference';
 import { setThemeMode } from '../src/theme/preference';
 import App from '../App';
@@ -22,7 +24,21 @@ global.fetch = (input, init) => {
 
 async function prepare() {
   const response = await fetch('http://127.0.0.1:18427/fixture/config');
-  const config = await response.json() as { theme: 'light' | 'dark'; recordMailLinks?: boolean; keepMailboxCache?: boolean };
+  const config = await response.json() as { theme: 'light' | 'dark'; recordMailLinks?: boolean; keepMailboxCache?: boolean;
+    recordMailFiles?: boolean };
+  if (config.recordMailFiles) {
+    const started = Date.now(), reported = new Set<string>();
+    downloadManager.subscribe(() => {
+      for (const task of downloadManager.snapshot()) {
+        if (!task.mail || task.createdAt < started || task.status !== 'completed' || reported.has(task.id)) continue;
+        reported.add(task.id);
+        void downloadManager.readCompletedFile(task).then(data => fetchLocal('http://127.0.0.1:18427/fixture/mail-file', {
+          method: 'POST', body: JSON.stringify({ data, name: task.name, owner: task.source.owner,
+            longName: mailAttachmentFilename('测试附件'.repeat(30) + '.spreadsheet') }),
+        }));
+      }
+    });
+  }
   if (config.recordMailLinks) {
     Linking.openURL = async url => {
       await fetchLocal('http://127.0.0.1:18427/fixture/mail-link', {
@@ -37,6 +53,12 @@ async function prepare() {
   };
   if (!config.keepMailboxCache) await clearNativeMailCache(fixtureSession);
   await Promise.all([setLanguage('zh'), setThemeMode(config.theme), activateSession(fixtureSession, beginLogin())]);
+  if (config.recordMailFiles && !config.keepMailboxCache) {
+    await downloadManager.initialize();
+    for (const task of downloadManager.snapshot()) {
+      if (task.mail?.owner === mailboxOwner(fixtureSession)) await downloadManager.delete(task.id);
+    }
+  }
 }
 
 // Exercise production routing and every real Discover page without accessing a user's account.

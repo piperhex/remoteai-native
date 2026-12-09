@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { Text, View } from 'react-native';
 import { toByteArray } from 'base64-js';
 import { useReferenceDownloadedFile } from '../../vendor/shared/chat/DownloadedFileContext';
@@ -6,6 +6,7 @@ import { downloadedDocument } from '../../vendor/shared/downloads/previewComplet
 import { fileResourceUrl } from '../../vendor/shared/file-preview/resourceAddress';
 import { base64Bytes, checkFileUploadSize } from '../../vendor/shared/remote-chat/policy';
 import { NativeBrowserContext } from '../browser/context';
+import { activeMailboxOwner, onSessionChange } from '../api/sessionStore';
 import { LoungeFilePreviewContent } from '../lounge/LoungeFilePreviewContent';
 import { t, useLanguage } from '../i18n';
 import { downloadManager } from './manager';
@@ -17,17 +18,21 @@ function DownloadPreview({ task }: { task: DownloadTask }) {
   const styles = useStyles();
   const [bytes, setBytes] = useState<Uint8Array>();
   const [failed, setFailed] = useState(false);
+  const activeOwner = useSyncExternalStore(onSessionChange, activeMailboxOwner);
+  const accessible = !task.mail || activeOwner === task.mail.owner;
   useEffect(() => {
     let current = true;
+    if (!accessible) { setBytes(undefined); return; }
+    setFailed(false);
     void downloadManager.readCompletedFile(task).then(data => {
       if (current) setBytes(toByteArray(data));
     }).catch(() => { if (current) setFailed(true); });
     return () => { current = false; };
-  }, [task]);
+  }, [task, accessible]);
   return <View style={styles.preview}>
-    {bytes ? <LoungeFilePreviewContent file={downloadedDocument(task)} bytes={bytes} />
+    {accessible && bytes ? <LoungeFilePreviewContent file={downloadedDocument(task)} bytes={bytes} />
       : <Text style={styles.text} accessibilityRole="alert">
-        {t(failed ? 'client.filePreview.unavailable' : 'client.projectBrowser.loading')}</Text>}
+        {t(failed || !accessible ? 'client.filePreview.unavailable' : 'client.projectBrowser.loading')}</Text>}
   </View>;
 }
 

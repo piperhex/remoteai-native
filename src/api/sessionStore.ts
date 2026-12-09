@@ -21,6 +21,7 @@ export function onSessionChange(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 export function isCurrentSession(session: AuthSession) { return currentSession === session; }
+export function activeMailboxOwner() { return currentSession ? mailboxOwner(currentSession) : undefined; }
 export function sessionEpoch() { return epoch; }
 
 export function assertSessionEpoch(expected: number) {

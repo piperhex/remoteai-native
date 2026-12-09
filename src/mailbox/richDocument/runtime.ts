@@ -1,11 +1,12 @@
 import { MAIL_FORMAT_COMMANDS, sanitizeMailHtml } from '../../../vendor/shared/mailbox/richText';
+import { renderFiles, type ReaderFiles } from './attachments';
 
 type Format = typeof MAIL_FORMAT_COMMANDS[number];
 export interface RichDocumentInput {
   style: { color: string; muted: string; surface: string; line: string; accent: string; size: number };
   language: string;
   reader?: { title: string; sender: string; address: string; initial: string; source: string; date: string;
-    avatar: readonly [string, string]; html: string; text: string; truncated: string; reply: string };
+    avatar: readonly [string, string]; html: string; text: string; truncated: string; reply: string; files?: ReaderFiles };
   editor?: { body: string; html?: string; label: string; toolbar: string; formats: Record<Format, string> };
 }
 type EditorInput = NonNullable<RichDocumentInput['editor']>;
@@ -13,6 +14,7 @@ type ReaderInput = NonNullable<RichDocumentInput['reader']>;
 const bridge = window as Window & {
   ReactNativeWebView?: { postMessage: (value: string) => void };
   displayMail?: (input: RichDocumentInput) => void; enableMailEditor?: (enabled: boolean) => void;
+  finishMailDownload?: (id: string, queued: boolean) => void;
 };
 
 function post(data: Record<string, unknown>) { bridge.ReactNativeWebView?.postMessage(JSON.stringify(data)); }
@@ -61,6 +63,11 @@ function renderReader(mail: ReaderInput) {
   document.body.className = 'letter';
   document.body.replaceChildren(title, sender, article);
   if (mail.truncated) document.body.append(node('p', 'muted', mail.truncated));
+  if (mail.files) {
+    const files = renderFiles(mail.files, id => post({ type: 'attachment', id }));
+    bridge.finishMailDownload = files.finish;
+    document.body.append(files.section);
+  }
   document.body.append(footer);
 }
 

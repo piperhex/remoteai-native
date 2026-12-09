@@ -142,7 +142,7 @@ export class WebDownloadManager {
   }
   private connected(task: DownloadTask) {
     if (task.browser) return browserDownloadConnected(task);
-    if (task.sync || task.website) return managedDownloadHandler(task)?.connected(task);
+    if (task.sync || task.website || task.mailAttachment) return managedDownloadHandler(task)?.connected(task);
     return this.connectionForSource(task.source)?.ready;
   }
   taskConnected = (task: DownloadTask) => this.hostActive.has(task.id) || !!this.connected(task);
@@ -240,6 +240,7 @@ export class WebDownloadManager {
   }
   async save(id: string) {
     const task = this.tasks.find(task => task.id === id);
+    if (task?.mailAttachment && !this.connected(task)) return;
     if (task?.browser) return;
     if (task?.sync) return;
     if (!task || !['completed', 'ready'].includes(task.status)) return;
@@ -261,6 +262,7 @@ export class WebDownloadManager {
   }
   async open(id: string, opener: DownloadOpener = openBrowserDownload) {
     const task = this.tasks.find(task => task.id === id);
+    if (task?.mailAttachment && !this.connected(task)) return;
     if (task?.browser) return controlBrowserDownload(task, 'open');
     if (task?.sync) return;
     if (!task || !['completed', 'ready'].includes(task.status)) return;
@@ -360,6 +362,9 @@ export class WebDownloadManager {
       && error.message === 'CONVERSATION_SYNC_CHANGED' ? 'client.conversationSync.changed'
       : 'client.conversationSync.failed';
     if (task.website && !paused && !retrying) task.message = 'client.downloads.browser.failed';
+    if (task.mailAttachment && !paused && !retrying) task.message =
+      error instanceof Error && error.message === 'client.mail.attachmentTooLarge'
+        ? error.message : 'client.mail.attachmentDownloadFailed';
     this.update(task);
     try { await storeDownload(task); return !!retrying; }
     catch {

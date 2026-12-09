@@ -1,5 +1,7 @@
 import { isOAuthProvider, mailProviderCatalog, type MailAuthMethod, type MailProvider } from './providers';
 import type { MailServerSettings } from './servers';
+import type { MailAttachment, MailDraftAttachment } from './attachments';
+export type { MailAttachment, MailDraftAttachment } from './attachments';
 export {
   mailCredentialGuides, isOAuthProvider, isValidGmailAppPassword, providerLabels, type MailAuthMethod,
   type MailProvider,
@@ -12,13 +14,17 @@ export interface MailFolder { id: string; name: string }
 export interface MailSummary { id: string; subject: string; from: string; date: string; unread: boolean }
 export interface MailMessage extends MailSummary {
   replyTo: string; body: string; html?: string; truncated?: boolean; internetMessageId?: string;
+  attachments?: MailAttachment[];
 }
 export interface MailLocation { accountId: string; folderId: string; key: string }
 export type LocatedMailSummary = MailSummary & MailLocation;
 export type LocatedMailMessage = MailMessage & MailLocation;
-export interface MailDraft { to: string; subject: string; body: string; html?: string; inReplyTo?: string }
+export type MailAttachmentDownload = (message: LocatedMailMessage, attachment: MailAttachment) => Promise<void>;
+export interface MailDraft {
+  to: string; subject: string; body: string; html?: string; inReplyTo?: string; attachments?: MailDraftAttachment[];
+}
 export interface MailPage { messages: MailSummary[]; next: string; total?: number }
-export interface MailFeatures { search: boolean; richText: boolean }
+export interface MailFeatures { search: boolean; richText: boolean; attachments?: boolean }
 interface PageOptions { order?: 'date'; query?: string }
 export function locateMail<T extends MailSummary>(item: T, accountId: string, folderId: string): T & MailLocation {
   return { ...item, accountId, folderId, key: JSON.stringify([accountId, folderId, item.id]) };
@@ -51,6 +57,7 @@ export function createMailboxClient(request: MailRequest) {
         base + '/providers', 'GET');
       return { ...mailProviderCatalog(response), features: {
         search: response.features?.search === true, richText: response.features?.richText === true,
+        ...(response.features?.attachments === true && { attachments: true }),
       } };
     },
     accounts: async (includeOther = false) => (await request<{ accounts: MailAccount[] }>(
@@ -76,6 +83,7 @@ export function createMailboxClient(request: MailRequest) {
       account(id) + '/messages/' + encodeURIComponent(uid) + '?folder=' + encodeURIComponent(folder), 'GET'),
     send: (id: string, draft: MailDraft) =>
       request<void>(account(id) + '/send', 'POST', { to: draft.to, subject: draft.subject, body: draft.body,
+        ...(draft.attachments?.length ? { attachments: draft.attachments } : {}),
         ...(draft.html ? { html: draft.html } : {}), ...(draft.inReplyTo ? { inReplyTo: draft.inReplyTo } : {}) }),
   };
 }

@@ -155,6 +155,9 @@ export const downloadManager = {
   async enqueueBrowser(owner: string, request: BrowserDownloadRequest) {
     return (await initializeDeviceDownloads()).enqueueBrowser(owner, request);
   },
+  async enqueueMail(task: Pick<DownloadTask, 'source' | 'mail' | 'name' | 'size' | 'mimeType'>) {
+    return (await initializeDeviceDownloads()).enqueueMail(task);
+  },
   async beginBrowserExport(owner: string, metadata: BrowserExportMetadata) {
     return (await initializeDeviceDownloads()).beginBrowserExport(owner, metadata);
   },
@@ -166,7 +169,11 @@ export const downloadManager = {
   discardPreview: (id: string) => requireNative().discardPreview(id),
   async readCompletedFile(task: DownloadTask) {
     if (!task.uri || task.status !== 'completed') throw new Error('client.filePreview.unavailable');
-    return ReactNativeBlobUtil.fs.readFile(filePath(task), 'base64');
+    const access = task.mail ? await import('./mailOwner') : undefined;
+    access?.assertMailDownloadAccess(task);
+    const data = await ReactNativeBlobUtil.fs.readFile(filePath(task), 'base64');
+    access?.assertMailDownloadAccess(task);
+    return data;
   },
   async exportImage(id: string) {
     if (Platform.OS === 'android' && Number(Platform.Version) < 29) {
@@ -177,19 +184,21 @@ export const downloadManager = {
   },
   async open(task: DownloadTask) {
     if (!task.uri || task.status !== 'completed') return;
+    if (task.mail) (await import('./mailOwner')).assertMailDownloadAccess(task);
     const uri = filePath(task);
     if (Platform.OS === 'ios') { ReactNativeBlobUtil.ios.previewDocument(uri); return; }
     await ReactNativeBlobUtil.android.actionViewIntent(uri, task.mimeType || 'application/octet-stream');
   },
   async share(task: DownloadTask) {
     if (!task.uri || task.status !== 'completed') return;
+    if (task.mail) (await import('./mailOwner')).assertMailDownloadAccess(task);
     if (Platform.OS === 'ios') { ReactNativeBlobUtil.ios.openDocument(filePath(task)); return; }
-    if (task.website) return requireNative().shareBrowserFile(filePath(task), task.mimeType || 'application/octet-stream');
+    if (task.website || task.mail) return requireNative().shareBrowserFile(filePath(task), task.mimeType || 'application/octet-stream');
     await requireNative().share(task.id);
   },
 };
 
 function filePath(task: DownloadTask) {
   const uri = task.uri ?? '';
-  return uri.startsWith('file://') ? (task.website ? decodeURIComponent : decodeURI)(uri.slice(7)) : uri;
+  return uri.startsWith('file://') ? (task.website || task.mail ? decodeURIComponent : decodeURI)(uri.slice(7)) : uri;
 }

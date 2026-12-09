@@ -8,6 +8,7 @@ import type { DownloadTask } from './types';
 import { downloadDetail, downloadPercent, downloadStatusLabel, formatBytes } from './presentation';
 import { colors, useStyles } from './styles';
 import { downloadCompletionDetails } from '../../vendor/shared/downloads/completion';
+import { formatMailAttachmentSize } from '../../vendor/shared/mailbox/attachments';
 
 export function DownloadCard({ task, connected, busy, action, share, remove, selected = false, toggleSelection,
   menuOpen, openMenu }: {
@@ -55,7 +56,8 @@ export function DownloadCard({ task, connected, busy, action, share, remove, sel
           <Text style={[styles.status, paused && styles.paused, failed && styles.danger]}>
             {downloadStatusLabel(task)}</Text>
         </View>
-        <Text style={styles.caption}>{complete ? formatBytes(task.size) : progressCaption}</Text>
+        <Text style={styles.caption}>{complete
+          ? (task.mail ? formatMailAttachmentSize : formatBytes)(task.size) : progressCaption}</Text>
       </View>
       {!complete && <>
         <View accessibilityRole="progressbar" accessibilityLabel={t("client.mobile.downloadProgress", { value1: task.name })}
@@ -70,7 +72,8 @@ export function DownloadCard({ task, connected, busy, action, share, remove, sel
       <Text style={styles.completionText}>{completion.summary}</Text>
     </ScrollView>}
     {!complete && !!task.message && <Text style={failed ? styles.error : styles.text}>
-      {task.source.attachment ? t(attachmentMessage) : displayError(task.message)}</Text>}
+      {task.mail ? t(task.status === 'queued' ? 'client.downloads.workspace.waitingRetry' : 'client.mail.attachmentDownloadFailed')
+        : task.source.attachment ? t(attachmentMessage) : displayError(task.message)}</Text>}
     {!connected && !complete && !task.readyToSave && <Text style={styles.text}>
       {t(task.source.attachment ? 'client.lounge.fileUnavailable' : 'client.mobile.connectToThisComputerToContinue')}</Text>}
     <View style={[styles.toolbar, styles.cardActions]}>

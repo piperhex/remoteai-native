@@ -30,6 +30,7 @@ export interface DownloadTask {
   readyToSave?: boolean;
   savedBytes?: number;
   website?: { url: string; userAgent?: string };
+  mail?: { owner: string; accountId: string; folderId: string; messageId: string; partId: string };
   preparation?: import('../../vendor/shared/remote-chat/archiveDownload').ArchiveProgress;
 }
 export interface DownloadConnection {

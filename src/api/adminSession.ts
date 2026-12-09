@@ -7,7 +7,7 @@ import {
 import {
   activateSession, assertCurrentSession, assertSessionEpoch, beginLogin, clearSession, persistSession, sessionEpoch,
 } from './sessionStore';
-import { ApiError, isSessionExpiredError, parseError, SessionExpiredError } from './responseError';
+import { ApiError, isSessionExpiredError, NetworkApiError, parseError, SessionExpiredError } from './responseError';
 
 function normalizeBaseUrl(value: string) {
   const baseUrl = value.trim().replace(/\/+$/, '');
@@ -32,7 +32,7 @@ async function requestResponse(input: string, init: RequestInit, transport = fet
   } catch (error) {
     throwIfAborted(init.signal);
     if (error instanceof ApiError) throw error;
-    throw new ApiError(t('client.mobile.cannotConnectToTheServerCheckYourConnection'));
+    throw new NetworkApiError(t('client.mobile.cannotConnectToTheServerCheckYourConnection'));
   }
 }
 

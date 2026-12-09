@@ -6,7 +6,7 @@ const rich = '<h2>评审纪要</h2><p>本周五讨论<strong>设计方案</stron
   + '<ul><li>确认首页布局</li><li>同步设计规范</li></ul><p><a href="https://example.test/review">查看评审资料</a></p>';
 const perAccount = 28;
 const size = 9;
-export function richFixture() {
+export function richFixture(attachments) {
   const state = { requests: [], sent: [], links: [], detailRequests: 0, hold: null, offline: false };
   const rows = mailAccounts.map((_, source) => Array.from({ length: perAccount }, (_, i) => ({
     id: '1.' + (i + 1), from: '林海 <lin@example.test>', unread: i % 4 === 0,
@@ -14,7 +14,8 @@ export function richFixture() {
     subject: i === source ? reviewSubject + (source ? '跟进' : '') : (source ? '归档邮件 ' : '项目通知 ') + (i + 1),
   })));
   state.route = (pathname, url, body) => {
-    if (pathname === '/providers') return { providers: ['qq', 'gmail'], features: { richText: true, search: true } };
+    if (pathname === '/providers') return { providers: ['qq', 'gmail'],
+      features: { richText: true, search: true, attachments: !!attachments } };
     if (pathname === '/accounts') return { accounts: mailAccounts };
     const [, id, action, uid] = /^\/accounts\/([^/]+)\/(folders|messages|send)(?:\/([\d.]+))?$/.exec(pathname) ?? [];
     const index = mailAccounts.findIndex(a => a.id === id);
@@ -24,7 +25,8 @@ export function richFixture() {
     if (uid) {
       const item = rows[index].find(item => item.id === uid);
       assert.ok(item);
-      return { ...item, html: rich, body: '评审纪要，确认首页布局。', replyTo: 'lin@example.test', unread: false };
+      return { ...item, html: rich, body: '评审纪要，确认首页布局。', replyTo: 'lin@example.test', unread: false,
+        ...(attachments && { attachments }) };
     }
     const query = url.searchParams.get('q') ?? '';
     const offset = Number(url.searchParams.get('before') || '0');

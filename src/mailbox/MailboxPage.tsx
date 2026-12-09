@@ -91,7 +91,7 @@ export function MailboxPage({ session, onBack }: { session: AuthSession; onBack:
       {draft && <ComposeMail initial={draft} state={state} sent={() => {
         setDraft(null); state.closeMessage(); setSent(true); void state.refresh();
       }} />}
-      {!connecting && !draft && state.message && <ReadMail item={state.message} source={source} reply={reply} />}
+      {!connecting && !draft && state.message && <ReadMail item={state.message} source={source} reply={reply} session={session} />}
       {home && !state.accounts.length && !state.busy && !state.error && <EmptyMailbox add={add} />}
       {home && !state.accounts.length && !!state.error &&
         <MailButton label={t('client.mail.refresh')} action={state.refresh} />}

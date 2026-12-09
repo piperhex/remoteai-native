@@ -27,6 +27,7 @@ export interface DownloadTask {
   sync?: import('../conversation/sync/taskTypes').SyncDownload;
   browser?: import('./browserTasks').BrowserDownload;
   website?: string;
+  mailAttachment?: { identity: string; accountId: string; folderId: string; id: string; partId: string };
 }
 export interface DownloadConnection {
   owner: string; deviceId: string; deviceName: string; ready: boolean; mode: ConnectionMode;

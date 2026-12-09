@@ -7,6 +7,8 @@ export class ApiError extends Error {
   }
 }
 
+export class NetworkApiError extends ApiError {}
+
 export class SessionExpiredError extends ApiError {
   constructor(status = 401) {
     super(t('client.app.yourSessionHasExpiredPleaseSignInAgain'), status);

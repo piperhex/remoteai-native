@@ -1,5 +1,5 @@
 import {
-  authorizedProviderUrl, locateMail, type MailAccount, type MailboxClient, type MailDraft,
+  authorizedProviderUrl, locateMail, type MailAccount, type MailboxClient, type MailDraft, type MailFeatures,
   type MailConnectionOptions, type MailFolder, type LocatedMailMessage, type LocatedMailSummary, type MailProvider,
 } from './client';
 import { CombinedInbox, INBOX_FOLDER } from './combinedInbox';
@@ -8,10 +8,12 @@ import {
   isValidGmailAppPassword, legacyMailMethod, normalizeGmailAppPassword, type MailAuthMethod, type MailProviderMethods,
 } from './providers';
 import { isValidMailServers } from './servers';
+import { validDraftAttachments } from './attachments';
 
 const errors = [
   'client.mail.invalid', 'client.mail.authFailed', 'client.mail.unavailable', 'client.mail.notFound',
   'client.mail.changed', 'client.mail.limit', 'client.mail.sendFailed', 'client.mail.oauthFailed',
+  'client.mail.attachmentTooLarge',
   'client.mail.expiredCode', 'client.mail.signIn', 'client.mail.accountLimit',
   'client.errorsCodexGui.useAServerAddressWithASecureConnection',
 ] as const;
@@ -30,7 +32,7 @@ function initialState() {
   return {
     accounts: [] as MailAccount[], accountId: '', allInboxes: false, providers: [] as MailProvider[],
     providerMethods: {} as MailProviderMethods, ...emptyView(),
-    query: '', features: { search: false, richText: false },
+    query: '', features: { search: false, richText: false } as MailFeatures,
     busy: false, error: '' as '' | ReturnType<typeof mailError>, oauthPending: false, authorizationUrl: '',
   };
 }
@@ -40,6 +42,7 @@ export class MailboxStore {
   private epoch = 0;
   private readerVersion = 0;
   private opening?: { key: string; epoch: number; promise: Promise<boolean> };
+  private upgrading = new Map<string, number>();
   private mutating = false;
   private catalogLoaded = false;
   private folderCursors = new Set<string>();
@@ -196,6 +199,9 @@ export class MailboxStore {
     if (epoch !== this.epoch) return false;
     this.catalogLoaded = true;
     this.update(catalog);
+    const open = this.state.message;
+    if (open && this.state.features.attachments && open.attachments === undefined)
+      void this.refreshAttachmentMetadata(open, epoch);
     this.cache.catalog({ features: this.state.features, providers: this.state.providers, providerMethods: this.state.providerMethods });
     if (!this.state.features.search) this.update({ query: '' });
     await this.reloadAccounts(epoch);
@@ -276,7 +282,12 @@ export class MailboxStore {
       const cached = await this.cache.detail(row.key);
       if (version !== this.readerVersion || selection !== this.epoch ||
           !this.state.messages.some(entry => entry.key === row.key)) return false;
-      if (cached) { this.update({ message: { ...cached, unread: row.unread } }); return true; }
+      if (cached) {
+        this.update({ message: { ...cached, unread: row.unread } });
+        if (this.state.features.attachments && cached.attachments === undefined && !this.state.error)
+          void this.refreshAttachmentMetadata(row, selection);
+        return true;
+      }
     }
     const fetch = async (epoch: number) => {
       const detail = await this.client.message(row.accountId, row.folderId, row.id);
@@ -292,6 +303,21 @@ export class MailboxStore {
     if (!background) return this.run(fetch);
     try { return await fetch(selection); }
     catch (error) { if (selection === this.epoch) this.update({ error: mailError(error) }); return false; }
+  }
+  private async refreshAttachmentMetadata(row: LocatedMailSummary, epoch: number) {
+    if (this.upgrading.get(row.key) === epoch) return;
+    this.upgrading.set(row.key, epoch);
+    try {
+      const detail = await this.client.message(row.accountId, row.folderId, row.id);
+      if (this.epoch !== epoch || !Array.isArray(detail.attachments) ||
+          !this.state.messages.some(item => item.key === row.key)) return;
+      const message = locateMail(detail, row.accountId, row.folderId);
+      this.cache.saveDetail(message);
+      this.combined?.setUnread(message, message.unread);
+      this.update({ message: this.state.message?.key === row.key ? message : this.state.message,
+        messages: this.state.messages.map(item => item.key === row.key ? { ...item, unread: message.unread } : item) });
+    } catch { /* Keep the previous offline copy available until its metadata can be refreshed. */ }
+    finally { if (this.upgrading.get(row.key) === epoch) this.upgrading.delete(row.key); }
   }
   closeMessage = () => { this.readerVersion++; this.update({ message: null }); };
   cancelOAuth = () => {
@@ -354,6 +380,10 @@ export class MailboxStore {
   }, 'mutation');
   sendFrom = (accountId: string, draft: MailDraft) => this.run(async () => {
     if (!this.state.accounts.some(account => account.id === accountId)) throw new Error('client.mail.notFound');
+    if (draft.attachments?.length) {
+      if (!this.state.features.attachments) throw Error('client.mail.unavailable');
+      if (!validDraftAttachments(draft.attachments)) throw Error('client.mail.attachmentTooLarge');
+    }
     await this.client.send(accountId, { ...draft, to: draft.to.trim() });
     return true;
   }, 'mutation');

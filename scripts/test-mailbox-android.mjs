@@ -15,6 +15,8 @@ import { connectionLabels, verifyMailConnections } from './fixtures/verify-mail-
 import { unifiedLabels, verifyUnifiedMailbox } from './fixtures/verify-unified-mailbox.mjs';
 import { richFixture } from './fixtures/rich-mailbox.mjs';
 import { richLabels, verifyRichMailbox } from './fixtures/verify-rich-mailbox.mjs';
+import { documentBytes, fileLabels, mailFiles, prepareMailFile, removeMailFile, verifyMailAttachments }
+  from './fixtures/verify-mail-attachments.mjs';
 
 // Install the isolated APK built with scripts/discovery-back-fixture.init.gradle.
 // Pass --unified to exercise merging, account-specific replies and recovery with two connected mailboxes.
@@ -26,11 +28,13 @@ const serial = process.env.ANDROID_SERIAL;
 assert.ok(serial, 'Set ANDROID_SERIAL to the physical test device.');
 const unified = process.argv.includes('--unified');
 const connections = process.argv.includes('--connection-methods');
-const rich = process.argv.includes('--rich');
+const attachments = process.argv.includes('--attachments');
+const retryAttachment = process.argv.includes('--attachment-retry');
+const rich = process.argv.includes('--rich') || attachments;
 const fontScales = ['1.0', '1.3'];
 const selectedScale = process.argv.find(arg => arg.startsWith('--font-scale='))?.split('=')[1];
 if (selectedScale !== undefined) assert.ok(fontScales.includes(selectedScale), 'Choose a supported font scale.');
-const evidenceFolder = rich ? 'mailbox-rich-android' : connections ? 'mailbox-gmail-auth-android' : unified ? 'mailbox-unified-android'
+const evidenceFolder = attachments ? 'mailbox-attachments-android' : rich ? 'mailbox-rich-android' : connections ? 'mailbox-gmail-auth-android' : unified ? 'mailbox-unified-android'
   : 'mailbox-redesign-android';
 const output = fileURLToPath(new URL('../.codex-tmp/' + evidenceFolder + '/', import.meta.url));
 const exec = promisify(execFile);
@@ -111,12 +115,26 @@ function mailboxRoute(request, pathname, body, url) {
 
 const server = createServer(async (request, response) => {
   const url = new URL(request.url, 'http://127.0.0.1');
-  const routes = { '/fixture/config': { theme, recordMailLinks: connections || rich, keepMailboxCache },
+  const routes = { '/fixture/config': { theme, recordMailLinks: connections || rich, keepMailboxCache, recordMailFiles: attachments },
     '/devices': { devices: [] }, '/devices/providers': { providers: [] },
     '/sync/accounts/summary': { accounts: [] }, '/sync/ssh-profiles': [], '/auth/me': { id: 'discovery',
       email: 'discovery@example.test', role: 'user' }, '/sync/totp': { entries: [], tombstones: [], modifiedAt: '' } };
   const mailbox = '/api/mailbox';
   let result = routes[url.pathname];
+  if (attachments && request.method === 'POST' && url.pathname === '/fixture/mail-file') {
+    let body = ''; for await (const chunk of request) body += chunk;
+    richData.file = JSON.parse(body); result = {};
+  }
+  if (attachments && url.pathname === mailbox + '/accounts/account-1/messages/1.1/attachments/2') {
+    if (request.headers.authorization !== 'Bearer fixture-access' || url.searchParams.get('folder') !== 'INBOX') {
+      response.writeHead(403); response.end(); return;
+    }
+    richData.fileRequests = (richData.fileRequests ?? 0) + 1;
+    const partial = retryAttachment && richData.fileRequests === 1;
+    response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': documentBytes.length,
+      ...(partial && { 'Content-Range': 'bytes 0-' + (documentBytes.length - 1) + '/' + (documentBytes.length + 1) }) });
+    response.end(documentBytes); return;
+  }
   if ((connections || rich) && request.method === 'POST' && url.pathname === '/fixture/mail-link') {
     let body = '';
     for await (const chunk of request) body += chunk;
@@ -137,14 +155,15 @@ const server = createServer(async (request, response) => {
   response.end(JSON.stringify(result ?? {}));
 });
 
-async function find(label, { field, button, contains } = {}) {
+async function find(label, { field, button, contains, picker } = {}) {
   for (let attempt = 0; attempt < 8; attempt++) {
     if (fixtureError) throw fixtureError;
     const xml = await hierarchy(adb);
     await writeFile(path.join(output, 'layout.xml'), xml);
     const nodes = [...xml.matchAll(/<node\b([^>]*)>/g)].map(match => Object.fromEntries(
       [...match[1].matchAll(/([\w-]+)="([^"]*)"/g)].map(attr => [attr[1], attr[2]])));
-    const picked = nodes.findLast(node => node.package === app && (!field || node.class === 'android.widget.EditText')
+    const packageMatches = node => picker ? ['com.google.android.documentsui', 'com.android.documentsui'].includes(node.package) : node.package === app;
+    const picked = nodes.findLast(node => packageMatches(node) && (!field || node.class === 'android.widget.EditText')
       && (!button || node.class === 'android.widget.Button')
       && [node.text, node['content-desc']].some(value => contains ? value?.includes(label) : value === label));
     if (picked) return picked;
@@ -208,7 +227,7 @@ async function verify(scale) {
   messages = sample;
   if (unified) unifiedData = unifiedFixture();
   if (connections) connectionData = connectionFixture();
-  if (rich) richData = richFixture();
+  if (rich) richData = richFixture(attachments ? mailFiles : undefined);
   keepMailboxCache = false;
   await adb('shell', 'settings', 'put', 'system', 'font_scale', scale);
   await adb('shell', 'am', 'force-stop', app);
@@ -243,7 +262,8 @@ async function verify(scale) {
         }
       },
     };
-    if (rich) await verifyRichMailbox(ui, richData);
+    if (attachments) await verifyMailAttachments(ui, richData, zh['client.downloads.downloads'], retryAttachment);
+    else if (rich) await verifyRichMailbox(ui, richData);
     else if (connections) await verifyMailConnections(ui, connectionData);
     else await verifyUnifiedMailbox(ui, unifiedData);
     await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await find(zh['client.discovery.ssh']);
@@ -298,7 +318,7 @@ async function verify(scale) {
 
 async function writeGallery() {
   const names = await readdir(output);
-  const labels = rich ? richLabels : connections ? connectionLabels : unified ? unifiedLabels : { discover: '发现页入口', empty: '尚未连接邮箱',
+  const labels = attachments ? fileLabels : rich ? richLabels : connections ? connectionLabels : unified ? unifiedLabels : { discover: '发现页入口', empty: '尚未连接邮箱',
     connect: '客户端授权码登录', oauth: 'Gmail 授权入口',
     confirmation: '授权确认码', accounts: '管理邮箱', inbox: '收件箱', folders: '选择文件夹', 'empty-folder': '空文件夹',
     read: '阅读邮件', reply: '回复邮件',
@@ -328,6 +348,7 @@ await prepareComposerInput({ adb, output });
 await new Promise(resolve => server.listen(port, '127.0.0.1', resolve));
 const originalScale = await adb('shell', 'settings', 'get', 'system', 'font_scale');
 try {
+  if (attachments) await prepareMailFile(adb, output);
   await adb('reverse', 'tcp:' + port, 'tcp:' + port);
   await adb('shell', 'pm', 'grant', app, 'android.permission.POST_NOTIFICATIONS');
   for (const mode of ['light', 'dark']) {
@@ -336,6 +357,7 @@ try {
   }
   await writeGallery();
 } finally {
+  if (attachments) await removeMailFile(adb);
   await adb('shell', 'am', 'force-stop', app);
   await adb('shell', 'settings', 'put', 'system', 'font_scale', originalScale);
   await adb('reverse', '--remove', 'tcp:' + port);
