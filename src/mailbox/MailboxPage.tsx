@@ -4,6 +4,7 @@ import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Linking, Platform
 import { replySubject } from '../../vendor/shared/mailbox/client';
 import { useMailbox } from '../../vendor/shared/mailbox/useMailbox';
 import { BottomSheet } from '../components/BottomSheet';
+import { isCurrentSession } from '../api/sessionStore';
 import { t, useLanguage } from '../i18n';
 import type { AuthSession } from '../types';
 import { MailButton, MailIcon } from './Controls';
@@ -13,6 +14,7 @@ import { AccountButton, MailAccounts } from './MailAccounts';
 import { EmptyMailbox, MailList } from './MailMessages';
 import { useMailStyles } from './styles';
 import { createNativeMailbox } from './transport';
+import { createNativeMailCache } from './localCache';
 
 const openProvider = (url: string) => Linking.openURL(url);
 
@@ -20,7 +22,8 @@ export function MailboxPage({ session, onBack }: { session: AuthSession; onBack:
   useLanguage();
   const styles = useMailStyles();
   const client = useMemo(() => createNativeMailbox(session), [session]);
-  const state = useMailbox(client, openProvider);
+  const cache = useMemo(() => createNativeMailCache(session, () => isCurrentSession(session)), [session]);
+  const state = useMailbox(client, openProvider, cache);
   const [connecting, setConnecting] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -33,8 +36,8 @@ export function MailboxPage({ session, onBack }: { session: AuthSession; onBack:
   const add = () => { setAccountsOpen(false); state.clearError(); setSent(false); setConnecting(true); };
   const back = () => {
     if (home) { onBack(); return; }
-    if (state.busy) return;
-    state.clearError();
+    if (state.busy && (!state.message || draft)) return;
+    if (!state.showingCached || !state.message || draft || connecting) state.clearError();
     if (connecting) { state.cancelOAuth(); setConnecting(false); }
     else if (draft) setDraft(null);
     else state.closeMessage();
@@ -58,19 +61,22 @@ export function MailboxPage({ session, onBack }: { session: AuthSession; onBack:
     setDraft({ accountId, chooseSender: state.allInboxes && state.accounts.length > 1, to: '', subject: '', body: '' });
   };
   const title = connecting ? 'client.mail.addAccount' : draft ? 'client.mail.compose' : 'client.mail.title';
+  const readingCached = state.showingCached && !!state.message && !draft && !connecting;
   return <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <View style={styles.header}>
       <MailIcon label={t(home ? 'client.discovery.back' : 'client.mail.back')}
-        icon="chevron-back" action={back} disabled={!home && state.busy} />
+        icon="chevron-back" action={back} disabled={!home && state.busy && (!state.message || !!draft)} />
       <Text accessibilityRole="header" style={styles.title}>{t(title)}</Text>
       {home && (account || state.allInboxes) && <AccountButton account={account} disabled={state.busy}
         open={() => { setSent(false); setAccountsOpen(true); }} />}
     </View>
-    {state.busy && <ActivityIndicator color={styles.accent.color}
+    {state.busy && (!state.message || draft) && <ActivityIndicator color={styles.accent.color}
       accessibilityLabel={t('client.projectBrowser.loading')} />}
-    {!!state.error && <View style={[styles.notice, styles.error]}>
+    {!!state.error && (!readingCached || state.error === 'client.mail.signIn') && <View style={[styles.notice, styles.error]}>
       <Ionicons name="alert-circle-outline" size={18} color={styles.dangerText.color} />
-      <Text accessibilityRole="alert" style={[styles.muted, styles.dangerText]}>{t(state.error)}</Text></View>}
+      <Text accessibilityRole="alert" style={[styles.muted, styles.dangerText]}>
+        {t(state.showingCached && home && state.error !== 'client.mail.signIn'
+          ? 'client.mail.showingCached' : state.error)}</Text></View>}
     {sent && home && <View style={[styles.notice, styles.success]}>
       <Ionicons name="checkmark-circle-outline" size={18} color={styles.accent.color} />
       <Text accessibilityLiveRegion="polite" style={[styles.muted, styles.quietText]}>
@@ -79,7 +85,7 @@ export function MailboxPage({ session, onBack }: { session: AuthSession; onBack:
       {!!state.accounts.length && <View style={home ? styles.listViewport : styles.hiddenList}
         pointerEvents={home ? 'auto' : 'none'} accessibilityElementsHidden={!home}
         importantForAccessibility={home ? 'auto' : 'no-hide-descendants'}>
-        <MailList state={state} navigated={() => setSent(false)} compose={compose} />
+        <MailList state={state} active={home} navigated={() => setSent(false)} compose={compose} />
       </View>}
       {connecting && <ConnectMail state={state} done={() => setConnecting(false)} />}
       {draft && <ComposeMail initial={draft} state={state} sent={() => {

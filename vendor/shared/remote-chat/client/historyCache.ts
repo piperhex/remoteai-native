@@ -1,8 +1,12 @@
 import { sliceHistory, type HistoryPage } from '../historyPage';
-import type { Thread } from './types';
+import type { ChatState, Thread } from './types';
 
 const HISTORY_CACHE_LIMITS = { entries: 8, chars: 4 * 1024 * 1024 };
-interface CachedHistory { thread: Thread; page: HistoryPage; chars: number }
+interface ReadingWindow {
+  expanded?: boolean;
+  olderView?: ChatState['olderView'];
+}
+interface CachedHistory extends ReadingWindow { thread: Thread; page: HistoryPage; chars: number }
 
 // Estimate retained content without allocating a serialized copy of large outputs or image data.
 function retainedChars(value: unknown, limit: number): number {
@@ -17,7 +21,7 @@ function retainedChars(value: unknown, limit: number): number {
   return chars;
 }
 
-/** Reopen at the latest page; older messages remain available from the PC through the saved cursor. */
+/** The latest page and a paused reading window share the same count and memory budgets. */
 export class HistoryCache {
   private readonly entries = new Map<string, CachedHistory>();
   private chars = 0;
@@ -33,12 +37,14 @@ export class HistoryCache {
 
   clear() { this.entries.clear(); this.chars = 0; }
 
-  remember(thread: Thread, page?: HistoryPage) {
-    const recent = sliceHistory(thread);
-    const chars = retainedChars(recent.thread, this.limits.chars);
+  remember(thread: Thread, page?: HistoryPage, options: ReadingWindow & { deferProcesses?: boolean } = {}) {
+    const { expanded, olderView, deferProcesses } = options;
+    const recent = expanded && page ? { thread, page } : sliceHistory(thread, { deferProcesses });
+    let chars = retainedChars(recent.thread, this.limits.chars);
+    if (olderView) chars += retainedChars(olderView.thread, this.limits.chars - chars);
     this.remove(thread.id);
     if (chars > this.limits.chars) return;
-    this.entries.set(thread.id, { ...recent, chars,
+    this.entries.set(thread.id, { ...recent, chars, expanded, olderView,
       page: { ...recent.page, hasMore: recent.page.hasMore || Boolean(page?.hasMore) } });
     this.chars += chars;
     for (const id of this.entries.keys()) {

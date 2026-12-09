@@ -7,7 +7,8 @@ const MAX_CONCURRENT_ACCOUNTS = 4;
 function inboxSource(accountId: string) {
   return {
     accountId, rows: [] as LocatedMailSummary[], ids: new Set<string>(), position: 0,
-    next: '' as string | null, cursors: new Set<string>(), failure: null as 'retry' | 'restart' | null,
+    next: '' as string | null, cursors: new Set<string>(), total: null as number | null,
+    failure: null as 'retry' | 'restart' | null,
   };
 }
 type Source = ReturnType<typeof inboxSource>;
@@ -35,24 +36,26 @@ export class CombinedInbox {
   private visible: LocatedMailSummary[] = [];
   private target = PAGE_SIZE;
 
-  constructor(accounts: MailAccount[], private client: MailboxClient) {
+  constructor(accounts: MailAccount[], private client: MailboxClient, private query = '', loaded = 0) {
     this.sources = accounts.map(account => inboxSource(account.id));
+    this.target = Math.max(PAGE_SIZE, loaded);
   }
 
   private async refill(source: Source) {
     const before = source.next;
     if (before === null || source.failure) return;
     try {
-      const page = await this.client.messages(source.accountId, INBOX_FOLDER, before, 'date');
+      const options = this.query ? { order: 'date' as const, query: this.query } : 'date';
+      const page = await this.client.messages(source.accountId, INBOX_FOLDER, before, options);
       source.cursors.add(before);
-      const previousSize = source.rows.length;
+      source.total = page.total ?? null;
       for (const row of page.messages) {
         if (source.ids.has(row.id)) continue;
         source.ids.add(row.id);
         source.rows.push(locateMail(row, source.accountId, INBOX_FOLDER));
       }
       source.next = page.next || null;
-      if (source.next && (source.cursors.has(source.next) || source.rows.length === previousSize)) {
+      if (source.next && source.cursors.has(source.next)) {
         source.failure = 'restart';
       }
     } catch (error) {
@@ -100,7 +103,10 @@ export class CombinedInbox {
     while (active() && this.visible.length < this.target) {
       // A drained source can still contain the next global item ahead of another source's buffered head.
       const missing = this.sources.filter(s => !s.failure && s.next !== null && s.position === s.rows.length);
-      if (missing.length) await this.refillSources(missing, active);
+      if (missing.length) {
+        await this.refillSources(missing, active);
+        continue;
+      }
       if (!active()) break;
       const winner = leadingSource(this.sources);
       if (!winner) break;
@@ -109,6 +115,8 @@ export class CombinedInbox {
     const more = this.sources.some(s => s.position < s.rows.length || (!s.failure && s.next !== null));
     return {
       messages: this.visible.slice(), next: more ? 'more' : '',
+      total: this.sources.every(source => !source.failure && source.total !== null)
+        ? this.sources.reduce((sum, source) => sum + (source.total ?? 0), 0) : null,
       partialAccountIds: this.sources.filter(source => source.failure).map(source => source.accountId),
     };
   }

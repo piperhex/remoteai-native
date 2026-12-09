@@ -13,6 +13,8 @@ import { connectionFixture } from './fixtures/mail-connection-methods.mjs';
 import { unifiedFixture } from './fixtures/unified-mailbox.mjs';
 import { connectionLabels, verifyMailConnections } from './fixtures/verify-mail-connections.mjs';
 import { unifiedLabels, verifyUnifiedMailbox } from './fixtures/verify-unified-mailbox.mjs';
+import { richFixture } from './fixtures/rich-mailbox.mjs';
+import { richLabels, verifyRichMailbox } from './fixtures/verify-rich-mailbox.mjs';
 
 // Install the isolated APK built with scripts/discovery-back-fixture.init.gradle.
 // Pass --unified to exercise merging, account-specific replies and recovery with two connected mailboxes.
@@ -24,10 +26,11 @@ const serial = process.env.ANDROID_SERIAL;
 assert.ok(serial, 'Set ANDROID_SERIAL to the physical test device.');
 const unified = process.argv.includes('--unified');
 const connections = process.argv.includes('--connection-methods');
+const rich = process.argv.includes('--rich');
 const fontScales = ['1.0', '1.3'];
 const selectedScale = process.argv.find(arg => arg.startsWith('--font-scale='))?.split('=')[1];
 if (selectedScale !== undefined) assert.ok(fontScales.includes(selectedScale), 'Choose a supported font scale.');
-const evidenceFolder = connections ? 'mailbox-gmail-auth-android' : unified ? 'mailbox-unified-android'
+const evidenceFolder = rich ? 'mailbox-rich-android' : connections ? 'mailbox-gmail-auth-android' : unified ? 'mailbox-unified-android'
   : 'mailbox-redesign-android';
 const output = fileURLToPath(new URL('../.codex-tmp/' + evidenceFolder + '/', import.meta.url));
 const exec = promisify(execFile);
@@ -57,9 +60,12 @@ let sent;
 let fixtureError;
 let unifiedData;
 let connectionData;
+let richData;
+let keepMailboxCache = false;
 
 function mailboxRoute(request, pathname, body, url) {
   assert.equal(request.headers.authorization, 'Bearer fixture-access');
+  if (rich) return richData.route(pathname, url, body);
   if (connections) {
     if (pathname === '/accounts' && request.method === 'GET') {
       assert.equal(url.searchParams.get('include'), connectionData.mode === 'legacy' ? null : 'other');
@@ -105,22 +111,26 @@ function mailboxRoute(request, pathname, body, url) {
 
 const server = createServer(async (request, response) => {
   const url = new URL(request.url, 'http://127.0.0.1');
-  const routes = { '/fixture/config': { theme, recordMailLinks: connections },
+  const routes = { '/fixture/config': { theme, recordMailLinks: connections || rich, keepMailboxCache },
     '/devices': { devices: [] }, '/devices/providers': { providers: [] },
     '/sync/accounts/summary': { accounts: [] }, '/sync/ssh-profiles': [], '/auth/me': { id: 'discovery',
       email: 'discovery@example.test', role: 'user' }, '/sync/totp': { entries: [], tombstones: [], modifiedAt: '' } };
   const mailbox = '/api/mailbox';
   let result = routes[url.pathname];
-  if (connections && request.method === 'POST' && url.pathname === '/fixture/mail-link') {
+  if ((connections || rich) && request.method === 'POST' && url.pathname === '/fixture/mail-link') {
     let body = '';
     for await (const chunk of request) body += chunk;
-    connectionData.links.push(JSON.parse(body).url);
+    (rich ? richData : connectionData).links.push(JSON.parse(body).url);
     result = {};
   }
   if (url.pathname.startsWith(mailbox)) {
     let body = '';
     for await (const chunk of request) body += chunk;
-    try { result = mailboxRoute(request, url.pathname.slice(mailbox.length), JSON.parse(body || '{}'), url); }
+    try {
+      if (rich && richData.hold) await richData.hold;
+      if (!rich || !richData.offline) result = mailboxRoute(request, url.pathname.slice(mailbox.length), JSON.parse(body || '{}'), url);
+      if (rich && /\/messages\/[^/]+$/.test(url.pathname)) richData.detailRequests++;
+    }
     catch (error) { fixtureError = error; }
   }
   response.writeHead(result ? 200 : 503, { 'Content-Type': 'application/json' });
@@ -148,14 +158,15 @@ async function tap(label, options) {
   await adb('shell', 'input', 'tap', String((l + r) >> 1), String((top + b) >> 1));
   await delay(250);
 }
-async function type(label, text) {
+async function type(label, text, selectAll = false) {
   await tap(label, { field: true });
   const entered = await adb('shell', 'uiautomator', 'runtest', '/system/framework/android.test.base.jar',
     '/data/local/tmp/computer-input.jar', '-c', 'dev.codexswitch.testing.ComputerComposerInput',
-    '-e', 'package', app, '-e', 'focused', 'true', '-e', 'text64', Buffer.from(text, 'utf8').toString('base64'));
+    '-e', 'package', app, '-e', 'focused', 'true', '-e', 'text64', Buffer.from(text, 'utf8').toString('base64'),
+    ...(selectAll ? ['-e', 'selectAll', 'true'] : []));
   assert.ok(entered.includes('OK (1 test)'), entered);
   await delay(350);
-  if ((await adb('shell', 'dumpsys', 'input_method')).includes('mInputShown=true')) {
+  if (!selectAll && (await adb('shell', 'dumpsys', 'input_method')).includes('mInputShown=true')) {
     await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
   }
 }
@@ -197,19 +208,46 @@ async function verify(scale) {
   messages = sample;
   if (unified) unifiedData = unifiedFixture();
   if (connections) connectionData = connectionFixture();
+  if (rich) richData = richFixture();
+  keepMailboxCache = false;
   await adb('shell', 'settings', 'put', 'system', 'font_scale', scale);
   await adb('shell', 'am', 'force-stop', app);
   await adb('shell', 'am', 'start', '-W', '-n', app + '/com.codexswitch.mobile.MainActivity');
   await enterDiscovery();
-  if (unified || connections) {
+  if (unified || connections || rich) {
     await tap(mail('title'));
     const ui = { tap, find, type, swipe, mail, xml: () => hierarchy(adb),
+      restartMailbox: async () => {
+        keepMailboxCache = true;
+        await adb('shell', 'am', 'force-stop', app);
+        await adb('shell', 'am', 'start', '-W', '-n', app + '/com.codexswitch.mobile.MainActivity');
+        await enterDiscovery();
+        await tap(mail('title'));
+      },
       snap: state => screenshot(prefix + state), back: () => adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'),
+      enterWords: async (first, second) => {
+        await adb('shell', 'input', 'text', first);
+        // A phonetic IME can hold this word in its candidate strip until the user confirms it.
+        if (!(await hierarchy(adb)).includes('text="' + first + '"')) await adb('shell', 'input', 'keyevent', 'KEYCODE_SPACE');
+        await find(first);
+        await adb('shell', 'input', 'keyevent', 'KEYCODE_SPACE');
+        await adb('shell', 'input', 'text', second);
+        const phrase = first + ' ' + second;
+        if (!(await hierarchy(adb)).includes('text="' + phrase + '"')) await adb('shell', 'input', 'keyevent', 'KEYCODE_SPACE');
+        await find(phrase);
+        return phrase;
+      },
+      dismissKeyboard: async () => {
+        if ((await adb('shell', 'dumpsys', 'input_method')).includes('mInputShown=true')) {
+          await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
+        }
+      },
     };
-    if (connections) await verifyMailConnections(ui, connectionData);
+    if (rich) await verifyRichMailbox(ui, richData);
+    else if (connections) await verifyMailConnections(ui, connectionData);
     else await verifyUnifiedMailbox(ui, unifiedData);
     await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await find(zh['client.discovery.ssh']);
-    console.log('PASS', connections ? 'mail connections' : 'unified inbox', 'Android', theme, scale);
+    console.log('PASS', rich ? 'rich mailbox' : connections ? 'mail connections' : 'unified inbox', 'Android', theme, scale);
     return;
   }
   await screenshot(prefix + 'discover');
@@ -219,7 +257,9 @@ async function verify(scale) {
   await type(mail('authorizationCode'), 'fixturecode');
   await swipe(); await tap(mail('connect'));
   await find(message.subject, { contains: true }); await screenshot(prefix + 'inbox');
-  await tap(mail('more')); await find('项目进展', { contains: true });
+  for (let i = 0; i < 3; i++) await swipe();
+  await find('项目进展', { contains: true });
+  for (let i = 0; i < 3; i++) await swipe(true);
   await tap(mail('folders') + ', 收件箱'); await find('已发送'); await screenshot(prefix + 'folders');
   await tap('已发送'); await find(mail('empty')); await screenshot(prefix + 'empty-folder');
   await tap(mail('folders') + ', 已发送'); await tap('收件箱');
@@ -258,7 +298,7 @@ async function verify(scale) {
 
 async function writeGallery() {
   const names = await readdir(output);
-  const labels = connections ? connectionLabels : unified ? unifiedLabels : { discover: '发现页入口', empty: '尚未连接邮箱',
+  const labels = rich ? richLabels : connections ? connectionLabels : unified ? unifiedLabels : { discover: '发现页入口', empty: '尚未连接邮箱',
     connect: '客户端授权码登录', oauth: 'Gmail 授权入口',
     confirmation: '授权确认码', accounts: '管理邮箱', inbox: '收件箱', folders: '选择文件夹', 'empty-folder': '空文件夹',
     read: '阅读邮件', reply: '回复邮件',

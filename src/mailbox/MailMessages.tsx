@@ -7,6 +7,8 @@ import { BottomSheet } from '../components/BottomSheet';
 import { getLocale, t } from '../i18n';
 import { MailButton, MailIcon, MailScroll } from './Controls';
 import { MailAvatar } from './MailAvatar';
+import { MailRows } from './MailRows';
+import { MailSearch } from './MailSearch';
 import type { MailState } from './MailForms';
 import { useMailStyles } from './styles';
 
@@ -89,37 +91,39 @@ function MessageRow({ item, source, open, disabled }: {
   </Pressable>;
 }
 
-export function MailList({ state, compose, navigated }: {
-  state: MailState; compose: () => void; navigated: () => void;
+export function MailList({ state, active, compose, navigated }: {
+  state: MailState; active: boolean; compose: () => void; navigated: () => void;
 }) {
   const styles = useMailStyles();
   const addresses = new Map(state.accounts.map(account => [account.id, account.email]));
   const partial = state.allInboxes && state.partialAccountIds.length > 0;
   const unavailable = partial && !state.messages.length && state.partialAccountIds.length === state.accounts.length;
-  const empty = !state.messages.length && !state.busy && !state.error && !partial;
+  const empty = !state.messages.length && !state.next && !state.busy && !state.error && !partial;
+  const emptyLabel = state.query ? 'client.mail.noSearchResults'
+    : state.allInboxes ? 'client.mail.allInboxesEmpty' : 'client.mail.empty';
   return <>
     <MailFolderHeading state={state} clearNotice={navigated} />
+    {state.features.search && <MailSearch key={state.accountId + '/' + state.folderId}
+      query={state.query} total={state.total} search={state.search} />}
     {partial && <View style={styles.notice}>
       <Ionicons name="alert-circle-outline" size={18} color={styles.thumb.color} />
       <Text accessibilityLiveRegion="polite" style={[styles.muted, styles.optionMain]}>
-        {t(unavailable ? 'client.mail.unavailable' : 'client.mail.partialInbox')}</Text>
+        {t(state.showingCached ? 'client.mail.showingCached'
+          : unavailable ? 'client.mail.unavailable' : 'client.mail.partialInbox')}</Text>
       <MailButton label={t('client.mail.retryInboxes')} quiet action={state.retryInboxes} disabled={state.busy} />
     </View>}
     <View style={styles.listViewport}>
-      {(state.messages.length > 0 || empty) &&
-        <MailScroll key={state.accountId + '/' + state.folderId} label={t('client.mail.title')}>
-          {state.messages.map(item => <MessageRow key={item.key} item={item} disabled={state.busy}
+      <MailRows key={JSON.stringify([state.accountId, state.folderId, state.query])}
+        active={active} state={state} renderRow={item => <MessageRow item={item} disabled={!state.canOpenMessage(item)}
             source={state.allInboxes ? addresses.get(item.accountId) : undefined}
-            open={() => { navigated(); void state.openMessage(item); }} />)}
-          {empty && <View style={styles.emptyFolder}>
+            open={() => { navigated(); void state.openMessage(item); }} />}
+        empty={empty ? <View style={styles.emptyFolder}>
             <View style={styles.emptyIcon}>
               <Ionicons name="file-tray-outline" size={26} color={styles.thumb.color} /></View>
-            <Text style={styles.muted}>
-              {t(state.allInboxes ? 'client.mail.allInboxesEmpty' : 'client.mail.empty')}</Text>
-          </View>}
-          <View style={styles.listEnd}>{!!state.next &&
-            <MailButton label={t('client.mail.more')} quiet action={state.more} disabled={state.busy} />}</View>
-        </MailScroll>}
+            <Text style={styles.muted}>{t(emptyLabel)}</Text>
+          </View> : null}
+        footer={<View style={styles.listEnd}>{!!state.next && !!state.error &&
+          <MailButton label={t('client.mail.more')} quiet action={state.more} disabled={state.busy} />}</View>} />
       <MailButton label={t('client.mail.compose')} icon="pencil-outline" style={styles.floating}
         action={compose} disabled={state.busy} />
     </View>

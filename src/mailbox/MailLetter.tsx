@@ -9,13 +9,14 @@ import { createThemedStyles } from '../theme/styles';
 import { textMetrics } from '../theme/text';
 import { MailButton, MailScroll } from './Controls';
 import { MailAvatar, MailProviderMark } from './MailAvatar';
+import { MailRichContent } from './MailRichContent';
 import { MailAccountRows } from './MailAccounts';
 import type { MailState } from './MailForms';
 import { mailDate } from './MailMessages';
 import { useMailStyles } from './styles';
 
 export interface Draft {
-  accountId: string; chooseSender?: boolean; to: string; subject: string; body: string; inReplyTo?: string;
+  accountId: string; chooseSender?: boolean; to: string; subject: string; body: string; html?: string; inReplyTo?: string;
 }
 
 export function ReadMail({ item, source, reply }: { item: MailMessage; source?: string; reply: () => void }) {
@@ -23,6 +24,7 @@ export function ReadMail({ item, source, reply }: { item: MailMessage; source?: 
   const paper = useLetterStyles();
   const sender = mailSender(item.from);
   const title = item.subject || t('client.mail.noSubject');
+  if (item.html) return <MailRichContent key={item.id} reader={{ item, source, reply }} />;
   return <MailScroll label={title}><View style={paper.letter}>
     <Text selectable accessibilityRole="header" style={paper.subject}>{title}</Text>
     <View style={paper.sender}>
@@ -64,8 +66,8 @@ export function ComposeMail({ initial, state, sent }: { initial: Draft; state: M
   const ready = !!account && !!draft.to.trim() && !!draft.body.trim();
   const submit = async () => {
     if (!ready || state.busy) return;
-    const { to, subject, body, inReplyTo } = draft;
-    if (await state.sendFrom(draft.accountId, { to: to.trim(), subject, body, inReplyTo })) sent();
+    const { to, subject, body, html, inReplyTo } = draft;
+    if (await state.sendFrom(draft.accountId, { to: to.trim(), subject, body, html, inReplyTo })) sent();
   };
   return <MailScroll label={t('client.mail.compose')}><View style={paper.letter}>
     {account && <SenderAccount account={account} change={draft.chooseSender && !state.busy
@@ -78,9 +80,11 @@ export function ComposeMail({ initial, state, sent }: { initial: Draft; state: M
     <TextInput accessibilityLabel={t('client.mail.subject')} value={draft.subject} onChangeText={field('subject')}
       placeholder={t('client.mail.subject')} placeholderTextColor={styles.thumb.color} autoCapitalize="sentences"
       editable={!state.busy} style={paper.subjectInput} />
-    <TextInput accessibilityLabel={t('client.mail.body')} value={draft.body} onChangeText={field('body')}
+    {state.features.richText ? <MailRichContent editor={{ body: draft.body, html: draft.html, disabled: state.busy,
+      change: (body, html) => setDraft(current => ({ ...current, body, html })) }} />
+      : <TextInput accessibilityLabel={t('client.mail.body')} value={draft.body} onChangeText={field('body')}
       placeholder={t('client.mail.body')} placeholderTextColor={styles.thumb.color}
-      autoCapitalize="sentences" editable={!state.busy} multiline style={paper.bodyInput} />
+      autoCapitalize="sentences" editable={!state.busy} multiline style={paper.bodyInput} />}
     <View style={paper.send}><MailButton label={t('client.mail.send')} icon="paper-plane-outline"
       style={paper.sendButton} disabled={!ready || state.busy} action={() => void submit()} /></View>
     {picking && <BottomSheet visible title={t('client.mail.fromAccount')} onClose={() => setPicking(false)}

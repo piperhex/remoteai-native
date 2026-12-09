@@ -11,12 +11,15 @@ export interface MailAccount { id: string; provider: MailProvider; email: string
 export interface MailFolder { id: string; name: string }
 export interface MailSummary { id: string; subject: string; from: string; date: string; unread: boolean }
 export interface MailMessage extends MailSummary {
-  replyTo: string; body: string; truncated?: boolean; internetMessageId?: string;
+  replyTo: string; body: string; html?: string; truncated?: boolean; internetMessageId?: string;
 }
 export interface MailLocation { accountId: string; folderId: string; key: string }
 export type LocatedMailSummary = MailSummary & MailLocation;
 export type LocatedMailMessage = MailMessage & MailLocation;
-export interface MailDraft { to: string; subject: string; body: string; inReplyTo?: string }
+export interface MailDraft { to: string; subject: string; body: string; html?: string; inReplyTo?: string }
+export interface MailPage { messages: MailSummary[]; next: string; total?: number }
+export interface MailFeatures { search: boolean; richText: boolean }
+interface PageOptions { order?: 'date'; query?: string }
 export function locateMail<T extends MailSummary>(item: T, accountId: string, folderId: string): T & MailLocation {
   return { ...item, accountId, folderId, key: JSON.stringify([accountId, folderId, item.id]) };
 }
@@ -43,7 +46,13 @@ export function createMailboxClient(request: MailRequest) {
   const base = '/api/mailbox';
   const account = (id: string) => base + '/accounts/' + encodeURIComponent(id);
   return {
-    providers: async () => mailProviderCatalog(await request(base + '/providers', 'GET')),
+    providers: async () => {
+      const response = await request<Parameters<typeof mailProviderCatalog>[0] & { features?: Partial<MailFeatures> }>(
+        base + '/providers', 'GET');
+      return { ...mailProviderCatalog(response), features: {
+        search: response.features?.search === true, richText: response.features?.richText === true,
+      } };
+    },
     accounts: async (includeOther = false) => (await request<{ accounts: MailAccount[] }>(
       base + '/accounts' + (includeOther ? '?include=other' : ''), 'GET')).accounts,
     connect: (provider: MailProvider, email: string, authorizationCode: string, options: MailConnectionOptions = {}) =>
@@ -57,15 +66,17 @@ export function createMailboxClient(request: MailRequest) {
     finish: (id: string, code: string) => request<MailAccount>(base + '/oauth/finish', 'POST', { id, code }),
     remove: (id: string) => request<void>(account(id), 'DELETE'),
     folders: async (id: string) => (await request<{ folders: MailFolder[] }>(account(id) + '/folders', 'GET')).folders,
-    messages: (id: string, folder: string, before: string, order?: 'date') => request<{
-      messages: MailSummary[]; next: string;
-    }>(account(id) + '/messages?folder=' + encodeURIComponent(folder) + '&before=' + encodeURIComponent(before)
-      + (order ? '&order=' + order : ''), 'GET'),
+    messages: (id: string, folder: string, before: string, options?: 'date' | PageOptions) => {
+      const { order, query } = typeof options === 'string' ? { order: options, query: '' } : options ?? {};
+      return request<MailPage>(account(id) + '/messages?folder=' + encodeURIComponent(folder)
+        + '&before=' + encodeURIComponent(before) + (order ? '&order=' + order : '')
+        + (query ? '&q=' + encodeURIComponent(query) : ''), 'GET');
+    },
     message: (id: string, folder: string, uid: string) => request<MailMessage>(
       account(id) + '/messages/' + encodeURIComponent(uid) + '?folder=' + encodeURIComponent(folder), 'GET'),
     send: (id: string, draft: MailDraft) =>
       request<void>(account(id) + '/send', 'POST', { to: draft.to, subject: draft.subject, body: draft.body,
-        ...(draft.inReplyTo ? { inReplyTo: draft.inReplyTo } : {}) }),
+        ...(draft.html ? { html: draft.html } : {}), ...(draft.inReplyTo ? { inReplyTo: draft.inReplyTo } : {}) }),
   };
 }
 export type MailboxClient = ReturnType<typeof createMailboxClient>;

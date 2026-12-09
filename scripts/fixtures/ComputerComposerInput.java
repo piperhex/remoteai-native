@@ -35,6 +35,13 @@ public final class ComputerComposerInput extends UiAutomatorTestCase {
         Bundle arguments = new Bundle();
         arguments.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
         assertTrue("The composer accepts text", input.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments));
+        if (getParams().containsKey("selectAll")) {
+            input.refresh();
+            Bundle selection = new Bundle();
+            selection.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0);
+            selection.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, text.length());
+            assertTrue("The editor selects its text", input.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, selection));
+        }
     }
 
     private AccessibilityNodeInfo findInput(AccessibilityNodeInfo node) {

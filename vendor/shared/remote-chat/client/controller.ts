@@ -17,6 +17,7 @@ import { historyLoadResult } from './historyLoad';
 import { HISTORY_CHANGED } from '../historySync';
 import { contentStringHash } from '../stringHash';
 import type { HistoryPage } from '../historyPage';
+import { ThreadScrollPositions, type ThreadReadingPosition } from '../../chat/threadScrollPosition';
 import { HistoryReader, UNSUPPORTED_OPERATION } from './historyReader';
 import { residentHistory, residentPage } from './residentHistory';
 import type { HistoryVersionSource } from './historyPreparation';
@@ -181,6 +182,8 @@ export class ChatController {
   private readonly images = new ImageCache(<T>(body: Parameters<ConstructorParameters<typeof ImageCache>[0]>[0]) =>
     this.connection.request<T>('request', body));
   private readonly histories = new HistoryCache();
+  readonly scrollPositions = new ThreadScrollPositions();
+  private uncachedReading?: ThreadReadingPosition;
   private readonly historyReader: HistoryReader;
   private readonly historyPages = new Map<string, HistoryPage>();
   private expandedHistory = false;
@@ -322,7 +325,7 @@ export class ChatController {
     const previous = this.state;
     if (patch.selected !== undefined && (previous.selected?.id !== patch.selected?.id || !patch.selected?.turns)) {
       this.expandedHistory = false;
-      patch = { ...patch, olderView: undefined };
+      patch = { ...patch, olderView: patch.selected?.turns ? patch.olderView : undefined };
     }
     // Project pickers and worktree creation also switch the unsent conversation's owner.
     if (!previous.selected && patch.selected === undefined && patch.draftScope === undefined
@@ -747,6 +750,7 @@ export class ChatController {
     clearTimeout(this.historyTimer);
     this.historyTimer = undefined;
     this.histories.clear();
+    this.uncachedReading = this.scrollPositions.get(this.state.selected?.id);
     this.historyPages.clear();
     this.images.clear();
     this.previewDownloads?.dispose();
@@ -853,8 +857,8 @@ export class ChatController {
 
   async select(thread: Thread) {
     this.stream.flush();
-    this.expandedHistory = false;
     this.selectionGeneration += 1;
+    const generation = this.selectionGeneration;
     this.rememberHistory();
     void this.flushCache();
     this.readGeneration += 1;
@@ -863,14 +867,17 @@ export class ChatController {
     this.loadedThreadId = null;
     this.olderStartedAt = undefined;
     const cached = this.histories.get(thread.id);
+    const reading = this.scrollPositions.get(thread.id);
+    this.uncachedReading = cached ? undefined : reading;
     if (cached) this.historyPages.set(thread.id, cached.page);
     else this.historyPages.delete(thread.id);
-    this.update({ selected: cached?.thread ?? thread, olderView: undefined,
+    this.update({ selected: cached?.thread ?? thread, olderView: reading && cached?.olderView,
       draftProject: null, draftScope: this.draftScopes.thread(thread.id),
       selectedArchived: this.state.archived, error: '', historyOffline: Boolean(this.offline),
       historyHasMore: this.historyPages.get(thread.id)?.hasMore ?? false, historyLoad: undefined });
+    this.expandedHistory = Boolean(reading && cached?.expanded);
     if (this.offline && !this.state.ready) await this.readOffline(false);
-    if (this.state.selected?.id !== thread.id || (this.offline && !this.transportConnected)) return;
+    if (this.selectionGeneration !== generation || (this.offline && !this.transportConnected)) return;
     await Promise.all([this.refreshSelected(), this.composer.select()]);
   }
 
@@ -889,10 +896,18 @@ export class ChatController {
   }
 
   showLatest = () => {
-    if (!this.state.olderView) return;
+    this.scrollPositions.forget(this.state.selected?.id);
+    if (!this.state.olderView && !this.state.historyLoadingMore) return;
+    if (!this.state.olderView && this.olderQueued) {
+      this.olderQueued = false;
+      this.olderStartedAt = undefined;
+      this.update({ historyLoadingMore: false });
+      return;
+    }
     this.readGeneration++;
     this.refreshThreadId = null;
     this.olderQueued = false;
+    this.olderStartedAt = undefined;
     this.expandedHistory = false;
     this.update({ olderView: undefined, historyLoad: undefined, historyLoading: false, historyLoadingMore: false });
     this.markViewed();
@@ -933,6 +948,7 @@ export class ChatController {
       this.stream.flush();
       if (generation === this.readGeneration && this.state.selected?.id === selected.id) {
         this.loadedThreadId = selected.id;
+        if (!older) this.checkUncachedReading(result.thread);
         if (older && this.applyOlderView(result, browsing?.thread ?? selected, startedAt)) return;
         if (result.page.trimmedOlder && this.expandedHistory && !this.state.olderView) {
           this.update({ olderView: { thread: selected, page: residentPage(selected, this.state.historyHasMore) } });
@@ -973,9 +989,11 @@ export class ChatController {
       await this.flushCache();
       const browsing = older ? this.state.olderView : undefined;
       const result = await this.offline.read(selected.id,
-        { start: older ? browsing?.page.start ?? this.historyPages.get(selected.id)?.start : undefined, older });
+        { start: browsing?.page.start ?? (older || this.expandedHistory
+          ? this.historyPages.get(selected.id)?.start : undefined), older });
       if (generation !== this.readGeneration || this.state.selected?.id !== selected.id) return;
       if (result) {
+        if (!older) this.checkUncachedReading(result.thread);
         if (older && this.applyOlderView(result, browsing?.thread ?? selected, startedAt)) return;
         this.historyPages.set(selected.id, result.page);
         this.update({ selected: result.thread, selectedArchived: result.archived,
@@ -991,10 +1009,25 @@ export class ChatController {
     }
   }
 
+  /** An evicted reading window can still be restored if its row is on the fresh latest page. */
+  private checkUncachedReading(thread: Thread) {
+    const pending = this.uncachedReading;
+    this.uncachedReading = undefined;
+    if (!pending || this.scrollPositions.get(thread.id) !== pending) return;
+    const found = thread.turns?.some(turn => pending.messageId?.startsWith(turn.id + ':')
+      || turn.items.some(item => item.id === pending.messageId));
+    if (!found) this.scrollPositions.forget(thread.id);
+  }
+
   private rememberHistory() {
     const thread = this.state.selected;
-    if (!thread) return;
-    this.histories.remember(thread, this.historyPages.get(thread.id));
+    if (!thread?.turns) return;
+    const reading = this.scrollPositions.get(thread.id);
+    if (reading && reading === this.uncachedReading) return;
+    const page = this.historyPages.get(thread.id);
+    const olderView = reading ? this.state.olderView : undefined;
+    this.histories.remember(thread, page, { deferProcesses: this.deferProcessDetails,
+      expanded: Boolean(reading && this.expandedHistory && !olderView), olderView });
     for (const id of this.historyPages.keys()) {
       if (id !== thread.id && !this.histories.has(id)) this.historyPages.delete(id);
     }
@@ -1358,6 +1391,7 @@ export class ChatController {
     }
     this.histories.remove(threadId);
     if (operation === 'delete') {
+      this.scrollPositions.forget(threadId);
       this.historyPages.delete(threadId);
       this.offlineWriter?.forget(threadId);
     } else {

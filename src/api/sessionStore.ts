@@ -1,5 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import { t } from '../i18n';
+import { clearNativeMailCache, mailboxOwner } from '../mailbox/localCache';
 import type { AuthSession } from '../types';
 
 const SESSION_KEY = 'codex-switch.mobile.session.v1';
@@ -59,10 +60,13 @@ export async function persistSession(session: AuthSession) {
 
 export async function activateSession(session: AuthSession, expected: number) {
   assertSessionEpoch(expected);
+  const previous = currentSession;
+  const clearing = previous && mailboxOwner(previous) !== mailboxOwner(session)
+    ? clearNativeMailCache(previous) : undefined;
   currentSession = session;
   epoch += 1;
   listeners.forEach(listener => listener());
-  await persistSession(session);
+  await Promise.all([persistSession(session), clearing?.catch(() => undefined)]);
 }
 
 export function beginLogin() {
@@ -72,8 +76,10 @@ export function beginLogin() {
 }
 
 export function clearSession() {
+  const clearing = currentSession ? clearNativeMailCache(currentSession) : undefined;
   currentSession = null;
   epoch += 1;
   listeners.forEach(listener => listener());
-  return queueWrite(() => SecureStore.deleteItemAsync(SESSION_KEY)).catch(() => undefined);
+  return Promise.all([queueWrite(() => SecureStore.deleteItemAsync(SESSION_KEY)), clearing])
+    .then(() => undefined).catch(() => undefined);
 }

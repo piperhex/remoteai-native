@@ -5,6 +5,7 @@ import { useFonts } from 'expo-font';
 import { Ionicons } from '@expo/vector-icons';
 import { Linking } from 'react-native';
 import { activateSession, beginLogin } from '../src/api/sessionStore';
+import { clearNativeMailCache } from '../src/mailbox/localCache';
 import { setLanguage } from '../src/i18n/preference';
 import { setThemeMode } from '../src/theme/preference';
 import App from '../App';
@@ -21,7 +22,7 @@ global.fetch = (input, init) => {
 
 async function prepare() {
   const response = await fetch('http://127.0.0.1:18427/fixture/config');
-  const config = await response.json() as { theme: 'light' | 'dark'; recordMailLinks?: boolean };
+  const config = await response.json() as { theme: 'light' | 'dark'; recordMailLinks?: boolean; keepMailboxCache?: boolean };
   if (config.recordMailLinks) {
     Linking.openURL = async url => {
       await fetchLocal('http://127.0.0.1:18427/fixture/mail-link', {
@@ -29,11 +30,13 @@ async function prepare() {
       });
     };
   }
-  await Promise.all([setLanguage('zh'), setThemeMode(config.theme), activateSession({
+  const fixtureSession = {
     baseUrl: 'http://127.0.0.1:18427', email: 'discovery@example.test',
     accessToken: 'fixture-access', refreshToken: 'fixture-refresh',
     profile: { id: 'discovery', email: 'discovery@example.test', role: 'user' },
-  }, beginLogin())]);
+  };
+  if (!config.keepMailboxCache) await clearNativeMailCache(fixtureSession);
+  await Promise.all([setLanguage('zh'), setThemeMode(config.theme), activateSession(fixtureSession, beginLogin())]);
 }
 
 // Exercise production routing and every real Discover page without accessing a user's account.

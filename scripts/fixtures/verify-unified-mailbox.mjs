@@ -63,7 +63,7 @@ async function verifyCompose(ui, fixture) {
 
 async function verifyPaging(ui) {
   for (let i = 0; i < 10; i++) await ui.swipe();
-  await ui.find(ui.mail('more')); await ui.snap('more'); await ui.tap(ui.mail('more'));
+  await ui.snap('more');
   for (let i = 0; i < 10; i++) await ui.swipe();
   await checkOrder(ui, [unifiedItems[0][22], unifiedItems[1][22], unifiedItems[0][23], unifiedItems[1][23]]);
   await ui.snap('last');
