@@ -43,6 +43,16 @@ it('renders mail structure, exposes the reply action and preserves sender-provid
   expect(postMessage).toHaveBeenCalledWith(JSON.stringify({ type: 'reply' }));
 });
 
+it('renders plain mail with template padding as literal, selectable text in the reader', () => {
+  window.displayMail({ ...base, reader: {
+    title: 'Update', sender: 'Planner', address: '', initial: 'P', source: '', date: '', avatar: ['', ''],
+    html: '', text: 'Hello,\n        \n\n    \n\n\n            <b>News</b>', truncated: '', reply: 'Reply',
+  } });
+  const article = document.querySelector('article')!;
+  expect(article.textContent).toBe('Hello,\n\n<b>News</b>');
+  expect(article.childElementCount).toBe(0);
+});
+
 it('emits separately usable HTML and plain text, and disables all controls during submission', () => {
   window.displayMail({ ...base, editor: {
     body: '', html: '<p><b>Draft</b></p>', label: 'Body', toolbar: 'Format', formats: {

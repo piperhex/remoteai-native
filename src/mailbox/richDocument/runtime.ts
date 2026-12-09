@@ -1,4 +1,5 @@
 import { MAIL_FORMAT_COMMANDS, sanitizeMailHtml } from '../../../vendor/shared/mailbox/richText';
+import { displayPlainMailBody } from '../../../vendor/shared/mailbox/plainText';
 import { renderFiles, type ReaderFiles } from './attachments';
 
 type Format = typeof MAIL_FORMAT_COMMANDS[number];
@@ -46,7 +47,7 @@ function renderReader(mail: ReaderInput) {
   const article = node('article', 'prose');
   article.innerHTML = sanitizeMailHtml(mail.html);
   if (!article.textContent?.trim()) {
-    article.textContent = mail.text;
+    article.textContent = displayPlainMailBody(mail.text);
     article.style.whiteSpace = 'pre-wrap';
   }
   article.addEventListener('click', event => {
