@@ -9,6 +9,7 @@ import { DownloadCountIcon } from '../downloads/DownloadCountIcon';
 import { LoungeUnread } from '../lounge/LoungeMessage';
 
 const entryIcons = {
+  mailbox: 'mail-outline',
   lounge: 'cafe-outline',
   files: 'folder-open-outline',
   devices: 'server-outline',

@@ -26,9 +26,9 @@ const deadlineOptions = (init: DeadlineRequestInit = {}) => ({
   timeoutMessage: t('client.projectBrowser.theRequestTimedOutPleaseTryAgain'),
 });
 
-async function requestResponse(input: string, init: RequestInit) {
+async function requestResponse(input: string, init: RequestInit, transport = fetchBufferedResponse) {
   try {
-    return await fetchBufferedResponse(input, init);
+    return await transport(input, init);
   } catch (error) {
     throwIfAborted(init.signal);
     if (error instanceof ApiError) throw error;
@@ -100,7 +100,7 @@ export async function refreshSession(session: AuthSession, options: Pick<Request
 }
 
 export async function authorizedRequest(
-  session: AuthSession, path: string, init: DeadlineRequestInit = {},
+  session: AuthSession, path: string, init: DeadlineRequestInit = {}, transport = fetchBufferedResponse,
 ): Promise<Response> {
   assertCurrentSession(session);
   const epoch = sessionEpoch();
@@ -112,7 +112,7 @@ export async function authorizedRequest(
       const { timeoutMs: _timeoutMs, ...requestInit } = init;
       const headers = new Headers(init.headers);
       headers.set('Authorization', `Bearer ${accessToken}`);
-      const response = await requestResponse(`${session.baseUrl}${path}`, { ...requestInit, headers, signal });
+      const response = await requestResponse(`${session.baseUrl}${path}`, { ...requestInit, headers, signal }, transport);
       assertSessionEpoch(epoch);
       return response;
     };

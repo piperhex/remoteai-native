@@ -10,7 +10,8 @@ import java.lang.reflect.Method;
 
 /** Set fixture text through accessibility so a user's IME cannot rewrite scripted queries. */
 public final class ComputerComposerInput extends UiAutomatorTestCase {
-    private static final String PACKAGE = "com.codexswitch.mobile.computermentionstest";
+    private String targetPackage;
+    private boolean focusedOnly;
 
     public void testInput() throws Exception {
         UiAutomation automation = automation();
@@ -20,7 +21,9 @@ public final class ComputerComposerInput extends UiAutomatorTestCase {
             if (root == null) Thread.sleep(100);
         }
         assertNotNull("The fixture must be active", root);
-        assertEquals(PACKAGE, String.valueOf(root.getPackageName()));
+        targetPackage = getParams().getString("package", "com.codexswitch.mobile.computermentionstest");
+        focusedOnly = getParams().containsKey("focused");
+        assertEquals(targetPackage, String.valueOf(root.getPackageName()));
         AccessibilityNodeInfo input = findInput(root);
         assertNotNull("The fixture composer must be visible", input);
         String text = getParams().getString("text");
@@ -32,7 +35,8 @@ public final class ComputerComposerInput extends UiAutomatorTestCase {
 
     private AccessibilityNodeInfo findInput(AccessibilityNodeInfo node) {
         if (node == null) return null;
-        if (node.isEditable() && node.isVisibleToUser() && PACKAGE.equals(String.valueOf(node.getPackageName()))) {
+        if (node.isEditable() && node.isVisibleToUser() && (!focusedOnly || node.isFocused())
+            && targetPackage.equals(String.valueOf(node.getPackageName()))) {
             return node;
         }
         for (int index = 0; index < node.getChildCount(); index++) {

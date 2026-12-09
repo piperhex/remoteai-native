@@ -80,11 +80,12 @@ import { useDeviceScreenControl } from './src/devices/useDeviceScreenControl';
 import { QuotaConsumptionSheet } from './src/components/QuotaConsumptionSheet';
 import { TotpPage } from './src/totp/TotpPage';
 import { downloadOwner } from './src/downloads/manager';
-import { BrowserBottomNavigation } from './src/discovery/BrowserBottomNavigation';
+import { BrowserBottomNavigation, showsBottomNavigation } from './src/discovery/BrowserBottomNavigation';
 import { MappingProvider } from './src/portMapping/MappingProvider';
 import { NativeBrowserProvider } from './src/browser/NativeBrowserProvider';
 import { PortMappingPage } from './src/portMapping/PortMappingPage';
 import { DiscoveryBackButton, DiscoveryPage } from './src/discovery/DiscoveryPage';
+import { MailboxPage } from './src/mailbox/MailboxPage';
 import { LoungePage } from './src/lounge/LoungePage';
 import { IncomingShareProvider } from './src/incoming/IncomingShareProvider';
 import { useNativeLounge } from './src/lounge/useNativeLounge';
@@ -595,7 +596,7 @@ function DeviceManagementPage({
 }
 
 type AppPage = 'port-mappings' | 'accounts' | 'devices' | 'chat' | 'discover' | 'totp' | 'admin' | 'settings' | 'about'
-  | 'token-summary' | 'downloads' | 'lounge' | 'ssh' | 'browser' | 'files';
+  | 'token-summary' | 'downloads' | 'lounge' | 'mailbox' | 'ssh' | 'browser' | 'files';
 const DEFAULT_APP_PAGE: AppPage = 'chat';
 
 function DeviceSwitchDrawer({ account, devices, switching, onClose, onSwitch }: {
@@ -958,7 +959,7 @@ function AppContent() {
   useEffect(() => {
     // Android's system Back action also covers the edge-swipe gesture. Keep
     // top-level tabs in the app before allowing the Activity to finish.
-    if (!session || [DEFAULT_APP_PAGE, 'admin', 'downloads', 'browser', 'files'].includes(activePage)) {
+    if (!session || [DEFAULT_APP_PAGE, 'admin', 'downloads', 'browser', 'files', 'mailbox'].includes(activePage)) {
       return undefined;
     }
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -1201,7 +1202,7 @@ function AppContent() {
   const handleBrowserActiveChange = useCallback((active: boolean) => {
     setActivePage(page => active ? 'browser' : page === 'browser' ? 'discover' : page);
   }, []);
-  const showBottomNavigation = !['token-summary', 'downloads', 'lounge'].includes(activePage);
+  const showBottomNavigation = showsBottomNavigation(activePage);
   if (initializing) return <View style={styles.boot}><ThemeStatusBar /><ActivityIndicator size="large" color={color(COLORS.green, 'accent')} /><Text style={styles.bootText}>Remote AI</Text></View>;
   if (!session) return <View style={styles.app}>
     <ThemeStatusBar /><LoginScreen initialBaseUrl={DEFAULT_CLOUD_BASE_URL} onLoggedIn={handleLogin} />
@@ -1261,8 +1262,10 @@ function AppContent() {
       setActivePage(downloadsBack); setDownloadsBack('discover');
     }} />}
     {activePage === 'ssh' && directSsh && <SshPage client={directSsh} onBack={() => setActivePage('discover')} />}
+    {activePage === 'mailbox' && <MailboxPage key={JSON.stringify([session.baseUrl, session.profile?.id, session.email])}
+      session={session} onBack={() => setActivePage('discover')} />}
     {isDiscoveryPage(activePage)
-      && !['files', 'downloads', 'token-summary', 'lounge', 'port-mappings', 'totp', 'devices', 'ssh', 'browser']
+      && !['files', 'downloads', 'token-summary', 'lounge', 'mailbox', 'port-mappings', 'totp', 'devices', 'ssh', 'browser']
         .includes(activePage)
       && <DiscoveryBackButton onBack={() => setActivePage('discover')} />}
     {activePage === 'port-mappings'

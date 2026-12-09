@@ -245,10 +245,12 @@ export async function saveGlobalRefreshMinutes(value: number): Promise<void> {
   await SecureStore.setItemAsync(GLOBAL_REFRESH_INTERVAL_KEY, String(value));
 }
 
-export async function adminRequest<T>(session: AuthSession, path: string, init: DeadlineRequestInit = {}): Promise<T> {
+export async function adminRequest<T>(
+  session: AuthSession, path: string, init: DeadlineRequestInit = {}, transport?: Parameters<typeof authorizedRequest>[3],
+): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
-  const response = await authorizedRequest(session, path, { ...init, headers });
+  const response = await authorizedRequest(session, path, { ...init, headers }, transport);
   if (!response.ok) throw new ApiError(await parseError(response), response.status);
   if (response.status === 204) return undefined as T;
   const text = await response.text();

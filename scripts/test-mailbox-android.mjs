@@ -1,0 +1,198 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { setTimeout as delay } from 'node:timers/promises';
+import zh from '@remoteai/i18n/catalogs/client/zh';
+import { hierarchy, prepareHierarchy } from '../vendor/apps/desktop/e2e/android-hierarchy.mjs';
+import { prepareComposerInput } from './fixtures/computer-composer-input.mjs';
+
+// Install the isolated APK built with scripts/discovery-back-fixture.init.gradle.
+const port = 18427;
+const app = 'com.codexswitch.mobile.discoverybacktest';
+const serial = process.env.ANDROID_SERIAL;
+assert.ok(serial, 'Set ANDROID_SERIAL to the physical test device.');
+const output = fileURLToPath(new URL('../.codex-tmp/mailbox-android/', import.meta.url));
+const exec = promisify(execFile);
+const flags = { windowsHide: true, timeout: 30_000, maxBuffer: 16 * 1024 * 1024 };
+const adb = async (...args) => (await exec('adb', ['-s', serial, ...args], flags)).stdout.trim();
+const mail = key => zh['client.mail.' + key];
+const account = { id: 'account-1', provider: 'qq', email: 'reader@example.test' };
+const secondAccount = { id: 'account-2', provider: 'icloud', email: 'review@example.test' };
+const message = { id: '1', subject: '本周会议安排', from: '林海 <lin@example.test>', date: '2026-05-18T10:00:00Z' };
+let accounts = [];
+let messages = [];
+let theme = 'light';
+let sent;
+let fixtureError;
+
+function mailboxRoute(request, pathname, body, url) {
+  assert.equal(request.headers.authorization, 'Bearer fixture-access');
+  if (pathname === '/providers') return { providers: ['qq', 'netease163', 'netease126', 'icloud', 'gmail', 'outlook'] };
+  if (pathname === '/accounts' && request.method === 'POST') {
+    assert.deepEqual(body, { provider: 'qq', email: account.email, authorizationCode: 'fixturecode' });
+    accounts = [account];
+    return account;
+  }
+  if (pathname === '/accounts') return { accounts };
+  if (pathname.endsWith('/folders')) return { folders: [{ id: 'INBOX', name: '收件箱' }, { id: 'Sent', name: '已发送' }] };
+  if (pathname === '/accounts/account-2/messages') return { messages: [], next: '' };
+  if (pathname.endsWith('/messages')) return { messages: url.searchParams.get('folder') === 'INBOX' ? messages : [], next: '' };
+  if (pathname.endsWith('/messages/1')) return { ...message, body: '请查收本周的会议安排。', unread: false,
+    replyTo: 'lin@example.test', internetMessageId: '<meeting@example.test>' };
+  if (pathname.endsWith('/send')) { sent = body; return {}; }
+  if (request.method === 'DELETE') { accounts = []; return {}; }
+  throw new Error('Unexpected fixture route ' + pathname);
+}
+
+const server = createServer(async (request, response) => {
+  const url = new URL(request.url, 'http://127.0.0.1');
+  const routes = { '/fixture/config': { theme }, '/devices': { devices: [] }, '/devices/providers': { providers: [] },
+    '/sync/accounts/summary': { accounts: [] }, '/sync/ssh-profiles': [], '/auth/me': { id: 'discovery',
+      email: 'discovery@example.test', role: 'user' }, '/sync/totp': { entries: [], tombstones: [], modifiedAt: '' } };
+  const mailbox = '/api/mailbox';
+  let result = routes[url.pathname];
+  if (url.pathname.startsWith(mailbox)) {
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    try { result = mailboxRoute(request, url.pathname.slice(mailbox.length), JSON.parse(body || '{}'), url); }
+    catch (error) { fixtureError = error; }
+  }
+  response.writeHead(result ? 200 : 503, { 'Content-Type': 'application/json' });
+  response.end(JSON.stringify(result ?? {}));
+});
+
+async function find(label, { field, contains } = {}) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    if (fixtureError) throw fixtureError;
+    const xml = await hierarchy(adb);
+    await writeFile(path.join(output, 'layout.xml'), xml);
+    const nodes = [...xml.matchAll(/<node\b([^>]*)>/g)].map(match => Object.fromEntries(
+      [...match[1].matchAll(/([\w-]+)="([^"]*)"/g)].map(attr => [attr[1], attr[2]])));
+    const picked = nodes.findLast(node => node.package === app && (!field || node.class === 'android.widget.EditText')
+      && [node.text, node['content-desc']].some(value => contains ? value?.includes(label) : value === label));
+    if (picked) return picked;
+    await delay(200);
+  }
+  throw new Error('Missing native control ' + label);
+}
+async function tap(label, options) {
+  const node = await find(label, options);
+  const [l, top, r, b] = [...node.bounds.matchAll(/\d+/g)].map(value => Number(value[0]));
+  await adb('shell', 'input', 'tap', String((l + r) >> 1), String((top + b) >> 1));
+  await delay(250);
+}
+async function type(label, text) {
+  await tap(label, { field: true });
+  const entered = await adb('shell', 'uiautomator', 'runtest', '/system/framework/android.test.base.jar',
+    '/data/local/tmp/computer-input.jar', '-c', 'dev.codexswitch.testing.ComputerComposerInput',
+    '-e', 'package', app, '-e', 'focused', 'true', '-e', 'text', text);
+  assert.ok(entered.includes('OK (1 test)'), entered);
+  await delay(350);
+  if ((await adb('shell', 'dumpsys', 'input_method')).includes('mInputShown=true')) {
+    await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
+  }
+}
+async function screenshot(label) {
+  await delay(300);
+  const { stdout } = await exec('adb', ['-s', serial, 'exec-out', 'screencap', '-p'], { ...flags, encoding: 'buffer' });
+  await writeFile(path.join(output, label + '.png'), stdout);
+}
+async function verify(scale) {
+  const prefix = 'android-' + theme + '-' + scale + '-';
+  const size = (await adb('shell', 'wm', 'size')).match(/(\d+)x(\d+)(?![\s\S]*\d+x\d+)/);
+  const swipe = () => adb('shell', 'input', 'swipe', String(Number(size[1]) / 2),
+    String(Math.round(Number(size[2]) * 0.76)), String(Number(size[1]) / 2), String(Math.round(Number(size[2]) * .3)), '280');
+  accounts = []; sent = undefined;
+  messages = [{ ...message, unread: true }];
+  await adb('shell', 'settings', 'put', 'system', 'font_scale', scale);
+  await adb('shell', 'am', 'force-stop', app);
+  await adb('shell', 'am', 'start', '-W', '-n', app + '/com.codexswitch.mobile.MainActivity');
+  await tap(zh['client.discovery.title']);
+  await find(mail('title'));
+  await screenshot(prefix + 'discover');
+  await tap(mail('title')); await find(mail('emptyTitle')); await screenshot(prefix + 'empty');
+  await tap(mail('addAccount')); await find(mail('authorizationCode')); await screenshot(prefix + 'connect');
+  if (scale === '1.0') {
+    await tap(mail('chooseProvider') + ', ' + mail('qq'));
+    await tap(mail('gmail')); await find(mail('continueConnection')); await screenshot(prefix + 'oauth');
+    await tap(mail('chooseProvider') + ', ' + mail('gmail')); await tap(mail('qq'));
+  }
+  await type(mail('email'), account.email); await type(mail('authorizationCode'), 'fixturecode');
+  await swipe(); await tap(mail('connect'));
+  await find(message.subject, { contains: true }); await screenshot(prefix + 'inbox');
+  if (scale === '1.0') {
+    await tap(mail('folders') + ', 收件箱'); await tap('已发送'); await find(mail('empty'));
+    await tap(mail('folders') + ', 已发送'); await tap('收件箱');
+  }
+  await tap(message.subject, { contains: true }); await find(mail('reply')); await screenshot(prefix + 'read');
+  await tap(mail('reply')); await find(mail('send')); await screenshot(prefix + 'reply');
+  await type(mail('body'), 'fixture-reply'); await swipe(); await tap(mail('send'));
+  await find(mail('sent')); assert.deepEqual(sent, { to: 'lin@example.test', subject: 'Re: ' + message.subject,
+    body: 'fixture-reply', inReplyTo: '<meeting@example.test>' });
+  if (scale === '1.0') {
+    accounts = [account, secondAccount];
+    await tap(mail('refresh'));
+    await tap(mail('accounts') + ', ' + account.email); await tap(secondAccount.email);
+    await find(mail('empty')); await screenshot(prefix + 'switch');
+    await tap(mail('compose')); await find(mail('body'), { field: true }); await screenshot(prefix + 'compose');
+    await type(mail('to'), 'test@example.test'); await type(mail('subject'), 'Meeting');
+    await type(mail('body'), 'Fixture'); await swipe(); await tap(mail('send')); await find(mail('sent'));
+    assert.deepEqual(sent, { to: 'test@example.test', subject: 'Meeting', body: 'Fixture' });
+    accounts = [account];
+  }
+  messages = Array.from({ length: 24 }, (_, i) => ({ ...message, subject: '通知 ' + (i + 1), id: String(i + 1) }));
+  await tap(mail('refresh')); await find('通知 1', { contains: true }); await screenshot(prefix + 'overflow');
+  for (let i = 0; i < 8; i++) await swipe();
+  await find('通知 24', { contains: true }); await screenshot(prefix + 'last');
+  await tap(mail('disconnect')); await find(mail('confirmDisconnect')); await screenshot(prefix + 'disconnect');
+  await tap(mail('disconnect')); await find(mail('emptyTitle'));
+  await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await find(zh['client.discovery.ssh']);
+  console.log('PASS Android', theme, scale);
+}
+
+async function writeGallery() {
+  const names = await readdir(output);
+  const labels = { discover: '发现页入口', empty: '尚未连接邮箱', connect: '客户端授权码登录', oauth: 'Gmail 授权入口',
+    inbox: '收件箱', read: '阅读邮件', reply: '回复邮件', switch: '切换账号', compose: '写邮件',
+    overflow: '长列表', last: '长列表末条', disconnect: '移除邮箱确认' };
+  const sections = ['light', 'dark'].flatMap(mode => ['1.0', '1.3'].map(scale => {
+    const heading = 'Android · ' + (mode === 'light' ? '浅色' : '深色') + ' · 系统字体 ' + scale;
+    const entries = Object.entries(labels).flatMap(([state, label]) => {
+      const file = 'android-' + mode + '-' + scale + '-' + state + '.png';
+      if (!names.includes(file)) return [];
+      return '<figure><a href="' + file + '"><img loading="lazy" src="' + file + '" alt="' + heading + ' · ' +
+        label + '"></a><figcaption>' + label + '</figcaption></figure>';
+    });
+    return '<section><h2>' + heading + '</h2><div>' + entries.join('') + '</div></section>';
+  }));
+  await writeFile(path.join(output, 'index.html'), '<!DOCTYPE html><html lang="zh"><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1"><title>邮箱 · Android 真机截图</title>' +
+    '<style>body{font:16px system-ui;max-width:1450px;margin:auto;padding:24px;color:#17251f;background:#f5f7f6}' +
+    'section div{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:16px}' +
+    'figure{margin:0}img{display:block;width:100%;height:auto}figcaption{padding:6px 0}</style>' +
+    '<main><h1>邮箱 · Android 真机截图</h1>' + sections.join('') + '</main></html>');
+}
+
+await mkdir(output, { recursive: true });
+await prepareHierarchy({ adb, output });
+await prepareComposerInput({ adb, output });
+await new Promise(resolve => server.listen(port, '127.0.0.1', resolve));
+const originalScale = await adb('shell', 'settings', 'get', 'system', 'font_scale');
+try {
+  await adb('reverse', 'tcp:' + port, 'tcp:' + port);
+  await adb('shell', 'pm', 'grant', app, 'android.permission.POST_NOTIFICATIONS');
+  for (const mode of ['light', 'dark']) {
+    theme = mode;
+    for (const scale of ['1.0', '1.3']) await verify(scale);
+  }
+  await writeGallery();
+} finally {
+  await adb('shell', 'am', 'force-stop', app);
+  await adb('shell', 'settings', 'put', 'system', 'font_scale', originalScale);
+  await adb('reverse', '--remove', 'tcp:' + port);
+  server.close();
+}

@@ -1,11 +1,11 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "c91d0eac5b403ae06d3bdbb0a69847b18204223c",
+  "revision": "e0f204c619c684b940bd875d4de5b947dc0e8cc4",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "629e25766674e6fa4b00efbe11b341002065ca50"
+    "revision": "96ed4afb2c5f8fe4ee72c94347ce5a7e26a395ce"
   },
-  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.81/remoteai-i18n-0.1.81.tgz",
+  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.84/remoteai-i18n-0.1.84.tgz",
   "files": {
     "shared/browser/references/page.js": "5e739c89ff0a661137e7ad5b685bd17efe5dd7cf55e6aa4eca7016296082a67c",
     "shared/browser/references/keyboard.js": "4ab56ee06494f0f14eed2e19ad42ed6de75fdecf1bd774207735dc2617041b45",
@@ -23,7 +23,7 @@
     "shared/terminal/webviewTouch.js": "d85fa9e7fbdff13dece843eed1192c6df677612605ecd604713e95071fc64689",
     "shared/realtime/deviceStatusConnection.ts": "a56e4ec79fc1441aa7d8c38c5af6a384e21bd5efa3a69d99bbcd26e57c92b549",
     "shared/remote-chat/modelTarget.ts": "20cf3494ce5eb209df308a46361b0a404b2ce25751249d3ae6270b10a4bee856",
-    "shared/navigation/discovery.ts": "abf15b66946caf2f574d57f25f4b5388727387edc72bc3ca97ba8b522473a7d0",
+    "shared/navigation/discovery.ts": "08716de1bb80b40e5c2236cdd3dc4ad436ddd90a9cd71d2be8ee90ce12f9e8a1",
     "shared/notifications/useUnreadBadge.ts": "d0affa8f13c3741abf27f495a50a6c5b112b379054fffab88cbece36717ffb40",
     "shared/chat/DownloadedFileContext.tsx": "3bd3cab8a0cbebb578bf3f88d11d8d7a7af4a64cedd1db3841695aa66ac1a157",
     "shared/legal/useAgreementConsent.ts": "27e80e0c8b705249e25bc04a3c0a9280b7ab44cbf01f566d46769f9fe65eefd1",
@@ -479,6 +479,8 @@
     "shared/lounge/attachmentManager.ts": "bb82ef7e373d6f9771e5db60f6da647b3b6bd43a482a4f79f308748c4f325165",
     "shared/lounge/runtime.ts": "d9d5037350802f04fc3e46306dc89ec8e23145aaccdd59ab446b2dd793cadb5d",
     "shared/lounge/useLounge.ts": "3f1dc2149c0ef20a3c8428926059d459f83c435b6657663a0d0a9cffc2b1e208",
+    "shared/mailbox/client.ts": "23554fd4d0736b69e84d9fca49ef2ad72af38bde7db0d7eae522a3abf34c48c1",
+    "shared/mailbox/useMailbox.ts": "23011e337f824205ee4af209ae25092e77e76edff9d850286f3cf9ff2ec513ff",
     "shared/navigation/usePageTransition.ts": "6cb31e3b350c2c95999cccd2cfda3348ab721b8f9a29bd4cbd54908e5c2d67b3",
     "shared/notifications/unreadBadge.test.ts": "79ae934a23e64db8db1c65edeef6f78d7d0e6c6060cb11f6eb9b005e1a6fad67",
     "shared/port-mapping/deviceRuntime.ts": "a88a9904a5746def1a003e4779fdafc3a4bff06b32c17893675d030e02480937",
@@ -750,6 +752,7 @@
     "shared/lounge/useLoungeNotificationSettings.ts": "029fa68f56e2fa36057aa96ead31175cb4a1c166edaec02fc47e41874309dc80",
     "shared/lounge/historyTimeline.ts": "173b04ed196cf155788883ac5a53672bd30eebda3c9c577ef7af14b4f877482e",
     "shared/lounge/attachmentConnection.ts": "decfde7d3037285cf77e97aa03f766f840e7e0a334616ff64024eb98bd82a610",
+    "shared/mailbox/store.ts": "595822beb43c3e296aedf93aa2d17d92f2c160d9d66dcb02997773b48fd969f8",
     "shared/token-usage/dailyUsage.ts": "9f6f1e3a0040b110d4a643780473560e07baf4b8a769752b8ee804e32ec1209d",
     "shared/officialUsage.ts": "368b0b4a1c096c8e324b4618810013c7c4221e272fd3c52ed2e09f6977f06ec8",
     "shared/token-usage/analytics.ts": "129aa7d19faa788fa900d0093ac161809febafa3796b40b812027703b11af0d2",
