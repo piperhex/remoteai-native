@@ -17,7 +17,9 @@ const INLINE_BASELINE_OFFSET = 4;
 
 interface ExportRequest { text: string; reason: 'too-large' | 'failed' }
 
-function useTextCopy(text: string | (() => string)) {
+type CopySource = string | (() => string | Promise<string>);
+
+function useTextCopy(text: CopySource) {
   const [status, setStatus] = useState('');
   const [request, setRequest] = useState<ExportRequest | null>(null);
   const [saving, setSaving] = useState(false);
@@ -41,13 +43,14 @@ function useTextCopy(text: string | (() => string)) {
     if (busy.current) return;
     busy.current = true;
     try {
-      const value = typeof text === 'function' ? text() : text;
+      const value = typeof text === 'function' ? await text() : text;
       const result = await copyText(value);
       if (!mounted.current) return;
       if (result === 'copied') notice("client.chat.copied");
       else if (Platform.OS === 'android') { setError(''); setRequest({ text: value, reason: result }); }
       else notice("client.app.couldNotCopyPleaseTryAgain");
-    } finally { busy.current = false; }
+    } catch { notice('client.app.couldNotCopyPleaseTryAgain'); }
+    finally { busy.current = false; }
   };
   const save = async () => {
     if (!request || busy.current) return;
@@ -65,7 +68,7 @@ function useTextCopy(text: string | (() => string)) {
 }
 
 export function CopyTextButton({ text, label = t("client.projectBrowser.copied"), variant = 'inline' }: {
-  text: string | (() => string); label?: string; variant?: 'inline' | 'labeled' | 'icon';
+  text: CopySource; label?: string; variant?: 'inline' | 'labeled' | 'icon' | 'userIcon';
 }) {
   const copyStyles = useCopyStyles();
   const color = useThemeColor();
@@ -76,7 +79,8 @@ export function CopyTextButton({ text, label = t("client.projectBrowser.copied")
   return <View style={variant === 'inline' && copyStyles.inline}>
     <Pressable accessibilityRole="button" accessibilityLabel={copy.status ? displayText(copy.status) : label}
       style={[variant === 'inline' ? copyStyles.button : copyStyles.actionButton,
-        variant === 'icon' && copyStyles.iconButton]} hitSlop={8}
+        variant === 'icon' && copyStyles.iconButton, variant === 'userIcon' && copyStyles.userIcon]}
+      hitSlop={variant === 'userIcon' ? undefined : 8}
       disabled={copy.saving} onPress={() => void copy.copy()}>
       <Feather name={copy.status === "client.chat.copied" ? 'check' : 'copy'} size={15} color={color(palette.muted, 'muted')} />
       {labeled && <Text style={copyStyles.label}>{copy.status ? displayText(copy.status) : label}</Text>}
@@ -94,6 +98,7 @@ const useCopyStyles = createThemedStyles((color) => ({
   actionButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8 },
   // Keep the touch area below the icon so its height does not add space after the reply.
   iconButton: { width: 32, justifyContent: 'center', alignItems: 'flex-start' },
+  userIcon: { width: 44, justifyContent: 'center' },
   label: { color: color(palette.muted, 'muted'), ...textMetrics(14, 20), flexShrink: 1 },
   // Explicit dimensions let Android lay out this view as one inline attachment in a TextView.
   inline: { width: INLINE_COPY_WIDTH, height: 20 },

@@ -1,4 +1,5 @@
 import { displayError } from '../i18n/index';
+import { randomUUID } from 'expo-crypto';
 import { useComposerSuggestion } from '../../vendor/shared/chat/useComposerSuggestion';
 import { useComposerFileReferences } from '../../vendor/shared/chat/ChatFileReferences';
 import { useComposerImageAnnotations } from '../../vendor/shared/chat/ImageAnnotations';
@@ -8,7 +9,8 @@ import { ComposerSuggestion } from './ComposerSuggestion';
 import type { PromptSuggestionSource } from '../../vendor/shared/chat/nextPromptSuggestion';
 import { ComposerInput } from './ComposerInput';
 import { t, useLanguage } from '../i18n';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { QueueDraft } from '../../vendor/shared/remote-chat/queue';
 import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native';
 import { ChatSettings } from './ChatSettings';
 import type { ChatConnectionProps } from './ChatProfileMenu';
@@ -59,6 +61,8 @@ import type { QueueProps } from '../../vendor/shared/remote-chat/client/queuePro
 import { useQueueEditor } from '../../vendor/shared/remote-chat/client/useQueueEditor';
 
 interface Props {
+  recoveredEdit?: QueueDraft;
+  consumeRecoveredEdit?: () => void;
   loadComputers?: import('../../vendor/shared/conversation/computerReferences').LoadRemoteComputers;
   sshProfiles?: ComposerSshProfiles;
   dictation?: DictationClient;
@@ -106,7 +110,7 @@ interface Props {
 }
 
 export function ChatComposer({ loadComputers, sshProfiles, dictation, projectPicker, suggestions, models, selection,
-  settingsBusy, settingsError,
+  settingsBusy, settingsError, recoveredEdit, consumeRecoveredEdit,
   updateSettings, refreshModels,
   readUsage, readConversationMetrics, usageActive, tokenUsage, contextSettings, connection, queue, goals, goal, goalBusy,
   threadId, draftScope = threadId, active, browserClient, browserAnnotationMode, downloadAttachmentMode, incomingMode, ready, sending, running, upload,
@@ -129,8 +133,15 @@ export function ChatComposer({ loadComputers, sshProfiles, dictation, projectPic
   const photos = useChatPhotos({ threadId: draftScope, sending });
   const quoteDraft = useChatQuotes();
   const disabled = !ready || settingsBusy || compacting;
+  const recovered = useMemo(() => recoveredEdit && { ...recoveredEdit, images: [], attachments: [] }, [recoveredEdit]);
   const draft = useChatDraft({ threadId: draftScope, sending,
-    disabled: disabled || photos.busy || attachments.busy || dictationBusy, selection, send });
+    disabled: disabled || photos.busy || attachments.busy || dictationBusy, selection, send, recovered,
+    consumeRecovered: () => {
+      if (!recoveredEdit) return;
+      photos.append(recoveredEdit.images.map(dataUrl => ({ id: randomUUID(), uri: dataUrl, dataUrl })));
+      attachments.restore(current => [...current, ...(recoveredEdit.attachments ?? [])]);
+      consumeRecoveredEdit?.();
+    } });
   const menu = useComposerMenu({ draft, scope: `${threadId ?? ''}:${cwd}`, active,
     refresh: catalog.refresh, compact });
   const quoteCount = quoteDraft?.quotes.length ?? 0;

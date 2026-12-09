@@ -22,6 +22,8 @@ import { ChatProjectSwitch } from './ChatProjectSwitch';
 import { ChatOverlay } from './ChatOverlay';
 import { queueProps } from '../../vendor/shared/remote-chat/client/queueProps';
 import { ChatMessages } from './ChatMessages';
+import { MobileUserMessage } from './MobileUserMessage';
+import { mobileEditTarget } from '../../vendor/shared/remote-chat/client/mobileMessageEdit';
 import { NativeDetailContext } from './ChatDeferredDetails';
 import { ChatQuotesProvider } from './ChatQuotes';
 import { ChatFileReferencesProvider } from '../../vendor/shared/chat/ChatFileReferences';
@@ -139,6 +141,7 @@ function ConnectedChatContent({ session, device, devices, selected, active: page
   const active = pageActive && !tokenSummary && !filesBack;
   const insets = useSafeAreaInsets();
   const { state, controller, foreground, catalog } = chat;
+  const edit = mobileEditTarget(state, active && foreground);
   const browserClient = useMemo(() => remoteBrowserClient(controller), [controller]);
   const cli = useCliGui()!;
   const external = cli.state.engine !== 'codex';
@@ -289,6 +292,9 @@ function ConnectedChatContent({ session, device, devices, selected, active: page
       <ChatRetryProvider controller={controller} state={state}>
       <NativeDetailContext.Provider value={controller}>
       <ChatMessages key={state.selected?.id ?? 'new'} thread={state.olderView?.thread ?? state.selected} offline={!ready}
+        renderUserMessage={(item, turn, onOpen) => <MobileUserMessage item={item} onOpen={onOpen}
+          load={controller.toolDetails} submit={controller.messageEditor.submit}
+          target={edit?.turnId === turn.id && edit.itemId === item.id ? edit : undefined} />}
         showLatest={state.olderView && controller.showLatest}
         active={active && foreground}
         loading={state.historyLoading} loadingMore={state.historyLoadingMore}
@@ -311,7 +317,10 @@ function ConnectedChatContent({ session, device, devices, selected, active: page
       disabled={!ready || state.sending || state.settingsBusy || state.selectedArchived || state.queueBusy
         || state.compacting === state.selected?.id}
       answer={controller.answerAsyncQuestion} />
-    <ChatComposer browserClient={browserClient} suggestions={remotePromptSuggestion(state, controller.suggestNextPrompt, {
+    <ChatComposer browserClient={browserClient}
+      recoveredEdit={controller.messageEditor.recoveredDrafts.get(state.selected?.id ?? '')}
+      consumeRecoveredEdit={() => controller.messageEditor.recoveredDrafts.delete(state.selected?.id ?? '')}
+      suggestions={remotePromptSuggestion(state, controller.suggestNextPrompt, {
       scope: JSON.stringify([session.baseUrl, session.email, device?.deviceId]), storage: Storage,
     })}
       browserAnnotationMode={acceptBrowserAnnotation && selected && !external && !state.selectedArchived

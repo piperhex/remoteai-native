@@ -5,6 +5,7 @@ import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, Vie
 import { Ionicons } from '@expo/vector-icons';
 import { useChatScroll } from './useChatScroll';
 import { ChatActivityRow, ChatMessage } from './ChatMessage';
+import type { Item, Turn } from './types';
 import { ChatToolDetails } from './ChatToolDetails';
 import { ChatWorkDrawer } from './ChatWorkDrawer';
 import { ChatProcessSummary } from './ChatProcessSummary';
@@ -52,9 +53,12 @@ function MessageSeparator({ previous, next }: { previous?: Entry; next?: Entry }
   return <View style={process ? PROCESS_SEPARATOR_STYLE : styles.messageSeparator} />;
 }
 
-const TimelineEntry = memo(function TimelineEntry({ entry, open, onInline, processing }: {
+type RenderUserMessage = (item: Item, turn: Turn, open: (id: string) => void) => ReactNode;
+
+const TimelineEntry = memo(function TimelineEntry({ entry, open, onInline, processing, renderUserMessage }: {
   entry: Entry; open: (selection: Selection) => void; onInline: (turnId: string, inline: boolean) => void;
   processing?: ReactNode;
+  renderUserMessage?: RenderUserMessage;
 }) {
   const styles = useStyles();
   useLanguage();
@@ -78,13 +82,16 @@ const TimelineEntry = memo(function TimelineEntry({ entry, open, onInline, proce
       }} /> : null;
   }
   if (entry.item.processRef) return <ChatProcessItems item={entry.item} turn={entry.turn} />;
+  if (entry.item.type === 'userMessage' && renderUserMessage) return renderUserMessage(entry.item, entry.turn, openItem);
   return <ChatMessage item={entry.item} process={entry.kind === 'process'}
     onOpen={openItem}
     running={entry.turn.status === 'inProgress' && entry.item.status !== 'completed'} />;
 });
 
 export function ChatMessages({ thread, loading, loadingMore, hasMore, loadOlder, showLatest, historyLoad, offline, processing,
-  active = true }: ChatMessagesProps & { processing?: ReactNode; active?: boolean }) {
+  active = true, renderUserMessage }: ChatMessagesProps & {
+    processing?: ReactNode; active?: boolean; renderUserMessage?: RenderUserMessage;
+  }) {
   const styles = useStyles();
   const color = useThemeColor();
   useLanguage();
@@ -121,7 +128,7 @@ export function ChatMessages({ thread, loading, loadingMore, hasMore, loadOlder,
     importantForAccessibility={showInitialLoading ? 'no-hide-descendants' : 'auto'}
     contentContainerStyle={entries.length || processing ? styles.messages : styles.empty}
     renderItem={({ item: entry }) => <View collapsable={false} onLayout={() => onItemLayout(entry.id)}>
-      <TimelineEntry entry={entry} open={open} onInline={setInline}
+      <TimelineEntry entry={entry} open={open} onInline={setInline} renderUserMessage={renderUserMessage}
         processing={entry === runningSummary ? processing : undefined} />
     </View>}
     ItemSeparatorComponent={separator}

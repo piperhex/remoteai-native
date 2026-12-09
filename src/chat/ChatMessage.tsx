@@ -2,7 +2,7 @@ import { displayText } from '../i18n/index';
 import { createThemedStyles } from '../theme/styles';
 import { useThemeColor } from '../theme/store';
 import { t, useLanguage } from '../i18n';
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ChatMarkdown } from './Markdown';
@@ -104,6 +104,7 @@ export function ChatActivityRow({ item, onOpen, running = false, count, expanded
 
 interface MessageProps {
   item: Item; onOpen: (id: string) => void; running?: boolean; process?: boolean; onQuote?: () => void;
+  editAction?: ReactNode; copyText?: () => Promise<string>;
 }
 
 export const ChatMessage = memo(function ChatMessage(props: MessageProps) {
@@ -114,25 +115,31 @@ export const ChatMessage = memo(function ChatMessage(props: MessageProps) {
   </QuoteSourceContext.Provider>;
 });
 
-function MessageBody({ item, onOpen, running = false, process = false }: MessageProps) {
+function MessageBody({ item, onOpen, running = false, process = false, editAction, copyText }: MessageProps) {
   const messageStyles = useMessageStyles();
   const styles = useStyles();
   useLanguage();
   const images = itemImageSources(item);
   const text = questionMessageText(item);
-  if (item.deferredBody) return <View>
+  const deferred = item.deferredBody && <View>
     <ChatMarkdown text={text.slice(0, BODY_PREVIEW_LENGTH) + '…'} />
     <Pressable accessibilityRole="button" onPress={() => onOpen(item.id)}>
       <Text style={messageStyles.fullText}>{t('client.mobile.fullText')}</Text>
     </Pressable>
   </View>;
+  if (deferred && (item.type !== 'userMessage' || !copyText)) return deferred;
   if (item.type === 'userMessage') return <View style={messageStyles.user}>
-    <View
+    {deferred || <View
       style={[styles.userMessage, messageStyles.bubble, images.length > 0 && messageStyles.imageBubble]}>
       <UserMessageText text={text} references={messageReferences(item)} compact={images.length > 0} />
       {images.length > 0 && <View style={messageStyles.images}>
         {images.map((source, index) => <ChatImage key={index} source={source} sent />)}
       </View>}
+    </View>}
+    <View style={messageStyles.userActions}>
+      {(!!text.trim() || !!copyText) && <CopyTextButton text={copyText ?? text}
+        label={t('client.chat.copyMessage')} variant="userIcon" />}
+      {editAction}
     </View>
   </View>;
   if (item.type !== 'agentMessage') return <ChatActivityRow item={item} onOpen={onOpen} running={running} />;
@@ -149,6 +156,7 @@ const useMessageStyles = createThemedStyles(color => ({
   actions: { alignSelf: 'flex-start', marginLeft: -8 },
   activity: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 36, paddingVertical: 3 },
   user: { alignItems: 'flex-end' },
+  userActions: { flexDirection: 'row', alignItems: 'center' },
   bubble: { borderRadius: 16, borderBottomRightRadius: 4, paddingHorizontal: 19, paddingVertical: 15, gap: 10 },
   imageBubble: { gap: 8 },
   images: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, maxWidth: '100%' },
