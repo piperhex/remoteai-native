@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } fro
 import type { MailboxClient } from './client';
 import type { MailboxCacheStorage } from './cache';
 import { MailboxStore } from './store';
+import { translateMessage } from '../localization/messages';
 import { mailFolderLabel } from './folderLabel';
 import { useGuiLanguage } from '../localization/useGuiLanguage';
 
@@ -13,9 +14,16 @@ export function useMailbox(client: MailboxClient, openUrl: (url: string) => Prom
   const state = useSyncExternalStore(store.subscribe, store.snapshot);
   const language = useGuiLanguage();
   const provider = state.accounts.find(account => account.id === state.accountId)?.provider;
-  const folders = useMemo(() => state.folders.map(folder => ({
-    ...folder, label: mailFolderLabel(folder, provider, language),
-  })), [state.folders, provider, language]);
+  const folders = useMemo(() => {
+    const numbers = new Intl.NumberFormat(language);
+    return state.folders.map(folder => {
+      const label = mailFolderLabel(folder, provider, language);
+      const count = folder.total == null ? undefined : numbers.format(folder.total);
+      const accessibleLabel = count === undefined ? label
+        : [label, translateMessage(language, 'client.mail.messageCount', { count })].join(', ');
+      return { ...folder, label, count, accessibleLabel };
+    });
+  }, [state.folders, provider, language]);
   useEffect(() => { void store.refresh(); return store.dispose; }, [store]);
   const { refresh, refreshMessages, cancelOpen, search, selectAccount, selectAllInboxes, retryInboxes, selectFolder, more, openMessage, closeMessage,
     clearError, connect, cancelOAuth, finishOAuth, disconnect, send, sendFrom } = store;

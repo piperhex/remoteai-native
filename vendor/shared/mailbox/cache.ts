@@ -222,6 +222,12 @@ export class MailboxCache {
       if (versions.some(version => data.versions.some(old => old.prefix === version.prefix &&
         old.requested > requested && old.validity !== version.validity))) return;
       data.versions = [...versions, ...data.versions.filter(old => !versions.some(v => v.prefix === old.prefix))];
+      if (!allInboxes && !query && total !== null) {
+        const account = data.folders.find(item => item.accountId === accountId);
+        if (account?.folders.some(folder => folder.id === folderId && folder.total !== total)) {
+          account.folders = account.folders.map(folder => folder.id === folderId ? { ...folder, total } : folder);
+        }
+      }
       const view = { accountId, allInboxes, folderId, query, total, head: state.head,
         next: state.messages.length === messages.length ? state.next : undefined,
         requested, messages: applyReadReceipts(data, [...messages], requested) };

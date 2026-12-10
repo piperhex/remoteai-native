@@ -11,7 +11,7 @@ export { DEFAULT_MAIL_SERVERS, formatMailServerPort, isValidMailServers, mailSer
   type MailServerSettings } from './servers';
 export interface MailConnectionOptions { method?: MailAuthMethod; servers?: MailServerSettings }
 export interface MailAccount { id: string; provider: MailProvider; email: string }
-export interface MailFolder { id: string; name: string; role?: string }
+export interface MailFolder { id: string; name: string; role?: string; total?: number }
 export interface MailSummary { id: string; subject: string; from: string; date: string; unread: boolean }
 export interface MailMessage extends MailSummary {
   replyTo: string; body: string; html?: string; truncated?: boolean; internetMessageId?: string;

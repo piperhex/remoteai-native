@@ -160,6 +160,8 @@ export class MailboxStore {
     this.folderCursors = cursors;
     this.update({ messages: this.cache.reconcile(messages, requested), next, total, showingCached: false });
     this.saveView(requested);
+    const folders = this.cache.folders(accountId);
+    if (folders !== this.state.folders) this.update({ folders });
   }
   private async loadAccount(epoch: number, id: string, previousFolder = '') {
     if (epoch !== this.epoch) return;

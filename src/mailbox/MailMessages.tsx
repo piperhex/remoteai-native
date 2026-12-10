@@ -51,13 +51,14 @@ function MailFolderHeading({ state, clearNotice }: { state: MailState; clearNoti
     {open && <BottomSheet visible title={t('client.mail.folders')} onClose={() => setOpen(false)} fullWidthContent>
       <MailScroll label={t('client.mail.folders')}>{state.folders.map(folder => {
         const selected = folder.id === state.folderId;
-        return <Pressable key={folder.id} accessibilityRole="radio" accessibilityLabel={folder.label}
+        return <Pressable key={folder.id} accessibilityRole="radio" accessibilityLabel={folder.accessibleLabel}
           accessibilityState={{ selected }} onPress={() => {
             setOpen(false); clearNotice(); if (!selected) void state.selectFolder(folder.id);
           }} style={({ pressed }) => [styles.option, selected && styles.selected, pressed && styles.pressed]}>
           <Ionicons name="folder-outline" size={19} color={styles.thumb.color} />
           <Text style={[styles.text, styles.optionMain]}>{folder.label}</Text>
           {selected && <Ionicons name="checkmark" size={18} color={styles.accent.color} />}
+          {folder.count !== undefined && <Text style={styles.caption}>{folder.count}</Text>}
         </Pressable>;
       })}</MailScroll>
     </BottomSheet>}
