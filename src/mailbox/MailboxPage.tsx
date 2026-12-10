@@ -31,7 +31,8 @@ export function MailboxPage({ session, client, onBack, active = true }: {
   const [accountsOpen, setAccountsOpen] = useState(false);
   const [headerHeight, setHeaderHeight] = useState(0);
   const [sent, setSent] = useState(false);
-  const home = !connecting && !draft && !state.message;
+  const readerLoading = !!state.openingKey && !state.message;
+  const home = !connecting && !draft && !state.message && !readerLoading;
   const account = state.accounts.find(item => item.id === state.accountId);
   const source = state.allInboxes && state.message
     ? state.accounts.find(item => item.id === state.message?.accountId)?.email : undefined;
@@ -68,7 +69,7 @@ export function MailboxPage({ session, client, onBack, active = true }: {
   };
   const title = connecting ? 'client.mail.addAccount' : draft ? 'client.mail.compose' : 'client.mail.title';
   const readingCached = state.showingCached && !!state.message && !draft && !connecting;
-  const loading = home && ((state.busy && !state.loadingMore) || !!state.openingKey)
+  const loading = home && (state.busy && !state.loadingMore)
     || connecting && state.changingAccount || !!draft && state.sending;
   const refreshLoading = loading && home && state.accounts.length > 0;
   return <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -102,6 +103,8 @@ export function MailboxPage({ session, client, onBack, active = true }: {
       {draft && <ComposeMail initial={draft} state={state} sent={() => {
         setDraft(null); state.closeMessage(); setSent(true); void state.refreshMessages();
       }} />}
+      {!connecting && !draft && readerLoading && <ActivityIndicator style={styles.listViewport}
+        accessibilityRole="progressbar" accessibilityLabel={t('client.projectBrowser.loading')} color={styles.accent.color} />}
       {!connecting && !draft && state.message && <ReadMail item={state.message} source={source} reply={reply} session={session} />}
       {home && !state.accounts.length && !state.busy && !state.error && <EmptyMailbox add={add} />}
       {home && !state.accounts.length && !!state.error &&

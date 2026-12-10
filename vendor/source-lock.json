@@ -3,7 +3,7 @@
   "revision": "3504ff84e76e649f7402fd5277fb16ff60f6b503",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "79c4e42dfb5a0c18c1c4f72d543f89c442cb3ff5"
+    "revision": "a1a89ad4937140ff4d223009983733610d6b5c91"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.95/remoteai-i18n-0.1.95.tgz",
   "files": {
@@ -769,7 +769,7 @@
     "shared/lounge/historyTimeline.ts": "173b04ed196cf155788883ac5a53672bd30eebda3c9c577ef7af14b4f877482e",
     "shared/lounge/attachmentConnection.ts": "decfde7d3037285cf77e97aa03f766f840e7e0a334616ff64024eb98bd82a610",
     "shared/mailbox/cache.ts": "892d7e5e8a6f8f95a470caa0574a451223f7503968046aedc462f83b883e4869",
-    "shared/mailbox/store.ts": "d3e67420a9bf0ef877a8e4f64b44a4d5fd3068d4868516c581bf5ff63afdac6e",
+    "shared/mailbox/store.ts": "5a6c50ba68d811bd06c14ae0ccdc088f53862eb1054c0b09512b04382a8f8bb4",
     "shared/mailbox/folderLabel.ts": "c7d3753a1a321f84a0def4f1314cdde59b0bccff27fb4e3ac73f75687f35f77f",
     "shared/localization/useGuiLanguage.ts": "758cb0e9af7aabb01966ccad5f16ece554893e3e4a6ce67dc607ca8ecea2eac1",
     "shared/mailbox/template.ts": "4918a4546309f6732895a3130d6fab7a55c1ec01b6bad0697ed13f670307a45b",

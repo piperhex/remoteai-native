@@ -300,7 +300,8 @@ export class MailboxStore {
       : this.state.messages.find(entry => entry.key === item.key);
     if (!row) return false;
     if (this.opening?.key === row.key && this.opening.epoch === this.epoch) return this.opening.promise;
-    this.update({ openingKey: row.key, error: this.state.showingCached ? this.state.error : '' });
+    this.update({ openingKey: row.key, message: this.state.message?.key === row.key ? this.state.message : null,
+      error: this.state.showingCached ? this.state.error : '' });
     const promise = this.readRow(row);
     const opening = { key: row.key, epoch: this.epoch, promise };
     this.opening = opening;
