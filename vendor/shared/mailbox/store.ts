@@ -43,7 +43,7 @@ function initialState() {
     accounts: [] as MailAccount[], accountId: '', allInboxes: false, providers: [] as MailProvider[],
     providerMethods: {} as MailProviderMethods, ...emptyView(),
     query: '', features: { search: false, richText: false } as MailFeatures,
-    busy: false, changingAccount: false, sending: false, openingKey: '',
+    busy: false, loadingMore: false, changingAccount: false, sending: false, openingKey: '',
     error: '' as '' | ReturnType<typeof mailError>, oauthPending: false, authorizationUrl: '',
   };
 }
@@ -81,15 +81,15 @@ export class MailboxStore {
     }
     this.listeners.forEach(listener => listener());
   }
-  private async run(work: (epoch: number) => Promise<boolean>, operation: 'read' | 'select' = 'read') {
-    if (this.state.busy && operation === 'read') return false;
-    const epoch = operation === 'read' ? this.epoch : ++this.epoch;
+  private async run(work: (epoch: number) => Promise<boolean>, operation: 'read' | 'select' | 'more' = 'read') {
+    if (this.state.busy && operation !== 'select') return false;
+    const epoch = operation === 'select' ? ++this.epoch : this.epoch;
     if (operation === 'select' && this.opening) this.cancelOpen();
-    this.update({ busy: true, error: '' });
+    this.update({ busy: true, loadingMore: operation === 'more', error: '' });
     try { return await work(epoch) && epoch === this.epoch; }
     catch (error) { if (epoch === this.epoch) this.update({ error: mailError(error) }); return false; }
     finally {
-      if (epoch === this.epoch) this.update({ busy: false });
+      if (epoch === this.epoch) this.update({ busy: false, loadingMore: false });
     }
   }
   private async mutate(kind: 'sending' | 'changingAccount', work: (session: number) => Promise<boolean>) {
@@ -285,7 +285,7 @@ export class MailboxStore {
       await this.loadCombined(epoch);
     } else await this.listMessages(epoch, this.state.accountId, this.state.folderId, this.state.next);
     return true;
-  });
+  }, 'more');
   retryInboxes = () => this.run(async epoch => {
     if (!this.combined || !this.state.partialAccountIds.length) return false;
     await this.combined.retry(() => epoch === this.epoch);

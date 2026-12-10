@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
 import { formatMailDate, mailSender } from '../../vendor/shared/mailbox/presentation';
 import type { LocatedMailSummary } from '../../vendor/shared/mailbox/client';
 import { BottomSheet } from '../components/BottomSheet';
@@ -126,8 +126,14 @@ export function MailList({ state, active, refreshLoading, compose, navigated }: 
               <Ionicons name="file-tray-outline" size={26} color={styles.thumb.color} /></View>
             <Text style={styles.muted}>{t(emptyLabel)}</Text>
           </View> : null}
-        footer={<View style={styles.listEnd}>{!!state.next && !!state.error &&
-          <MailButton label={t('client.mail.more')} quiet action={state.more} disabled={state.busy} />}</View>} />
+        footer={<View style={styles.listEnd}>
+          {state.paginationLabel && <View style={styles.pageStatus}>
+            {state.loadingMore && <ActivityIndicator accessible={false} size="small" color={styles.thumb.color} />}
+            <Text accessibilityLiveRegion="polite" style={styles.muted}>{t(state.paginationLabel)}</Text>
+          </View>}
+          {!!state.next && !!state.error && !state.loadingMore &&
+            <MailButton label={t('client.mail.more')} quiet action={state.more} disabled={state.busy} />}
+        </View>} />
       <MailButton label={t('client.mail.compose')} icon="pencil-outline" style={styles.floating}
         action={compose} />
     </View>

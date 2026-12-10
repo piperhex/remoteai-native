@@ -68,7 +68,7 @@ export function MailboxPage({ session, client, onBack, active = true }: {
   };
   const title = connecting ? 'client.mail.addAccount' : draft ? 'client.mail.compose' : 'client.mail.title';
   const readingCached = state.showingCached && !!state.message && !draft && !connecting;
-  const loading = home && (state.busy || !!state.openingKey)
+  const loading = home && ((state.busy && !state.loadingMore) || !!state.openingKey)
     || connecting && state.changingAccount || !!draft && state.sending;
   const refreshLoading = loading && home && state.accounts.length > 0;
   return <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
