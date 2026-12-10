@@ -44,5 +44,4 @@ button svg{width:1em;height:1em;vertical-align:middle;fill:none;stroke:currentCo
 .bold{font-weight:750}.italic{font-style:italic}.underline{text-decoration:underline}
 .srOnly{width:1px;height:1px;position:absolute;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .editor{padding:12px 0 20px;min-height:210px;outline:none;border-bottom:1px solid var(--line);white-space:pre-wrap}
-.editor:focus-visible{box-shadow:inset 3px 0 var(--accent)}
 .editor:empty:before{content:attr(data-placeholder);color:var(--muted);pointer-events:none}

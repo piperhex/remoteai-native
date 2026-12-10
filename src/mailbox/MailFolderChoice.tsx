@@ -3,17 +3,23 @@ import { useState } from 'react';
 import { Pressable, Text } from 'react-native';
 import { BottomSheet } from '../components/BottomSheet';
 import { t } from '../i18n';
-import { MailIcon, MailScroll } from './Controls';
+import { MailScroll } from './Controls';
 import type { MailState } from './MailForms';
 import { useMailStyles } from './styles';
 
-export function MailFolderChoice({ state, navigated }: { state: MailState; navigated: () => void }) {
+export function MailFolderChoice({ email, state, navigated }: { email: string; state: MailState; navigated: () => void }) {
   const styles = useMailStyles();
   const [open, setOpen] = useState(false);
   const current = state.folders.find(folder => folder.id === state.folderId);
-  const label = [t('client.mail.folders'), current?.label].filter(Boolean).join(', ');
+  const label = [email, t('client.mail.folders'), current?.label].filter(Boolean).join(', ');
+  const disabled = !state.folders.length;
   return <>
-    <MailIcon icon="folder-outline" label={label} disabled={!state.folders.length} action={() => setOpen(true)} />
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open, disabled }}
+      disabled={disabled} onPress={() => setOpen(true)}
+      style={({ pressed }) => [styles.folderChoice, pressed && styles.pressed]}>
+      <Text numberOfLines={1} ellipsizeMode="tail" style={styles.title}>{email}</Text>
+      <Ionicons name="chevron-down" size={16} color={styles.thumb.color} />
+    </Pressable>
     {open && <BottomSheet visible title={t('client.mail.folders')} onClose={() => setOpen(false)} fullWidthContent>
       <MailScroll label={t('client.mail.folders')}>{state.folders.map(folder => {
         const selected = folder.id === state.folderId;

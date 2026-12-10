@@ -334,11 +334,11 @@ async function verify(scale) {
   for (let i = 0; i < 3; i++) await swipe();
   await find('项目进展', { contains: true });
   for (let i = 0; i < 3; i++) await swipe(true);
-  await tap(mail('folders') + ', ' + mail('inbox'));
+  await tap([account.email, mail('folders'), mail('inbox')].join(', '));
   for (const role of ['trash', 'drafts', 'junk', 'sent']) await find(mail('folder.' + role));
   await find(customFolder); await screenshot(prefix + 'folders');
   await tap(mail('folder.sent')); await find(mail('empty')); await screenshot(prefix + 'empty-folder');
-  await tap(mail('folders') + ', ' + mail('folder.sent')); await tap(mail('inbox'));
+  await tap([account.email, mail('folders'), mail('folder.sent')].join(', ')); await tap(mail('inbox'));
   await tap(message.subject, { contains: true }); await find(mail('reply')); await screenshot(prefix + 'read');
   await tap(mail('reply')); await find(account.email);
   await type(mail('body'), reply); await screenshot(prefix + 'reply');

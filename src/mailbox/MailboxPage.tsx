@@ -77,11 +77,11 @@ export function MailboxPage({ session, client, onBack, active = true }: {
     <View style={styles.header} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
       <MailIcon label={t(home ? 'client.discovery.back' : 'client.mail.back')}
         icon="chevron-back" action={back} disabled={connecting && state.changingAccount} />
-      <Text accessibilityRole="header" numberOfLines={2} style={styles.title}>
-        {home && state.allInboxes ? t('client.mail.allAccounts') : (home && account?.email) || t(title)}
-      </Text>
-      {home && account && !state.allInboxes &&
-        <MailFolderChoice state={state} navigated={() => setSent(false)} />}
+      {home && account && !state.allInboxes
+        ? <MailFolderChoice email={account.email} state={state} navigated={() => setSent(false)} />
+        : <Text accessibilityRole="header" numberOfLines={2} style={[styles.title, styles.optionMain]}>
+          {t(home && state.allInboxes ? 'client.mail.allAccounts' : title)}
+        </Text>}
       {home && (account || state.allInboxes) && <AccountButton account={account} expanded={accountsOpen}
         open={() => { state.cancelOpen(); setSent(false); setAccountsOpen(value => !value); }} />}
     </View>
