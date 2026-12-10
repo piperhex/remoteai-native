@@ -1,15 +1,16 @@
 import type { MessageEdit, MessageTarget, MessageChangeResult }
   from '../../conversation/editMessage';
 import { lastUserMessage } from '../../chat/latestUserMessage';
+import { currentRunningTurn } from '../../chat/runningTurn';
 import { editedMessageDraft } from '../../conversation/editedMessageDraft';
 import type { MessageInput } from '../../conversation/types';
 import type { ChatState, Request, Thread } from './types';
 import { threadActionReason } from './threadActions';
 import { mergeHistory } from './history';
 
-export function canEditRemoteMessage(state: ChatState): boolean {
+export function canEditRemoteMessage(state: ChatState, action: 'editMessage' | 'delete' = 'editMessage'): boolean {
   return Boolean(state.selected && !state.selectedArchived && !state.settingsBusy && !state.workspaceBusy
-    && !state.queueBusy && !state.historyOffline && !threadActionReason(state, state.selected, 'delete'));
+    && !state.queueBusy && !state.historyOffline && !threadActionReason(state, state.selected, action));
 }
 
 interface Host {
@@ -33,7 +34,7 @@ export class RemoteMessageEditor {
     const before = state.selected;
     const edit = 'text' in target ? target : undefined;
     const last = lastUserMessage({ turns: before?.turns ?? [] });
-    if (this.busy || !canEditRemoteMessage(state) || before?.id !== target.threadId
+    if (this.busy || !canEditRemoteMessage(state, edit ? 'editMessage' : 'delete') || before?.id !== target.threadId
       || last?.turnId !== target.turnId || last.item.id !== target.itemId || last.item.localEcho
       || (edit && !edit.text.trim())) return false;
     this.busy = true;
@@ -44,7 +45,7 @@ export class RemoteMessageEditor {
       if (recovered) recovered.images = await Promise.all(recovered.images.map(source =>
         source.startsWith('data:') ? source : this.host.image(before.id, source)));
       const result = await this.host.request(edit
-        ? { operation: 'editMessage', ...edit, ...state.settings }
+        ? { operation: 'editMessage', ...edit, ...state.settings, interruptTurnId: currentRunningTurn(before.turns)?.id }
         : { operation: 'deleteMessage', ...target, access: state.settings.access });
       if (result.error && recovered) this.recoveredDrafts.set(before.id, recovered);
       this.applyResult(before, target, result);

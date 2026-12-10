@@ -8,7 +8,7 @@ export type ThreadMutation = { operation: 'rename'; threadId: string; name: stri
 export const THREAD_NAME_LIMIT = 120;
 export const THREAD_LONG_PRESS_MS = 500;
 
-export function threadActionReason(state: ChatState, thread: Thread, action: ThreadAction): string {
+export function threadActionReason(state: ChatState, thread: Thread, action: ThreadAction | 'editMessage'): string {
   if (!state.ready) return "client.threadActions.connectToYourComputerToManageChats";
   if (state.threadActionBusy || state.projectActionBusy || state.sending) {
     return "client.threadActions.waitForTheCurrentActionToFinish";
@@ -16,8 +16,9 @@ export function threadActionReason(state: ChatState, thread: Thread, action: Thr
   if (action === 'pin' || action === 'unpin') return '';
   const current = state.selected?.id === thread.id ? state.selected
     : state.threads.find(item => item.id === thread.id) ?? thread;
-  if (state.compacting === thread.id || state.sidebar.threads[thread.id]?.running
-    || current.status?.type === 'active' || current.turns?.some(turn => turn.status === 'inProgress')
+  const running = state.sidebar.threads[thread.id]?.running || current.status?.type === 'active'
+    || current.turns?.some(turn => turn.status === 'inProgress');
+  if (state.compacting === thread.id || (running && action !== 'editMessage')
     || state.approvals.some(event => event.params.threadId === thread.id)) {
     return "client.threadActions.waitForTheReplyToFinishBeforeContinuing";
   }

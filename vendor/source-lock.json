@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "364e20816d69a8822a7287d15e314d1130a210b4",
+  "revision": "f1edcc7d5253870424bd109d0cb482d93eb8210a",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "65f76e18a86c865daa316fabba7f0f19a1ae00ce"
+    "revision": "25811225b54ca410d5ab9a66aab5c7b4ff9d95a7"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.94/remoteai-i18n-0.1.94.tgz",
   "files": {
@@ -119,7 +119,7 @@
     "shared/cli-gui/types.ts": "48d2adc87197772e60b6e65faf094c7836487cc8aafa6b01a34f9cff6fea0538",
     "shared/remote-chat/guiAccounts.ts": "e5455dd6b608e2c7ebe5ecda0e5d1654a77cb7ee0f1be550136593c62a5ceb35",
     "shared/testing/remoteComputers.ts": "efb7465c5895284db3da56d05b3d90c52e546ff257af4c448e1203952322bc88",
-    "shared/conversation/types.ts": "9aac9dde39f2f854ede87ad3e0fe5dede9019f4bf6df495be9ecd49df8f6d326",
+    "shared/conversation/types.ts": "4e4a5096e89de45eb51ed6bdfba09ec6c11657201e103d23de7a0e9785e98089",
     "shared/chat/turnPresentation.ts": "3c66177d4f28db759e1261db69f396bc487c87abed30c0bedfa6215bb1b1ff7e",
     "shared/remote-chat/client/types.ts": "54c84706ca85205e6c99d7841af414994680a86118aa9977ac748b1a2d943652",
     "shared/theme/mode.ts": "d27ddb4c18a6bdae69e82278457d225466f600bdf003be6e7c34ff9b79f83550",
@@ -260,7 +260,7 @@
     "shared/remote-chat/useToolLaunch.ts": "bde7048507977139fc3f3c3c4fb0a267784492a12ea59faeb553673702df22a6",
     "shared/remote-chat/client/useThreadActions.ts": "9f7d0f62c0bc3abd2a47195df0e0ae5c0daf404106806ece531b9751668d117f",
     "shared/remote-chat/client/useThreadGroups.ts": "562f43322f2f4dac0582fe8acf620b910641632a6f0b0f951b8105283f6bf02f",
-    "shared/remote-chat/client/threadActions.ts": "bb23d8bf9583359bf06891685aefcf9da3823aa74ec4c76f144725ff16391065",
+    "shared/remote-chat/client/threadActions.ts": "b9fa2f5cc51414e5e2e4a815a73d3aa19d120604f0d1817d59b8658e48df6ef8",
     "shared/chat/toolResult.ts": "7a714dd0338efa93a0b5cae659e4d148f40cae9fb34c268bfee2be7ee89f0d6e",
     "shared/remote-desktop/useDesktopLauncher.ts": "8b312acf073fbec0cafc7c6780c133219ae20e13dabbdbd23ad060497aaeb22e",
     "shared/remote-chat/useRetainedProjects.ts": "00f52e925be2cb4bc223844e5c74bd2f9e52f7930cec8eda0bce200b9f59739e",
@@ -568,7 +568,7 @@
     "shared/chat/directory/protocol.ts": "530c824e3a4bdeac9a2ebb1712a762ba00e1e69efbc3c976dbd526a8168c801e",
     "shared/chat/directory/documents.ts": "6f980545ed7c7fb669a9ce86ad670f2514090a8644307d164cdba2b312293753",
     "shared/remote-chat/client/forkConversation.ts": "947ba79559487813539b1de7e346eff8f8b178a2edf58b1f9d2b47e40822296c",
-    "shared/remote-chat/client/messageEdit.ts": "01832a46e061a07ff94038a6e1c56bc615b875c39cbc28b55d401ff2089b7c10",
+    "shared/remote-chat/client/messageEdit.ts": "624b042ccdfcd25b6cba175cefc88785926279dd512b3184de8647d0f060f0d1",
     "shared/remote-chat/client/localOutbox.ts": "dea8df24ac408beae8adc391768f681c118a61723bd023bed713c3e5c223f270",
     "shared/localization/uiText.ts": "3a83760b95b542a22c3888aa1670fedd4ac8eedbb8847cb9651816e350bae1f6",
     "shared/remote-chat/client/contextSettings.ts": "1a199fe2c056a330b85b5a4d606c6aed6c3946d3e3cb879a0554adf345e33a97",
@@ -656,7 +656,7 @@
     "shared/remote-chat/useRemoteCliInstaller.ts": "f02243e8437064513e90203c347fc9f424c5eed9e6052d53ae0a2cf2ad9313a7",
     "shared/chat/conversationContext.ts": "86e0a77b8e191b84615da977bf3d818388ed86638271230b5f16ad52af1976ec",
     "shared/chat/latestUserMessage.ts": "b996210743de81c7b21124181eec56de9a33af959084058feb2b86e71a48fc2e",
-    "shared/conversation/editMessage.ts": "0e5977e3af5cdd98e07865b545820e4a673cc3a58df6d366aed186d1f474fd79",
+    "shared/conversation/editMessage.ts": "bdf6f938bfb6115c371a7339a9d7b3b501b67acba35309917701dd5acaebf7b3",
     "shared/chat/turnRetry.ts": "d780e750e278580c78307dd8e201fc2650462ab2f14b74ffcd4858e79ca11929",
     "shared/chat/imageEditorControls.ts": "287e6e117aabf253b98ed5a38813bbf3caa7c33987ae9f4ce383faf6651f57ed",
     "shared/chat/imageEditorColorPicker.ts": "77e8f13a971f8e3bddfb04140d5594b5beea2afacb81833df959202d895fa428",

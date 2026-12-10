@@ -13,12 +13,13 @@ export type MessageTarget = Pick<MessageEdit, "threadId" | "turnId" | "itemId">;
 export type DeleteMessage = (target: MessageTarget) => Promise<boolean>;
 export interface MessageChangeResult { thread: Thread; turn?: Turn; error?: string }
 
-export function canEditMessage(state: GuiState): boolean {
+export function canEditMessage(state: GuiState, action: 'editMessage' | 'delete' = 'editMessage'): boolean {
   const id = state.selected;
   return Boolean(id && state.connection === "ready" && !state.modelSettingsLoading
     && !state.archived && !state.sending && !state.deleting
     && !state.workspaceBusy
-    && state.compacting !== id && !state.conversations[id]?.activeTurn && !state.queued[id]?.length
+    && state.compacting !== id && (action === 'editMessage' || !state.conversations[id]?.activeTurn)
+    && !state.queued[id]?.length
     && !state.approvals.some((event) => event.params.threadId === id));
 }
 
@@ -38,7 +39,7 @@ export class GuiMessageEditor {
     const state = this.host.getSnapshot();
     const before = state.conversations[target.threadId];
     const last = lastUserMessage(before);
-    if (!canEditMessage(state) || state.selected !== target.threadId || last?.turnId !== target.turnId
+    if (!canEditMessage(state, 'delete') || state.selected !== target.threadId || last?.turnId !== target.turnId
       || last.item.id !== target.itemId || last.item.localEcho) return false;
     this.host.patch({ sending: true, error: "" });
     try {
@@ -74,7 +75,8 @@ export class GuiMessageEditor {
     try {
       const result = await guiApi.request<MessageChangeResult>({
         operation: "editMessage",
-        ...edit, model: model || undefined, effort: effort || undefined, access,
+        ...edit, interruptTurnId: state.conversations[edit.threadId].activeTurn ?? undefined,
+        model: model || undefined, effort: effort || undefined, access,
         cwd: state.projectOverrides[edit.threadId] });
       const { error } = result;
       if (error) this.recoveredDrafts.set(edit.threadId,

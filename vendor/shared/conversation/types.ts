@@ -249,7 +249,7 @@ export type Request =
     | ({ operation: 'previewOpen' } & import('../remote-chat/downloads').PreviewOpen)
   | ({ operation: 'downloadBrowse' } & import('../remote-chat/downloads').DownloadBrowse)
   | { operation: "deleteMessage"; threadId: string; turnId: string; itemId: string; access: AccessMode }
-  | { operation: "editMessage"; threadId: string; turnId: string; itemId: string; text: string;
+  | { operation: "editMessage"; threadId: string; turnId: string; itemId: string; text: string; interruptTurnId?: string;
       removedImageIndexes?: number[]; images?: string[]; skills?: SkillReference[];
       model?: string; effort?: string; access: AccessMode; cwd?: string }
   | { operation: "imagePreview"; threadId: string; source: string; variant?: "thumbnail" | "original"; maxBytes?: number }
