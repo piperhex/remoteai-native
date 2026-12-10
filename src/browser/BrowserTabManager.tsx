@@ -5,7 +5,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { pageUrl } from '../../vendor/shared/provider-market/pageLink';
 import { marketText } from '../../vendor/shared/provider-market/i18n';
-import { t, useLanguage } from '../i18n';
+import { useLanguage } from '../i18n';
 import { useThemeColor } from '../theme/store';
 import { createThemedStyles } from '../theme/styles';
 import { textMetrics } from '../theme/text';
@@ -109,7 +109,7 @@ export function BrowserTabManager({ tabs, activeId, select, remove, add, close, 
             run: tabs.length > 1 ? () => tabs.filter(tab => tab.id !== menu.id).forEach(tab => remove(tab.id)) : undefined },
           { label: text('market.browserCloseRightTabs'), icon: 'close-outline',
             run: right.length ? () => right.forEach(tab => remove(tab.id)) : undefined },
-          { label: t('client.chat.quote'), icon: 'link-outline', run: canReference && reference ? () => reference(menu.id) : undefined },
+          { label: text('market.browserReferencePage'), icon: 'link-outline', run: canReference && reference ? () => reference(menu.id) : undefined },
           { label: text('market.browserAnnotateAndReference'), icon: 'pencil-outline',
             run: annotate && (() => annotate(menu.id)) }]} />}
     </View>

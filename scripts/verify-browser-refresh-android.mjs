@@ -12,7 +12,7 @@ export async function verifyBrowserRefresh({ adb, find, tap, nodes, screenshot, 
   await tap('Change page state'); await find('Changed page state');
   await tap('设置');
   const reload = await find('刷新');
-  const annotate = await find('标注并引用');
+  const annotate = await find('截图并标注网页');
   const bookmark = await find('添加书签');
   assert.equal(reload.enabled, 'true');
   const top = node => Number(node.bounds.match(/\d+/g)[1]);

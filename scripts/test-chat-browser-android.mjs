@@ -133,15 +133,15 @@ try {
       const [left, top, right, bottom] = view.bounds.match(/\d+/g).map(Number);
       const point = [String(Math.round((left + right) / 2)), String(Math.round((top + bottom) / 2))];
       await adb('shell', 'input', 'swipe', ...point, ...point, '850');
-      await find('引用'); await find('标注并引用'); await screenshot(prefix + '-content-reference-menu');
-      await tap('引用');
+      await find('引用网页'); await find('截图并标注网页'); await screenshot(prefix + '-content-reference-menu');
+      await tap('引用网页');
       assert.match((await find('Quoted page')).text, /Changed page state/);
       await screenshot(prefix + '-reference-draft');
       await tap('浏览器'); await tap('管理标签页（2）'); await tap('Website preview', 0, true);
       const actions = (await nodes()).map(node => node['content-desc']);
-      const expected = ['关闭', '关闭其他标签页', '关闭右侧标签页', '引用', '标注并引用'];
+      const expected = ['关闭', '关闭其他标签页', '关闭右侧标签页', '引用网页', '截图并标注网页'];
       assert.deepEqual(actions.filter(label => expected.includes(label)), expected);
-      await screenshot(prefix + '-tab-reference-menu'); await tap('引用');
+      await screenshot(prefix + '-tab-reference-menu'); await tap('引用网页');
       await find('Quoted page');
       await tap('浏览器'); await tap('新标签页'); await tap('管理标签页（3）');
       await tap('Website preview', 0, true); await tap('关闭右侧标签页');
@@ -154,17 +154,17 @@ try {
     }
     if (annotationOnly) {
       await tap('网页链接'); await find('Website preview'); await tap('Change page state');
-      await find('Changed page state'); await tap('设置'); await find('标注并引用');
+      await find('Changed page state'); await tap('设置'); await find('截图并标注网页');
       await screenshot(`${prefix}-annotation-menu`);
-      await tap('标注并引用'); await find('图片标注画布'); await tap('取消');
+      await tap('截图并标注网页'); await find('图片标注画布'); await tap('取消');
       await find('Changed page state'); await tap('新标签页'); await tap('管理标签页（3）');
       await tap('Website preview', 0, true);
       const menuNodes = await nodes();
       const closeIndex = menuNodes.findIndex(node => node['content-desc'] === '关闭');
-      const annotateIndex = menuNodes.findIndex(node => node['content-desc'] === '标注并引用');
+      const annotateIndex = menuNodes.findIndex(node => node['content-desc'] === '截图并标注网页');
       assert.ok(closeIndex >= 0 && annotateIndex > closeIndex);
       await screenshot(`${prefix}-tab-menu`);
-      await tap('标注并引用');
+      await tap('截图并标注网页');
       const canvas = await find('图片标注画布');
       const [left, top, right, bottom] = canvas.bounds.match(/\d+/g).map(Number);
       const point = ratio => [left + (right - left) * ratio, top + (bottom - top) * ratio].map(n => String(Math.round(n)));

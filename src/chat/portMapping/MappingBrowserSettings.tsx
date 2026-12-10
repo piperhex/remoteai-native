@@ -42,11 +42,11 @@ export function MappingBrowserSettings({ top, width, height, dismiss, annotate, 
         <Ionicons name="reload-outline" size={21} color={color('#17211b', 'ink')} />
         <Text style={styles.menuText}>{text('market.browserReload')}</Text>
       </Pressable>
-      <Pressable accessibilityRole="menuitem" accessibilityLabel={t('client.chat.quote')}
+      <Pressable accessibilityRole="menuitem" accessibilityLabel={text('market.browserReferencePage')}
         disabled={!reference} accessibilityState={{ disabled: !reference }} onPress={() => { dismiss(); reference?.(); }}
         style={({ pressed }) => [styles.menuItem, !reference && styles.disabled, pressed && styles.pressed]}>
         <Ionicons name="link-outline" size={21} color={color('#17211b', 'ink')} />
-        <Text style={styles.menuText}>{t('client.chat.quote')}</Text>
+        <Text style={styles.menuText}>{text('market.browserReferencePage')}</Text>
       </Pressable>
       <Pressable accessibilityRole="menuitem" accessibilityLabel={text('market.browserAnnotateAndReference')}
         disabled={!annotate} accessibilityState={{ disabled: !annotate }} onPress={() => { dismiss(); annotate?.(); }}

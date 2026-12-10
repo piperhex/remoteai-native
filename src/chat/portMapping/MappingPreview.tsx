@@ -11,7 +11,6 @@ import { useBrowserPhotoAnnotation } from './useBrowserPhotoAnnotation';
 import { pageMenuScript } from '../../browser/pageMenuScript';
 import { useLivePageReference } from '../../browser/useLivePageReference';
 import { BrowserTabMenu, newTabActions } from '../../browser/BrowserTabMenu';
-import { t } from '../../i18n';
 import { marketText } from '../../../vendor/shared/provider-market/i18n';
 import { MappingBrowserToolbar } from './MappingBrowserToolbar';
 import { MappingBrowserSettings } from './MappingBrowserSettings';
@@ -284,7 +283,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
       passwords={() => { setSettingsOpen(false); setDrawer('passwords'); }}
       dismiss={() => setSettingsOpen(false)} reload={() => browser.navigate('reload')} />}
     {visible && pageMenu && <BrowserTabMenu top={toolbar.height} anchor={pageMenu} dismiss={() => setPageMenu(undefined)}
-      actions={[{ label: t('client.chat.quote'), icon: 'link-outline', run: live.reference },
+      actions={[{ label: labels('market.browserReferencePage'), icon: 'link-outline', run: live.reference },
         { label: labels('market.browserAnnotateAndReference'), icon: 'pencil-outline', run: annotation.enabled ? annotation.open : undefined }]} />}
     {annotation.editor}
     {fullscreen && <BrowserFullscreenExit open={fullscreenMenuOpen} setOpen={setFullscreenMenuOpen}
