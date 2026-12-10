@@ -10,7 +10,8 @@ import { useThemeColor, useThemeMode } from '../theme/store';
 import { richMailDocument } from './richDocument/document.generated';
 import type { RichDocumentInput } from './richDocument/runtime';
 
-const source = { html: richMailDocument, baseUrl: 'about:blank' };
+const readerSource = { html: richMailDocument, baseUrl: 'about:blank' };
+const editorSource = { html: richMailDocument.replace('img-src https: data:', "img-src 'none'"), baseUrl: 'about:blank' };
 type Editor = { body: string; html?: string; disabled: boolean; change: (body: string, html: string) => void };
 type Reader = { item: MailMessage; source?: string; reply: () => void; openLink: (url: string) => void;
   download: (file: MailAttachment) => Promise<void> };
@@ -88,7 +89,7 @@ export function MailRichContent({ editor, reader }: { editor?: Editor; reader?: 
   const backgroundColor = color('#fff', 'surface');
   const editing = !!editor;
   // Rebuilding the native HTML source during an IME composition can steal focus or reset its selection.
-  const document = useMemo(() => <WebView key={documentKey} ref={view} source={source}
+  const document = useMemo(() => <WebView key={documentKey} ref={view} source={editing ? editorSource : readerSource}
       onLoadEnd={() => { loaded.current = true; handlers.current.load(); }} style={{ flex: 1, backgroundColor }} textZoom={100}
       onMessage={event => handlers.current.receive(event.nativeEvent.data)} javaScriptEnabled incognito domStorageEnabled={false}
       originWhitelist={['*']} onShouldStartLoadWithRequest={({ url }) => url === 'about:blank'}

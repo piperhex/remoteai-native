@@ -1,0 +1,20 @@
+.mail-template {
+  display: flow-root;
+  contain: layout paint;
+  box-sizing: border-box;
+  color: #202020;
+  background: #fff;
+  color-scheme: light;
+  font-family: Arial, sans-serif;
+  line-height: normal;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.mail-template :where(table, div, p, img) {
+  box-sizing: border-box;
+  max-width: 100%;
+}
+.mail-template img[width][height] { height: auto; }
+.mail-template p { margin-block: 1em; }
+.mail-template table[align="center" i] { margin-inline: auto; }
+.mail-template [align="center" i]:not(table, img) { text-align: center; }

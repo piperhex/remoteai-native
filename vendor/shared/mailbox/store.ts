@@ -28,6 +28,10 @@ function emptyView() {
     message: null as LocatedMailMessage | null, partialAccountIds: [] as string[],
   };
 }
+function needsDetailRefresh(message: LocatedMailMessage, features: MailFeatures) {
+  return features.attachments && message.attachments === undefined ||
+    features.templateLayout && message.html && !message.templateLayout;
+}
 function initialState() {
   return {
     accounts: [] as MailAccount[], accountId: '', allInboxes: false, providers: [] as MailProvider[],
@@ -200,8 +204,7 @@ export class MailboxStore {
     this.catalogLoaded = true;
     this.update(catalog);
     const open = this.state.message;
-    if (open && this.state.features.attachments && open.attachments === undefined)
-      void this.refreshAttachmentMetadata(open, epoch);
+    if (open && needsDetailRefresh(open, this.state.features)) void this.refreshDetail(open, epoch);
     this.cache.catalog({ features: this.state.features, providers: this.state.providers, providerMethods: this.state.providerMethods });
     if (!this.state.features.search) this.update({ query: '' });
     await this.reloadAccounts(epoch);
@@ -284,8 +287,7 @@ export class MailboxStore {
           !this.state.messages.some(entry => entry.key === row.key)) return false;
       if (cached) {
         this.update({ message: { ...cached, unread: row.unread } });
-        if (this.state.features.attachments && cached.attachments === undefined && !this.state.error)
-          void this.refreshAttachmentMetadata(row, selection);
+        if (!this.state.error && needsDetailRefresh(cached, this.state.features)) void this.refreshDetail(row, selection);
         return true;
       }
     }
@@ -304,12 +306,12 @@ export class MailboxStore {
     try { return await fetch(selection); }
     catch (error) { if (selection === this.epoch) this.update({ error: mailError(error) }); return false; }
   }
-  private async refreshAttachmentMetadata(row: LocatedMailSummary, epoch: number) {
+  private async refreshDetail(row: LocatedMailSummary, epoch: number) {
     if (this.upgrading.get(row.key) === epoch) return;
     this.upgrading.set(row.key, epoch);
     try {
       const detail = await this.client.message(row.accountId, row.folderId, row.id);
-      if (this.epoch !== epoch || !Array.isArray(detail.attachments) ||
+      if (this.epoch !== epoch || !(detail.templateLayout || Array.isArray(detail.attachments)) ||
           !this.state.messages.some(item => item.key === row.key)) return;
       const message = locateMail(detail, row.accountId, row.folderId);
       this.cache.saveDetail(message);

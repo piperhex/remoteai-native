@@ -1,3 +1,5 @@
+import { copyTemplateLayout, templateImage } from './template';
+
 export const MAIL_FORMAT_COMMANDS = ['bold', 'italic', 'underline', 'insertUnorderedList', 'insertOrderedList'] as const;
 export type MailFormatCommand = typeof MAIL_FORMAT_COMMANDS[number];
 export const mailFormatLabels = {
@@ -48,9 +50,9 @@ function wrapTextStyles(target: HTMLElement, style: CSSStyleDeclaration) {
   return inner;
 }
 
-function appendCleanNode(node: Node, parent: HTMLElement, depth: number) {
+function appendCleanNode(node: Node, parent: HTMLElement, depth: number, received: boolean) {
   if (node.nodeType === Node.TEXT_NODE) {
-    parent.appendChild(document.createTextNode(node.textContent ?? ''));
+    parent.append(node.textContent ?? '');
     return;
   }
   if (node.nodeType !== Node.ELEMENT_NODE || depth > 128) return;
@@ -58,26 +60,28 @@ function appendCleanNode(node: Node, parent: HTMLElement, depth: number) {
   const tag = source.localName.toLowerCase();
   if (source.namespaceURI !== 'http://www.w3.org/1999/xhtml' || ignoredElements.has(tag)) return;
   if (tag === 'img') {
+    if (received) return templateImage(source, parent);
     const alt = source.getAttribute('alt');
     if (alt) parent.appendChild(document.createTextNode(alt));
     return;
   }
   let container = parent;
-  if (safeElements.has(tag)) {
-    container = document.createElement(tag);
+  if (safeElements.has(tag) || received && (tag === 'center' || tag === 'font')) {
+    container = parent.ownerDocument.createElement(tag);
     copyAttributes(source, container);
+    if (received) copyTemplateLayout(source, container);
     parent.appendChild(container);
-    if (tag === 'span') container = wrapTextStyles(container, source.style);
+    if (!received && tag === 'span') container = wrapTextStyles(container, source.style);
   }
-  for (const child of Array.from(source.childNodes)) appendCleanNode(child, container, depth + 1);
+  for (const child of Array.from(source.childNodes)) appendCleanNode(child, container, depth + 1, received);
 }
 
 // Template contents stay inert, including image fetches. Only freshly constructed, allowlisted nodes leave here.
-export function sanitizeMailContent(value: string): HTMLDivElement {
+export function sanitizeMailContent(value: string, received = false): HTMLDivElement {
   const input = document.createElement('template');
   input.innerHTML = value;
-  const output = document.createElement('div');
-  for (const child of Array.from(input.content.childNodes)) appendCleanNode(child, output, 0);
+  const output = input.content.ownerDocument.createElement('div');
+  for (const child of Array.from(input.content.childNodes)) appendCleanNode(child, output, 0, received);
   return output;
 }
 

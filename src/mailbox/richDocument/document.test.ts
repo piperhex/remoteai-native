@@ -37,8 +37,8 @@ it('renders mail structure, exposes the reply action and preserves sender-provid
   expect(document.querySelector('.subject')?.textContent).toBe('<h1>Report</h1>');
   expect(document.querySelector('article h2')?.textContent).toBe('Notes');
   expect(document.querySelector('article b')?.textContent).toBe('First');
-  expect(document.querySelector('article img')).toBeNull();
-  expect(document.querySelector('article')?.textContent).toContain('Illustration');
+  expect(document.querySelector('article img')?.getAttribute('src')).toBe('https://example.test/image');
+  expect(document.querySelector('article img')?.getAttribute('alt')).toBe('Illustration');
   document.querySelector('button')!.click();
   expect(postMessage).toHaveBeenCalledWith(JSON.stringify({ type: 'reply' }));
 });

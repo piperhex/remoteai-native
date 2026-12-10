@@ -13,8 +13,12 @@ const markdown = new Marked({
 
 export function renderMailBody(body: string, html?: string): string {
   if (html) {
-    const content = sanitizeMailContent(html);
-    if (content.textContent?.trim()) return content.innerHTML;
+    const content = sanitizeMailContent(html, true);
+    if (content.querySelector('img, table, center, font, [style], [bgcolor]')) {
+      if (content.textContent?.trim() || content.querySelector('img')) {
+        return '<div class="mail-template">' + content.innerHTML + '</div>';
+      }
+    } else if (content.textContent?.trim()) return content.innerHTML;
   }
   return sanitizeMailHtml(markdown.parse(displayPlainMailBody(body), { async: false }));
 }

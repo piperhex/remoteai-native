@@ -14,6 +14,7 @@ import { unifiedFixture } from './fixtures/unified-mailbox.mjs';
 import { connectionLabels, verifyMailConnections } from './fixtures/verify-mail-connections.mjs';
 import { unifiedLabels, verifyUnifiedMailbox } from './fixtures/verify-unified-mailbox.mjs';
 import { richFixture } from './fixtures/rich-mailbox.mjs';
+import { templateLetters, verifyMailTemplates } from './fixtures/mail-templates.mjs';
 import { richLabels, verifyRichMailbox } from './fixtures/verify-rich-mailbox.mjs';
 import { documentBytes, fileLabels, mailFiles, prepareMailFile, removeMailFile, verifyMailAttachments }
   from './fixtures/verify-mail-attachments.mjs';
@@ -30,13 +31,14 @@ const unified = process.argv.includes('--unified');
 const connections = process.argv.includes('--connection-methods');
 const attachments = process.argv.includes('--attachments');
 const retryAttachment = process.argv.includes('--attachment-retry');
-const rich = process.argv.includes('--rich') || attachments;
+const templates = process.argv.includes('--templates');
+const rich = templates || process.argv.includes('--rich') || attachments;
 const fontScales = ['1.0', '1.3'];
 const selectedScale = process.argv.find(arg => arg.startsWith('--font-scale='))?.split('=')[1];
 if (selectedScale !== undefined) assert.ok(fontScales.includes(selectedScale), 'Choose a supported font scale.');
 const evidenceFolder = attachments ? 'mailbox-attachments-android' : rich ? 'mailbox-rich-android' : connections ? 'mailbox-gmail-auth-android' : unified ? 'mailbox-unified-android'
   : 'mailbox-redesign-android';
-const output = fileURLToPath(new URL('../.codex-tmp/' + evidenceFolder + '/', import.meta.url));
+const output = fileURLToPath(new URL('../.codex-tmp/' + (templates ? 'mail-templates' : evidenceFolder) + '/', import.meta.url));
 const exec = promisify(execFile);
 const flags = { windowsHide: true, timeout: 30_000, maxBuffer: 16 * 1024 * 1024 };
 const adb = async (...args) => (await exec('adb', ['-s', serial, ...args], flags)).stdout.trim();
@@ -239,6 +241,7 @@ async function verify(scale) {
   if (unified) unifiedData = unifiedFixture();
   if (connections) connectionData = connectionFixture();
   if (rich) richData = richFixture(attachments ? mailFiles : undefined, 'http://127.0.0.1:' + port);
+  if (templates) richData.templates = templateLetters();
   keepMailboxCache = false;
   await adb('shell', 'settings', 'put', 'system', 'font_scale', scale);
   await adb('shell', 'am', 'force-stop', app);
@@ -274,6 +277,7 @@ async function verify(scale) {
       },
     };
     if (attachments) await verifyMailAttachments(ui, richData, zh['client.downloads.downloads'], retryAttachment);
+    else if (templates) await verifyMailTemplates(ui);
     else if (rich) await verifyRichMailbox(ui, richData);
     else if (connections) await verifyMailConnections(ui, connectionData);
     else await verifyUnifiedMailbox(ui, unifiedData);
@@ -337,9 +341,10 @@ async function writeGallery() {
     read: '阅读邮件', reply: '回复邮件',
     switch: '切换账号', compose: '写邮件',
     overflow: '长列表', last: '长列表末条', return: '读信后返回原位置', disconnect: '移除邮箱确认' };
+  const states = templates ? { banner: '横幅与图片链接', card: '通知卡片与二维码' } : labels;
   const sections = ['light', 'dark'].flatMap(mode => ['1.0', '1.3'].map(scale => {
     const heading = 'Android · ' + (mode === 'light' ? '浅色' : '深色') + ' · 系统字体 ' + scale;
-    const entries = Object.entries(labels).flatMap(([state, label]) => {
+    const entries = Object.entries(states).flatMap(([state, label]) => {
       const file = 'android-' + mode + '-' + scale + '-' + state + '.png';
       if (!names.includes(file)) return [];
       return '<figure><a href="' + file + '"><img loading="lazy" src="' + file + '" alt="' + heading + ' · ' +

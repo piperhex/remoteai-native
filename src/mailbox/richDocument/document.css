@@ -11,15 +11,15 @@ body{display:flow-root}
 .muted{color:var(--muted);font-size:.8125rem;line-height:1.5}
 .prose{font-size:1rem;line-height:1.65;overflow-wrap:anywhere}
 article.prose{padding:12px 0}
-.prose :is(p,ul,ol,blockquote,pre,table){margin:.65em 0}
+.prose :is(p,ul,ol,blockquote,pre,table):not(:where(.mail-template *)){margin:.65em 0}
 .prose :is(h1,h2,h3,h4,h5,h6){line-height:1.35;margin:.8em 0 .4em}
 .prose h1{font-size:1.55em}.prose h2{font-size:1.35em}.prose h3{font-size:1.16em}
 .prose>:first-child{margin-block-start:0}.prose>:last-child{margin-block-end:0}
 .prose blockquote{margin-inline:0;border-inline-start:3px solid var(--line);padding-inline-start:12px}
 .prose pre{white-space:pre-wrap}
 .prose ul,.prose ol{padding-inline-start:1.6em}
-.prose td,.prose th{border:1px solid var(--line);padding:4px 8px;overflow-wrap:anywhere}
-.prose table{border-collapse:collapse;max-width:100%;display:block;overflow-x:auto}
+.prose :is(td,th):not(:where(.mail-template *)){border:1px solid var(--line);padding:4px 8px;overflow-wrap:anywhere}
+.prose table:not(:where(.mail-template *)){border-collapse:collapse;max-width:100%;display:block;overflow-x:auto}
 .prose a{color:var(--accent)}
 .actions{padding:12px 0}
 .attachments{margin:1.5rem 0 .5rem}

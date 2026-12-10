@@ -14,7 +14,7 @@ export interface MailFolder { id: string; name: string; role?: string }
 export interface MailSummary { id: string; subject: string; from: string; date: string; unread: boolean }
 export interface MailMessage extends MailSummary {
   replyTo: string; body: string; html?: string; truncated?: boolean; internetMessageId?: string;
-  attachments?: MailAttachment[];
+  attachments?: MailAttachment[]; templateLayout?: boolean;
 }
 export interface MailLocation { accountId: string; folderId: string; key: string }
 export type LocatedMailSummary = MailSummary & MailLocation;
@@ -24,7 +24,7 @@ export interface MailDraft {
   to: string; subject: string; body: string; html?: string; inReplyTo?: string; attachments?: MailDraftAttachment[];
 }
 export interface MailPage { messages: MailSummary[]; next: string; total?: number }
-export interface MailFeatures { search: boolean; richText: boolean; attachments?: boolean }
+export interface MailFeatures { search: boolean; richText: boolean; attachments?: boolean; templateLayout?: boolean }
 interface PageOptions { order?: 'date'; query?: string }
 export function locateMail<T extends MailSummary>(item: T, accountId: string, folderId: string): T & MailLocation {
   return { ...item, accountId, folderId, key: JSON.stringify([accountId, folderId, item.id]) };
@@ -58,6 +58,7 @@ export function createMailboxClient(request: MailRequest) {
       return { ...mailProviderCatalog(response), features: {
         search: response.features?.search === true, richText: response.features?.richText === true,
         ...(response.features?.attachments === true && { attachments: true }),
+        ...(response.features?.templateLayout === true && { templateLayout: true }),
       } };
     },
     accounts: async (includeOther = false) => (await request<{ accounts: MailAccount[] }>(

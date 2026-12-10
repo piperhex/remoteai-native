@@ -1,5 +1,6 @@
 import { MAIL_FORMAT_COMMANDS, sanitizeMailHtml } from '../../../vendor/shared/mailbox/richText';
 import { renderMailBody } from '../../../vendor/shared/mailbox/messageBody';
+import { fitMailTemplate } from '../../../vendor/shared/mailbox/fitMailTemplate';
 import { renderFiles, type ReaderFiles } from './attachments';
 
 type Format = typeof MAIL_FORMAT_COMMANDS[number];
@@ -34,6 +35,7 @@ function lineIcon(path: string) {
   icon.append(strokes);
   return icon;
 }
+let stopFitting: (() => void) | undefined;
 function renderReader(mail: ReaderInput) {
   const title = node('h1', 'subject', mail.title);
   const sender = node('header', 'sender');
@@ -66,6 +68,7 @@ function renderReader(mail: ReaderInput) {
     document.body.append(files.section);
   }
   document.body.append(footer);
+  stopFitting = fitMailTemplate(article);
 }
 
 function formatIcon(command: Format) {
@@ -153,6 +156,8 @@ function renderEditor(input: EditorInput) {
 }
 
 bridge.displayMail = input => {
+  stopFitting?.();
+  stopFitting = undefined;
   const root = document.documentElement;
   root.lang = input.language;
   for (const [key, value] of Object.entries(input.style)) root.style.setProperty('--' + key, String(value));
