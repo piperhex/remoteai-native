@@ -89,10 +89,10 @@ export function MailList({ state, active, refreshLoading, compose, navigated }: 
           </View> : null}
         footer={<View style={styles.listEnd}>
           {state.paginationLabel && <View style={styles.pageStatus}>
-            {state.loadingMore && <ActivityIndicator accessible={false} size="small" color={styles.thumb.color} />}
+            {state.busy && <ActivityIndicator accessible={false} size="small" color={styles.thumb.color} />}
             <Text accessibilityLiveRegion="polite" style={styles.muted}>{t(state.paginationLabel)}</Text>
           </View>}
-          {!!state.next && !state.loadingMore &&
+          {!!state.next && !state.paginationLabel &&
             <MailButton label={t('client.mail.more')} quiet style={styles.moreButton}
               action={state.more} disabled={state.busy} />}
         </View>} />

@@ -6,6 +6,7 @@ import { useMailStyles } from './styles';
 import type { MailState } from './MailForms';
 
 const PRELOAD_ROWS = 2;
+const END_REACHED_VIEWPORT_FRACTION = 0.25;
 type PagingState = Pick<MailState, 'messages' | 'busy' | 'error' | 'next' | 'more'>;
 type VisibleRows = { viewableItems: ViewToken<LocatedMailSummary>[] };
 export function MailRows({ state, active, renderRow, footer, empty }: {
@@ -33,6 +34,8 @@ export function MailRows({ state, active, renderRow, footer, empty }: {
   return <View style={styles.listViewport} onLayout={event => setViewport(event.nativeEvent.layout.height)}>
     <Animated.FlatList data={messages} keyExtractor={item => item.key} renderItem={({ item }) => renderRow(item)}
       showsVerticalScrollIndicator={false} onScroll={scroll} scrollEventThrottle={16}
+      onEndReached={active && next && !busy && !error ? more : undefined}
+      onEndReachedThreshold={END_REACHED_VIEWPORT_FRACTION}
       onViewableItemsChanged={onViewableItemsChanged}
       onContentSizeChange={(_, height) => setContent(height)} keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag" initialNumToRender={14} windowSize={7}

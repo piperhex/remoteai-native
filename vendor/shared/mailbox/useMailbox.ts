@@ -32,6 +32,7 @@ export function useMailbox(client: MailboxClient, openUrl: (url: string) => Prom
   const reachedEnd = state.messages.length > 0 && !state.next && !state.busy && !state.error &&
     !state.showingCached && !state.partialAccountIds.length;
   const paginationLabel = state.loadingMore ? 'client.mail.loadingMore' as const
+    : state.busy && state.messages.length > 0 && !state.error ? 'client.projectBrowser.loading' as const
     : reachedEnd ? 'client.mail.noMore' as const : null;
   return { ...state, folders, paginationLabel, refresh, refreshMessages, cancelOpen, search, selectAccount,
     selectAllInboxes, retryInboxes, selectFolder, more, openMessage, closeMessage, clearError, connect, cancelOAuth,

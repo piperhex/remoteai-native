@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "acb9111e9a80d5089ae8e2ad78d63c8cf143a5a4",
+  "revision": "2da33a9fac4972fdaeb4bde9d861231e5039f3ae",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "31d70e66da2fc94cc37150bb0198cda6e19e0bbf"
+    "revision": "a3fa9e8e71275159cb238ba9df153c61311ef561"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.95/remoteai-i18n-0.1.95.tgz",
   "files": {
@@ -488,7 +488,7 @@
     "shared/lounge/useLounge.ts": "3f1dc2149c0ef20a3c8428926059d459f83c435b6657663a0d0a9cffc2b1e208",
     "shared/mailbox/inboxUnread.ts": "9645e37d137e488fc0120aa0581d0dd5e3e10dbac01d0c7256f1eea922eb9503",
     "shared/mailbox/presentation.ts": "c83b830a93e65640cb5bb5610a88138cb1d8bf1d1dd1a05a713ccdb657612420",
-    "shared/mailbox/useMailbox.ts": "440773ec4c484618b7ef8c04663e3e39697c2f85b1af7e922adda10eee8c6b2f",
+    "shared/mailbox/useMailbox.ts": "831705c807681bbcf85508a3c3c3fcb1f5a241a28c566301ca3de2a5f778858d",
     "shared/mailbox/welcome-envelope.webp": "91a1dcfc7b1ec515e90893cde5c64c32f7c129986f37f382a71a7b73adbee1d6",
     "shared/mailbox/richText.ts": "6cc85c2eb8eb3625da6d9cb4aaaad1c1ef982a034fc53083a5093dcb237f4854",
     "shared/mailbox/mailtoDraft.ts": "3fd0db4b5574f001059cfb324d2505eeaeba81592c68510e5da8a0c6b8b866f6",

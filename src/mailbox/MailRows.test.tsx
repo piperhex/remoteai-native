@@ -7,11 +7,15 @@ import { MailRows } from './MailRows';
 
 type VisibleRows = { viewableItems: { index: number }[] };
 let reportVisible: (rows: VisibleRows) => void;
+let reachEnd: (() => void) | undefined;
 vi.mock('react-native', () => ({
   View: ({ children }: PropsWithChildren) => children,
   Animated: { Value: class {}, event: () => undefined,
-    FlatList: ({ onViewableItemsChanged }: { onViewableItemsChanged: typeof reportVisible }) => {
+    FlatList: ({ onViewableItemsChanged, onEndReached }: {
+      onViewableItemsChanged: typeof reportVisible; onEndReached?: () => void;
+    }) => {
       reportVisible = onViewableItemsChanged;
+      reachEnd = onEndReached;
       return null;
     } },
 }));
@@ -33,11 +37,16 @@ it('retries the same page after returning to the list and waits for older rows t
     await render(page);
     await scrollTo(32);
     expect(more).not.toHaveBeenCalled();
-    await scrollTo(59);
+    // Fast flings can reach the footer before the visible row indices catch up.
+    await act(() => reachEnd?.());
     expect(more).toHaveBeenCalledTimes(1);
     await render({ ...page, busy: true });
+    expect(reachEnd).toBeUndefined();
+    await scrollTo(59);
     await render({ ...page, error: 'client.mail.unavailable' });
+    expect(reachEnd).toBeUndefined();
     await render(page, false);
+    expect(reachEnd).toBeUndefined();
     expect(more).toHaveBeenCalledTimes(1);
     await render(page);
     expect(more).toHaveBeenCalledTimes(2);
