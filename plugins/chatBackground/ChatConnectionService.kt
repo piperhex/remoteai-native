@@ -55,8 +55,8 @@ class ChatConnectionService : HeadlessJsTaskService() {
     }
     val notification = NotificationCompat.Builder(this, CHANNEL_ID)
       .setSmallIcon(R.drawable.notification_icon)
-      .setContentTitle(if (mappingEnabled) labels.mappingTitle else labels.chatTitle)
-      .setContentText(if (mappingEnabled) labels.mappingText else labels.chatText)
+      .setContentTitle(if (mappingEnabled) labels.mappingTitle else mailTitle.ifEmpty { labels.chatTitle })
+      .setContentText(when { mappingEnabled -> labels.mappingText; mailTitle.isNotEmpty() -> null; else -> labels.chatText })
       .setContentIntent(pending)
       .setCategory(NotificationCompat.CATEGORY_SERVICE)
       .setOngoing(true).setShowWhen(false).setOnlyAlertOnce(true)
@@ -87,6 +87,7 @@ class ChatConnectionService : HeadlessJsTaskService() {
     running = false
     instance = null
     mappingEnabled = false
+    mailTitle = ""
     reactContext?.let { context ->
       if (context.hasActiveReactInstance()) {
         context.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
@@ -104,6 +105,12 @@ class ChatConnectionService : HeadlessJsTaskService() {
     private const val NOTIFICATION_ID = 7301
     private var instance: ChatConnectionService? = null
     private var mappingEnabled = false
+    private var mailTitle = ""
+    fun setMailTitle(value: String) {
+      mailTitle = value
+      instance?.updateNotification()
+    }
+
     private var labels = ChatConnectionLabels()
     fun setPortMappingEnabled(enabled: Boolean) {
       mappingEnabled = enabled

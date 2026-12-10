@@ -171,6 +171,7 @@ jobs:
     runs-on: macos-15-intel
     env:
       NODE_PATH: ${{ github.workspace }}/node_modules
+      EXPO_PUBLIC_EAS_PROJECT_ID: ${{ vars.EXPO_PUBLIC_EAS_PROJECT_ID }}
       IOS_BUNDLE_IDENTIFIER: ${{ vars.IOS_BUNDLE_IDENTIFIER || 'com.codexswitch.mobile' }}
     steps:
       - name: Checkout

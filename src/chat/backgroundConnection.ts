@@ -9,6 +9,7 @@ export interface ConnectionLabels {
 }
 interface ChatBackgroundModule {
   start: () => Promise<boolean>; stop: () => Promise<void>;
+  setMailEnabled?: (title: string) => Promise<boolean>;
   setPortMappingEnabled?: (enabled: boolean) => Promise<boolean>;
   /** Missing in older native builds, which keep their built-in Chinese notification copy. */
   setLabels?: (labels: ConnectionLabels) => void;
@@ -16,6 +17,7 @@ interface ChatBackgroundModule {
 const native: ChatBackgroundModule | undefined = NativeModules.ChatBackground;
 let operation = Promise.resolve();
 let chatEnabled = false;
+let mailEnabled = false;
 const mappingLeases = new Set<symbol>();
 
 export const connectionLabels = (): ConnectionLabels => ({
@@ -44,7 +46,20 @@ export function keepChatConnected(enabled: boolean): Promise<void> {
     if (Platform.OS !== 'android') return;
     if (!native) throw new Error(t("client.mobile.installTheLatestAppToUseBackgroundChat"));
     if (enabled) await native.start();
-    else if (!mappingLeases.size) await native.stop();
+    else if (!mailEnabled && !mappingLeases.size) await native.stop();
+  });
+  operation = next.catch(() => undefined);
+  return next;
+}
+
+export function keepMailConnected(enabled: boolean) {
+  const next = operation.then(async () => {
+    if (!native?.setMailEnabled) return;
+    mailEnabled = enabled && await native.setMailEnabled(t('client.mail.title'));
+    if (!enabled) {
+      await native.setMailEnabled('');
+      if (!chatEnabled && !mappingLeases.size) await native.stop();
+    }
   });
   operation = next.catch(() => undefined);
   return next;
@@ -67,7 +82,7 @@ export async function retainPortMappingConnection(): Promise<() => Promise<void>
     const release = operation.then(async () => {
       if (!mappingLeases.delete(lease) || mappingLeases.size) return;
       await native?.setPortMappingEnabled?.(false);
-      if (!chatEnabled) await native?.stop();
+      if (!chatEnabled && !mailEnabled) await native?.stop();
     });
     operation = release.catch(() => console.warn('Could not release mapping background connection.'));
     return operation;

@@ -48,6 +48,26 @@ class ChatBackgroundModule(private val context: ReactApplicationContext) : React
   }
 
   @ReactMethod
+  fun setMailEnabled(title: String, promise: Promise) {
+    context.runOnUiQueueThread {
+      if (title.isNotEmpty() && !ChatConnectionService.running && context.lifecycleState != LifecycleState.RESUMED) {
+        promise.resolve(false)
+        return@runOnUiQueueThread
+      }
+      try {
+        ChatConnectionService.setMailTitle(title)
+        if (title.isNotEmpty() && !ChatConnectionService.running) {
+          ContextCompat.startForegroundService(context, Intent(context, ChatConnectionService::class.java))
+        }
+        promise.resolve(true)
+      } catch (error: Exception) {
+        ChatConnectionService.setMailTitle("")
+        promise.reject("MAIL_BACKGROUND_UNAVAILABLE", error)
+      }
+    }
+  }
+
+  @ReactMethod
   fun stop(promise: Promise) {
     context.stopService(Intent(context, ChatConnectionService::class.java))
     promise.resolve(null)

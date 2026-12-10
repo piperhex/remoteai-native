@@ -9,6 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import zh from '@remoteai/i18n/catalogs/client/zh';
 import { hierarchy, prepareHierarchy } from '../vendor/apps/desktop/e2e/android-hierarchy.mjs';
 import { prepareComposerInput } from './fixtures/computer-composer-input.mjs';
+import { backgroundMailFixture } from './fixtures/background-mail.mjs';
 import { connectionFixture } from './fixtures/mail-connection-methods.mjs';
 import { unifiedFixture } from './fixtures/unified-mailbox.mjs';
 import { connectionLabels, verifyMailConnections } from './fixtures/verify-mail-connections.mjs';
@@ -24,11 +25,13 @@ import { documentBytes, fileLabels, mailFiles, prepareMailFile, removeMailFile, 
 // Pass --connection-methods to verify provider capabilities, sign-in, setup links and manual server settings.
 // Use --font-scale=1.0 or --font-scale=1.3 to repeat one size across both themes.
 const port = 18427;
-const app = 'com.codexswitch.mobile.discoverybacktest';
+const app = process.env.MAIL_FIXTURE_APP_ID || 'com.codexswitch.mobile.discoverybacktest';
 const serial = process.env.ANDROID_SERIAL;
 assert.ok(serial, 'Set ANDROID_SERIAL to the physical test device.');
 const unified = process.argv.includes('--unified');
-const unreadBadges = process.argv.includes('--unread');
+const backgroundAlerts = process.argv.includes('--background-alert');
+const unreadBadges = backgroundAlerts || process.argv.includes('--unread');
+const backgroundFixture = backgroundMailFixture();
 const connections = process.argv.includes('--connection-methods');
 const attachments = process.argv.includes('--attachments');
 const retryAttachment = process.argv.includes('--attachment-retry');
@@ -37,7 +40,7 @@ const rich = templates || process.argv.includes('--rich') || attachments;
 const fontScales = ['1.0', '1.3'];
 const selectedScale = process.argv.find(arg => arg.startsWith('--font-scale='))?.split('=')[1];
 if (selectedScale !== undefined) assert.ok(fontScales.includes(selectedScale), 'Choose a supported font scale.');
-const evidenceFolder = unreadBadges ? 'mail-unread' : attachments ? 'mailbox-attachments-android' : rich ? 'mailbox-rich-android' : connections ? 'mailbox-gmail-auth-android' : unified ? 'mailbox-unified-android'
+const evidenceFolder = backgroundAlerts ? 'mail-background' : unreadBadges ? 'mail-unread' : attachments ? 'mailbox-attachments-android' : rich ? 'mailbox-rich-android' : connections ? 'mailbox-gmail-auth-android' : unified ? 'mailbox-unified-android'
   : 'mailbox-redesign-android';
 const output = fileURLToPath(new URL('../.codex-tmp/' + (templates ? 'mail-templates' : evidenceFolder) + '/', import.meta.url));
 const exec = promisify(execFile);
@@ -74,6 +77,7 @@ let keepMailboxCache = false;
 
 function mailboxRoute(request, pathname, body, url) {
   assert.equal(request.headers.authorization, 'Bearer fixture-access');
+  if (pathname === '/unread' && backgroundAlerts) return backgroundFixture.route(url, account.id);
   if (pathname === '/unread') return { counts: unreadBadges
     ? { [account.id]: messages.filter(row => row.unread).length } : {} };
   if (rich) return richData.route(pathname, url, body);
@@ -100,6 +104,7 @@ function mailboxRoute(request, pathname, body, url) {
     accounts = [account, secondAccount]; return secondAccount;
   }
   if (pathname.endsWith('/folders')) return { folders: folderIds.map(id => ({ id, name: id })) };
+  if (backgroundAlerts && pathname.endsWith('/messages')) return backgroundFixture.inbox(messages);
   if (pathname === '/accounts/account-2/messages') return { messages: [], next: '' };
   if (pathname.endsWith('/messages')) {
     assert.ok(folderIds.includes(url.searchParams.get('folder')), 'Use the original IMAP mailbox ID');
@@ -172,14 +177,14 @@ const server = createServer(async (request, response) => {
   response.end(JSON.stringify(result ?? {}));
 });
 
-async function find(label, { field, button, contains, picker } = {}) {
+async function find(label, { field, button, contains, picker, system } = {}) {
   for (let attempt = 0; attempt < 8; attempt++) {
     if (fixtureError) throw fixtureError;
     const xml = await hierarchy(adb);
     await writeFile(path.join(output, 'layout.xml'), xml);
     const nodes = [...xml.matchAll(/<node\b([^>]*)>/g)].map(match => Object.fromEntries(
       [...match[1].matchAll(/([\w-]+)="([^"]*)"/g)].map(attr => [attr[1], attr[2]])));
-    const packageMatches = node => picker ? ['com.google.android.documentsui', 'com.android.documentsui'].includes(node.package) : node.package === app;
+    const packageMatches = node => picker ? ['com.google.android.documentsui', 'com.android.documentsui'].includes(node.package) : node.package === (system ? 'com.android.systemui' : app);
     const picked = nodes.findLast(node => packageMatches(node) && (!field || node.class === 'android.widget.EditText')
       && (!button || node.class === 'android.widget.Button')
       && [node.text, node['content-desc']].some(value => contains ? value?.includes(label) : value === label));
@@ -254,6 +259,7 @@ async function verify(scale) {
   const center = String(Math.round(Number(size[1]) / 2));
   const y = fraction => String(Math.round(Number(size[2]) * fraction));
   const swipe = up => adb('shell', 'input', 'swipe', center, y(up ? .3 : .76), center, y(up ? .76 : .3), '280');
+  backgroundFixture.reset();
   accounts = unreadBadges ? [account] : []; sent = undefined;
   messages = unreadBadges ? sample.slice(0, 3) : sample;
   if (unified) unifiedData = unifiedFixture();
@@ -265,6 +271,7 @@ async function verify(scale) {
   await adb('shell', 'am', 'force-stop', app);
   await adb('shell', 'am', 'start', '-W', '-n', app + '/com.codexswitch.mobile.MainActivity');
   await enterDiscovery();
+  if (backgroundAlerts) return backgroundFixture.verify({ adb, app, tap, find, screenshot, prefix, mail });
   if (unreadBadges) {
     await verifyAppBadge(2);
     await screenshot(prefix + 'discover');
@@ -375,7 +382,8 @@ async function writeGallery() {
     read: '阅读邮件', reply: '回复邮件',
     switch: '切换账号', compose: '写邮件',
     overflow: '长列表', last: '长列表末条', return: '读信后返回原位置', disconnect: '移除邮箱确认' };
-  const states = unreadBadges ? { discover: '两封未读邮件', 'after-read': '阅读后剩余一封' }
+  const states = backgroundAlerts ? { notification: '后台新邮件通知与摘要', mailbox: '点按通知打开邮箱' }
+    : unreadBadges ? { discover: '两封未读邮件', 'after-read': '阅读后剩余一封' }
     : templates ? { banner: '横幅与图片链接', card: '通知卡片与二维码' } : labels;
   const sections = ['light', 'dark'].flatMap(mode => ['1.0', '1.3'].map(scale => {
     const heading = 'Android · ' + (mode === 'light' ? '浅色' : '深色') + ' · 系统字体 ' + scale;
