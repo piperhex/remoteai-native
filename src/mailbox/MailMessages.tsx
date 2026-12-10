@@ -1,9 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
 import { formatMailDate, mailSender } from '../../vendor/shared/mailbox/presentation';
 import type { LocatedMailSummary } from '../../vendor/shared/mailbox/client';
-import { BottomSheet } from '../components/BottomSheet';
 import { getLocale, t } from '../i18n';
 import { MailButton, MailIcon, MailScroll } from './Controls';
 import { MailAvatar } from './MailAvatar';
@@ -25,47 +23,6 @@ export function EmptyMailbox({ add }: { add: () => void }) {
     <Text style={[styles.muted, styles.centerText]}>{t('client.mail.emptyHint')}</Text>
     <View style={styles.emptyAction}><MailButton label={t('client.mail.addAccount')} icon="add" action={add} /></View>
   </View></View></MailScroll>;
-}
-
-function MailFolderHeading({ state, refreshLoading, clearNotice }: {
-  state: MailState; refreshLoading: boolean; clearNotice: () => void;
-}) {
-  const styles = useMailStyles();
-  const [open, setOpen] = useState(false);
-  const title = state.folders.find(folder => folder.id === state.folderId)?.label || t('client.mail.folders');
-  const account = state.accounts.find(item => item.id === state.accountId);
-  const refresh = <MailIcon label={t('client.mail.refresh')} icon="refresh-outline" loading={refreshLoading}
-    disabled={state.busy} action={() => { clearNotice(); void state.refresh(); }} />;
-  if (state.allInboxes) return <View style={styles.headingBar}>
-    <View style={styles.headingMain}>
-      <Text accessibilityRole="header" style={styles.heading}>{t('client.mail.allAccounts')}</Text>
-      <Text style={styles.caption}>{t('client.mail.allInboxesHint')}</Text>
-    </View>{refresh}
-  </View>;
-  return <View style={styles.headingBar}><View style={styles.headingMain}>
-    <Pressable accessibilityRole="button" accessibilityLabel={t('client.mail.folders') + ', ' + title}
-      disabled={!state.folders.length} onPress={() => setOpen(true)}
-      style={({ pressed }) => [styles.headingChoice, pressed && styles.pressed]}>
-      <Text style={styles.heading}>{title}</Text>
-      <Ionicons name="chevron-down" size={17} color={styles.thumb.color} />
-    </Pressable>
-    {!!account && <Text numberOfLines={1} style={styles.caption}>{account.email}</Text>}
-  </View>{refresh}
-    {open && <BottomSheet visible title={t('client.mail.folders')} onClose={() => setOpen(false)} fullWidthContent>
-      <MailScroll label={t('client.mail.folders')}>{state.folders.map(folder => {
-        const selected = folder.id === state.folderId;
-        return <Pressable key={folder.id} accessibilityRole="radio" accessibilityLabel={folder.accessibleLabel}
-          accessibilityState={{ selected }} onPress={() => {
-            setOpen(false); clearNotice(); if (!selected) void state.selectFolder(folder.id);
-          }} style={({ pressed }) => [styles.option, selected && styles.selected, pressed && styles.pressed]}>
-          <Ionicons name="folder-outline" size={19} color={styles.thumb.color} />
-          <Text style={[styles.text, styles.optionMain]}>{folder.label}</Text>
-          {selected && <Ionicons name="checkmark" size={18} color={styles.accent.color} />}
-          {folder.count !== undefined && <Text style={styles.caption}>{folder.count}</Text>}
-        </Pressable>;
-      })}</MailScroll>
-    </BottomSheet>}
-  </View>;
 }
 
 function MessageRow({ item, source, open, disabled }: {
@@ -106,9 +63,13 @@ export function MailList({ state, active, refreshLoading, compose, navigated }: 
   const emptyLabel = state.query ? 'client.mail.noSearchResults'
     : state.allInboxes ? 'client.mail.allInboxesEmpty' : 'client.mail.empty';
   return <>
-    <MailFolderHeading state={state} refreshLoading={refreshLoading} clearNotice={navigated} />
-    {state.features.search && <MailSearch key={state.accountId + '/' + state.folderId}
-      query={state.query} total={state.total} search={state.search} />}
+    <View style={styles.searchOuter}>
+      {state.features.search && <MailSearch key={JSON.stringify([state.accountId, state.folderId])}
+        query={state.query} search={state.search} />}
+      {state.total !== null && <Text style={styles.caption}>{t('client.mail.messageCount', { count: state.total })}</Text>}
+      <MailIcon label={t('client.mail.refresh')} icon="refresh-outline" loading={refreshLoading}
+        disabled={state.busy} action={() => { navigated(); void state.refresh(); }} />
+    </View>
     {partial && <View style={styles.notice}>
       <Ionicons name="alert-circle-outline" size={18} color={styles.thumb.color} />
       <Text accessibilityLiveRegion="polite" style={[styles.muted, styles.optionMain]}>

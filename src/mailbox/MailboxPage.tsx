@@ -13,6 +13,7 @@ import { ConnectMail } from './MailForms';
 import { ReadMail } from './ReadMail';
 import { ComposeMail, type Draft } from './MailLetter';
 import { AccountButton, MailAccounts } from './MailAccounts';
+import { MailFolderChoice } from './MailFolderChoice';
 import { EmptyMailbox, MailList } from './MailMessages';
 import { useMailStyles } from './styles';
 import { createNativeMailCache } from './localCache';
@@ -76,7 +77,11 @@ export function MailboxPage({ session, client, onBack, active = true }: {
     <View style={styles.header} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
       <MailIcon label={t(home ? 'client.discovery.back' : 'client.mail.back')}
         icon="chevron-back" action={back} disabled={connecting && state.changingAccount} />
-      <Text accessibilityRole="header" style={styles.title}>{t(title)}</Text>
+      <Text accessibilityRole="header" numberOfLines={2} style={styles.title}>
+        {home && state.allInboxes ? t('client.mail.allAccounts') : (home && account?.email) || t(title)}
+      </Text>
+      {home && account && !state.allInboxes &&
+        <MailFolderChoice state={state} navigated={() => setSent(false)} />}
       {home && (account || state.allInboxes) && <AccountButton account={account} expanded={accountsOpen}
         open={() => { state.cancelOpen(); setSent(false); setAccountsOpen(value => !value); }} />}
     </View>

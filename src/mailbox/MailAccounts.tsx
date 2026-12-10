@@ -13,9 +13,8 @@ export function AccountButton({ account, open, expanded }: {
   const styles = useMailStyles();
   return <Pressable accessibilityRole="button" accessibilityLabel={t('client.mail.accounts')}
     accessibilityState={{ expanded }}
-    onPress={open} style={({ pressed }) => [styles.accountButton, pressed && styles.pressed]}>
+    onPress={open} style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
     {account ? <MailProviderMark provider={account.provider} /> : <AllAccountsMark />}
-    <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={14} color={styles.thumb.color} />
   </Pressable>;
 }
 

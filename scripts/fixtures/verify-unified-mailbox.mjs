@@ -45,7 +45,7 @@ async function verifyReplies(ui, fixture) {
     await ui.swipe(); await ui.tap(ui.mail('send')); await ui.find(ui.mail('sent'));
     assert.deepEqual(fixture.sent.at(-1), { id: account.id, to: ['lin', 'design'][index] + '@example.test',
       subject: 'Re: ' + item.subject, body, ...(index === 0 ? { inReplyTo: '<meeting@example.test>' } : {}) });
-    await ui.find(ui.mail('allInboxesHint'));
+    await ui.find(ui.mail('allAccounts'));
   }
 }
 
@@ -98,7 +98,7 @@ export async function verifyUnifiedMailbox(ui, fixture) {
   const singleRow = await ui.find(first.subject, contains);
   assert.ok(!singleRow['content-desc'].includes(mailAccounts[0].email));
   await ui.tap(ui.mail('accounts')); await ui.find(ui.mail('allAccounts')); await ui.snap('accounts');
-  await ui.tap(ui.mail('allAccounts')); await ui.find(ui.mail('allInboxesHint'));
+  await ui.tap(ui.mail('allAccounts')); await ui.find(ui.mail('allAccounts'));
   await checkOrder(ui, [first, second, unifiedItems[0][1], unifiedItems[1][1]]);
   assert.ok((await ui.find(second.subject, contains))['content-desc'].includes(mailAccounts[1].email));
   await ui.snap('inbox'); await ui.tap(ui.mail('accounts')); await ui.find(ui.mail('allAccounts'));

@@ -5,7 +5,7 @@ type Props = Omit<BottomNavigationProps, 'onChange'> & {
   onChange: (page: 'chat' | 'accounts' | 'discover' | 'settings') => void;
 };
 
-export const showsBottomNavigation = (page: string) => !['token-summary', 'downloads', 'lounge', 'mailbox'].includes(page);
+export const showsBottomNavigation = (page: string) => !['token-summary', 'downloads', 'lounge'].includes(page);
 
 /** Keep application navigation outside the retained browser surfaces. */
 export function BrowserBottomNavigation({ activePage, onChange, ...props }: Props) {
