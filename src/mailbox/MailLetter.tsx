@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import type { MailAccount, LocatedMailMessage } from '../../vendor/shared/mailbox/client';
-import type { AuthSession } from '../types';
-import { downloadMailAttachment, readMailFiles, type MailFile } from './attachments';
+import type { MailAccount } from '../../vendor/shared/mailbox/client';
+import { readMailFiles, type MailFile } from './attachments';
 import { MailDraftFiles, mailFileError } from './MailDraftFiles';
 import { BottomSheet } from '../components/BottomSheet';
 import { t } from '../i18n';
@@ -18,13 +17,6 @@ import { useMailStyles } from './styles';
 
 export interface Draft {
   accountId: string; chooseSender?: boolean; to: string; subject: string; body: string; html?: string; inReplyTo?: string;
-}
-
-export function ReadMail({ item, source, reply, session }: {
-  item: LocatedMailMessage; source?: string; reply: () => void; session: AuthSession;
-}) {
-  return <MailRichContent key={item.key} reader={{ item, source, reply,
-    download: file => downloadMailAttachment(session, item, file) }} />;
 }
 
 function SenderAccount({ account, change }: { account: MailAccount; change?: () => void }) {

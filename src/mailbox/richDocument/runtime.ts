@@ -1,5 +1,5 @@
 import { MAIL_FORMAT_COMMANDS, sanitizeMailHtml } from '../../../vendor/shared/mailbox/richText';
-import { displayPlainMailBody } from '../../../vendor/shared/mailbox/plainText';
+import { renderMailBody } from '../../../vendor/shared/mailbox/messageBody';
 import { renderFiles, type ReaderFiles } from './attachments';
 
 type Format = typeof MAIL_FORMAT_COMMANDS[number];
@@ -45,11 +45,7 @@ function renderReader(mail: ReaderInput) {
   for (const value of [mail.address, mail.date, mail.source]) if (value) meta.append(node('div', 'muted', value));
   sender.append(initial, meta);
   const article = node('article', 'prose');
-  article.innerHTML = sanitizeMailHtml(mail.html);
-  if (!article.textContent?.trim()) {
-    article.textContent = displayPlainMailBody(mail.text);
-    article.style.whiteSpace = 'pre-wrap';
-  }
+  article.innerHTML = renderMailBody(mail.text, mail.html);
   article.addEventListener('click', event => {
     const anchor = event.target instanceof Element && event.target.closest('a[href]');
     if (!anchor) return;

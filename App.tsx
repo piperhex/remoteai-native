@@ -681,6 +681,8 @@ function AppContent() {
   }, []);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [activePage, setActivePage] = useState<AppPage>(DEFAULT_APP_PAGE);
+  const [browserFromMail, setBrowserFromMail] = useState(false);
+  useEffect(() => { if (activePage !== 'browser') setBrowserFromMail(false); }, [activePage]);
   const [desktopDeviceId, setDesktopDeviceId] = useState<string>();
   useEffect(() => { setDesktopDeviceId(undefined); }, [activePage, session?.baseUrl, session?.email]);
   const [downloadsBack, setDownloadsBack] = useState<'discover' | 'browser'>('discover');
@@ -1200,8 +1202,11 @@ function AppContent() {
   useAppBadge(initializing ? undefined : unreadBadge.count);
   const directSsh = useDirectSsh(session);
   const handleBrowserActiveChange = useCallback((active: boolean) => {
-    setActivePage(page => active ? 'browser' : page === 'browser' ? 'discover' : page);
-  }, []);
+    if (active) {
+      if (activePage === 'mailbox') setBrowserFromMail(true);
+      setActivePage('browser');
+    } else if (activePage === 'browser') setActivePage(browserFromMail ? 'mailbox' : 'discover');
+  }, [activePage, browserFromMail]);
   const showBottomNavigation = showsBottomNavigation(activePage);
   if (initializing) return <View style={styles.boot}><ThemeStatusBar /><ActivityIndicator size="large" color={color(COLORS.green, 'accent')} /><Text style={styles.bootText}>Remote AI</Text></View>;
   if (!session) return <View style={styles.app}>
@@ -1212,7 +1217,7 @@ function AppContent() {
     <NativeBrowserProvider baseUrl={session.baseUrl} session={session} scope={JSON.stringify([session.baseUrl, session.email])}
       channel={lounge.controller.bookmarks} devices={devices}
       onReferenced={() => setActivePage('chat')}
-      active={activePage === 'browser'} onActiveChange={handleBrowserActiveChange}
+      active={activePage === 'browser'} onActiveChange={handleBrowserActiveChange} returnAtStart={browserFromMail}
       openDownloads={() => { setDownloadsBack('browser'); setActivePage('downloads'); }}
       footer={<BrowserBottomNavigation activePage={activePage} owner={downloadOwner(session)}
         loungeUnread={lounge.state.unread} onChange={setActivePage} />}>
@@ -1262,8 +1267,9 @@ function AppContent() {
       setActivePage(downloadsBack); setDownloadsBack('discover');
     }} />}
     {activePage === 'ssh' && directSsh && <SshPage client={directSsh} onBack={() => setActivePage('discover')} />}
-    {activePage === 'mailbox' && <MailboxPage key={JSON.stringify([session.baseUrl, session.profile?.id, session.email])}
-      session={session} onBack={() => setActivePage('discover')} />}
+    {(activePage === 'mailbox' || (activePage === 'browser' && browserFromMail)) &&
+      <MailboxPage key={JSON.stringify([session.baseUrl, session.profile?.id, session.email])}
+        active={activePage === 'mailbox'} session={session} onBack={() => setActivePage('discover')} />}
     {isDiscoveryPage(activePage)
       && !['files', 'downloads', 'token-summary', 'lounge', 'mailbox', 'port-mappings', 'totp', 'devices', 'ssh', 'browser']
         .includes(activePage)

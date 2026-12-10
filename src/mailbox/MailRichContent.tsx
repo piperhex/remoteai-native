@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { WebView } from 'react-native-webview';
 import type { MailMessage } from '../../vendor/shared/mailbox/client';
 import { formatMailAttachmentSize, MAIL_ATTACHMENT_LIMITS, type MailAttachment } from '../../vendor/shared/mailbox/attachments';
 import { formatMailDate, mailSender, mailTones } from '../../vendor/shared/mailbox/presentation';
-import { mailFormatLabels } from '../../vendor/shared/mailbox/richText';
+import { allowedMailLink, mailFormatLabels } from '../../vendor/shared/mailbox/richText';
 import { getLocale, t } from '../i18n';
 import { useThemeColor, useThemeMode } from '../theme/store';
 import { richMailDocument } from './richDocument/document.generated';
@@ -12,7 +12,8 @@ import type { RichDocumentInput } from './richDocument/runtime';
 
 const source = { html: richMailDocument, baseUrl: 'about:blank' };
 type Editor = { body: string; html?: string; disabled: boolean; change: (body: string, html: string) => void };
-type Reader = { item: MailMessage; source?: string; reply: () => void; download: (file: MailAttachment) => Promise<void> };
+type Reader = { item: MailMessage; source?: string; reply: () => void; openLink: (url: string) => void;
+  download: (file: MailAttachment) => Promise<void> };
 const MAX_EDITOR_HEIGHT = 640;
 
 function readerOptions({ item, source }: Reader, theme: 'light' | 'dark'): RichDocumentInput['reader'] {
@@ -35,15 +36,6 @@ function editorOptions(editor: Editor): RichDocumentInput['editor'] {
     formats: { bold: t(mailFormatLabels.bold), italic: t(mailFormatLabels.italic),
       underline: t(mailFormatLabels.underline), insertUnorderedList: t(mailFormatLabels.insertUnorderedList),
       insertOrderedList: t(mailFormatLabels.insertOrderedList) } };
-}
-
-function followLink(value: string) {
-  try {
-    const url = new URL(value);
-    if (['http:', 'https:', 'mailto:'].includes(url.protocol) && !url.username && !url.password) {
-      void Linking.openURL(url.href).catch(() => undefined);
-    }
-  } catch { /* Invalid or incomplete addresses are inert. */ }
 }
 
 export function MailRichContent({ editor, reader }: { editor?: Editor; reader?: Reader }) {
@@ -73,7 +65,10 @@ export function MailRichContent({ editor, reader }: { editor?: Editor; reader?: 
         void reader.download(file).then(() => finish(true), () => finish(false));
       }
     }
-    if (reader && message.type === 'link' && typeof message.href === 'string') followLink(message.href);
+    if (reader && message.type === 'link' && typeof message.href === 'string') {
+      const href = allowedMailLink(message.href);
+      if (href) reader.openLink(href);
+    }
     if (editor && message.type === 'height' && typeof message.height === 'number' && Number.isFinite(message.height)) {
       setHeight(Math.min(MAX_EDITOR_HEIGHT, Math.max(160, Math.ceil(message.height))));
     }

@@ -9,7 +9,8 @@ import { t, useLanguage } from '../i18n';
 import type { AuthSession } from '../types';
 import { MailButton, MailIcon } from './Controls';
 import { ConnectMail } from './MailForms';
-import { ComposeMail, ReadMail, type Draft } from './MailLetter';
+import { ReadMail } from './ReadMail';
+import { ComposeMail, type Draft } from './MailLetter';
 import { AccountButton, MailAccounts } from './MailAccounts';
 import { EmptyMailbox, MailList } from './MailMessages';
 import { useMailStyles } from './styles';
@@ -18,7 +19,9 @@ import { createNativeMailCache } from './localCache';
 
 const openProvider = (url: string) => Linking.openURL(url);
 
-export function MailboxPage({ session, onBack }: { session: AuthSession; onBack: () => void }) {
+export function MailboxPage({ session, onBack, active = true }: {
+  session: AuthSession; onBack: () => void; active?: boolean;
+}) {
   useLanguage();
   const styles = useMailStyles();
   const client = useMemo(() => createNativeMailbox(session), [session]);
@@ -43,6 +46,7 @@ export function MailboxPage({ session, onBack }: { session: AuthSession; onBack:
     else state.closeMessage();
   };
   useEffect(() => {
+    if (!active) return;
     const listener = BackHandler.addEventListener('hardwareBackPress', () => { back(); return true; });
     return () => listener.remove();
   });

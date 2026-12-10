@@ -2,12 +2,17 @@ import assert from 'node:assert/strict';
 import { mailAccounts } from './unified-mailbox.mjs';
 
 export const reviewSubject = '季度设计评审';
+export const skyMap = 'https://example.test/charts?site=east&session=evening&view=wide';
+export const skyBulletin = ['## 今晚的观星安排', '', '请在 **东侧平台** 集合，随身带好以下物品。', '',
+  '- 手电筒', '- 记录本', '', '> 遇到阴天，活动改在展厅举行。', '', '观测星图', '<' + skyMap + '>'].join('\n');
 const rich = '<h2>评审纪要</h2><p>本周五讨论<strong>设计方案</strong>和<em>交付时间</em>。</p>'
-  + '<ul><li>确认首页布局</li><li>同步设计规范</li></ul><p><a href="https://example.test/review">查看评审资料</a></p>';
+  + '<ul><li>确认首页布局</li><li>同步设计规范</li></ul><p><a href="https://example.test/review">查看评审资料</a></p>'
+  + '<p><a href="mailto:team+design@example.test?subject=Design%20review&amp;body=Draft%20notes">联系设计组</a></p>';
 const perAccount = 28;
 const size = 9;
-export function richFixture(attachments) {
-  const state = { requests: [], sent: [], links: [], detailRequests: 0, hold: null, offline: false };
+export function richFixture(attachments, linkOrigin = 'https://example.test') {
+  const chart = skyMap.replace('https://example.test', linkOrigin);
+  const state = { requests: [], sent: [], links: [], visits: [], chart, detailRequests: 0, hold: null, offline: false };
   const rows = mailAccounts.map((_, source) => Array.from({ length: perAccount }, (_, i) => ({
     id: '1.' + (i + 1), from: '林海 <lin@example.test>', unread: i % 4 === 0,
     date: new Date(Date.UTC(2026, 11, 9, 2, 5) - (2 * i + source) * 3_600_000).toISOString(),
@@ -25,7 +30,10 @@ export function richFixture(attachments) {
     if (uid) {
       const item = rows[index].find(item => item.id === uid);
       assert.ok(item);
-      return { ...item, html: rich, body: '评审纪要，确认首页布局。', replyTo: 'lin@example.test',
+      if (!attachments && index === 0 && uid === '1.2') {
+        return { ...item, body: skyBulletin.replace(skyMap, chart), unread: false, replyTo: 'sky@example.test' };
+      }
+      return { ...item, html: rich.replace('https://example.test', linkOrigin), body: '评审纪要，确认首页布局。', replyTo: 'lin@example.test',
         internetMessageId: '<review@example.test>', unread: false,
         ...(attachments && { attachments }) };
     }

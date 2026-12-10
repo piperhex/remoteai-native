@@ -47,14 +47,14 @@ import { isPageDownloadUrl, PAGE_DOWNLOAD_SCRIPT } from '../../browser/pageDownl
 const COMPACT_TOOLBAR_WIDTH = 272;
 
 export function MappingPreview({ port, trustScope, initialUrl = '', resource, request, onRequestHandled,
-  visible = true, onNavigate, close, devices = [], incognito = false, newIncognitoTab, exitIncognito, openChildTab,
+  visible = true, onNavigate, close, returnAtStart, devices = [], incognito = false, newIncognitoTab, exitIncognito, openChildTab,
   tabCount = 1, newTab = () => {}, manageTabs = () => {}, onPreview, desktop = false, onDesktopChange = () => {},
   fullscreen = false, onFullscreenChange = () => {}, suspended = false, inspector, onInspectorObscuredChange,
   onDownload, pageDownloads, openDownloads, onReferenced, annotationRequest, referenceRequest }: {
   incognito?: boolean; exitIncognito?: () => void; newIncognitoTab?: () => void; openChildTab?: (url: string) => void;
   port?: number; trustScope?: string; initialUrl?: string; request?: { url: string }; visible?: boolean;
   resource?: NativeBrowserResource; onRequestHandled?: (request: { url: string }) => void;
-  onNavigate?: (url: string, title: string) => void; close: () => void;
+  onNavigate?: (url: string, title: string) => void; close: () => void; returnAtStart?: boolean;
   devices?: readonly BrowserDevice[];
   tabCount?: number; newTab?: () => void; manageTabs?: () => void; onPreview?: (uri: string) => void;
   desktop?: boolean; onDesktopChange?: (desktop: boolean) => void;
@@ -122,6 +122,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
     else if (settingsOpen) setSettingsOpen(false);
     else if (inspector?.open) inspector.close();
     else if (fullscreen) onFullscreenChange(false);
+    else if (direction === 'back' && returnAtStart && browser.atStart) close();
     else if (browser.history[direction]) browser.navigate(direction === 'back' ? 'goBack' : 'goForward');
     else if (direction === 'back') close();
   };

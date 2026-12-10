@@ -43,14 +43,19 @@ it('renders mail structure, exposes the reply action and preserves sender-provid
   expect(postMessage).toHaveBeenCalledWith(JSON.stringify({ type: 'reply' }));
 });
 
-it('renders plain mail with template padding as literal, selectable text in the reader', () => {
+it('renders plain mail as Markdown, keeping template paragraphs and literal HTML', () => {
   window.displayMail({ ...base, reader: {
     title: 'Update', sender: 'Planner', address: '', initial: 'P', source: '', date: '', avatar: ['', ''],
-    html: '', text: 'Hello,\n        \n\n    \n\n\n            <b>News</b>', truncated: '', reply: 'Reply',
+    html: '', text: 'Hello,\n        \n\n    \n\n\n            **News** <b>today</b>\n\n<https://example.test/sky>',
+    truncated: '', reply: 'Reply',
   } });
   const article = document.querySelector('article')!;
-  expect(article.textContent).toBe('Hello,\n\n<b>News</b>');
-  expect(article.childElementCount).toBe(0);
+  expect(Array.from(article.querySelectorAll('p'), p => p.textContent)).toEqual([
+    'Hello,', 'News <b>today</b>', 'https://example.test/sky',
+  ]);
+  expect(article.querySelector('strong')?.textContent).toBe('News');
+  expect(article.querySelector('a')?.href).toBe('https://example.test/sky');
+  expect(article.querySelector('b')).toBeNull();
 });
 
 it('preserves nested layout tables, links and lists in an HTML bulletin', () => {

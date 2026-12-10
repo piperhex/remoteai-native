@@ -10,7 +10,7 @@ const safeElements = new Set(('a b blockquote br caption code del div em h1 h2 h
 const ignoredElements = new Set(('applet audio base button canvas embed form head iframe input link math noscript ' +
   'object script select style svg template textarea title video').split(' '));
 
-function allowedLink(href: string) {
+export function allowedMailLink(href: string) {
   try {
     const url = new URL(href);
     if (['https:', 'http:', 'mailto:'].includes(url.protocol) && !url.username && !url.password) return url.href;
@@ -20,7 +20,7 @@ function allowedLink(href: string) {
 
 function copyAttributes(source: Element, target: HTMLElement) {
   if (target.tagName === 'A') {
-    const href = allowedLink(source.getAttribute('href') ?? '');
+    const href = allowedMailLink(source.getAttribute('href') ?? '');
     if (href) {
       target.setAttribute('href', href);
       target.setAttribute('target', '_blank');
@@ -73,10 +73,14 @@ function appendCleanNode(node: Node, parent: HTMLElement, depth: number) {
 }
 
 // Template contents stay inert, including image fetches. Only freshly constructed, allowlisted nodes leave here.
-export function sanitizeMailHtml(value: string): string {
+export function sanitizeMailContent(value: string): HTMLDivElement {
   const input = document.createElement('template');
   input.innerHTML = value;
   const output = document.createElement('div');
   for (const child of Array.from(input.content.childNodes)) appendCleanNode(child, output, 0);
-  return output.innerHTML;
+  return output;
+}
+
+export function sanitizeMailHtml(value: string): string {
+  return sanitizeMailContent(value).innerHTML;
 }

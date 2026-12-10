@@ -118,6 +118,7 @@ export function useMappingBrowser(initialUrl: string, resource?: NativeBrowserRe
     title: homeVisible ? '' : resourceVisible ? resource!.title : title,
     history: homeVisible ? { back: homeReturn === 'goBack', forward: homeReturn === 'goForward' }
       : { back: true, forward: !resourceVisible ? history.forward : Boolean(currentUrl) },
+    atStart: !homeVisible && (resourceVisible || (!resource && !history.back)),
     home, homeVisible, resourceVisible, resourceGeneration, error, activity,
     navigate, submit, visit, retry: (uri: string) => { setError(''); setSource({ uri }); },
     onNavigationStateChange, openExternal, resetPage };

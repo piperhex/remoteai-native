@@ -37,6 +37,7 @@ interface BrowserProviderProps {
   children: ReactNode; devices?: readonly BrowserDevice[];
   footer?: ReactNode; active?: boolean; onActiveChange?: (active: boolean) => void;
   onReferenced?: () => void;
+  returnAtStart?: boolean;
   openDownloads?: () => void;
 }
 
@@ -47,7 +48,7 @@ export function NativeBrowserProvider(props: BrowserProviderProps) {
 }
 
 function BrowserProviderContents({ scope, channel, children, devices = [], footer, active, onActiveChange,
-  openDownloads, onReferenced }: BrowserProviderProps) {
+  openDownloads, onReferenced, returnAtStart }: BrowserProviderProps) {
   const browser = useNativeBrowserTabs(scope);
   const [requestedVisible, setVisible] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -137,7 +138,7 @@ function BrowserProviderContents({ scope, channel, children, devices = [], foote
                   collapsable={false} pointerEvents={active ? 'auto' : 'none'} accessibilityElementsHidden={!active}
                   importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}>
                   <MappingPreview trustScope={scope} suspended={suspended} initialUrl={tab.url} resource={tab.resource}
-                    request={tab.request} onRequestHandled={request => browser.consumeRequest(tab.id, request)}
+                    returnAtStart={returnAtStart} request={tab.request} onRequestHandled={request => browser.consumeRequest(tab.id, request)}
                     onReferenced={() => { close(); onReferenced?.(); }} visible={active} devices={devices}
                     referenceRequest={active ? reference.request : undefined}
                     annotationRequest={active ? annotation.request : undefined}

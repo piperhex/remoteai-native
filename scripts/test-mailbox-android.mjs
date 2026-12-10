@@ -118,6 +118,14 @@ function mailboxRoute(request, pathname, body, url) {
 
 const server = createServer(async (request, response) => {
   const url = new URL(request.url, 'http://127.0.0.1');
+  if (rich && ['/charts', '/review'].includes(url.pathname)) {
+    richData.visits.push(request.url);
+    const title = url.pathname === '/charts' ? 'Observatory chart' : 'Design review notes';
+    response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    response.end('<!doctype html><meta name="viewport" content="width=device-width"><title>' + title
+      + '</title><main><h1>' + title + '</h1></main>');
+    return;
+  }
   const routes = { '/fixture/config': { theme, recordMailLinks: connections || rich, keepMailboxCache, recordMailFiles: attachments },
     '/devices': { devices: [] }, '/devices/providers': { providers: [] },
     '/sync/accounts/summary': { accounts: [] }, '/sync/ssh-profiles': [], '/auth/me': { id: 'discovery',
@@ -230,7 +238,7 @@ async function verify(scale) {
   messages = sample;
   if (unified) unifiedData = unifiedFixture();
   if (connections) connectionData = connectionFixture();
-  if (rich) richData = richFixture(attachments ? mailFiles : undefined);
+  if (rich) richData = richFixture(attachments ? mailFiles : undefined, 'http://127.0.0.1:' + port);
   keepMailboxCache = false;
   await adb('shell', 'settings', 'put', 'system', 'font_scale', scale);
   await adb('shell', 'am', 'force-stop', app);
