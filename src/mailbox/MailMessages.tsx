@@ -41,7 +41,7 @@ function MailFolderHeading({ state, clearNotice }: { state: MailState; clearNoti
   </View>;
   return <View style={styles.headingBar}><View style={styles.headingMain}>
     <Pressable accessibilityRole="button" accessibilityLabel={t('client.mail.folders') + ', ' + title}
-      disabled={state.busy || !state.folders.length} onPress={() => setOpen(true)}
+      disabled={!state.folders.length} onPress={() => setOpen(true)}
       style={({ pressed }) => [styles.headingChoice, pressed && styles.pressed]}>
       <Text style={styles.heading}>{title}</Text>
       <Ionicons name="chevron-down" size={17} color={styles.thumb.color} />
@@ -125,7 +125,7 @@ export function MailList({ state, active, compose, navigated }: {
         footer={<View style={styles.listEnd}>{!!state.next && !!state.error &&
           <MailButton label={t('client.mail.more')} quiet action={state.more} disabled={state.busy} />}</View>} />
       <MailButton label={t('client.mail.compose')} icon="pencil-outline" style={styles.floating}
-        action={compose} disabled={state.busy} />
+        action={compose} />
     </View>
   </>;
 }

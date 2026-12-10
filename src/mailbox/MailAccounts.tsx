@@ -9,7 +9,7 @@ import type { MailState } from './MailForms';
 import { useMailStyles } from './styles';
 
 export function AccountButton({ account, open, disabled }: {
-  account?: MailAccount; open: () => void; disabled: boolean;
+  account?: MailAccount; open: () => void; disabled?: boolean;
 }) {
   const styles = useMailStyles();
   return <Pressable accessibilityRole="button" accessibilityLabel={t('client.mail.accounts')} disabled={disabled}

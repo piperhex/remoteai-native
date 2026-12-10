@@ -96,10 +96,10 @@ function OAuthConfirmation({ state, code, setCode }: {
   const [failed, setFailed] = useState(false);
   return <View style={styles.group}>
     <MailField label={t('client.mail.confirmationCode')} value={code} onChangeText={setCode}
-      autoCorrect={false} autoComplete="one-time-code" editable={!state.busy} />
+      autoCorrect={false} autoComplete="one-time-code" editable={!state.changingAccount} />
     <Text style={styles.muted}>{t('client.mail.awaitingAuthorization')}</Text>
     <MailButton quiet label={t('client.mail.continueConnection')} icon="open-outline"
-      disabled={state.busy} action={() => {
+      disabled={state.changingAccount} action={() => {
         setFailed(false); void state.openConnectionUrl(state.authorizationUrl).catch(() => setFailed(true));
       }} />
     {failed && <Text accessibilityRole="alert" style={[styles.muted, styles.dangerText]}>
@@ -119,7 +119,7 @@ function LoginFields({ state, provider, method, email, servers, changeServers, d
   const ready = !!email.trim() && ((oauth && !state.oauthPending) || passwordReady)
     && (!manual || isValidMailServers(servers));
   const submit = async () => {
-    if (!ready || state.busy) return;
+    if (!ready || state.changingAccount) return;
     const options = manual ? { method, servers } : { method };
     const connected = state.oauthPending ? await state.finishOAuth(code.trim())
       : await state.connect(provider, email, code, options);
@@ -129,14 +129,14 @@ function LoginFields({ state, provider, method, email, servers, changeServers, d
     : oauth ? 'client.mail.continueConnection' : 'client.mail.connect';
   return <>
     {state.oauthPending && <OAuthConfirmation state={state} code={code} setCode={setCode} />}
-    {manual && <MailServerFields settings={servers} change={changeServers} disabled={state.busy} />}
-    {!oauth && <PasswordField provider={provider} value={code} change={setCode} disabled={state.busy}
+    {manual && <MailServerFields settings={servers} change={changeServers} disabled={state.changingAccount} />}
+    {!oauth && <PasswordField provider={provider} value={code} change={setCode} disabled={state.changingAccount}
       openUrl={state.openConnectionUrl} />}
     <View style={styles.softBox}><Ionicons name="lock-closed-outline" size={18} color={styles.thumb.color} />
       <Text style={styles.caption}>{t('client.mail.credentialPrivacy')}</Text></View>
     <MailButton style={styles.stretch} label={t(action)}
       icon={oauth && !state.oauthPending ? 'open-outline' : 'link-outline'} action={() => void submit()}
-      disabled={state.busy || !ready} />
+      disabled={state.changingAccount || !ready} />
   </>;
 }
 
@@ -149,7 +149,7 @@ export function ConnectMail({ state, done }: { state: MailState; done: () => voi
   const provider = choice && state.providers.includes(choice) ? choice : state.providers[0];
   const methods = provider ? state.providerMethods[provider] ?? [] : [];
   const method = chosenMethod && methods.includes(chosenMethod) ? chosenMethod : methods[0];
-  const locked = state.busy || state.oauthPending;
+  const locked = state.changingAccount || state.oauthPending;
   return <MailScroll label={t('client.mail.addAccount')}><View style={styles.section}>
     <ProviderChoices providers={state.providers} value={provider} disabled={locked}
       change={id => { if (id !== provider) { choose(id); chooseMethod(undefined); state.clearError(); } }} />

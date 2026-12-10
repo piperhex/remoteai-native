@@ -42,7 +42,8 @@ function initialState() {
     accounts: [] as MailAccount[], accountId: '', allInboxes: false, providers: [] as MailProvider[],
     providerMethods: {} as MailProviderMethods, ...emptyView(),
     query: '', features: { search: false, richText: false } as MailFeatures,
-    busy: false, error: '' as '' | ReturnType<typeof mailError>, oauthPending: false, authorizationUrl: '',
+    busy: false, changingAccount: false, sending: false, openingKey: '',
+    error: '' as '' | ReturnType<typeof mailError>, oauthPending: false, authorizationUrl: '',
   };
 }
 
@@ -52,7 +53,7 @@ export class MailboxStore {
   private readerVersion = 0;
   private opening?: { key: string; epoch: number; promise: Promise<boolean> };
   private upgrading = new Map<string, number>();
-  private mutating = false;
+  private session = 0;
   private catalogLoaded = false;
   private folderCursors = new Set<string>();
   private head?: MailPageAnchor;
@@ -73,25 +74,30 @@ export class MailboxStore {
     this.state = { ...this.state, ...patch };
     this.listeners.forEach(listener => listener());
   }
-  private async run(work: (epoch: number) => Promise<boolean>, operation: 'read' | 'select' | 'mutation' = 'read') {
-    if (this.state.busy && (this.mutating || operation !== 'select')) return false;
-    const epoch = ++this.epoch;
-    this.mutating = operation === 'mutation';
+  private async run(work: (epoch: number) => Promise<boolean>, operation: 'read' | 'select' = 'read') {
+    if (this.state.busy && operation === 'read') return false;
+    const epoch = operation === 'read' ? this.epoch : ++this.epoch;
+    if (operation === 'select' && this.opening) this.cancelOpen();
     this.update({ busy: true, error: '' });
     try { return await work(epoch) && epoch === this.epoch; }
     catch (error) { if (epoch === this.epoch) this.update({ error: mailError(error) }); return false; }
     finally {
-      if (epoch === this.epoch) {
-        this.mutating = false;
-        this.update({ busy: false });
-      }
+      if (epoch === this.epoch) this.update({ busy: false });
     }
+  }
+  private async mutate(kind: 'sending' | 'changingAccount', work: (session: number) => Promise<boolean>) {
+    if (this.state[kind]) return false;
+    const session = this.session;
+    this.update({ [kind]: true, error: '' });
+    try { return await work(session) && session === this.session; }
+    catch (error) { if (session === this.session) this.update({ error: mailError(error) }); return false; }
+    finally { if (session === this.session) this.update({ [kind]: false }); }
   }
   dispose = () => {
     ++this.epoch;
     ++this.readerVersion;
     this.combined = null;
-    this.mutating = false;
+    ++this.session;
     this.catalogLoaded = false;
     this.hydrated = false;
     this.authorizationId = '';
@@ -215,6 +221,15 @@ export class MailboxStore {
     await this.reloadAccounts(epoch);
     return true;
   });
+  refreshMessages = () => this.run(async epoch => {
+    const { accounts, allInboxes, accountId, folderId } = this.state;
+    if (allInboxes) await this.selectCombined(epoch, accounts);
+    else if (folderId) {
+      this.update({ showingCached: !!this.cache.view(this.state) });
+      await this.listMessages(epoch, accountId, folderId);
+    } else await this.reloadAccounts(epoch);
+    return true;
+  }, 'select');
   selectAllInboxes = async () => {
     if (this.state.accounts.length < 2) return false;
     return this.run(async epoch => {
@@ -267,25 +282,24 @@ export class MailboxStore {
     if (epoch === this.epoch) await this.loadCombined(epoch);
     return true;
   });
-  canOpenMessage = (row: LocatedMailSummary) => !this.state.busy ||
-    (!this.mutating && (this.state.showingCached || this.cache.hasDetail(row.key)));
+  canOpenMessage = (row: LocatedMailSummary) => row.key !== this.state.openingKey;
   openMessage = async (item: LocatedMailSummary | string) => {
     const { accountId, folderId } = this.state;
     if (typeof item === 'string' && (!accountId || !folderId)) return false;
     const row = typeof item === 'string' ? this.state.messages.find(entry => entry.id === item)
       : this.state.messages.find(entry => entry.key === item.key);
-    if (!row || !this.canOpenMessage(row)) return false;
+    if (!row) return false;
     if (this.opening?.key === row.key && this.opening.epoch === this.epoch) return this.opening.promise;
+    this.update({ openingKey: row.key, error: this.state.showingCached ? this.state.error : '' });
     const promise = this.readRow(row);
     const opening = { key: row.key, epoch: this.epoch, promise };
     this.opening = opening;
     try { return await promise; }
-    finally { if (this.opening === opening) this.opening = undefined; }
+    finally { if (this.opening === opening) { this.opening = undefined; this.update({ openingKey: '' }); } }
   };
   private async readRow(row: LocatedMailSummary) {
     const version = ++this.readerVersion;
     const selection = this.epoch;
-    const background = this.state.showingCached && this.state.busy;
     if (this.cache.hasDetail(row.key) || this.cache.canReadDetails()) {
       const cached = await this.cache.detail(row.key);
       if (version !== this.readerVersion || selection !== this.epoch ||
@@ -306,13 +320,15 @@ export class MailboxStore {
       this.cache.saveDetail(message);
       this.combined?.setUnread(message, message.unread);
       const reading = version === this.readerVersion;
-      this.update({ message: reading ? message : null, messages: this.state.messages.map(entry =>
+      this.update({ message: reading ? message : this.state.message, messages: this.state.messages.map(entry =>
         entry.key === message.key ? { ...entry, unread: message.unread } : entry) });
       return reading;
     };
-    if (!background) return this.run(fetch);
     try { return await fetch(selection); }
-    catch (error) { if (selection === this.epoch) this.update({ error: mailError(error) }); return false; }
+    catch (error) {
+      if (selection === this.epoch && version === this.readerVersion) this.update({ error: mailError(error) });
+      return false;
+    }
   }
   private refreshUnreadAfterRead(row: LocatedMailSummary, unread: boolean) {
     if (row.unread && !unread && row.folderId.toUpperCase() === INBOX_FOLDER) this.client.inboxUnread.invalidate();
@@ -333,22 +349,25 @@ export class MailboxStore {
     } catch { /* Keep the previous offline copy available until its metadata can be refreshed. */ }
     finally { if (this.upgrading.get(row.key) === epoch) this.upgrading.delete(row.key); }
   }
-  closeMessage = () => { this.readerVersion++; this.update({ message: null }); };
+  cancelOpen = () => {
+    this.readerVersion++;
+    this.opening = undefined;
+    this.update({ openingKey: '' });
+  };
+  closeMessage = () => { this.cancelOpen(); this.update({ message: null }); };
   cancelOAuth = () => {
     this.authorizationId = '';
     this.update({ oauthPending: false, authorizationUrl: '' });
   };
-  private async accountChanged(epoch: number, id?: string) {
+  private async accountChanged(id?: string) {
     this.client.inboxUnread.invalidate();
-    if (epoch !== this.epoch) return false;
-    // Linking/removal has already succeeded. A failed inbox refresh must not cause a repeated mutation.
-    try { await this.reloadAccounts(epoch, id); }
-    catch (error) { if (epoch === this.epoch) this.update({ error: mailError(error) }); }
+    // The write succeeded even if navigation supersedes its list reload.
+    await this.run(async epoch => { await this.reloadAccounts(epoch, id); return true; }, 'select');
     return true;
   }
-  private async startOAuth(epoch: number, provider: MailProvider, email: string) {
+  private async startOAuth(session: number, provider: MailProvider, email: string) {
     const grant = await this.client.start(provider, email.trim());
-    if (epoch !== this.epoch) return false;
+    if (session !== this.session) return false;
     const authorizationUrl = authorizedProviderUrl(provider, grant.url);
     this.authorizationId = grant.id;
     this.update({ oauthPending: true, authorizationUrl });
@@ -357,12 +376,12 @@ export class MailboxStore {
   }
   connect = (
     provider: MailProvider, email: string, code: string, options?: MailAuthMethod | MailConnectionOptions,
-  ) => this.run(async epoch => {
+  ) => this.mutate('changingAccount', async session => {
     const { method, servers } = typeof options === 'string' ? { method: options, servers: undefined } : options ?? {};
     const available = this.state.providerMethods[provider];
     const selected = method ?? available?.[0] ?? legacyMailMethod(provider);
     if ((method || this.catalogLoaded) && !available?.includes(selected)) throw new Error('client.mail.unavailable');
-    if (selected === 'oauth') return this.startOAuth(epoch, provider, email);
+    if (selected === 'oauth') return this.startOAuth(session, provider, email);
     if (!code.trim()) throw new Error('client.mail.invalid');
     if (provider === 'gmail' && !isValidGmailAppPassword(code)) throw new Error('client.mail.invalid');
     let credential = code.trim();
@@ -371,37 +390,43 @@ export class MailboxStore {
     if (provider === 'other' && (!servers || !isValidMailServers(servers))) throw new Error('client.mail.invalid');
     const settings = servers && { ...servers, imapHost: servers.imapHost.trim(), smtpHost: servers.smtpHost.trim() };
     const account = await this.client.connect(provider, email.trim(), credential, { method: selected, servers: settings });
-    if (epoch === this.epoch && this.state.accounts.some(item => item.id === account.id)) this.cache.rebind(account.id);
-    return this.accountChanged(epoch, account.id);
-  }, 'mutation');
-  finishOAuth = (code: string) => this.run(async epoch => {
+    return this.linked(session, account);
+  });
+  private linked(session: number, account: MailAccount) {
+    if (session !== this.session) return false;
+    if (this.state.accounts.some(item => item.id === account.id)) this.cache.rebind(account.id);
+    this.update({ accounts: [...this.state.accounts.filter(item => item.id !== account.id), account] });
+    return this.accountChanged(account.id);
+  }
+  finishOAuth = (code: string) => this.mutate('changingAccount', async session => {
     if (!this.authorizationId) return false;
     const account = await this.client.finish(this.authorizationId, code.trim());
-    if (epoch !== this.epoch) return false;
-    if (this.state.accounts.some(item => item.id === account.id)) this.cache.rebind(account.id);
+    if (session !== this.session) return false;
     this.cancelOAuth();
-    return this.accountChanged(epoch, account.id);
-  }, 'mutation');
-  disconnect = (id = this.state.accountId) => this.run(async epoch => {
+    return this.linked(session, account);
+  });
+  disconnect = (id = this.state.accountId) => this.mutate('changingAccount', async session => {
     if (!this.state.accounts.some(account => account.id === id)) return false;
     await this.client.remove(id);
-    if (epoch !== this.epoch) return false;
+    if (session !== this.session) return false;
     this.cache.remove(id, Date.now());
-    this.combined = null;
     const accounts = this.state.accounts.filter(account => account.id !== id);
-    const accountId = id === this.state.accountId ? '' : this.state.accountId;
-    this.update({ accounts, accountId, allInboxes: this.state.allInboxes && accounts.length > 1, ...emptyView() });
-    return this.accountChanged(epoch);
-  }, 'mutation');
-  sendFrom = (accountId: string, draft: MailDraft) => this.run(async () => {
-    if (!this.state.accounts.some(account => account.id === accountId)) throw new Error('client.mail.notFound');
+    if (id === this.state.accountId || this.state.allInboxes) {
+      this.combined = null;
+      this.update({ ...emptyView(), accountId: '', allInboxes: this.state.allInboxes && accounts.length > 1 });
+    }
+    this.update({ accounts });
+    return this.accountChanged();
+  });
+  sendFrom = (accountId: string, draft: MailDraft) => this.mutate('sending', async () => {
+    if (!this.state.accounts.some(account => account.id === accountId)) throw Error('client.mail.notFound');
     if (draft.attachments?.length) {
       if (!this.state.features.attachments) throw Error('client.mail.unavailable');
       if (!validDraftAttachments(draft.attachments)) throw Error('client.mail.attachmentTooLarge');
     }
     await this.client.send(accountId, { ...draft, to: draft.to.trim() });
     return true;
-  }, 'mutation');
+  });
   send = (to: string, subject: string, body: string, inReplyTo?: string) =>
     this.sendFrom(this.state.accountId, { to, subject, body, inReplyTo });
 }

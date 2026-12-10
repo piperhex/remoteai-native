@@ -49,11 +49,11 @@ export function authorizedProviderUrl(provider: MailProvider, value: string) {
   return url.href;
 }
 
-export function createMailboxClient(request: MailRequest) {
+export function createMailboxClient(request: MailRequest, loadUnread?: ConstructorParameters<typeof InboxUnread>[0]) {
   const base = '/api/mailbox';
   const account = (id: string) => base + '/accounts/' + encodeURIComponent(id);
   return {
-    inboxUnread: new InboxUnread(() => request(base + '/unread', 'GET')),
+    inboxUnread: new InboxUnread(loadUnread ?? (() => request(base + '/unread', 'GET'))),
     providers: async () => {
       const response = await request<Parameters<typeof mailProviderCatalog>[0] & { features?: Partial<MailFeatures> }>(
         base + '/providers', 'GET');

@@ -17,9 +17,9 @@ export function useMailbox(client: MailboxClient, openUrl: (url: string) => Prom
     ...folder, label: mailFolderLabel(folder, provider, language),
   })), [state.folders, provider, language]);
   useEffect(() => { void store.refresh(); return store.dispose; }, [store]);
-  const { refresh, search, selectAccount, selectAllInboxes, retryInboxes, selectFolder, more, openMessage, closeMessage,
+  const { refresh, refreshMessages, cancelOpen, search, selectAccount, selectAllInboxes, retryInboxes, selectFolder, more, openMessage, closeMessage,
     clearError, connect, cancelOAuth, finishOAuth, disconnect, send, sendFrom } = store;
-  return { ...state, folders, refresh, search, selectAccount, selectAllInboxes, retryInboxes, selectFolder, more,
+  return { ...state, folders, refresh, refreshMessages, cancelOpen, search, selectAccount, selectAllInboxes, retryInboxes, selectFolder, more,
     openMessage, closeMessage, clearError, connect, cancelOAuth, finishOAuth, disconnect, send, sendFrom,
     canOpenMessage: store.canOpenMessage, openConnectionUrl: openUrl };
 }

@@ -18,7 +18,7 @@ export function useInboxUnread(inbox: InboxUnread | undefined,
     void inbox.refresh();
     const refresh = () => { if (runtime.isVisible()) void inbox.refresh(); };
     const stop = runtime.subscribe(refresh);
-    const timer = setInterval(refresh, POLL_INTERVAL_MS);
+    const timer = setInterval(() => { void inbox.refresh(); }, POLL_INTERVAL_MS);
     return () => { clearInterval(timer); stop(); };
   }, [inbox, runtime]);
   return count;

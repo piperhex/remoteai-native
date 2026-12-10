@@ -43,13 +43,13 @@ export function ComposeMail({ initial, state, sent }: { initial: Draft; state: M
   const mounted = useRef(true);
   const sending = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const busy = state.busy || preparing || choosing;
+  const busy = preparing || choosing;
   const account = state.accounts.find(item => item.id === draft.accountId);
   const field = (key: 'to' | 'subject' | 'body') => (value: string) =>
     setDraft(current => ({ ...current, [key]: value }));
   const ready = !!account && !!draft.to.trim() && (!!draft.body.trim() || files.length > 0);
   const submit = async () => {
-    if (!ready || busy || sending.current) return;
+    if (!ready || busy || state.sending || sending.current) return;
     sending.current = true; setPreparing(true); setFileError('');
     const { to, subject, body, html, inReplyTo } = draft;
     try {
@@ -60,7 +60,7 @@ export function ComposeMail({ initial, state, sent }: { initial: Draft; state: M
     finally { sending.current = false; if (mounted.current) setPreparing(false); }
   };
   const send = <MailButton label={t('client.mail.send')} icon="paper-plane-outline"
-    style={paper.sendButton} disabled={!ready || busy} action={() => void submit()} />;
+    style={paper.sendButton} disabled={!ready || busy || state.sending} action={() => void submit()} />;
   return <MailScroll label={t('client.mail.compose')}><View style={paper.letter}>
     {account && <SenderAccount account={account} change={draft.chooseSender && !busy
       ? () => setPicking(true) : undefined} />}
