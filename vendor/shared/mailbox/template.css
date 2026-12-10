@@ -1,4 +1,5 @@
 .mail-template {
+  container: mail-reader / inline-size;
   display: flow-root;
   contain: layout paint;
   box-sizing: border-box;

@@ -1,4 +1,5 @@
 import { copyTemplateLayout, templateImage } from './template';
+import { attachTemplateRules } from './templateRules';
 
 export const MAIL_FORMAT_COMMANDS = ['bold', 'italic', 'underline', 'insertUnorderedList', 'insertOrderedList'] as const;
 export type MailFormatCommand = typeof MAIL_FORMAT_COMMANDS[number];
@@ -82,6 +83,7 @@ export function sanitizeMailContent(value: string, received = false): HTMLDivEle
   input.innerHTML = value;
   const output = input.content.ownerDocument.createElement('div');
   for (const child of Array.from(input.content.childNodes)) appendCleanNode(child, output, 0, received);
+  if (received) attachTemplateRules(input.content.firstElementChild, output);
   return output;
 }
 

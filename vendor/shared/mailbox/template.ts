@@ -1,4 +1,5 @@
-const properties = new Set(('background background-color color width max-width height border-collapse border-spacing ' +
+const properties = new Set(('background-color background-repeat background-position background-size ' +
+  'color width max-width height border-collapse border-spacing ' +
   'border-radius text-align text-decoration text-transform vertical-align font-size font-family font-style font-weight ' +
   'line-height letter-spacing display table-layout').split(' '));
 const spacing = /^(?:margin|padding)(?:-(?:top|right|bottom|left))?$/;
@@ -17,6 +18,32 @@ function imageSource(raw: string) {
     url.protocol = 'https:';
     return url.href;
   } catch { return ''; }
+}
+
+function backgroundImage(raw: string) {
+  const match = /^url\(\s*["']?([^<>"'()\\\s]+)["']?\s*\)$/i.exec(raw);
+  const src = match && imageSource(match[1]);
+  return src ? 'url("' + src + '")' : '';
+}
+
+export function copyVisualStyle(style: CSSStyleDeclaration, target: CSSStyleDeclaration) {
+  for (const key of Array.from(style)) {
+    const priority = style.getPropertyPriority(key);
+    const value = style.getPropertyValue(key);
+    if (key === 'background') {
+      for (const part of ['background-color', 'background-image', 'background-position', 'background-repeat',
+        'background-size']) copyValue(part, style.getPropertyValue(part), priority, target);
+    } else copyValue(key, value, priority, target);
+  }
+}
+
+function copyValue(key: string, value: string, priority: string, target: CSSStyleDeclaration) {
+  if (key === 'background-image') {
+    const image = backgroundImage(value);
+    if (image) target.setProperty(key, image, priority);
+  } else if ((properties.has(key) || spacing.test(key) || border.test(key)) && (literal.test(value) || rgb.test(value))) {
+    target.setProperty(key, value, priority);
+  }
 }
 
 export function templateImage(source: Element, parent: HTMLElement) {
@@ -46,15 +73,11 @@ export function copyTemplateLayout(source: Element, target: HTMLElement) {
   }
   const background = target.getAttribute('bgcolor');
   if (background) target.style.backgroundColor = background;
-  for (const declaration of (source.getAttribute('style') ?? '').split(';')) {
-    const colon = declaration.indexOf(':');
-    const key = declaration.slice(0, colon).trim().toLowerCase();
-    const value = declaration.slice(colon + 1).trim();
-    if (colon > 0 && (properties.has(key) || spacing.test(key) || border.test(key)) &&
-        (literal.test(value) || rgb.test(value))) {
-      target.style.setProperty(key === 'background' ? 'background-color' : key, value);
-    }
-  }
+  const legacy = source.getAttribute('background');
+  if (legacy) target.style.backgroundImage = backgroundImage('url("' + legacy + '")');
+  const classes = source.getAttribute('data-mail-class');
+  if (classes && /^[\w -]{1,256}$/.test(classes)) target.setAttribute('data-mail-class', classes);
+  copyVisualStyle((source as HTMLElement).style, target.style);
   const maxWidth = target.style.maxWidth;
   if (/^\d+(?:\.\d+)?(?:px|em|rem)$/i.test(maxWidth)) target.style.maxWidth = `min(100%, ${maxWidth})`;
   if (target.tagName === 'TABLE') {

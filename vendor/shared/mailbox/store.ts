@@ -30,7 +30,8 @@ function emptyView() {
 }
 function needsDetailRefresh(message: LocatedMailMessage, features: MailFeatures) {
   return features.attachments && message.attachments === undefined ||
-    features.templateLayout && message.html && !message.templateLayout;
+    features.templateLayout && message.html && (!message.templateLayout ||
+      (message.templateVersion ?? 1) < (features.templateVersion ?? 1));
 }
 function initialState() {
   return {

@@ -30,8 +30,11 @@ export function richFixture(attachments, linkOrigin = 'https://example.test') {
     if (uid) {
       const item = rows[index].find(item => item.id === uid);
       assert.ok(item);
-      if (state.templates) return { ...item, body: '', html: uid === '1.1' ? state.templates.banner : state.templates.card,
-        templateLayout: true, unread: false, replyTo: 'guide@example.test' };
+      if (state.templates) {
+        const key = { '1.1': 'banner', '1.3': 'notice' }[uid] ?? 'card';
+        return { ...item, body: '', html: state.templates[key], templateLayout: true, templateVersion: 2,
+          unread: false, replyTo: 'guide@example.test' };
+      }
       if (!attachments && index === 0 && uid === '1.2') {
         return { ...item, body: skyBulletin.replace(skyMap, chart), unread: false, replyTo: 'sky@example.test' };
       }
