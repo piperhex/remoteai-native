@@ -157,8 +157,11 @@ export class MailboxCache {
       const value = await this.storage.readDetail(key);
       if (!value) return;
       const { binding, message } = JSON.parse(value) as { binding: number; message: LocatedMailMessage };
-      if (binding === (this.data.bindings[message.accountId] ?? 0) &&
-          message.key === key && typeof message.body === 'string') return message;
+      if (message.key !== key || typeof message.body !== 'string' ||
+          binding !== (this.data.bindings[message.accountId] ?? 0) ||
+          !this.data.accounts.some(account => account.id === message.accountId)) return;
+      this.remember(message);
+      return message;
     } catch { /* A missing device copy can be recovered by fetching this message. */ }
   }
   catalog(catalog: Catalog) { this.change(data => { data.catalog = catalog; }); }
@@ -238,14 +241,17 @@ export class MailboxCache {
     removed.forEach(key => this.clearPrefix(key));
     return absent;
   }
-  saveDetail(message: LocatedMailMessage) {
+  private remember(message: LocatedMailMessage) {
+    this.bodies.set(message.key, message);
+    if (this.bodies.size > MAX_MEMORY_DETAILS) this.bodies.delete(this.bodies.keys().next().value!);
+  }
+  saveDetail(message: LocatedMailMessage, mode: 'opened' | 'preview' = 'opened') {
     const at = cacheRequestTime();
     const binding = this.data.bindings[message.accountId] ?? 0;
     const valid = (data: Snapshot) => data.accounts.some(item => item.id === message.accountId)
       && binding === (data.bindings[message.accountId] ?? 0) && !data.versions.some(version => outdated(message.key, version));
     if (!valid(this.data)) return;
-    this.bodies.set(message.key, message);
-    if (this.bodies.size > MAX_MEMORY_DETAILS) this.bodies.delete(this.bodies.keys().next().value!);
+    this.remember(message);
     this.queueDetail(async storage => {
       if (!storage.writeDetail) return;
       if (!valid(decode(await storage.read()))) return;
@@ -257,6 +263,7 @@ export class MailboxCache {
     this.change(data => {
       if (!valid(data)) return;
       if (!data.details.includes(message.key)) data.details = [...data.details, message.key];
+      if (mode === 'preview') return;
       data.recentReads = data.recentReads.filter(item => item.key !== message.key).slice(-255);
       if (!message.unread) data.recentReads.push({ key: message.key, at });
       data.views = data.views.map(view => ({ ...view, messages: view.messages.map(row => row.key === message.key

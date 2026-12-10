@@ -6,11 +6,13 @@ import { translateMessage } from '../localization/messages';
 import { mailFolderLabel } from './folderLabel';
 import { useGuiLanguage } from '../localization/useGuiLanguage';
 
-export function useMailbox(client: MailboxClient, openUrl: (url: string) => Promise<void>, cache?: MailboxCacheStorage) {
+export function useMailbox(client: MailboxClient, openUrl: (url: string) => Promise<void>,
+  cache?: MailboxCacheStorage, preloadList = true) {
   // Browser navigation changes when a tab opens. The pending authorization belongs to the mailbox session.
   const opener = useRef(openUrl);
   useLayoutEffect(() => { opener.current = openUrl; }, [openUrl]);
-  const store = useMemo(() => new MailboxStore(client, url => opener.current(url), cache), [client, cache]);
+  const store = useMemo(() => new MailboxStore(client, url => opener.current(url), cache, preloadList),
+    [client, cache, preloadList]);
   const state = useSyncExternalStore(store.subscribe, store.snapshot);
   const language = useGuiLanguage();
   const provider = state.accounts.find(account => account.id === state.accountId)?.provider;

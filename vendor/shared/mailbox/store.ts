@@ -3,6 +3,7 @@ import {
   type MailConnectionOptions, type MailFolder, type LocatedMailMessage, type LocatedMailSummary, type MailProvider,
 } from './client';
 import { CombinedInbox, INBOX_FOLDER } from './combinedInbox';
+import { MailDetailPreloader } from './detailPreloader';
 import { cacheRequestTime, MailboxCache, type MailboxCacheStorage, type MailPageAnchor } from './cache';
 import {
   isValidGmailAppPassword, legacyMailMethod, normalizeGmailAppPassword, type MailAuthMethod, type MailProviderMethods,
@@ -59,11 +60,14 @@ export class MailboxStore {
   private head?: MailPageAnchor;
   private combined: CombinedInbox | null = null;
   private cache: MailboxCache;
+  private previews: MailDetailPreloader;
   private hydrated = false;
   private authorizationId = '';
   private listeners = new Set<() => void>();
-  constructor(private client: MailboxClient, private openUrl: (url: string) => Promise<void>, storage?: MailboxCacheStorage) {
+  constructor(private client: MailboxClient, private openUrl: (url: string) => Promise<void>,
+    storage?: MailboxCacheStorage, private preloadList = true) {
     this.cache = new MailboxCache(storage);
+    this.previews = new MailDetailPreloader(client, this.cache);
   }
   snapshot = () => this.state;
   subscribe = (listener: () => void) => {
@@ -72,6 +76,9 @@ export class MailboxStore {
   };
   private update(patch: Partial<typeof this.state>) {
     this.state = { ...this.state, ...patch };
+    if (this.preloadList && (patch.messages || patch.features)) {
+      this.previews.setRows(this.state.features.messagePreview ? this.state.messages : []);
+    }
     this.listeners.forEach(listener => listener());
   }
   private async run(work: (epoch: number) => Promise<boolean>, operation: 'read' | 'select' = 'read') {
@@ -94,6 +101,7 @@ export class MailboxStore {
     finally { if (session === this.session) this.update({ [kind]: false }); }
   }
   dispose = () => {
+    this.previews.setRows([]);
     ++this.epoch;
     ++this.readerVersion;
     this.combined = null;
@@ -302,14 +310,14 @@ export class MailboxStore {
   private async readRow(row: LocatedMailSummary) {
     const version = ++this.readerVersion;
     const selection = this.epoch;
-    if (this.cache.hasDetail(row.key) || this.cache.canReadDetails()) {
-      const cached = await this.cache.detail(row.key);
+    if (this.state.features.messagePreview || this.cache.hasDetail(row.key) || this.cache.canReadDetails()) {
+      const cached = await this.previews.open(row);
       if (version !== this.readerVersion || selection !== this.epoch ||
           !this.state.messages.some(entry => entry.key === row.key)) return false;
       if (cached) {
         this.update({ message: { ...cached, unread: row.unread } });
         if (!this.state.error && (row.unread || needsDetailRefresh(cached, this.state.features))) {
-          void this.refreshDetail(row, selection);
+          void this.refreshDetail(row, selection, cached);
         }
         return true;
       }
@@ -335,11 +343,13 @@ export class MailboxStore {
   private refreshUnreadAfterRead(row: LocatedMailSummary, unread: boolean) {
     if (row.unread && !unread && row.folderId.toUpperCase() === INBOX_FOLDER) this.client.inboxUnread.invalidate();
   }
-  private async refreshDetail(row: LocatedMailSummary, epoch: number) {
+  private async refreshDetail(row: LocatedMailSummary, epoch: number, cached?: LocatedMailMessage) {
     if (this.upgrading.get(row.key) === epoch) return;
     this.upgrading.set(row.key, epoch);
     try {
-      const detail = await this.client.message(row.accountId, row.folderId, row.id);
+      const detail = cached && this.state.features.messagePreview && !needsDetailRefresh(cached, this.state.features)
+        ? { ...cached, ...await this.client.markRead(row.accountId, row.folderId, row.id) }
+        : await this.client.message(row.accountId, row.folderId, row.id);
       this.refreshUnreadAfterRead(row, detail.unread);
       const refreshed = row.unread || detail.templateVersion || detail.templateLayout || Array.isArray(detail.attachments);
       if (this.epoch !== epoch || !refreshed || !this.state.messages.some(item => item.key === row.key)) return;
@@ -362,6 +372,7 @@ export class MailboxStore {
     this.update({ oauthPending: false, authorizationUrl: '' });
   };
   private async accountChanged(id?: string) {
+    this.previews.setRows([]);
     this.client.inboxUnread.invalidate();
     // The write succeeded even if navigation supersedes its list reload.
     await this.run(async epoch => { await this.reloadAccounts(epoch, id); return true; }, 'select');

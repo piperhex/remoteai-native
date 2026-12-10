@@ -12,7 +12,7 @@ import { useMailStyles } from './styles';
 export function MailtoTab({ session, url }: { session: AuthSession; url: string }) {
   const client = useMemo(() => createNativeMailbox(session), [session]);
   const browser = useNativeBrowser();
-  const state = useMailbox(client, async target => browser.openTab(target));
+  const state = useMailbox(client, async target => browser.openTab(target), undefined, false);
   const [sent, setSent] = useState(false);
   const styles = useMailStyles();
   const accountId = state.accountId || state.accounts[0]?.id;

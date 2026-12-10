@@ -25,7 +25,10 @@ export interface MailDraft {
   to: string; subject: string; body: string; html?: string; inReplyTo?: string; attachments?: MailDraftAttachment[];
 }
 export interface MailPage { messages: MailSummary[]; next: string; total?: number }
-export interface MailFeatures { search: boolean; richText: boolean; attachments?: boolean; templateLayout?: boolean; templateVersion?: number }
+export interface MailFeatures {
+  search: boolean; richText: boolean; attachments?: boolean; templateLayout?: boolean; templateVersion?: number;
+  messagePreview?: boolean;
+}
 interface PageOptions { order?: 'date'; query?: string }
 export function locateMail<T extends MailSummary>(item: T, accountId: string, folderId: string): T & MailLocation {
   return { ...item, accountId, folderId, key: JSON.stringify([accountId, folderId, item.id]) };
@@ -52,6 +55,8 @@ export function authorizedProviderUrl(provider: MailProvider, value: string) {
 export function createMailboxClient(request: MailRequest, loadUnread?: ConstructorParameters<typeof InboxUnread>[0]) {
   const base = '/api/mailbox';
   const account = (id: string) => base + '/accounts/' + encodeURIComponent(id);
+  const detailPath = (id: string, folder: string, uid: string, suffix = '') =>
+    account(id) + '/messages/' + encodeURIComponent(uid) + suffix + '?folder=' + encodeURIComponent(folder);
   return {
     inboxUnread: new InboxUnread(loadUnread ?? (() => request(base + '/unread', 'GET'))),
     providers: async () => {
@@ -60,6 +65,7 @@ export function createMailboxClient(request: MailRequest, loadUnread?: Construct
       return { ...mailProviderCatalog(response), features: {
         search: response.features?.search === true, richText: response.features?.richText === true,
         ...(response.features?.attachments === true && { attachments: true }),
+        ...(response.features?.messagePreview === true && { messagePreview: true }),
         ...(Number.isSafeInteger(response.features?.templateVersion) && (response.features?.templateVersion ?? 0) > 0 &&
           { templateVersion: response.features?.templateVersion }),
         ...(response.features?.templateLayout === true && { templateLayout: true }),
@@ -84,8 +90,12 @@ export function createMailboxClient(request: MailRequest, loadUnread?: Construct
         + '&before=' + encodeURIComponent(before) + (order ? '&order=' + order : '')
         + (query ? '&q=' + encodeURIComponent(query) : ''), 'GET');
     },
-    message: (id: string, folder: string, uid: string) => request<MailMessage>(
-      account(id) + '/messages/' + encodeURIComponent(uid) + '?folder=' + encodeURIComponent(folder), 'GET'),
+    message: (id: string, folder: string, uid: string) =>
+      request<MailMessage>(detailPath(id, folder, uid), 'GET'),
+    preview: (id: string, folder: string, uid: string) =>
+      request<MailMessage>(detailPath(id, folder, uid, '/preview'), 'GET'),
+    markRead: (id: string, folder: string, uid: string) =>
+      request<{ unread: boolean }>(detailPath(id, folder, uid, '/read'), 'POST', {}),
     send: (id: string, draft: MailDraft) =>
       request<void>(account(id) + '/send', 'POST', { to: draft.to, subject: draft.subject, body: draft.body,
         ...(draft.attachments?.length ? { attachments: draft.attachments } : {}),
