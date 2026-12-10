@@ -9,7 +9,7 @@ export interface BrowserAgentCatalog { selected: string; profiles: { id: string;
 export type BrowserCommand = { action: 'reference'; request: ReferenceMessage }
   | { action: 'userAgents'; selected?: string; cached?: boolean }
   | { action: 'extensions'; request: import('./extensions/model').ExtensionRequest }
-  | { action: 'list' | 'snapshot' | 'screenshot' | 'back' | 'forward' | 'reload' | 'stop' | 'close' }
+  | { action: 'list' | 'selectedText' | 'snapshot' | 'screenshot' | 'back' | 'forward' | 'reload' | 'stop' | 'close' }
   | { action: 'navigate'; url: string }
   | { action: 'open'; url: string; requestId: string; destination?: 'agentHub' | 'standalone' }
   | { action: 'click'; reference: string }
@@ -28,7 +28,7 @@ export interface BrowserReply {
   supported?: boolean; entries?: import('./extensions/model').BrowserExtension[];
   candidates?: import('./extensions/model').ChromeExtension[];
   tabs?: ManagedBrowserTab[]; tab?: ManagedBrowserTab;
-  result?: { url?: string; title?: string; loading?: boolean; icons?: string[];
+  result?: { selectedText?: string; url?: string; title?: string; loading?: boolean; icons?: string[];
     image?: { mimeType: string; data: string };
     viewport?: { width: number; height: number };
     elements?: { reference: string; role: string; name: string; disabled?: boolean;

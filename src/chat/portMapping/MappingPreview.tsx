@@ -8,6 +8,7 @@ import { useLanguage } from '../../i18n';
 import { useStyles } from '../styles';
 import { useCaptureSelectedTab, type TabAnnotationRequest } from '../../../vendor/shared/browser/useTabAnnotationRequest';
 import { useBrowserPhotoAnnotation } from './useBrowserPhotoAnnotation';
+import { useMenuSelection, type SelectionReference } from '../../../vendor/shared/browser/references/menuSelection';
 import { pageMenuScript } from '../../browser/pageMenuScript';
 import { useLivePageReference } from '../../browser/useLivePageReference';
 import { BrowserTabMenu, newTabActions } from '../../browser/BrowserTabMenu';
@@ -49,7 +50,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
   visible = true, onNavigate, close, returnAtStart, devices = [], incognito = false, newIncognitoTab, exitIncognito, openChildTab,
   tabCount = 1, newTab = () => {}, manageTabs = () => {}, onPreview, desktop = false, onDesktopChange = () => {},
   fullscreen = false, onFullscreenChange = () => {}, suspended = false, inspector, onInspectorObscuredChange,
-  onDownload, pageDownloads, openDownloads, onReferenced, annotationRequest, referenceRequest }: {
+  onDownload, pageDownloads, openDownloads, onReferenced, annotationRequest, referenceRequest, onSelectionSource }: {
   incognito?: boolean; exitIncognito?: () => void; newIncognitoTab?: () => void; openChildTab?: (url: string) => void;
   port?: number; trustScope?: string; initialUrl?: string; request?: { url: string }; visible?: boolean;
   resource?: NativeBrowserResource; onRequestHandled?: (request: { url: string }) => void;
@@ -61,6 +62,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
   inspector?: BrowserInspectorControls; onInspectorObscuredChange?: (obscured: boolean) => void;
   onDownload?: (request: BrowserDownloadRequest) => void;
   pageDownloads?: PageDownloadHandlers;
+  onSelectionSource?: (source?: SelectionReference) => void;
   onReferenced?: () => void; referenceRequest?: TabAnnotationRequest; annotationRequest?: TabAnnotationRequest;
   openDownloads?: () => void;
 }) {
@@ -93,6 +95,11 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
   const live = useLivePageReference({ url: browser.currentUrl, title: browser.title, page, webview: browser.webview,
     available: !browser.homeVisible && !browser.resourceVisible && !suspended && !failure && !!browser.currentUrl,
     referenced: onReferenced });
+  const selectionMenu = useMenuSelection();
+  useEffect(() => {
+    onSelectionSource?.(live.selection);
+    return () => onSelectionSource?.();
+  }, [live.selection, onSelectionSource]);
   useCaptureSelectedTab(referenceRequest, !!live.reference, () => { void live.reference?.(); });
   const pageReady = browser.homeVisible || browser.resourceVisible || activity.progress === null;
   useCaptureSelectedTab(annotationRequest, pageReady && annotation.enabled, annotation.open);
@@ -163,7 +170,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
         compact={toolbar.width > 0 && toolbar.width < COMPACT_TOOLBAR_WIDTH}
         tabCount={tabCount} newTab={() => { void snapshotThen(newTab); }}
         manageTabs={() => { void snapshotThen(manageTabs); }}
-        openSettings={() => { Keyboard.dismiss(); setSettingsOpen(true); }}
+        openSettings={() => { selectionMenu.open(live.selection); Keyboard.dismiss(); setSettingsOpen(true); }}
         onLayout={event => {
           const { height, width } = event.nativeEvent.layout;
           setToolbar({ height, width });
@@ -199,8 +206,10 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
           if (live.receive(data)) return;
           if (visible && data.startsWith('{"browserMenu":')) {
             try {
-              const point = JSON.parse(data).browserMenu;
+              const { browserMenu: point, selectedText } = JSON.parse(data);
               if (Array.isArray(point) && point.length === 2 && point.every(Number.isFinite)) {
+                const text = typeof selectedText === 'string' ? selectedText.slice(0, 16_001) : undefined;
+                selectionMenu.open(live.selection, text);
                 setPageMenu({ x: point[0], y: point[1] + toolbar.height });
               }
             } catch { /* Ignore malformed page messages. */ }
@@ -266,7 +275,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
         })} />}
     {settingsOpen && <MappingBrowserSettings newIncognitoTab={newIncognitoTab}
       top={toolbar.height} width={toolbar.width} height={previewHeight}
-      reference={live.reference} annotate={annotation.enabled ? annotation.open : undefined} url={browser.currentUrl} title={browser.title}
+      selection={selectionMenu.quote} reference={live.reference} annotate={annotation.enabled ? annotation.open : undefined} url={browser.currentUrl} title={browser.title}
       desktop={desktop} onDesktopChange={onDesktopChange}
       mouseEnabled={mouseEnabled} toggleMouse={() => { setMouseEnabled(!mouseEnabled); setSettingsOpen(false); }}
       inspector={browserInspectorAvailable && inspector ? { available: visible && Boolean(browser.currentUrl)
@@ -283,7 +292,8 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
       passwords={() => { setSettingsOpen(false); setDrawer('passwords'); }}
       dismiss={() => setSettingsOpen(false)} reload={() => browser.navigate('reload')} />}
     {visible && pageMenu && <BrowserTabMenu top={toolbar.height} anchor={pageMenu} dismiss={() => setPageMenu(undefined)}
-      actions={[{ label: labels('market.browserReferencePage'), icon: 'link-outline', run: live.reference },
+      actions={[...(selectionMenu.quote ? [{ label: labels('market.browserQuoteSelection'), icon: 'text-outline' as const,
+        run: selectionMenu.quote }] : []), { label: labels('market.browserReferencePage'), icon: 'link-outline', run: live.reference },
         { label: labels('market.browserAnnotateAndReference'), icon: 'pencil-outline', run: annotation.enabled ? annotation.open : undefined }]} />}
     {annotation.editor}
     {fullscreen && <BrowserFullscreenExit open={fullscreenMenuOpen} setOpen={setFullscreenMenuOpen}

@@ -1,3 +1,4 @@
+import { useMenuSelection, type SelectionReference } from '../../vendor/shared/browser/references/menuSelection';
 import { useRef, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { Keyboard, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
@@ -17,11 +18,13 @@ import { SwipeableBrowserTab } from './SwipeableBrowserTab';
 import { ContextPressable, type MenuPoint as TabMenuPoint } from '../components/ContextPressable';
 import { BrowserTabMenu, newTabActions } from './BrowserTabMenu';
 
-export function BrowserTabManager({ tabs, activeId, select, remove, add, close, closeAll, annotate, reference }: {
+export function BrowserTabManager({ tabs, activeId, select, remove, add, close, closeAll, annotate, reference, selectionForTab }: {
   tabs: NativeBrowserTab[]; activeId: string; select: (id: string) => void; remove: (id: string) => void;
+  selectionForTab: (id: string) => SelectionReference | undefined;
   reference?: (id: string) => void; annotate?: (id: string) => void;
   add: (incognito: boolean) => void; close: () => void; closeAll: () => void;
 }) {
+  const selection = useMenuSelection();
   const [query, setQuery] = useState('');
   const [menu, setMenu] = useState<'all' | 'new' | { id: string; x: number; y: number }>();
   const menuOpen = menu !== undefined;
@@ -31,6 +34,7 @@ export function BrowserTabManager({ tabs, activeId, select, remove, add, close, 
   const contextPressed = useRef(false);
   const dismissMenu = () => { contextPressed.current = false; setMenu(undefined); };
   const openTabMenu = (id: string, point: TabMenuPoint) => {
+    selection.open(selectionForTab(id));
     contextPressed.current = true;
     Keyboard.dismiss();
     content.current?.measure((_x, _y, _width, _height, left, top) => {
@@ -109,6 +113,8 @@ export function BrowserTabManager({ tabs, activeId, select, remove, add, close, 
             run: tabs.length > 1 ? () => tabs.filter(tab => tab.id !== menu.id).forEach(tab => remove(tab.id)) : undefined },
           { label: text('market.browserCloseRightTabs'), icon: 'close-outline',
             run: right.length ? () => right.forEach(tab => remove(tab.id)) : undefined },
+          ...(selection.quote ? [{ label: text('market.browserQuoteSelection'), icon: 'text-outline' as const,
+            run: selection.quote }] : []),
           { label: text('market.browserReferencePage'), icon: 'link-outline', run: canReference && reference ? () => reference(menu.id) : undefined },
           { label: text('market.browserAnnotateAndReference'), icon: 'pencil-outline',
             run: annotate && (() => annotate(menu.id)) }]} />}

@@ -23,7 +23,9 @@ export function useLivePageReference(options: {
   const latest = useRef(options); latest.current = options;
   useEffect(() => () => { releases.forEach(release => release()); releases.clear();
     pending.current?.finish({ error: 'missing' }); }, [releases, options.available]);
-  const run = async (command: PageCommand) => {
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const run = async (command: PageCommand | { action: 'selectedText' }) => {
     const { available, page, webview } = latest.current;
     const view = webview.current;
     if (!available || !view) throw new Error('market.browserTabUnavailable');
@@ -73,5 +75,16 @@ export function useLivePageReference(options: {
       if (added) options.referenced?.();
     } catch { Toast.fail(t('client.errors.theOperationFailedPleaseTryAgain')); }
   } : undefined;
-  return { receive, reference };
+  const selection = receiver?.browser && options.available ? {
+    readSelection: async () => {
+      const result = await run({ action: 'selectedText' }) as { selectedText?: string };
+      return result.selectedText ?? '';
+    },
+    quoteSelection: (text: string) => {
+      if (!mounted.current || !latest.current.available || latest.current.url !== options.url
+        || target?.current !== receiver || !text.trim()) return;
+      if (receiver.browser?.add({ messageId: randomUUID(), text, source: 'browser' })) options.referenced?.();
+    },
+  } : undefined;
+  return { receive, reference, selection };
 }

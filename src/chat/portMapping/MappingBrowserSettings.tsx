@@ -8,12 +8,12 @@ import { randomUUID } from 'expo-crypto';
 import { useCurrentBookmark } from '../../../vendor/shared/browser/bookmarks/useCurrentBookmark';
 import { bookmarkStatusKeys } from '../../../vendor/shared/browser/bookmarks/status';
 
-export function MappingBrowserSettings({ top, width, height, dismiss, annotate, reference, reload, bookmarks, mappings, search, history,
+export function MappingBrowserSettings({ top, width, height, dismiss, annotate, selection, reference, reload, bookmarks, mappings, search, history,
   passwords, downloads, external, url, title, newIncognitoTab, agents,
   desktop, onDesktopChange, mouseEnabled, toggleMouse, fullscreen, inspector }: {
   top: number; width: number; height: number; dismiss: () => void; reload: () => void; bookmarks: () => void;
   newIncognitoTab?: () => void;
-  reference?: () => void;
+  selection?: () => void; reference?: () => void;
   annotate?: () => void;
   mappings: () => void; search: () => void; agents: () => void;
   history: () => void; passwords: () => void;
@@ -42,6 +42,11 @@ export function MappingBrowserSettings({ top, width, height, dismiss, annotate, 
         <Ionicons name="reload-outline" size={21} color={color('#17211b', 'ink')} />
         <Text style={styles.menuText}>{text('market.browserReload')}</Text>
       </Pressable>
+      {selection && <Pressable accessibilityRole="menuitem" accessibilityLabel={text('market.browserQuoteSelection')}
+        onPress={() => { dismiss(); selection(); }} style={({ pressed }) => [styles.menuItem, pressed && styles.pressed]}>
+        <Ionicons name="text-outline" size={21} color={color('#17211b', 'ink')} />
+        <Text style={styles.menuText}>{text('market.browserQuoteSelection')}</Text>
+      </Pressable>}
       <Pressable accessibilityRole="menuitem" accessibilityLabel={text('market.browserReferencePage')}
         disabled={!reference} accessibilityState={{ disabled: !reference }} onPress={() => { dismiss(); reference?.(); }}
         style={({ pressed }) => [styles.menuItem, !reference && styles.disabled, pressed && styles.pressed]}>

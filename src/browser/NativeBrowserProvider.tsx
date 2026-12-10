@@ -15,6 +15,7 @@ import { BrowserAgentProvider, useBrowserAgents } from './BrowserAgentContext';
 import type { AuthSession } from '../types';
 import { useBrowserSiteData } from './useBrowserSiteData';
 import { useBrowserCloseShortcut } from './useBrowserNavigationGestures';
+import type { SelectionReference } from '../../vendor/shared/browser/references/menuSelection';
 import { BrowserTabManager } from './BrowserTabManager';
 import { BrowserInspectorDock } from './inspector/BrowserInspectorDock';
 import { useBrowserInspector } from './inspector/useBrowserInspector';
@@ -50,6 +51,7 @@ export function NativeBrowserProvider(props: BrowserProviderProps) {
 function BrowserProviderContents({ scope, channel, children, devices = [], footer, active, onActiveChange,
   openDownloads, onReferenced, returnAtStart }: BrowserProviderProps) {
   const browser = useNativeBrowserTabs(scope);
+  const [selectionSources] = useState(() => new Map<string, SelectionReference>());
   const [requestedVisible, setVisible] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const visible = active ?? requestedVisible;
@@ -140,6 +142,9 @@ function BrowserProviderContents({ scope, channel, children, devices = [], foote
                   <MappingPreview trustScope={scope} suspended={suspended} initialUrl={tab.url} resource={tab.resource}
                     returnAtStart={returnAtStart} request={tab.request} onRequestHandled={request => browser.consumeRequest(tab.id, request)}
                     onReferenced={() => { close(); onReferenced?.(); }} visible={active} devices={devices}
+                    onSelectionSource={source => {
+                      if (source) selectionSources.set(tab.id, source); else selectionSources.delete(tab.id);
+                    }}
                     referenceRequest={active ? reference.request : undefined}
                     annotationRequest={active ? annotation.request : undefined}
                     onDownload={download} pageDownloads={pageDownloads} openDownloads={openDownloads}
@@ -158,7 +163,7 @@ function BrowserProviderContents({ scope, channel, children, devices = [], foote
                 </View>;
               })}
               {visible && manager && <View style={StyleSheet.absoluteFill}>
-                <BrowserTabManager tabs={browser.tabs} activeId={browser.activeId} add={addTab} remove={remove}
+                <BrowserTabManager selectionForTab={id => selectionSources.get(id)} tabs={browser.tabs} activeId={browser.activeId} add={addTab} remove={remove}
                   closeAll={closeAll} select={selectTab} reference={reference.annotate} annotate={annotation.annotate}
                   close={() => setManager(false)} />
               </View>}

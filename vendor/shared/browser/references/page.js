@@ -1,5 +1,19 @@
 export function interact(w, request, keyboard, updatePointer) {
   const { document, history, location, HTMLInputElement, HTMLTextAreaElement, HTMLSelectElement, HTMLAnchorElement, Event } = w;
+  if (request.action === 'selectedText') {
+    let doc = document;
+    let field = doc.activeElement;
+    while (field?.tagName === 'IFRAME' && field.contentDocument) {
+      doc = field.contentDocument;
+      field = doc.activeElement;
+    }
+    if (field?.localName === 'input' && field.type === 'password') return { selectedText: '' };
+    const text = (field?.localName === 'textarea' || field?.localName === 'input')
+      && typeof field.selectionStart === 'number' && field.selectionEnd > field.selectionStart
+      ? field.value.slice(field.selectionStart, field.selectionEnd) : doc.getSelection()?.toString() || '';
+    // Keep one extra character so the composer can report its existing 16,000-character limit.
+    return { selectedText: text.slice(0, 16001) };
+  }
   const key = '__remoteAiPreviewRefs';
   const visible = element => {
     const bounds = element.getBoundingClientRect();

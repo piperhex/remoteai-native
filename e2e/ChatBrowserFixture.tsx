@@ -118,7 +118,7 @@ function BrowserDraft() {
   const [quote, setQuote] = useState('');
   useComposerImageAnnotations({ browser: { client: referenceClient, threadId: 'fixture', add: item => {
     setQuote(item.text);
-    void snapshotReference().then(result => setQuote(item.text + '\n' + String((result as { text?: string })?.text)));
+    if (item.browserTabId) void snapshotReference().then(result => setQuote(item.text + '\n' + String((result as { text?: string })?.text)));
     return true;
   } }, scope: 'fixture', enabled: !photos.busy, mode: 'relay',
     add: photos.addAnnotated, focus: () => {} });
