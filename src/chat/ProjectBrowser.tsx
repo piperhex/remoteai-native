@@ -102,11 +102,13 @@ export function ProjectBrowser({ client, cwd, connected, active, onClose, onHide
       autoSaveDelay: active ? preferences.delay : 0,
       scripts: scripts && !ssh ? nativeScriptState(scripts) : undefined,
       ssh: ssh?.settings, capabilities: { entryActions: host.entryActions, downloadDirectory: host.downloadDirectory,
-        reference: !!host.reference, quoteSelection: !!host.quoteSelection, blame: !!client.blame },
+        canDownload: !!host.download, reference: !!host.reference,
+        quoteSelection: !!host.quoteSelection, blame: !!client.blame },
       labels: Object.fromEntries(messageKeys.map(text => [text, displayText(text)])),
       theme: { '--ink': color('#202c29', 'ink'), '--muted': color('#718078', 'muted'),
         '--panel': color('#fff', 'surface'), '--bg': color('#f5f8f6', 'canvas'),
         '--line': color('#dfe5e1', 'border'), '--green': color('#138475', 'accent'),
+        '--green-soft': color('#e6f8f1', 'accentSoft'), '--green-dark': color('#106a5c', 'accent'),
         '--browser-on-accent': color('#fff', 'canvas') } };
     // Parent chat renders recreate callbacks and script panels even when their bridge data is unchanged.
     const serialized = JSON.stringify(settings);

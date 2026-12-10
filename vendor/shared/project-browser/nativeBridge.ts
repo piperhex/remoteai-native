@@ -27,7 +27,7 @@ export interface BrowserSettings {
   autoSaveDelay?: number; snapshot?: DocumentsSnapshot;
   scripts?: import('./nativeScripts').NativeScriptState;
   capabilities?: Pick<BrowserHost, 'entryActions' | 'downloadDirectory'> & {
-    reference: boolean; quoteSelection: boolean; blame?: boolean;
+    reference: boolean; quoteSelection: boolean; blame?: boolean; canDownload?: boolean;
   };
   ssh?: { path: string; hidden: boolean; busy: boolean; revision: number };
   pdfPreview?: { policy: import('../chat/chatPolicy').ChatPolicy;

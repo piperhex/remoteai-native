@@ -20,6 +20,7 @@ import type { NativePdfData } from './nativePdfPreview';
 import { checkPreviewSize, filePreviewKind, type PreviewLoader } from '../file-preview/kinds';
 import { setChatPolicy, setChatConnectionMode } from '../remote-chat/policy';
 import { createNativeSnapshots } from './nativeSnapshots';
+import { ProjectDownloadCard } from './views/ProjectDownloadCard';
 
 declare global {
   interface Window {
@@ -116,6 +117,7 @@ function render(input: BrowserSettings) {
   }
   const capabilities = settings.capabilities;
   const actionsHost = capabilities ? { ...host, ...capabilities,
+    download: capabilities.canDownload === false ? undefined : host.download,
     reference: capabilities.reference ? host.reference : undefined,
     quoteSelection: capabilities.quoteSelection ? host.quoteSelection : undefined } : host;
   root.render(<TerminalWorkspaceProvider panel={nativeScriptPanel(settings.scripts, send)}>
@@ -126,6 +128,10 @@ function render(input: BrowserSettings) {
         if (format && props.active) return <OfficePreview {...props} load={loadBinary}
           format={format} loadFrame={nativeOfficeFrame} />;
         if (filePreviewKind(props.document.path) === 'pdf') return <NativePdfPreview {...props} load={loadBinary} />;
+        if (props.document.kind === 'binary' || props.document.kind === 'large') {
+          return <ProjectDownloadCard file={{ cwd: settings.cwd, path: props.document.path }}
+            connected={props.connected} download={actionsHost.download} />;
+        }
       }}
       treeOptions={nativeSshTreeOptions({ ...settings, connected: settings.connected && !closing }, send)}
       connected={settings.connected && !closing} t={text => settings.labels[text] ?? displayText(text)}

@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "3504ff84e76e649f7402fd5277fb16ff60f6b503",
+  "revision": "429fa458610e7a22d8ca7b2d98df4117e5ff0e05",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "a1a89ad4937140ff4d223009983733610d6b5c91"
+    "revision": "448070e46923d666a01726ff96ada4d02cbc5ef7"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.95/remoteai-i18n-0.1.95.tgz",
   "files": {
@@ -13,7 +13,7 @@
     "apps/desktop/src-tauri/icons/32x32.png": "f1ef425afd70853a3f0b4abd58163ef5614d707d7e5e210f27e7077b352c02b0",
     "apps/desktop/src-tauri/icons/128x128.png": "7bddfd1a2388c61fc938654c7693453b737b609fe3646e6af34ee9c3cef1e132",
     "shared/localization/testLocale.ts": "6ca4daa3a6a5d9442013a8b5861803edfafebf20d2bd875d6a2608158dc53e35",
-    "shared/project-browser/nativeEntry.tsx": "310d234f4f9984c442006fe7c49a76445ffcc12d2e3fa5d896f53b077e4a9683",
+    "shared/project-browser/nativeEntry.tsx": "8973a667bce4dc47cf08621b8539d1d2d6e1cb60d857711e8692598b04169493",
     "shared/lounge/nativeDocumentEntry.tsx": "e73ae55430a55b9bf17afc4b185f625e9484b5204c9eef6829c8ce08802c61a9",
     "shared/file-preview/nativeHtmlPreparation.ts": "258563994ed04b2e4b51877a7c1ed31df704a73bb1bbacd2ddc13a2db6f53501",
     "shared/remote-desktop/ime.ts": "3c8aedce3227e109e94b7ec191c57f1ab71770c3691878db5a38f732a49bcaab",
@@ -350,7 +350,7 @@
     "shared/chat/mathMarkdown.ts": "8c02442fbd0b4933273ca7bff39fca49a1f9fd9f8fbce8e24ef404327dcc4164",
     "shared/remote-chat/rpc.ts": "8851ea63a2305d1bd211493eee1eae6488326944bab74f7d26f776366f2f86f3",
     "shared/remote-chat/client/guiAccounts.ts": "9245de5e69895c57c305639d33b9cacb9d866243f7db1a8aec226e4332492262",
-    "shared/project-browser/nativeBridge.ts": "597f22322b0c6418f66a1dc8b1a147d515f238131e2fda30db77cee9fd0d5a38",
+    "shared/project-browser/nativeBridge.ts": "497b72bc537390da320029ad658be083ced85f5f634f945bbb6b651b1b1fe3dd",
     "shared/project-browser/nativeScripts.ts": "14ec5e0e646e62d3085cd87ac6eb78c46a71c8ef8a0d8997d1f7d610f7e80e73",
     "shared/project-browser/nativeSnapshots.ts": "291e7c5d7c36bc175341cb9baa49b95985e3d11be5dda18cedc62fe0cace8d24",
     "shared/file-preview/office/format.ts": "943548ac7600117bad4e6d3afdb72c9bedbc0d958f5e8ef3d8caa3b99481d4fb",
@@ -534,6 +534,7 @@
     "shared/file-preview/office/OfficePreview.tsx": "ba0c72e6354a12f0dfff99432c1f98da0cd82eb9acc2ec1dc7c6ba4d518deb70",
     "shared/file-preview/office/frameDocument.ts": "7e5519ec006df438c19505a9ed7b6f7f58440309e73c5abf121ccfe0bd76e38c",
     "shared/project-browser/nativePdfPreview.ts": "d317ef0ebaf20ca8bef7a889b7baa601136a3d1a5ded95ab3a1f8622a48b960e",
+    "shared/project-browser/views/ProjectDownloadCard.tsx": "b9f980c9c23ef88f671150158b97fbf177c310b723da817824c2f30eb8ea9e8d",
     "shared/file-preview/PdfPreview.tsx": "4c14b372f8a742164ab53ce0038d88d771a7ed5ededfd1ee533c9e0e9a4d925f",
     "shared/file-preview/JsonPreview.tsx": "015c1d221939568fb127a62e990bad6c59f9fc0b4ed7d610f71d82e9259dfd4a",
     "shared/file-preview/htmlAssets.ts": "486d3791cdff9519648eb752483da451c8b0f1ca0840bb89157704785b0c0c66",
@@ -801,6 +802,9 @@
     "shared/terminal/sshProjectBrowser.css": "b1898e1a5f118dd72b6d02eb1035da9318964ca0c33c5006031f514464efaae4",
     "shared/file-preview/usePreviewFile.ts": "cbf6c53e2723d808081151d9c08e876a94da332ee9eec020db2bb6f6f9dff805",
     "shared/file-preview/office/office.css": "1424aab5d9bf5471127c11f9cea8ff06a1d8ffb4d529c93b18aa5004542e76ee",
+    "shared/file-preview/ResourceDownloadCard.tsx": "0b82b12a2fd3c2ac7149abcec77059a6a3b878f5515cc9efd5f890425d6b5387",
+    "shared/downloads/FileDownloadControl.tsx": "433f68f62a8b72fc22be3a8f53f3c735dbb5de2c06be82328a4b81c7960845c3",
+    "shared/downloads/downloadFeedback.ts": "da8883d818c088fd1176029d752f6fef412288c2463b17c027f083eeb77df926",
     "shared/file-preview/PdfPage.tsx": "ad88685423bf23bdf16321491c45aabab677f48566866330119e6508fcc5bfe2",
     "shared/file-preview/PdfSidebar.tsx": "411ac30815124982253a74c9f46f7cb6d6b0909468e1c6879e007d1165551400",
     "shared/file-preview/PdfToolbar.tsx": "c437fc58096466c528ed06143a4bc3bf9dd9218c8a5697348cdfc87aae804907",
@@ -881,6 +885,9 @@
     "shared/project-browser/autoSaveSettings.css": "3f9d1f546862ef1504209cf3aa2d8113668faa31aac43cae787ec857d2c13099",
     "shared/project-browser/tabCommands.ts": "d6fa56cc9d12b9b9b84dbb8f28e84a581087095c2ce458c8a118ef8275afd831",
     "shared/project-browser/browserFullscreen.css": "e41346c11b03af67279f2fb993cc3d4ffa2758d6057e9e1baee7adbe0015c418",
+    "shared/file-preview/resourceDownloadCard.css": "43730db4c2e6170858650e7f72d15d5709eb39f739be64b4a4959fed25eeb229",
+    "shared/downloads/fileDownload.css": "1d04ed59a27901d237af7f4b06e855913e1eb62359313001b1c684230bec85a6",
+    "shared/downloads/downloadFeedback.css": "8fca1dd3b0a47b343d0c02737604f3e19c1ec0401372f14adef5dca86fda6798",
     "shared/file-preview/pdfOutline.ts": "fb4c2b28d5cf55af4fdc4138beaa0326c4263aae34fbc5228ba75bc0632e03e9",
     "shared/file-preview/pdfAssets.ts": "21f2085d00960f44f4cf3c320c01e524c86e6e556988dd4db49bd6b2acd82de9",
     "shared/project-browser/editorFolding.ts": "035f031008087387605c12a51852c15a91d53ef9f2b8559a0a145b4c103f91bb",
