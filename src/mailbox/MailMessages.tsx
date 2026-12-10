@@ -92,8 +92,9 @@ export function MailList({ state, active, refreshLoading, compose, navigated }: 
             {state.loadingMore && <ActivityIndicator accessible={false} size="small" color={styles.thumb.color} />}
             <Text accessibilityLiveRegion="polite" style={styles.muted}>{t(state.paginationLabel)}</Text>
           </View>}
-          {!!state.next && !!state.error && !state.loadingMore &&
-            <MailButton label={t('client.mail.more')} quiet action={state.more} disabled={state.busy} />}
+          {!!state.next && !state.loadingMore &&
+            <MailButton label={t('client.mail.more')} quiet style={styles.moreButton}
+              action={state.more} disabled={state.busy} />}
         </View>} />
       <MailButton label={t('client.mail.compose')} icon="pencil-outline" style={styles.floating}
         action={compose} />

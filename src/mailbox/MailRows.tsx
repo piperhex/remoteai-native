@@ -1,44 +1,39 @@
-import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
-import { Animated, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { Animated, View, type ViewToken } from 'react-native';
 import type { LocatedMailSummary } from '../../vendor/shared/mailbox/client';
 import { ScrollIndicatorThumb } from '../components/ScrollIndicatorThumb';
 import { useMailStyles } from './styles';
 import type { MailState } from './MailForms';
 
-const PRELOAD_DISTANCE = 160;
+const PRELOAD_ROWS = 2;
+type PagingState = Pick<MailState, 'messages' | 'busy' | 'error' | 'next' | 'more'>;
+type VisibleRows = { viewableItems: ViewToken<LocatedMailSummary>[] };
 export function MailRows({ state, active, renderRow, footer, empty }: {
-  state: MailState; active: boolean; renderRow: (item: LocatedMailSummary) => ReactElement;
+  state: PagingState; active: boolean; renderRow: (item: LocatedMailSummary) => ReactElement;
   footer: ReactElement; empty: ReactElement | null;
 }) {
   const styles = useMailStyles();
   const [viewport, setViewport] = useState(0);
   const [content, setContent] = useState(0);
   const offset = useRef(new Animated.Value(0)).current;
-  const position = useRef(0);
-  const requested = useRef('');
+  const [lastVisibleIndex, setLastVisibleIndex] = useState(-1);
   const { next, messages, busy, error, more } = state;
-  const fetchNearEnd = useCallback(() => {
-    if (!active || !viewport || !content || !next || busy || error) return;
-    if (content - position.current - viewport > PRELOAD_DISTANCE) return;
-    const page = messages.length + '/' + next;
-    if (requested.current === page) return;
-    requested.current = page;
-    void more();
-  }, [active, busy, content, error, messages.length, more, next, viewport]);
+  const onViewableItemsChanged = useCallback(({ viewableItems }: VisibleRows) => {
+    const last = viewableItems[viewableItems.length - 1];
+    setLastVisibleIndex(last?.index ?? -1);
+  }, []);
+  const nearEnd = messages.length === 0 ||
+    (lastVisibleIndex >= 0 && messages.length - 1 - lastVisibleIndex <= PRELOAD_ROWS);
   useEffect(() => {
-    if (!next) requested.current = '';
-    fetchNearEnd();
-  }, [fetchNearEnd, next]);
-  const scroll = Animated.event([{ nativeEvent: { contentOffset: { y: offset } } }], {
+    if (active && nearEnd && next && !busy && !error) void more();
+  }, [active, nearEnd, next, messages.length, busy, error, more]);
+  const scroll = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { y: offset } } }], {
     useNativeDriver: true,
-    listener: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      position.current = event.nativeEvent.contentOffset.y;
-      fetchNearEnd();
-    },
-  });
+  }), [offset]);
   return <View style={styles.listViewport} onLayout={event => setViewport(event.nativeEvent.layout.height)}>
     <Animated.FlatList data={messages} keyExtractor={item => item.key} renderItem={({ item }) => renderRow(item)}
       showsVerticalScrollIndicator={false} onScroll={scroll} scrollEventThrottle={16}
+      onViewableItemsChanged={onViewableItemsChanged}
       onContentSizeChange={(_, height) => setContent(height)} keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag" initialNumToRender={14} windowSize={7}
       ListEmptyComponent={empty} ListFooterComponent={footer} />

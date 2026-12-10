@@ -70,6 +70,7 @@ export const useMailStyles = createThemedStyles(color => {
       paddingHorizontal: 18, minHeight: 50, elevation: 4, shadowColor: '#122f25', shadowOffset: { width: 0, height: 3 },
       shadowRadius: 7, shadowOpacity: 0.15 },
     listEnd: { alignItems: 'center', paddingBottom: 74 },
+    moreButton: { alignSelf: 'center' },
     pageStatus: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
       gap: 8, minHeight: 42, paddingVertical: 8, paddingHorizontal: 16 },
     emptyWrap: { paddingHorizontal: 20, paddingTop: 26, paddingBottom: 12 },
