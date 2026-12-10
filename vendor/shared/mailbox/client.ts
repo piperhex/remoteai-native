@@ -1,5 +1,6 @@
 import { isOAuthProvider, mailProviderCatalog, type MailAuthMethod, type MailProvider } from './providers';
 import type { MailServerSettings } from './servers';
+import { InboxUnread } from './inboxUnread';
 import type { MailAttachment, MailDraftAttachment } from './attachments';
 export type { MailAttachment, MailDraftAttachment } from './attachments';
 export {
@@ -52,6 +53,7 @@ export function createMailboxClient(request: MailRequest) {
   const base = '/api/mailbox';
   const account = (id: string) => base + '/accounts/' + encodeURIComponent(id);
   return {
+    inboxUnread: new InboxUnread(() => request(base + '/unread', 'GET')),
     providers: async () => {
       const response = await request<Parameters<typeof mailProviderCatalog>[0] & { features?: Partial<MailFeatures> }>(
         base + '/providers', 'GET');

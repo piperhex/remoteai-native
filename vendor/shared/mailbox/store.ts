@@ -292,12 +292,15 @@ export class MailboxStore {
           !this.state.messages.some(entry => entry.key === row.key)) return false;
       if (cached) {
         this.update({ message: { ...cached, unread: row.unread } });
-        if (!this.state.error && needsDetailRefresh(cached, this.state.features)) void this.refreshDetail(row, selection);
+        if (!this.state.error && (row.unread || needsDetailRefresh(cached, this.state.features))) {
+          void this.refreshDetail(row, selection);
+        }
         return true;
       }
     }
     const fetch = async (epoch: number) => {
       const detail = await this.client.message(row.accountId, row.folderId, row.id);
+      this.refreshUnreadAfterRead(row, detail.unread);
       if (epoch !== this.epoch || !this.state.messages.some(item => item.key === row.key)) return false;
       const message = locateMail(detail, row.accountId, row.folderId);
       this.cache.saveDetail(message);
@@ -311,13 +314,17 @@ export class MailboxStore {
     try { return await fetch(selection); }
     catch (error) { if (selection === this.epoch) this.update({ error: mailError(error) }); return false; }
   }
+  private refreshUnreadAfterRead(row: LocatedMailSummary, unread: boolean) {
+    if (row.unread && !unread && row.folderId.toUpperCase() === INBOX_FOLDER) this.client.inboxUnread.invalidate();
+  }
   private async refreshDetail(row: LocatedMailSummary, epoch: number) {
     if (this.upgrading.get(row.key) === epoch) return;
     this.upgrading.set(row.key, epoch);
     try {
       const detail = await this.client.message(row.accountId, row.folderId, row.id);
-      if (this.epoch !== epoch || !(detail.templateVersion || detail.templateLayout || Array.isArray(detail.attachments)) ||
-          !this.state.messages.some(item => item.key === row.key)) return;
+      this.refreshUnreadAfterRead(row, detail.unread);
+      const refreshed = row.unread || detail.templateVersion || detail.templateLayout || Array.isArray(detail.attachments);
+      if (this.epoch !== epoch || !refreshed || !this.state.messages.some(item => item.key === row.key)) return;
       const message = locateMail(detail, row.accountId, row.folderId);
       this.cache.saveDetail(message);
       this.combined?.setUnread(message, message.unread);
@@ -332,6 +339,7 @@ export class MailboxStore {
     this.update({ oauthPending: false, authorizationUrl: '' });
   };
   private async accountChanged(epoch: number, id?: string) {
+    this.client.inboxUnread.invalidate();
     if (epoch !== this.epoch) return false;
     // Linking/removal has already succeeded. A failed inbox refresh must not cause a repeated mutation.
     try { await this.reloadAccounts(epoch, id); }

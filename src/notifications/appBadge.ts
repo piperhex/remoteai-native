@@ -17,7 +17,7 @@ export function updateAppBadge(count: number): Promise<void> {
     if (Platform.OS === 'android') {
       // Expo's Android setBadgeCountAsync(0) cancels ALL notifications, including downloads.
       if (!android) return;
-      await android.setCount(count, t('client.chat.unreadReply'));
+      await android.setCount(count, t('client.mail.unread'));
     } else if (Platform.OS === 'ios') {
       await setBadgeCountAsync(count);
     }

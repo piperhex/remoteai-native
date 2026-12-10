@@ -20,9 +20,10 @@ const entryIcons = {
   'token-summary': 'bar-chart-outline',
 } as const;
 
-export function DiscoveryPage({ owner, loungeUnread = 0, onOpen }: {
+export function DiscoveryPage({ owner, loungeUnread = 0, mailUnread = 0, onOpen }: {
   owner?: string;
   loungeUnread?: number;
+  mailUnread?: number;
   onOpen: (page: Exclude<DiscoveryDestination, 'browser'>) => void;
 }) {
   useLanguage();
@@ -35,13 +36,15 @@ export function DiscoveryPage({ owner, loungeUnread = 0, onOpen }: {
     <ScrollView contentContainerStyle={styles.content}>
       {discoveryEntries.filter(entry => entry.page !== 'browser')
         .map(entry => <Pressable key={entry.page} accessibilityRole="button"
+        accessibilityLabel={entry.page === 'mailbox' ? t(entry.label) : undefined}
+        accessibilityValue={entry.page === 'mailbox' && mailUnread ? { text: String(mailUnread) } : undefined}
         onPress={() => onOpen(entry.page)}
         style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
         {entry.page === 'downloads'
           ? <DownloadCountIcon owner={owner}>
             <Ionicons name="download-outline" size={25} color={color('#07b775', 'accent')} />
           </DownloadCountIcon>
-          : <LoungeUnread count={entry.page === 'lounge' ? loungeUnread : 0}>
+          : <LoungeUnread count={entry.page === 'lounge' ? loungeUnread : entry.page === 'mailbox' ? mailUnread : 0}>
             <Ionicons name={entryIcons[entry.page]} size={25}
               color={entry.page === 'devices' ? color('#3984db', 'info') : color('#07b775', 'accent')} />
           </LoungeUnread>}

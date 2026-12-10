@@ -16,15 +16,17 @@ export interface BottomNavigationProps {
   activePage: string;
   owner?: string;
   loungeUnread?: number;
+  mailUnread?: number;
   onChange: (page: BottomNavigationPage) => void;
 }
 
-export function BottomNavigation({ activePage, owner, loungeUnread = 0, onChange }: BottomNavigationProps) {
+export function BottomNavigation({ activePage, owner, loungeUnread = 0, mailUnread = 0, onChange }: BottomNavigationProps) {
   const resolveThemeColor = useThemeColor();
   const styles = useStyles();
   useLanguage();
   const settingsActive = ['admin', 'about', 'settings'].includes(activePage);
   const discoveryActive = activePage !== 'browser' && primaryNavigationPage(activePage) === 'discover';
+  const unread = loungeUnread + mailUnread;
   // Keep the home-indicator area inside the navigation background.
   return <SafeAreaView edges={['bottom']} style={styles.bottomNavigation} accessibilityRole="tablist">
     <Pressable accessibilityRole="tab" accessibilityLabel={t('client.app.chat')}
@@ -48,8 +50,9 @@ export function BottomNavigation({ activePage, owner, loungeUnread = 0, onChange
     </Pressable>
     <Pressable accessibilityRole="tab" accessibilityLabel={t('client.discovery.title')}
       accessibilityState={{ selected: discoveryActive }}
+      accessibilityValue={unread ? { text: String(unread) } : undefined}
       onPress={() => onChange('discover')} style={styles.navItem}>
-      <LoungeUnread count={loungeUnread}><DownloadCountIcon owner={loungeUnread ? undefined : owner}>
+      <LoungeUnread count={unread}><DownloadCountIcon owner={unread ? undefined : owner}>
         <Ionicons name={discoveryActive ? 'compass' : 'compass-outline'} size={NAVIGATION_ICON_SIZE}
           color={discoveryActive ? resolveThemeColor('#00c98b', 'accent') : resolveThemeColor('#858991', 'muted')} />
       </DownloadCountIcon></LoungeUnread>

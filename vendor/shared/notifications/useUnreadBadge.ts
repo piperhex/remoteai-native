@@ -3,10 +3,10 @@ import type { LoungeSnapshot } from '../lounge/types';
 import type { SidebarSnapshot } from '../remote-chat/sidebar';
 import { ChatUnreadCounts, chatUnreadCount, directUnreadCount, type ReportChatUnread } from './unreadBadge';
 
-export function useUnreadBadge(scope: string, lounge: LoungeSnapshot) {
+export function useUnreadBadge(scope: string, lounge: LoungeSnapshot, mailUnread = 0) {
   const chats = useMemo(() => new ChatUnreadCounts(), [scope]);
   const unread = useSyncExternalStore(chats.subscribe, chats.snapshot);
-  return { count: scope ? unread + directUnreadCount(lounge) : 0, reportChatUnread: chats.report };
+  return { count: scope ? unread + directUnreadCount(lounge) + mailUnread : 0, reportChatUnread: chats.report };
 }
 
 export function useReportChatUnread({ deviceId, sidebar, report }: {

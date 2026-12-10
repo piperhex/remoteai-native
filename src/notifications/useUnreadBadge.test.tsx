@@ -22,10 +22,10 @@ function Computer({ id, sidebar, report }: { id: string; sidebar: SidebarSnapsho
   useReportChatUnread({ deviceId: id, sidebar, report });
   return null;
 }
-function Badge({ scope = 'first', state = lounge, computers = 2, unread = true, revision = 1 }: {
-  scope?: string; state?: LoungeSnapshot; computers?: number; unread?: boolean; revision?: number;
+function Badge({ scope = 'first', state = lounge, computers = 2, unread = true, revision = 1, mailUnread = 0 }: {
+  scope?: string; state?: LoungeSnapshot; computers?: number; unread?: boolean; revision?: number; mailUnread?: number;
 }) {
-  const badge = useUnreadBadge(scope, state);
+  const badge = useUnreadBadge(scope, state, mailUnread);
   return <><output>{badge.count}</output>{Array.from({ length: computers }, (_, index) =>
     <Computer key={index} id={String(index)} report={badge.reportChatUnread}
       sidebar={{ revision, threads: {}, readState: { thread: { turnId: 'one', unread } } }} />)}</>;
@@ -46,13 +46,15 @@ it('sums computers and private messages, retains counts during reconnect, and fo
 });
 
 it('clears old account contributions and clears sign-out immediately', async () => {
-  await act(() => root.render(<Badge />));
-  expect(container.textContent).toBe('5');
+  await act(() => root.render(<Badge mailUnread={7} />));
+  expect(container.textContent).toBe('12');
+  await act(() => root.render(<Badge mailUnread={1} />));
+  expect(container.textContent).toBe('6');
   await act(() => root.render(<Badge scope="second" computers={0}
     state={{ ...lounge, unreadByConversation: {} }} />));
   expect(container.textContent).toBe('0');
   await act(() => root.render(<Badge />));
   expect(container.textContent).toBe('5');
-  await act(() => root.render(<Badge scope="" />));
+  await act(() => root.render(<Badge scope="" mailUnread={7} />));
   expect(container.textContent).toBe('0');
 });

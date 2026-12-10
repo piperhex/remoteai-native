@@ -33,5 +33,6 @@ export async function fetchMailResponse(url: string, init: RequestInit) {
 export const createNativeMailbox = (session: AuthSession) => createMailboxClient((path, method, body) => {
   requireSecureMailServer(session.baseUrl);
   return adminRequest(session, path, { method, body: body && JSON.stringify(body),
+    ...(path === '/api/mailbox/unread' && { timeoutMs: 60_000 }),
     ...(Array.isArray(body?.attachments) && { timeoutMs: 120_000 }) }, fetchMailResponse);
 });

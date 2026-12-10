@@ -28,6 +28,7 @@ const app = 'com.codexswitch.mobile.discoverybacktest';
 const serial = process.env.ANDROID_SERIAL;
 assert.ok(serial, 'Set ANDROID_SERIAL to the physical test device.');
 const unified = process.argv.includes('--unified');
+const unreadBadges = process.argv.includes('--unread');
 const connections = process.argv.includes('--connection-methods');
 const attachments = process.argv.includes('--attachments');
 const retryAttachment = process.argv.includes('--attachment-retry');
@@ -36,7 +37,7 @@ const rich = templates || process.argv.includes('--rich') || attachments;
 const fontScales = ['1.0', '1.3'];
 const selectedScale = process.argv.find(arg => arg.startsWith('--font-scale='))?.split('=')[1];
 if (selectedScale !== undefined) assert.ok(fontScales.includes(selectedScale), 'Choose a supported font scale.');
-const evidenceFolder = attachments ? 'mailbox-attachments-android' : rich ? 'mailbox-rich-android' : connections ? 'mailbox-gmail-auth-android' : unified ? 'mailbox-unified-android'
+const evidenceFolder = unreadBadges ? 'mail-unread' : attachments ? 'mailbox-attachments-android' : rich ? 'mailbox-rich-android' : connections ? 'mailbox-gmail-auth-android' : unified ? 'mailbox-unified-android'
   : 'mailbox-redesign-android';
 const output = fileURLToPath(new URL('../.codex-tmp/' + (templates ? 'mail-templates' : evidenceFolder) + '/', import.meta.url));
 const exec = promisify(execFile);
@@ -73,6 +74,8 @@ let keepMailboxCache = false;
 
 function mailboxRoute(request, pathname, body, url) {
   assert.equal(request.headers.authorization, 'Bearer fixture-access');
+  if (pathname === '/unread') return { counts: unreadBadges
+    ? { [account.id]: messages.filter(row => row.unread).length } : {} };
   if (rich) return richData.route(pathname, url, body);
   if (connections) {
     if (pathname === '/accounts' && request.method === 'GET') {
@@ -110,6 +113,7 @@ function mailboxRoute(request, pathname, body, url) {
   if (messageId) {
     const item = messages.find(entry => entry.id === messageId);
     assert.ok(item);
+    if (unreadBadges) messages = messages.map(row => row.id === item.id ? { ...row, unread: false } : row);
     return { ...item, body: letter, unread: false, replyTo: 'lin@example.test',
       internetMessageId: '<meeting@example.test>' };
   }
@@ -207,6 +211,18 @@ async function screenshot(label) {
   const { stdout } = await exec('adb', ['-s', serial, 'exec-out', 'screencap', '-p'], { ...flags, encoding: 'buffer' });
   await writeFile(path.join(output, label + '.png'), stdout);
 }
+async function verifyAppBadge(expected) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const dump = await adb('shell', 'dumpsys', 'notification');
+    const badge = dump.split(/(?=\n\s+NotificationRecord\()/).find(record => {
+      const header = record.trimStart().split('\n')[0];
+      return header.startsWith('NotificationRecord(') && header.includes(`pkg=${app} `) && header.includes('id=7305 ');
+    });
+    if (Number(badge?.match(/\bnumber=(\d+)/)?.[1]) === expected) return;
+    await delay(250);
+  }
+  throw new Error('Android did not publish the expected unread badge count ' + expected);
+}
 async function verifyReadingPosition(prefix) {
   const last = '通知 24';
   const before = await find(last, { contains: true });
@@ -222,12 +238,14 @@ async function verifyReadingPosition(prefix) {
 async function enterDiscovery() {
   const home = zh['client.chat.openChatList'];
   await find(home);
-  await tap(zh['client.discovery.title']);
-  try { await find(mail('title')); }
+  const discover = zh['client.discovery.title'] + (unreadBadges ? ', 2' : '');
+  const mailbox = mail('title') + (unreadBadges ? ', 2' : '');
+  await tap(discover);
+  try { await find(mailbox); }
   catch (error) {
     // A font-scale activity recreation can finish while the first navigation tap is being delivered.
     if (!(await hierarchy(adb)).includes(home)) throw error;
-    await tap(zh['client.discovery.title']); await find(mail('title'));
+    await tap(discover); await find(mailbox);
   }
 }
 async function verify(scale) {
@@ -236,8 +254,8 @@ async function verify(scale) {
   const center = String(Math.round(Number(size[1]) / 2));
   const y = fraction => String(Math.round(Number(size[2]) * fraction));
   const swipe = up => adb('shell', 'input', 'swipe', center, y(up ? .3 : .76), center, y(up ? .76 : .3), '280');
-  accounts = []; sent = undefined;
-  messages = sample;
+  accounts = unreadBadges ? [account] : []; sent = undefined;
+  messages = unreadBadges ? sample.slice(0, 3) : sample;
   if (unified) unifiedData = unifiedFixture();
   if (connections) connectionData = connectionFixture();
   if (rich) richData = richFixture(attachments ? mailFiles : undefined, 'http://127.0.0.1:' + port);
@@ -247,6 +265,19 @@ async function verify(scale) {
   await adb('shell', 'am', 'force-stop', app);
   await adb('shell', 'am', 'start', '-W', '-n', app + '/com.codexswitch.mobile.MainActivity');
   await enterDiscovery();
+  if (unreadBadges) {
+    await verifyAppBadge(2);
+    await screenshot(prefix + 'discover');
+    await tap(mail('title') + ', 2'); await tap(message.subject, { contains: true }); await find(mail('reply'));
+    await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await find(mail('compose'));
+    await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await find(mail('title') + ', 1');
+    await find(zh['client.discovery.title'] + ', 1');
+    await verifyAppBadge(1);
+    await screenshot(prefix + 'after-read');
+    assert.equal(messages.filter(row => row.unread).length, 1);
+    console.log('PASS unread mail navigation and reading', theme, scale);
+    return;
+  }
   if (unified || connections || rich) {
     await tap(mail('title'));
     const ui = { tap, find, type, swipe, mail, browserAddress: zh['client.portMappingEditing.accessAddress'],
@@ -344,7 +375,8 @@ async function writeGallery() {
     read: '阅读邮件', reply: '回复邮件',
     switch: '切换账号', compose: '写邮件',
     overflow: '长列表', last: '长列表末条', return: '读信后返回原位置', disconnect: '移除邮箱确认' };
-  const states = templates ? { banner: '横幅与图片链接', card: '通知卡片与二维码' } : labels;
+  const states = unreadBadges ? { discover: '两封未读邮件', 'after-read': '阅读后剩余一封' }
+    : templates ? { banner: '横幅与图片链接', card: '通知卡片与二维码' } : labels;
   const sections = ['light', 'dark'].flatMap(mode => ['1.0', '1.3'].map(scale => {
     const heading = 'Android · ' + (mode === 'light' ? '浅色' : '深色') + ' · 系统字体 ' + scale;
     const entries = Object.entries(states).flatMap(([state, label]) => {

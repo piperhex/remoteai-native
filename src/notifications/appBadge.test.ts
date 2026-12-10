@@ -11,7 +11,7 @@ beforeEach(() => {
 it('sets and clears only the owned Android badge without using Expo cancel-all behavior', async () => {
   const { updateAppBadge } = await import('./appBadge');
   await updateAppBadge(5); await updateAppBadge(0);
-  expect(mocks.android.mock.calls).toEqual([[5, '未读回复'], [0, '未读回复']]);
+  expect(mocks.android.mock.calls).toEqual([[5, '未读'], [0, '未读']]);
   expect(mocks.ios).not.toHaveBeenCalled();
 });
 

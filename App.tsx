@@ -88,7 +88,9 @@ import { DiscoveryBackButton, DiscoveryPage } from './src/discovery/DiscoveryPag
 import { MailboxPage } from './src/mailbox/MailboxPage';
 import { LoungePage } from './src/lounge/LoungePage';
 import { IncomingShareProvider } from './src/incoming/IncomingShareProvider';
-import { useNativeLounge } from './src/lounge/useNativeLounge';
+import { nativeLoungeRuntime, useNativeLounge } from './src/lounge/useNativeLounge';
+import { createNativeMailbox } from './src/mailbox/transport';
+import { useInboxUnread } from './vendor/shared/mailbox/useInboxUnread';
 import { isDiscoveryPage } from './vendor/shared/navigation/discovery';
 import { usePageStyles as useTotpPageStyles } from './src/totp/pageStyles';
 import { ChatPage } from './src/chat/ChatPage';
@@ -1198,7 +1200,9 @@ function AppContent() {
   }, []);
 
   const lounge = useNativeLounge(session);
-  const unreadBadge = useUnreadBadge(session ? JSON.stringify([session.baseUrl, session.email]) : '', lounge.state);
+  const mailbox = useMemo(() => session ? createNativeMailbox(session) : undefined, [session]);
+  const mailUnread = useInboxUnread(mailbox?.inboxUnread, nativeLoungeRuntime);
+  const unreadBadge = useUnreadBadge(session ? JSON.stringify([session.baseUrl, session.email]) : '', lounge.state, mailUnread);
   useAppBadge(initializing ? undefined : unreadBadge.count);
   const directSsh = useDirectSsh(session);
   const handleBrowserActiveChange = useCallback((active: boolean) => {
@@ -1220,7 +1224,7 @@ function AppContent() {
       active={activePage === 'browser'} onActiveChange={handleBrowserActiveChange} returnAtStart={browserFromMail}
       openDownloads={() => { setDownloadsBack('browser'); setActivePage('downloads'); }}
       footer={<BrowserBottomNavigation activePage={activePage} owner={downloadOwner(session)}
-        loungeUnread={lounge.state.unread} onChange={setActivePage} />}>
+        loungeUnread={lounge.state.unread} mailUnread={mailUnread} onChange={setActivePage} />}>
     <SafeAreaView edges={showBottomNavigation ? ['left', 'right'] : ['left', 'right', 'bottom']}
     style={[styles.app, activePage === 'totp' && totpPageStyles.page,
     activePage === 'accounts' && accountStyles.page,
@@ -1247,7 +1251,7 @@ function AppContent() {
       notification={chatNotification.target} notificationError={chatNotification.error}
       notificationHandled={chatNotification.handled} />,
     discover: <DiscoveryPage owner={session ? downloadOwner(session) : undefined}
-      loungeUnread={lounge.state.unread} onOpen={setActivePage} />,
+      loungeUnread={lounge.state.unread} mailUnread={mailUnread} onOpen={setActivePage} />,
     accounts: <Dashboard session={session} accounts={accounts} devices={devices} loading={loading}
         syncingServer={syncingServer} refreshingUsage={refreshingUsage} consumingQuota={consumingQuota}
         refreshingAccountId={refreshingAccountId} switchingAccountId={switchingAccountId}
@@ -1267,8 +1271,8 @@ function AppContent() {
       setActivePage(downloadsBack); setDownloadsBack('discover');
     }} />}
     {activePage === 'ssh' && directSsh && <SshPage client={directSsh} onBack={() => setActivePage('discover')} />}
-    {(activePage === 'mailbox' || (activePage === 'browser' && browserFromMail)) &&
-      <MailboxPage key={JSON.stringify([session.baseUrl, session.profile?.id, session.email])}
+    {mailbox && (activePage === 'mailbox' || (activePage === 'browser' && browserFromMail)) &&
+      <MailboxPage key={JSON.stringify([session.baseUrl, session.profile?.id, session.email])} client={mailbox}
         active={activePage === 'mailbox'} session={session} onBack={() => setActivePage('discover')} />}
     {isDiscoveryPage(activePage)
       && !['files', 'downloads', 'token-summary', 'lounge', 'mailbox', 'port-mappings', 'totp', 'devices', 'ssh', 'browser']
