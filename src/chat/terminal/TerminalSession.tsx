@@ -23,10 +23,11 @@ import { ZmodemSheet } from './ZmodemSheet';
 import { useTerminalPath } from '../../../vendor/shared/terminal/useTerminalPath';
 import { ProjectBrowser } from '../ProjectBrowser';
 
-export function TerminalSession({ client, session, visible, deviceName, hide, close, tabs, notice }: {
+export function TerminalSession({ client, session, visible, deviceName, hide, close, tabs, notice, onExit }: {
   client: GuiToolsClient['terminal']; session: TerminalInfo; visible: boolean; deviceName?: string;
   hide: () => void;
   close?: () => void;
+  onExit?: (id: string) => void;
   tabs?: ReactNode; notice?: string;
 }) {
   const resolveThemeColor = useThemeColor();
@@ -35,6 +36,8 @@ export function TerminalSession({ client, session, visible, deviceName, hide, cl
   useLanguage();
   const cwd = session.cwd;
   const webview = useRef<WebView>(null);
+  const exitHandler = useRef(onExit);
+  exitHandler.current = onExit;
   const [html, setHtml] = useState('');
   const [status, setStatus] = useState(t("client.chat.openingTerminal"));
   const [generation, setGeneration] = useState(0);
@@ -57,7 +60,10 @@ export function TerminalSession({ client, session, visible, deviceName, hide, cl
   const bridge = useMemo(() => createTerminalBridge({ cwd, session, api: remoteTerminalApi(client, undefined, randomUUID),
     status: setStatus,
     zmodem: zmodem.handlers,
-    emit: event => webview.current?.injectJavaScript(`window.remoteTerminal(${JSON.stringify(event)}); true;`),
+    emit: event => {
+      if (event.type === 'exit') exitHandler.current?.(session.id);
+      webview.current?.injectJavaScript(`window.remoteTerminal(${JSON.stringify(event)}); true;`);
+    },
   }), [client, cwd, session, zmodem.handlers]);
   useEffect(() => () => bridge.dispose(), [bridge]);
   useEffect(() => {

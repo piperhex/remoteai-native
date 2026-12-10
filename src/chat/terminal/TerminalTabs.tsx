@@ -49,6 +49,7 @@ export function TerminalTabs({ panel, client, cwd, connected, active, sshOnly }:
         {panel.tabs.map((tab, index) => {
           const label = terminalLabel(tab.session, index);
           return <TerminalTabItem key={tab.id} label={label} index={index} selected={tab.id === panel.selected}
+            exited={tab.exited}
             maxWidth={overflow.viewportWidth || 220} onLayout={event => overflow.layout(tab.id, event)}
             choose={() => panel.select(tab.id)} close={() => panel.remove(tab.id)} />;
         })}
@@ -78,7 +79,7 @@ export function TerminalTabs({ panel, client, cwd, connected, active, sshOnly }:
     </View>
     {more && active && <BottomSheet visible title={t('client.terminal.moreTabs')} maxWidth={400}
       onClose={() => setMore(false)}>
-      <SheetGestureScrollView>{hidden.map(tab => <TerminalTabItem key={tab.id} menu
+      <SheetGestureScrollView>{hidden.map(tab => <TerminalTabItem key={tab.id} menu exited={tab.exited}
         label={terminalLabel(tab.session, panel.tabs.indexOf(tab))}
         index={panel.tabs.indexOf(tab)} selected={tab.id === panel.selected}
         choose={() => { panel.select(tab.id); setMore(false); }}

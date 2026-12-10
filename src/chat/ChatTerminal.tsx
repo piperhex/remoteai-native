@@ -59,7 +59,7 @@ function TerminalView({ client, cwd, active, connected, deviceName, launchId = 0
         : !!panel.error && <Text accessibilityRole="alert" style={styles.status}>{displayError(panel.error)}</Text>}
     </BottomSheet>}
     {selected && panel.opened !== false && <TerminalSession client={client} session={selected.session} deviceName={deviceName}
-      visible={active && panel.open} hide={hide} close={panel.close} notice={panel.error}
+      visible={active && panel.open} hide={hide} close={panel.close} onExit={panel.exited} notice={panel.error}
       tabs={<TerminalTabs key={cwd} panel={panel} client={client} cwd={cwd} connected={connected}
         active={active && !!panel.open} sshOnly={sshOnly} />} />}
   </>;
