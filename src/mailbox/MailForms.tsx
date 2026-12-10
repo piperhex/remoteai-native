@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Linking, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import {
   DEFAULT_MAIL_SERVERS, isValidGmailAppPassword, isValidMailServers, mailCredentialGuides, providerLabels,
   type MailAuthMethod, type MailProvider, type MailServerSettings,
@@ -56,8 +56,9 @@ function SignInMethods({ methods, selected, choose, disabled }: {
   </View>;
 }
 
-function PasswordField({ provider, value, change, disabled }: {
+function PasswordField({ provider, value, change, disabled, openUrl }: {
   provider: MailProvider; value: string; change: (value: string) => void; disabled: boolean;
+  openUrl: MailState['openConnectionUrl'];
 }) {
   const styles = useMailStyles();
   const choices = useProviderStyles();
@@ -71,7 +72,7 @@ function PasswordField({ provider, value, change, disabled }: {
   const manage = () => {
     if (!guide) return;
     setLinkFailed(false);
-    void Linking.openURL(guide).catch(() => setLinkFailed(true));
+    void openUrl(guide).catch(() => setLinkFailed(true));
   };
   return <View style={styles.group}>
     <MailField label={t(label)} value={value}
@@ -99,7 +100,7 @@ function OAuthConfirmation({ state, code, setCode }: {
     <Text style={styles.muted}>{t('client.mail.awaitingAuthorization')}</Text>
     <MailButton quiet label={t('client.mail.continueConnection')} icon="open-outline"
       disabled={state.busy} action={() => {
-        setFailed(false); void Linking.openURL(state.authorizationUrl).catch(() => setFailed(true));
+        setFailed(false); void state.openConnectionUrl(state.authorizationUrl).catch(() => setFailed(true));
       }} />
     {failed && <Text accessibilityRole="alert" style={[styles.muted, styles.dangerText]}>
       {t('client.mail.failed')}</Text>}
@@ -129,7 +130,8 @@ function LoginFields({ state, provider, method, email, servers, changeServers, d
   return <>
     {state.oauthPending && <OAuthConfirmation state={state} code={code} setCode={setCode} />}
     {manual && <MailServerFields settings={servers} change={changeServers} disabled={state.busy} />}
-    {!oauth && <PasswordField provider={provider} value={code} change={setCode} disabled={state.busy} />}
+    {!oauth && <PasswordField provider={provider} value={code} change={setCode} disabled={state.busy}
+      openUrl={state.openConnectionUrl} />}
     <View style={styles.softBox}><Ionicons name="lock-closed-outline" size={18} color={styles.thumb.color} />
       <Text style={styles.caption}>{t('client.mail.credentialPrivacy')}</Text></View>
     <MailButton style={styles.stretch} label={t(action)}

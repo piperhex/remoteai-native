@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Linking, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
+import { useNativeBrowser } from '../browser/context';
 import { mailtoDraft } from '../../vendor/shared/mailbox/mailtoDraft';
 import { useMailbox } from '../../vendor/shared/mailbox/useMailbox';
 import { t } from '../i18n';
@@ -8,11 +9,10 @@ import { ComposeMail } from './MailLetter';
 import { createNativeMailbox } from './transport';
 import { useMailStyles } from './styles';
 
-const openProvider = (url: string) => Linking.openURL(url);
-
 export function MailtoTab({ session, url }: { session: AuthSession; url: string }) {
   const client = useMemo(() => createNativeMailbox(session), [session]);
-  const state = useMailbox(client, openProvider);
+  const browser = useNativeBrowser();
+  const state = useMailbox(client, async target => browser.openTab(target));
   const [sent, setSent] = useState(false);
   const styles = useMailStyles();
   const accountId = state.accountId || state.accounts[0]?.id;

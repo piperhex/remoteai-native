@@ -6,6 +6,9 @@ export const connectionLabels = {
   confirm: 'Google 授权确认', connected: '成功连接收件箱', legacy: '旧服务器 Google 登录',
   'app-only': '仅支持 App 专用密码', outlook: 'Outlook 授权',
   qq: 'QQ 授权码帮助', netease163: '网易 163 授权码帮助', netease126: '网易 126 授权码帮助', icloud: 'iCloud 授权码帮助',
+  'qq-browser': '内置浏览器 · QQ 帮助', 'netease163-browser': '内置浏览器 · 网易 163 帮助',
+  'netease126-browser': '内置浏览器 · 网易 126 帮助', 'icloud-browser': '内置浏览器 · iCloud 帮助',
+  'password-browser': '内置浏览器 · Google 专用密码', 'oauth-browser': '内置浏览器 · Google 授权',
   manual: '其他邮箱和服务器', ports: '选择加密端口', 'manual-ready': '已填写自定义服务器与密码',
 };
 const input = { field: true };
@@ -47,12 +50,23 @@ async function showSubmit(ui, key, state) {
   assert.equal(node.enabled, 'true');
   await ui.snap(state);
 }
+async function returnFromProvider(ui, data, url, screenshot) {
+  const address = await ui.find(ui.browserAddress, input);
+  const host = new URL(address.text).hostname;
+  // The app-password page redirects signed-out Google users to its sign-in host.
+  assert.ok(host === new URL(url).hostname || (url === credentialGuides.gmail && host === 'accounts.google.com'),
+    address.text);
+  assert.deepEqual(data.links, [], 'Setup must stay in the app browser');
+  if (screenshot) await ui.snap(screenshot + '-browser');
+  await ui.back();
+  await ui.find(ui.mail('addAccount'));
+}
 async function verifyGuides(ui, data) {
   for (const provider of ['qq', 'netease163', 'netease126', 'icloud']) {
     await choose(ui, provider);
     await reach(ui, ui.mail('getAuthorizationCode'));
     await ui.tap(ui.mail('getAuthorizationCode'));
-    assert.equal(data.links.at(-1), credentialGuides[provider]);
+    await returnFromProvider(ui, data, credentialGuides[provider], provider);
     await ui.snap(provider);
   }
 }
@@ -76,7 +90,7 @@ async function verifyPassword(ui, data) {
   assert.ok(!(await ui.xml()).includes(synthetic));
   await reach(ui, ui.mail('manageGoogleAppPasswords'));
   await ui.tap(ui.mail('manageGoogleAppPasswords'));
-  assert.equal(data.links.at(-1), credentialGuides.gmail);
+  await returnFromProvider(ui, data, credentialGuides.gmail, 'password');
   await showSubmit(ui, 'connect', 'password-ready');
   await ui.tap(ui.mail('connect'), button);
   await ui.find(ui.mail('empty'));
@@ -91,9 +105,13 @@ async function verifyGoogleOAuth(ui, data) {
   await enter(ui, 'email', gmailAddress);
   await reach(ui, ui.mail('continueConnection'), button);
   await ui.tap(ui.mail('continueConnection'), button);
+  await returnFromProvider(ui, data, googleGrant, 'oauth');
   await ui.find(ui.mail('confirmationCode'), input);
   assert.deepEqual(data.grants.at(-1), { provider: 'gmail', email: gmailAddress });
-  assert.equal(data.links.at(-1), googleGrant);
+  await reach(ui, ui.mail('continueConnection'), button);
+  await ui.tap(ui.mail('continueConnection'), button);
+  await returnFromProvider(ui, data, googleGrant);
+  assert.equal(data.grants.length, 1);
   await reach(ui, ui.mail('googleSignIn'), undefined, true);
   const nodes = (await ui.xml()).match(/<node\b[^>]*>/g) ?? [];
   assert.ok(nodes.some(node => node.includes('content-desc="' + ui.mail('googleSignIn') + '"')

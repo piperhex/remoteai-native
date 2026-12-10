@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { MailboxClient } from './client';
 import type { MailboxCacheStorage } from './cache';
 import { MailboxStore } from './store';
@@ -6,7 +6,10 @@ import { mailFolderLabel } from './folderLabel';
 import { useGuiLanguage } from '../localization/useGuiLanguage';
 
 export function useMailbox(client: MailboxClient, openUrl: (url: string) => Promise<void>, cache?: MailboxCacheStorage) {
-  const store = useMemo(() => new MailboxStore(client, openUrl, cache), [client, openUrl, cache]);
+  // Browser navigation changes when a tab opens. The pending authorization belongs to the mailbox session.
+  const opener = useRef(openUrl);
+  useLayoutEffect(() => { opener.current = openUrl; }, [openUrl]);
+  const store = useMemo(() => new MailboxStore(client, url => opener.current(url), cache), [client, cache]);
   const state = useSyncExternalStore(store.subscribe, store.snapshot);
   const language = useGuiLanguage();
   const provider = state.accounts.find(account => account.id === state.accountId)?.provider;
@@ -18,6 +21,6 @@ export function useMailbox(client: MailboxClient, openUrl: (url: string) => Prom
     clearError, connect, cancelOAuth, finishOAuth, disconnect, send, sendFrom } = store;
   return { ...state, folders, refresh, search, selectAccount, selectAllInboxes, retryInboxes, selectFolder, more,
     openMessage, closeMessage, clearError, connect, cancelOAuth, finishOAuth, disconnect, send, sendFrom,
-    canOpenMessage: store.canOpenMessage };
+    canOpenMessage: store.canOpenMessage, openConnectionUrl: openUrl };
 }
 export type MailboxState = ReturnType<typeof useMailbox>;

@@ -249,7 +249,8 @@ async function verify(scale) {
   await enterDiscovery();
   if (unified || connections || rich) {
     await tap(mail('title'));
-    const ui = { tap, find, type, swipe, mail, xml: () => hierarchy(adb),
+    const ui = { tap, find, type, swipe, mail, browserAddress: zh['client.portMappingEditing.accessAddress'],
+      xml: () => hierarchy(adb),
       restartMailbox: async () => {
         keepMailboxCache = true;
         await adb('shell', 'am', 'force-stop', app);
@@ -309,7 +310,9 @@ async function verify(scale) {
     body: reply, inReplyTo: '<meeting@example.test>' });
   await tap(mail('accounts')); await tap(mail('addAccount')); await tap(mail('gmail'));
   await type(mail('email'), secondAccount.email); await screenshot(prefix + 'oauth');
-  await swipe(); await tap(mail('continueConnection')); await find(mail('confirmationCode'));
+  await swipe(); await tap(mail('continueConnection'));
+  await find(zh['client.portMappingEditing.accessAddress'], { field: true });
+  await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await find(mail('confirmationCode'));
   await type(mail('confirmationCode'), '123456'); await delay(450);
   await swipe(); await swipe(); await screenshot(prefix + 'confirmation');
   await tap(mail('finishConnection')); await find(mail('empty')); await tap(mail('accounts'));

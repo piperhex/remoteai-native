@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Linking, Platform, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Platform, Text, View } from 'react-native';
 import { replySubject } from '../../vendor/shared/mailbox/client';
 import { useMailbox } from '../../vendor/shared/mailbox/useMailbox';
 import { BottomSheet } from '../components/BottomSheet';
+import { useNativeBrowser } from '../browser/context';
 import { isCurrentSession } from '../api/sessionStore';
 import { t, useLanguage } from '../i18n';
 import type { AuthSession } from '../types';
@@ -17,8 +18,6 @@ import { useMailStyles } from './styles';
 import { createNativeMailbox } from './transport';
 import { createNativeMailCache } from './localCache';
 
-const openProvider = (url: string) => Linking.openURL(url);
-
 export function MailboxPage({ session, onBack, active = true }: {
   session: AuthSession; onBack: () => void; active?: boolean;
 }) {
@@ -26,7 +25,8 @@ export function MailboxPage({ session, onBack, active = true }: {
   const styles = useMailStyles();
   const client = useMemo(() => createNativeMailbox(session), [session]);
   const cache = useMemo(() => createNativeMailCache(session, () => isCurrentSession(session)), [session]);
-  const state = useMailbox(client, openProvider, cache);
+  const browser = useNativeBrowser();
+  const state = useMailbox(client, async url => browser.openTab(url), cache);
   const [connecting, setConnecting] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [removing, setRemoving] = useState(false);
