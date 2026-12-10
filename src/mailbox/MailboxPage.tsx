@@ -29,6 +29,7 @@ export function MailboxPage({ session, client, onBack, active = true }: {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [removing, setRemoving] = useState(false);
   const [accountsOpen, setAccountsOpen] = useState(false);
+  const [headerHeight, setHeaderHeight] = useState(0);
   const [sent, setSent] = useState(false);
   const home = !connecting && !draft && !state.message;
   const account = state.accounts.find(item => item.id === state.accountId);
@@ -36,6 +37,7 @@ export function MailboxPage({ session, client, onBack, active = true }: {
     ? state.accounts.find(item => item.id === state.message?.accountId)?.email : undefined;
   const add = () => { state.cancelOpen(); setAccountsOpen(false); state.clearError(); setSent(false); setConnecting(true); };
   const back = () => {
+    if (accountsOpen) { setAccountsOpen(false); return; }
     if (home) { onBack(); return; }
     if (connecting && state.changingAccount) return;
     if (!state.showingCached || !state.message || draft || connecting) state.clearError();
@@ -69,12 +71,12 @@ export function MailboxPage({ session, client, onBack, active = true }: {
   const loading = home && (state.busy || !!state.openingKey)
     || connecting && state.changingAccount || !!draft && state.sending;
   return <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-    <View style={styles.header}>
+    <View style={styles.header} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
       <MailIcon label={t(home ? 'client.discovery.back' : 'client.mail.back')}
         icon="chevron-back" action={back} disabled={connecting && state.changingAccount} />
       <Text accessibilityRole="header" style={styles.title}>{t(title)}</Text>
-      {home && (account || state.allInboxes) && <AccountButton account={account}
-        open={() => { state.cancelOpen(); setSent(false); setAccountsOpen(true); }} />}
+      {home && (account || state.allInboxes) && <AccountButton account={account} expanded={accountsOpen}
+        open={() => { state.cancelOpen(); setSent(false); setAccountsOpen(value => !value); }} />}
     </View>
     {loading && <ActivityIndicator color={styles.accent.color}
       accessibilityLabel={t('client.projectBrowser.loading')} />}
@@ -87,7 +89,8 @@ export function MailboxPage({ session, client, onBack, active = true }: {
       <Ionicons name="checkmark-circle-outline" size={18} color={styles.accent.color} />
       <Text accessibilityLiveRegion="polite" style={[styles.muted, styles.quietText]}>
         {t('client.mail.sent')}</Text></View>}
-    <View style={styles.listViewport}>
+    <View style={styles.listViewport} accessibilityElementsHidden={accountsOpen}
+      importantForAccessibility={accountsOpen ? 'no-hide-descendants' : 'auto'}>
       {!!state.accounts.length && <View style={home ? styles.listViewport : styles.hiddenList}
         pointerEvents={home ? 'auto' : 'none'} accessibilityElementsHidden={!home}
         importantForAccessibility={home ? 'auto' : 'no-hide-descendants'}>
@@ -102,7 +105,7 @@ export function MailboxPage({ session, client, onBack, active = true }: {
       {home && !state.accounts.length && !!state.error &&
         <MailButton label={t('client.mail.refresh')} action={state.refresh} />}
     </View>
-    {accountsOpen && <MailAccounts state={state} close={() => setAccountsOpen(false)} add={add}
+    {accountsOpen && home && <MailAccounts state={state} top={headerHeight} close={() => setAccountsOpen(false)} add={add}
       remove={() => { setAccountsOpen(false); setRemoving(true); }} />}
     {removing && <BottomSheet visible title={t('client.mail.disconnect')} maxWidth={400}
       subtitle={t('client.mail.confirmDisconnect')} onClose={() => setRemoving(false)}
