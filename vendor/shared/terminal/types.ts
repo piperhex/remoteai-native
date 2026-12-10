@@ -10,6 +10,7 @@ export interface TerminalInfo {
 export interface TerminalLaunchOptions { npmScript?: string }
 export interface TerminalAttachment extends TerminalInfo { detach?: () => void }
 export type TerminalEvent = { type: 'output'; data: number[] }
+  | { type: 'grid'; size: TerminalSize }
   | { type: 'exit'; code: number | null } | { type: 'error'; message: string }
   | { type: 'connection'; connected: boolean } | { type: 'reset' };
 export interface TerminalRead {

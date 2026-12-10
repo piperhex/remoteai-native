@@ -36,15 +36,19 @@ export function createTerminalBridge(options: {
   let connection: ReturnType<typeof connectTerminal> | undefined;
   let attached = false;
   let disposed = false;
-  const output: number[][] = [];
+  const output: { data: number[]; grid?: TerminalSize }[] = [];
+  let grid: TerminalSize | undefined;
   let bytes = 0;
   let exit: TerminalEvent | undefined;
   let connectionStatus: TerminalEvent | undefined;
   const displayEvent = (value: TerminalEvent) => {
-    if (value.type === 'reset') { output.length = 0; bytes = 0; }
+    if (value.type === 'reset') { output.length = 0; bytes = 0; grid = undefined; }
+    if (value.type === 'grid') grid = value.size;
     if (value.type === 'output') {
-      output.push(value.data.slice(-MAX_BUFFER_BYTES)); bytes += output.at(-1)!.length;
-      while (bytes > MAX_BUFFER_BYTES && output.length > 1) bytes -= output.shift()!.length;
+      const data = value.data.slice(-MAX_BUFFER_BYTES);
+      if (data.length) output.push({ data, grid });
+      bytes += data.length;
+      while (bytes > MAX_BUFFER_BYTES) bytes -= output.shift()!.data.length;
     }
     if (value.type === 'exit') { exit = value; options.status('终端已结束，可以关闭后重新打开。'); }
     if (value.type === 'error') options.status(value.message);
@@ -72,7 +76,13 @@ export function createTerminalBridge(options: {
     if (disposed || !value) return;
     if (value.type === 'ready') {
       attached = true;
-      for (const data of output) options.emit({ type: 'output', data });
+      let previous: TerminalSize | undefined;
+      for (const frame of output) {
+        if (frame.grid && frame.grid !== previous) options.emit({ type: 'grid', size: frame.grid });
+        previous = frame.grid;
+        options.emit({ type: 'output', data: frame.data });
+      }
+      if (grid && grid !== previous) options.emit({ type: 'grid', size: grid });
       if (exit) options.emit(exit);
       if (connectionStatus && !exit) options.emit(connectionStatus);
       if (!connection) connection = connectTerminal({ ...options, size: value,

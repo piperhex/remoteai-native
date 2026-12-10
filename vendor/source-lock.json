@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "2ce63a30a816d17154b7826004ba55632c266910",
+  "revision": "364e20816d69a8822a7287d15e314d1130a210b4",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "41d7405e30fe2816da2b5abfdc41b5cb2ac8cd2e"
+    "revision": "65f76e18a86c865daa316fabba7f0f19a1ae00ce"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.94/remoteai-i18n-0.1.94.tgz",
   "files": {
@@ -19,7 +19,8 @@
     "shared/remote-desktop/ime.ts": "3c8aedce3227e109e94b7ec191c57f1ab71770c3691878db5a38f732a49bcaab",
     "shared/chat/touchTextSelection.ts": "f14b3ab47f9284d6b57cdf27464df24c53f9075dfc1021ccdcb7e3665ae82ac5",
     "shared/terminal/theme.ts": "4a72c7e2eb30114f5625f02995e472ea79e2093f946ea5298d2ce2e32505532a",
-    "shared/terminal/webview.js": "c2110695377214530559f9edc3a7b916c0aef0fd76caafdd42a6da0a285c6945",
+    "shared/terminal/grid.ts": "4ef4d955959302b25b780d6ce1c343ea7d776387f44799adc41ab4e904acae03",
+    "shared/terminal/webview.js": "99659e13566d6211ce4b67f7e59887f2644728074808eaa237b979e8f0b9f238",
     "shared/terminal/webviewTouch.js": "d85fa9e7fbdff13dece843eed1192c6df677612605ecd604713e95071fc64689",
     "shared/realtime/deviceStatusConnection.ts": "a56e4ec79fc1441aa7d8c38c5af6a384e21bd5efa3a69d99bbcd26e57c92b549",
     "shared/remote-chat/modelTarget.ts": "20cf3494ce5eb209df308a46361b0a404b2ce25751249d3ae6270b10a4bee856",
@@ -64,7 +65,7 @@
     "shared/cli-gui/context.tsx": "1380df2e31cc8ff7e78de39d023fe187e56e1fe0af2ea904f168f3e9559c6bfc",
     "shared/mailbox/attachmentName.ts": "271789c502395cff58003c33ba3e16da20b64e644202137eb8820cace65d2837",
     "shared/remote-chat/guiTools.ts": "9eeebb789278e5d02717f3ddd1ec2f4951094380ea4afa7bedaa170103926eea",
-    "shared/terminal/types.ts": "42b9b9a15d14892fe255c84ba1b72878ebf7f6ec068199eec12d4f7015fb1491",
+    "shared/terminal/types.ts": "2a4719c48de4828d32ad07f8cf996b72a46f12757765bb72a8efd17b5eceb174",
     "shared/file-preview/htmlPreviewFixture.ts": "835af175e68e630b2a7a2da042cdbcbf032656f8a797c7b4586c706d047cf795",
     "apps/desktop/e2e/android-chat-driver.mjs": "43424278ec019d3d48596a8ed8feefade193dfc2ef1204bb576563a354a94a94",
     "shared/remote-chat/testing/gitFixture.ts": "c4d6f6b9f5d3312a8c7b20e54ceadceceb3609cbbe1e422cf58883e6a86de467",
@@ -402,7 +403,7 @@
     "shared/terminal/useSavedSshConnection.ts": "bcc1f8e5801af0958d57e9dec5b6c987bc73627a27c977746a40ac99a5995658",
     "shared/terminal/sshTransfers.ts": "edf058caa251ef49ae9e197610fed7853ece72357f5abae2c2464ef00a1c7078",
     "shared/remote-chat/terminalApi.ts": "e264672917b0dd39e114c373723faafbce25edefbafae2f78d64ef9583bfc719",
-    "shared/terminal/webviewBridge.ts": "1eb8c68860f500325f8d245ad25ca445a03fc296f30cb2095bcdd2c67f84a1e2",
+    "shared/terminal/webviewBridge.ts": "aed968040c47f66aa9b195bceadad0cf26b2f753057d2f5c91096007e671f7f2",
     "shared/terminal/useTerminalPath.ts": "d51975c69b2a8c8c5d26f52798c6dd8d48e44c142df5c0c6ebfa15196a3fc4f3",
     "shared/remote-chat/useRemoteTerminalPanel.ts": "762cb077954c1d451e55dc4755dec7c7bf40a92e2a9489ff9ca0a7c62f9898e2",
     "shared/tabs/overflow.ts": "d30de782a2273746367ba6465b5d138710ad858e5c717b4895cc198e267a8546",

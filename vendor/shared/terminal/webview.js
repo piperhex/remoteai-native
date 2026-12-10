@@ -11,6 +11,7 @@ function applyAppearance(mode) {
 const terminal = new Terminal({ cursorBlink: true, fontSize: 14, scrollback: 5000,
   theme: applyAppearance(document.documentElement.dataset.theme) });
 const fit = new FitAddon.FitAddon();
+const grid = remoteTerminalGrid.createTerminalGrid(terminal);
 terminal.loadAddon(fit);
 const viewport = document.getElementById('viewport');
 const container = document.getElementById('terminal');
@@ -22,12 +23,12 @@ let wrap = true;
 const send = message => window.ReactNativeWebView.postMessage(JSON.stringify(message));
 let unbindPaths;
 terminal.onData(data => send({ type: 'input', data }));
-terminal.onResize(({ cols, rows }) => send({ type: 'resize', cols, rows }));
 window.remoteTerminal = event => {
-  if (event.type === 'reset') terminal.reset();
+  if (event.type === 'reset') grid.reset();
+  if (event.type === 'grid') grid.apply(event.size);
   if (event.type === 'connection') terminal.options.disableStdin = !event.connected;
   if (event.type === 'output') terminal.write(new Uint8Array(event.data));
-  if (event.type === 'exit') terminal.options.disableStdin = true;
+  if (event.type === 'exit') { grid.finish(); terminal.options.disableStdin = true; }
   if (event.type === 'display') {
     unbindPaths?.();
     unbindPaths = event.pathLinks
@@ -51,14 +52,15 @@ const fitTerminal = () => {
   if (wrap) {
     container.style.width = '100%';
     viewport.scrollLeft = 0;
-    fit.fit();
-    return;
+  } else {
+    const cellWidth = terminal.element.querySelector('.xterm-screen').getBoundingClientRect().width / terminal.cols;
+    const scrollbarWidth = terminal.element.querySelector('.scrollbar.vertical').getBoundingClientRect().width;
+    container.style.width = `${Math.ceil(WIDE_COLUMNS * cellWidth + scrollbarWidth)}px`;
   }
-  const cellWidth = terminal.element.querySelector('.xterm-screen').getBoundingClientRect().width / terminal.cols;
-  const scrollbarWidth = terminal.element.querySelector('.scrollbar.vertical').getBoundingClientRect().width;
-  container.style.width = `${Math.ceil(WIDE_COLUMNS * cellWidth + scrollbarWidth)}px`;
   const dimensions = fit.proposeDimensions();
-  if (dimensions) terminal.resize(WIDE_COLUMNS, dimensions.rows);
+  if (!dimensions) return;
+  const size = grid.fit({ cols: wrap ? dimensions.cols : WIDE_COLUMNS, rows: dimensions.rows });
+  if (size) send({ type: 'resize', ...size });
 };
 const resize = () => {
   cancelAnimationFrame(frame);

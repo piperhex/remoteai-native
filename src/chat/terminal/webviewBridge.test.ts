@@ -62,6 +62,23 @@ it('bounds retained output and restores exit state without opening another shell
   bridge.dispose();
 });
 
+it('restores the grid of the first retained bytes and subsequent resizes after a WebView remount', async () => {
+  const { bridge, emit, output } = fixture();
+  bridge.receive(ready); await flush(); bridge.detach();
+  const grid = { type: 'grid', size: { cols: 42, rows: 35 } } as const;
+  const wide = { type: 'grid', size: { cols: 98, rows: 34 } } as const;
+  output(grid);
+  output({ type: 'output', data: Array(512 * 1024).fill(65) });
+  output({ type: 'output', data: [66] });
+  output(wide);
+  output({ type: 'output', data: [67] });
+  bridge.receive(ready);
+  expect(emit.mock.calls.map(([event]) => event)).toEqual([
+    grid, { type: 'output', data: [66] }, wide, { type: 'output', data: [67] },
+  ]);
+  bridge.dispose();
+});
+
 it('closes a shell that finishes opening after switching computers', async () => {
   const { api, bridge } = fixture();
   let finish!: () => void;
