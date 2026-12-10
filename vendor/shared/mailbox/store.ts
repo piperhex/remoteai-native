@@ -28,10 +28,14 @@ function emptyView() {
     message: null as LocatedMailMessage | null, partialAccountIds: [] as string[],
   };
 }
+// From version 3 the service records the MIME selection version even for text-only mail.
+const VERSIONED_PLAIN_MAIL = 3;
 function needsDetailRefresh(message: LocatedMailMessage, features: MailFeatures) {
-  return features.attachments && message.attachments === undefined ||
-    features.templateLayout && message.html && (!message.templateLayout ||
-      (message.templateVersion ?? 1) < (features.templateVersion ?? 1));
+  if (features.attachments && message.attachments === undefined) return true;
+  if (!features.templateLayout) return false;
+  const version = features.templateVersion ?? 1;
+  if (message.html && !message.templateLayout) return true;
+  return (Boolean(message.html) || version >= VERSIONED_PLAIN_MAIL) && (message.templateVersion ?? 1) < version;
 }
 function initialState() {
   return {
@@ -312,7 +316,7 @@ export class MailboxStore {
     this.upgrading.set(row.key, epoch);
     try {
       const detail = await this.client.message(row.accountId, row.folderId, row.id);
-      if (this.epoch !== epoch || !(detail.templateLayout || Array.isArray(detail.attachments)) ||
+      if (this.epoch !== epoch || !(detail.templateVersion || detail.templateLayout || Array.isArray(detail.attachments)) ||
           !this.state.messages.some(item => item.key === row.key)) return;
       const message = locateMail(detail, row.accountId, row.folderId);
       this.cache.saveDetail(message);

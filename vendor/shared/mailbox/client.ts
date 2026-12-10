@@ -58,7 +58,8 @@ export function createMailboxClient(request: MailRequest) {
       return { ...mailProviderCatalog(response), features: {
         search: response.features?.search === true, richText: response.features?.richText === true,
         ...(response.features?.attachments === true && { attachments: true }),
-        ...(response.features?.templateVersion === 2 && { templateVersion: 2 }),
+        ...(Number.isSafeInteger(response.features?.templateVersion) && (response.features?.templateVersion ?? 0) > 0 &&
+          { templateVersion: response.features?.templateVersion }),
         ...(response.features?.templateLayout === true && { templateLayout: true }),
       } };
     },
