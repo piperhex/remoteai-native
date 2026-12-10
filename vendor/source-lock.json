@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "429fa458610e7a22d8ca7b2d98df4117e5ff0e05",
+  "revision": "acb9111e9a80d5089ae8e2ad78d63c8cf143a5a4",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "448070e46923d666a01726ff96ada4d02cbc5ef7"
+    "revision": "31d70e66da2fc94cc37150bb0198cda6e19e0bbf"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.95/remoteai-i18n-0.1.95.tgz",
   "files": {
@@ -593,7 +593,7 @@
     "shared/remote-chat/gitWorkspace.ts": "833a95b0eb2b2b83dd4f87c001784e1a2d876320178ba59815dd9cb1bafdd254",
     "shared/codex-status/status.ts": "8f9eece1c83839cd4d4fa649339c865a84b05b04a1df86d65b7241d9a234ac4e",
     "shared/remote-chat/guiSettings.ts": "4b419a5826ca9931565554f99d7f19a6b1028f94ad70d8f5c49dd4f54719212e",
-    "shared/terminal/pathFiles.ts": "eb3fd5f6080615b3dfddf5c6896a188eedfe972c7e19c45f07b1d53722b63657",
+    "shared/terminal/pathFiles.ts": "5eef3d2152c5dc49ec1fb53766e8ad579e6f7efce914ac0bd0611ff42f297974",
     "shared/lounge/history.ts": "0968d5082ebf7bbcef215693d6d6881d491e76d7508509b3a705eb00178486b2",
     "shared/lounge/contactSync.ts": "10fae125a457f0d7a9517f7664685b6446959cfc0146d9c64cf91100ba034a82",
     "shared/lounge/directDelivery.ts": "f6111482a10ef5532200fc105a184459141988401899d628bf81024bb313c7cd",
