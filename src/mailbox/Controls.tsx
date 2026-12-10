@@ -1,18 +1,21 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState, type ComponentProps, type ReactNode } from 'react';
-import { Pressable, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, Text, TextInput, View,
+  type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { IndicatorScrollView } from '../components/IndicatorScrollView';
 import { useMailStyles } from './styles';
 
 export type MailIconName = ComponentProps<typeof Ionicons>['name'];
 type Action = { label: string; action: () => void; disabled?: boolean };
 
-export function MailIcon({ icon, label, action, disabled }: Action & { icon: MailIconName }) {
+export function MailIcon({ icon, label, action, disabled, loading }: Action & { icon: MailIconName; loading?: boolean }) {
   const styles = useMailStyles();
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled}
-    accessibilityState={{ disabled: !!disabled }} onPress={action}
-    style={({ pressed }) => [styles.iconButton, disabled && styles.disabled, pressed && styles.pressed]}>
-    <Ionicons name={icon} color={styles.name.color} size={21} />
+  const inactive = disabled || loading;
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={inactive}
+    accessibilityState={{ disabled: !!inactive, busy: loading }} onPress={action}
+    style={({ pressed }) => [styles.iconButton, disabled && !loading && styles.disabled, pressed && styles.pressed]}>
+    {loading ? <ActivityIndicator accessible={false} size="small" color={styles.accent.color} />
+      : <Ionicons name={icon} color={styles.name.color} size={21} />}
   </Pressable>;
 }
 

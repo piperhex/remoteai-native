@@ -27,17 +27,20 @@ export function EmptyMailbox({ add }: { add: () => void }) {
   </View></View></MailScroll>;
 }
 
-function MailFolderHeading({ state, clearNotice }: { state: MailState; clearNotice: () => void }) {
+function MailFolderHeading({ state, refreshLoading, clearNotice }: {
+  state: MailState; refreshLoading: boolean; clearNotice: () => void;
+}) {
   const styles = useMailStyles();
   const [open, setOpen] = useState(false);
   const title = state.folders.find(folder => folder.id === state.folderId)?.label || t('client.mail.folders');
   const account = state.accounts.find(item => item.id === state.accountId);
-  const refresh = () => { clearNotice(); void state.refresh(); };
+  const refresh = <MailIcon label={t('client.mail.refresh')} icon="refresh-outline" loading={refreshLoading}
+    disabled={state.busy} action={() => { clearNotice(); void state.refresh(); }} />;
   if (state.allInboxes) return <View style={styles.headingBar}>
     <View style={styles.headingMain}>
       <Text accessibilityRole="header" style={styles.heading}>{t('client.mail.allAccounts')}</Text>
       <Text style={styles.caption}>{t('client.mail.allInboxesHint')}</Text>
-    </View><MailIcon label={t('client.mail.refresh')} icon="refresh-outline" action={refresh} disabled={state.busy} />
+    </View>{refresh}
   </View>;
   return <View style={styles.headingBar}><View style={styles.headingMain}>
     <Pressable accessibilityRole="button" accessibilityLabel={t('client.mail.folders') + ', ' + title}
@@ -47,7 +50,7 @@ function MailFolderHeading({ state, clearNotice }: { state: MailState; clearNoti
       <Ionicons name="chevron-down" size={17} color={styles.thumb.color} />
     </Pressable>
     {!!account && <Text numberOfLines={1} style={styles.caption}>{account.email}</Text>}
-  </View><MailIcon label={t('client.mail.refresh')} icon="refresh-outline" disabled={state.busy} action={refresh} />
+  </View>{refresh}
     {open && <BottomSheet visible title={t('client.mail.folders')} onClose={() => setOpen(false)} fullWidthContent>
       <MailScroll label={t('client.mail.folders')}>{state.folders.map(folder => {
         const selected = folder.id === state.folderId;
@@ -92,8 +95,8 @@ function MessageRow({ item, source, open, disabled }: {
   </Pressable>;
 }
 
-export function MailList({ state, active, compose, navigated }: {
-  state: MailState; active: boolean; compose: () => void; navigated: () => void;
+export function MailList({ state, active, refreshLoading, compose, navigated }: {
+  state: MailState; active: boolean; refreshLoading: boolean; compose: () => void; navigated: () => void;
 }) {
   const styles = useMailStyles();
   const addresses = new Map(state.accounts.map(account => [account.id, account.email]));
@@ -103,7 +106,7 @@ export function MailList({ state, active, compose, navigated }: {
   const emptyLabel = state.query ? 'client.mail.noSearchResults'
     : state.allInboxes ? 'client.mail.allInboxesEmpty' : 'client.mail.empty';
   return <>
-    <MailFolderHeading state={state} clearNotice={navigated} />
+    <MailFolderHeading state={state} refreshLoading={refreshLoading} clearNotice={navigated} />
     {state.features.search && <MailSearch key={state.accountId + '/' + state.folderId}
       query={state.query} total={state.total} search={state.search} />}
     {partial && <View style={styles.notice}>

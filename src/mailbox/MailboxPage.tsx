@@ -70,6 +70,7 @@ export function MailboxPage({ session, client, onBack, active = true }: {
   const readingCached = state.showingCached && !!state.message && !draft && !connecting;
   const loading = home && (state.busy || !!state.openingKey)
     || connecting && state.changingAccount || !!draft && state.sending;
+  const refreshLoading = loading && home && state.accounts.length > 0;
   return <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <View style={styles.header} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
       <MailIcon label={t(home ? 'client.discovery.back' : 'client.mail.back')}
@@ -78,7 +79,7 @@ export function MailboxPage({ session, client, onBack, active = true }: {
       {home && (account || state.allInboxes) && <AccountButton account={account} expanded={accountsOpen}
         open={() => { state.cancelOpen(); setSent(false); setAccountsOpen(value => !value); }} />}
     </View>
-    {loading && <ActivityIndicator color={styles.accent.color}
+    {loading && !refreshLoading && <ActivityIndicator color={styles.accent.color}
       accessibilityLabel={t('client.projectBrowser.loading')} />}
     {!!state.error && (!readingCached || state.error === 'client.mail.signIn') && <View style={[styles.notice, styles.error]}>
       <Ionicons name="alert-circle-outline" size={18} color={styles.dangerText.color} />
@@ -94,7 +95,8 @@ export function MailboxPage({ session, client, onBack, active = true }: {
       {!!state.accounts.length && <View style={home ? styles.listViewport : styles.hiddenList}
         pointerEvents={home ? 'auto' : 'none'} accessibilityElementsHidden={!home}
         importantForAccessibility={home ? 'auto' : 'no-hide-descendants'}>
-        <MailList state={state} active={home} navigated={() => setSent(false)} compose={compose} />
+        <MailList state={state} active={home} refreshLoading={refreshLoading}
+          navigated={() => setSent(false)} compose={compose} />
       </View>}
       {connecting && <ConnectMail state={state} done={() => setConnecting(false)} />}
       {draft && <ComposeMail initial={draft} state={state} sent={() => {
