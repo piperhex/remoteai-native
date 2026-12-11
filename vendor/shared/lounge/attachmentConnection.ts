@@ -132,14 +132,16 @@ export class AttachmentConnection {
       if (signal?.aborted) throw new Error('client.lounge.fileUnavailable');
       await new Promise(resolve => setTimeout(resolve, 100));
     }
-    if (!this.ready || !file.grant || signal?.aborted) throw new Error('client.lounge.fileUnavailable');
+    const ownMap = /^mind-map-[0-9a-f]{64}$/.test(file.id);
+    if (!this.ready || (!ownMap && !file.grant) || signal?.aborted) throw new Error('client.lounge.fileUnavailable');
     return new Promise((resolve, reject) => {
       if (this.pending.has(file.id)) { reject(new Error('client.lounge.fileUnavailable')); return; }
       const cancel = () => this.reject(file.id);
       this.pending.set(file.id, { resolve, reject, timer: setTimeout(cancel, CONNECT_MS),
         cleanup: () => signal?.removeEventListener('abort', cancel) });
       signal?.addEventListener('abort', cancel, { once: true });
-      try { this.send({ type: 'attachment-connect', id: file.id, grant: file.grant }); }
+      try { this.send(ownMap ? { type: 'mind-map-connect', id: file.id }
+        : { type: 'attachment-connect', id: file.id, grant: file.grant }); }
       catch { this.reject(file.id); }
     });
   }

@@ -1,0 +1,48 @@
+import { useEffect, useMemo } from 'react';
+import { Platform } from 'react-native';
+import * as Files from 'expo-file-system';
+import { randomUUID } from 'expo-crypto';
+import Storage from 'expo-sqlite/kv-store';
+import { utf8ToBytes } from '@noble/hashes/utils';
+import { fromByteArray, toByteArray } from 'base64-js';
+import { MapController } from '../../vendor/shared/mind-map/controller';
+import { digest, bindMapAssets } from '../../vendor/shared/mind-map/transfer';
+import { hashPattern, type MapAssets, type MapReply } from '../../vendor/shared/mind-map/model';
+import type { LoungeAttachmentManager } from '../../vendor/shared/lounge/attachmentManager';
+import { adminRequest } from '../api/client';
+import { t } from '../i18n';
+import type { AuthSession } from '../types';
+
+export function nativeMapPath(scope: string, hash: string) {
+  if (!hashPattern.test(hash)) throw new Error('client.mindMap.invalid');
+  return Files.documentDirectory + 'mind-map-' + digest(utf8ToBytes(scope)) + '-' + hash;
+}
+function nativeAssets(scope: string): MapAssets {
+  const path = (hash: string) => nativeMapPath(scope, hash);
+  const encoding = Files.EncodingType.Base64;
+  const has = async (hash: string) => (await Files.getInfoAsync(path(hash))).exists;
+  return { has,
+    read: async hash => await has(hash) ? toByteArray(await Files.readAsStringAsync(path(hash), { encoding })) : undefined,
+    write: async (hash, bytes) => {
+      if (await has(hash)) return;
+      const tmp = path(hash) + '-' + randomUUID();
+      try {
+        await Files.writeAsStringAsync(tmp, fromByteArray(bytes), { encoding });
+        await Files.moveAsync({ from: tmp, to: path(hash) });
+      } finally { await Files.deleteAsync(tmp, { idempotent: true }); }
+    } };
+}
+export function useNativeMap(session: AuthSession | null, peers: LoungeAttachmentManager) {
+  const controller = useMemo(() => {
+    if (!session) return;
+    const scope = JSON.stringify([session.baseUrl,session.email]);
+    const key = 'remoteai.mind-map.device';
+    const device = Storage.getItemSync(key) || Platform.OS + '-' + randomUUID().slice(0,12);
+    Storage.setItemSync(key, device);
+    return new MapController({ scope, peers, device, root: t('client.mindMap.root'), assets: nativeAssets(scope),
+      read: key => Storage.getItemSync(key), write: (key,text) => Storage.setItemSync(key,text),
+      exchange: input => adminRequest<MapReply>(session, '/sync/mind-map', { method:'PUT', body:JSON.stringify(input) }) });
+  }, [session, peers]);
+  useEffect(() => controller && bindMapAssets(peers, controller.options.assets), [controller, peers]);
+  return controller;
+}

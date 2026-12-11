@@ -86,6 +86,8 @@ import { NativeBrowserProvider } from './src/browser/NativeBrowserProvider';
 import { PortMappingPage } from './src/portMapping/PortMappingPage';
 import { DiscoveryBackButton, DiscoveryPage } from './src/discovery/DiscoveryPage';
 import { MailboxPage } from './src/mailbox/MailboxPage';
+import { MindMapPage } from './src/discovery/MindMapPage';
+import { useNativeMap } from './src/discovery/nativeMindMap';
 import { LoungePage } from './src/lounge/LoungePage';
 import { IncomingShareProvider } from './src/incoming/IncomingShareProvider';
 import { nativeLoungeRuntime, useNativeLounge } from './src/lounge/useNativeLounge';
@@ -598,7 +600,7 @@ function DeviceManagementPage({
 }
 
 type AppPage = 'port-mappings' | 'accounts' | 'devices' | 'chat' | 'discover' | 'totp' | 'admin' | 'settings' | 'about'
-  | 'token-summary' | 'downloads' | 'lounge' | 'mailbox' | 'ssh' | 'browser' | 'files';
+  | 'token-summary' | 'downloads' | 'lounge' | 'mailbox' | 'ssh' | 'browser' | 'files' | 'mind-map';
 const DEFAULT_APP_PAGE: AppPage = 'chat';
 
 function DeviceSwitchDrawer({ account, devices, switching, onClose, onSwitch }: {
@@ -1200,6 +1202,7 @@ function AppContent() {
   }, []);
 
   const lounge = useNativeLounge(session);
+  const mindMap = useNativeMap(session, lounge.controller.attachments);
   const [mailOpenCount, setMailOpenCount] = useState(0);
   const openMail = useCallback(() => {
     setMailOpenCount(count => count + 1);
@@ -1276,11 +1279,13 @@ function AppContent() {
       setActivePage(downloadsBack); setDownloadsBack('discover');
     }} />}
     {activePage === 'ssh' && directSsh && <SshPage client={directSsh} onBack={() => setActivePage('discover')} />}
+    {activePage === 'mind-map' && mindMap && <MindMapPage key={mindMap.options.scope} controller={mindMap}
+      onBack={() => setActivePage('discover')} />}
     {mailbox && (activePage === 'mailbox' || (activePage === 'browser' && browserFromMail)) &&
       <MailboxPage key={JSON.stringify([session.baseUrl, session.profile?.id, session.email, mailOpenCount])} client={mailbox}
         active={activePage === 'mailbox'} session={session} onBack={() => setActivePage('discover')} />}
     {isDiscoveryPage(activePage)
-      && !['files', 'downloads', 'token-summary', 'lounge', 'mailbox', 'port-mappings', 'totp', 'devices', 'ssh', 'browser']
+      && !['files', 'downloads', 'token-summary', 'lounge', 'mailbox', 'mind-map', 'port-mappings', 'totp', 'devices', 'ssh', 'browser']
         .includes(activePage)
       && <DiscoveryBackButton onBack={() => setActivePage('discover')} />}
     {activePage === 'port-mappings'

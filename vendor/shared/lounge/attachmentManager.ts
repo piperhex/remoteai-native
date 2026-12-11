@@ -21,7 +21,13 @@ export class LoungeAttachmentManager {
   }
   readonly device: string;
   retryNow() { this.connection?.retryNow(); }
+  private mapSource?: (id: string) => Promise<AttachmentSource | undefined>;
+  bindMapSource(source: NonNullable<typeof this.mapSource>) {
+    this.mapSource = source;
+    return () => { if (this.mapSource === source) this.mapSource = undefined; };
+  }
   private async source(id: string) {
+    if (id.startsWith('mind-map-')) return this.mapSource?.(id);
     return this.sources.get(id)?.source ?? await this.options.session?.attachmentImages?.source?.(id);
   }
   /** The app binds its persistent download manager for the lifetime of the signed-in lounge. */

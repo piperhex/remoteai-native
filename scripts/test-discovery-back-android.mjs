@@ -25,7 +25,8 @@ const adb = async (...args) => (await run('adb', ['-s', serial, ...args], {
   timeout: 30_000, windowsHide: true, maxBuffer: 16 * 1024 * 1024,
 })).stdout.trim();
 const entries = [
-  ['lounge', 'client.lounge.title'], ['mailbox', 'client.mail.title'], ['port-mappings', 'client.portForwarding.portMapping'],
+  ['lounge', 'client.lounge.title'], ['mailbox', 'client.mail.title'], ['mind-map', 'client.mindMap.title'],
+  ['port-mappings', 'client.portForwarding.portMapping'],
   ['devices', 'client.app.devices'], ['files', 'client.projectBrowser.browseFiles'], ['ssh', 'client.discovery.ssh'],
   ['totp', 'client.discovery.twoFactor'], ['downloads', 'client.downloads.downloads'],
   ['token-summary', 'client.chat.tokenSummary'],

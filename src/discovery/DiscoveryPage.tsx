@@ -10,6 +10,7 @@ import { LoungeUnread } from '../lounge/LoungeMessage';
 
 const entryIcons = {
   mailbox: 'mail-outline',
+  'mind-map': 'git-network-outline',
   lounge: 'cafe-outline',
   files: 'folder-open-outline',
   devices: 'server-outline',
