@@ -9,12 +9,17 @@ import type { AuthSession } from '../types';
 import { createNativeMailbox } from './transport';
 import { useMailPush } from './useMailPush';
 import { androidMailPoller, prepareMailChannel } from './androidMailAlerts';
+import { useMailboxSession } from '../../vendor/shared/mailbox/useMailboxSession';
+import { nativeLoungeRuntime } from '../lounge/useNativeLounge';
+import { useNativeMailCache } from './useNativeMailCache';
 
 export function useMobileMailbox(session: AuthSession | null, open: () => void) {
   useMailPush(session);
   const [linked, setLinked] = useState<AuthSession | null>(null);
   const mailbox = useMemo(() => session ? createNativeMailbox(session, Platform.OS === 'android'
     ? androidMailPoller(session, value => setLinked(value ? session : null)) : undefined) : undefined, [session]);
+  const cache = useNativeMailCache(session);
+  const inbox = useMailboxSession(mailbox, cache, nativeLoungeRuntime);
   useEffect(() => {
     if (!session || session !== linked || Platform.OS !== 'android') return;
     let active = true;
@@ -55,5 +60,5 @@ export function useMobileMailbox(session: AuthSession | null, open: () => void) 
       .catch(() => undefined);
     return () => { active = false; stop(); listener.remove(); };
   }, [session, mailbox, open]);
-  return mailbox;
+  return inbox;
 }

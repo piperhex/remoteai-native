@@ -2,16 +2,18 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } fro
 import type { MailboxClient } from './client';
 import type { MailboxCacheStorage } from './cache';
 import { MailboxStore } from './store';
+import { MailboxSession } from './useMailboxSession';
 import { translateMessage } from '../localization/messages';
 import { mailFolderLabel } from './folderLabel';
 import { useGuiLanguage } from '../localization/useGuiLanguage';
 
-export function useMailbox(client: MailboxClient, openUrl: (url: string) => Promise<void>,
+export function useMailbox(client: MailboxClient | MailboxSession, openUrl: (url: string) => Promise<void>,
   cache?: MailboxCacheStorage, preloadList = true) {
   // Browser navigation changes when a tab opens. The pending authorization belongs to the mailbox session.
   const opener = useRef(openUrl);
   useLayoutEffect(() => { opener.current = openUrl; }, [openUrl]);
-  const store = useMemo(() => new MailboxStore(client, url => opener.current(url), cache, preloadList),
+  const store = useMemo(() => client instanceof MailboxSession ? client.store
+    : new MailboxStore(client, url => opener.current(url), cache, preloadList),
     [client, cache, preloadList]);
   const state = useSyncExternalStore(store.subscribe, store.snapshot);
   const language = useGuiLanguage();
@@ -26,7 +28,11 @@ export function useMailbox(client: MailboxClient, openUrl: (url: string) => Prom
       return { ...folder, label, count, accessibleLabel };
     });
   }, [state.folders, provider, language]);
-  useEffect(() => { void store.refresh(); return store.dispose; }, [store]);
+  useEffect(() => {
+    if (client instanceof MailboxSession) return client.enter(url => opener.current(url));
+    void store.refresh();
+    return store.dispose;
+  }, [client, store]);
   const { refresh, refreshMessages, cancelOpen, search, selectAccount, selectAllInboxes, retryInboxes, selectFolder,
     more, openMessage, closeMessage, clearError, connect, cancelOAuth, finishOAuth, disconnect, send, sendFrom } = store;
   const reachedEnd = state.messages.length > 0 && !state.next && !state.busy && !state.error &&

@@ -1206,7 +1206,7 @@ function AppContent() {
     setActivePage('mailbox');
   }, []);
   const mailbox = useMobileMailbox(session, openMail);
-  const mailUnread = useInboxUnread(mailbox?.inboxUnread, nativeLoungeRuntime);
+  const mailUnread = useInboxUnread(mailbox?.client.inboxUnread, nativeLoungeRuntime);
   const unreadBadge = useUnreadBadge(session ? JSON.stringify([session.baseUrl, session.email]) : '', lounge.state, mailUnread);
   useAppBadge(initializing ? undefined : unreadBadge.count);
   const directSsh = useDirectSsh(session);

@@ -36,7 +36,7 @@ export class CombinedInbox {
   private visible: LocatedMailSummary[] = [];
   private target = PAGE_SIZE;
 
-  constructor(accounts: MailAccount[], private client: MailboxClient, private query = '', loaded = 0) {
+  constructor(accounts: MailAccount[], private client: Pick<MailboxClient, 'messages'>, private query = '', loaded = 0) {
     this.sources = accounts.map(account => inboxSource(account.id));
     this.target = Math.max(PAGE_SIZE, loaded);
   }

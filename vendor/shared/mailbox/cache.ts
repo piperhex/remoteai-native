@@ -10,7 +10,7 @@ export interface MailboxCacheStorage {
   clearDetails?(prefix: string): Promise<void>;
 }
 interface Scope { allInboxes: boolean; accountId: string; folderId: string; query: string }
-interface Catalog { features: MailFeatures; providers: MailProvider[]; providerMethods: MailProviderMethods }
+export interface MailCatalog { features: MailFeatures; providers: MailProvider[]; providerMethods: MailProviderMethods }
 export interface MailPageAnchor { ids: string[]; end: string }
 interface View extends Scope {
   messages: LocatedMailSummary[]; total: number | null; requested?: number; head?: MailPageAnchor; next?: string;
@@ -20,12 +20,17 @@ export const cacheRequestTime = () => typeof performance !== 'undefined' && Numb
 interface FolderVersion { prefix: string; validity: string; requested: number }
 interface AccountFolders { accountId: string; folders: MailFolder[] }
 interface Snapshot {
-  version: 1; accounts: MailAccount[]; folders: AccountFolders[]; catalog: Catalog | null;
+  version: 1; accounts: MailAccount[]; folders: AccountFolders[]; catalog: MailCatalog | null;
+  directoryFetchedAt?: number;
+  sources?: Record<string, string>;
+  selection?: Scope & { at: number };
   views: View[]; details: string[]; accountRevision: number;
   recentReads: { key: string; at: number }[];
   bindings: Record<string, number>; versions: FolderVersion[];
 }
-const MAX_VIEWS = 24, MAX_ROWS = 5000, MAX_MEMORY_DETAILS = 64, MAX_CHARS = 4_000_000;
+export const MAX_CACHED_MAIL_ROWS = 5000;
+const MAX_VIEWS = 24, MAX_MEMORY_DETAILS = 64, MAX_CHARS = 4_000_000;
+const DIRECTORY_TTL_MS = 5 * 24 * 60 * 60 * 1000;
 const writes = new WeakMap<MailboxCacheStorage, Promise<void>>();
 const empty = (): Snapshot => ({
   version: 1, accounts: [], folders: [], views: [], details: [], catalog: null, accountRevision: 0, recentReads: [],
@@ -68,8 +73,13 @@ function keepAccounts(data: Snapshot, accounts: MailAccount[], revision: number)
   const changed = !sameAccounts(accounts, data.accounts);
   data.accounts = accounts;
   data.accountRevision = revision;
+  const selected = data.selection;
+  if (selected && (selected.allInboxes ? accounts.length < 2 : !ids.has(selected.accountId))) delete data.selection;
   data.folders = data.folders.filter(item => ids.has(item.accountId));
   data.views = data.views.filter(view => view.allInboxes ? !changed : ids.has(view.accountId));
+  if (changed && data.sources) {
+    data.sources = Object.fromEntries(Object.entries(data.sources).filter(([id]) => ids.has(id)));
+  }
   if (changed) data.details = data.details.filter(key => accounts.some(account => key.startsWith(accountPrefix(account.id))));
   if (changed) data.recentReads = data.recentReads.filter(item => data.details.includes(item.key));
 }
@@ -136,14 +146,13 @@ export class MailboxCache {
         previous.end !== head.end || !head.ids.every((id, index) => id === previous.ids[index])) return;
     return { messages: cached.messages.slice(head.ids.length), next: cached.next, total };
   }
-  select(scope: Scope) {
-    const view = this.view(scope);
-    if (!view || this.data.views[0] === view) return view;
+  rememberSelection(scope: Scope) {
+    const { accountId, allInboxes, folderId, query } = scope;
+    const selection = { accountId, allInboxes, folderId, query, at: cacheRequestTime() };
     this.change(data => {
-      const found = data.views.find(item => sameScope(item, scope));
-      if (found) data.views = [found, ...data.views.filter(item => item !== found)];
+      if (allInboxes ? data.accounts.length < 2 : !data.accounts.some(item => item.id === accountId)) return;
+      if (!data.selection || selection.at >= data.selection.at) data.selection = selection;
     });
-    return view;
   }
   folders(id: string) { return this.data.folders.find(item => item.accountId === id)?.folders ?? []; }
   hasDetail(key: string) { return this.bodies.has(key) || this.data.details.includes(key); }
@@ -164,7 +173,21 @@ export class MailboxCache {
       return message;
     } catch { /* A missing device copy can be recovered by fetching this message. */ }
   }
-  catalog(catalog: Catalog) { this.change(data => { data.catalog = catalog; }); }
+  directory() {
+    const age = Date.now() - (this.data.directoryFetchedAt ?? 0);
+    if (this.data.directoryFetchedAt && this.data.catalog && age >= 0 && age < DIRECTORY_TTL_MS)
+      return { ...this.data.catalog, accounts: this.data.accounts };
+  }
+  saveDirectory(catalog: MailCatalog, accounts: MailAccount[], requested: number) {
+    const removed = this.data.accounts.filter(item => !accounts.some(account => account.id === item.id));
+    this.change(data => {
+      if (requested < data.accountRevision) return;
+      keepAccounts(data, accounts, requested);
+      data.catalog = catalog;
+      data.directoryFetchedAt = requested;
+    });
+    removed.forEach(account => this.clearPrefix(accountPrefix(account.id)));
+  }
   accounts(accounts: MailAccount[], revision: number) {
     const removed = this.data.accounts.filter(item => !accounts.some(account => item.id === account.id));
     this.change(data => keepAccounts(data, accounts, revision));
@@ -188,6 +211,16 @@ export class MailboxCache {
     });
     this.clearPrefix(prefix);
   }
+  observeSource(id: string, source?: string) {
+    if (!source || !/^[0-9a-f]{32}$/.test(source)) return false;
+    const previous = this.data.sources?.[id];
+    if (source === previous) return false;
+    if (previous) this.rebind(id);
+    this.change(data => {
+      if (data.accounts.some(item => item.id === id)) data.sources = { ...data.sources, [id]: source };
+    });
+    return !!previous;
+  }
   private clearPrefix(prefix: string) {
     for (const key of this.bodies.keys()) if (key.startsWith(prefix)) this.bodies.delete(key);
     this.queueDetail(async storage => { await storage.clearDetails?.(prefix); });
@@ -208,7 +241,7 @@ export class MailboxCache {
   }
   saveView(state: View, accounts: MailAccount[], requested: number) {
     const { accountId, allInboxes, folderId, query, total } = state;
-    const messages = state.messages.slice(0, MAX_ROWS);
+    const messages = state.messages.slice(0, MAX_CACHED_MAIL_ROWS);
     const complete = !allInboxes && !query && messages.length === total;
     const prefix = folderPrefix(accountId, folderId);
     const versions = folderVersions(messages, requested);

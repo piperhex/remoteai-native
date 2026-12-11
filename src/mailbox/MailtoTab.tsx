@@ -7,12 +7,14 @@ import { t } from '../i18n';
 import type { AuthSession } from '../types';
 import { ComposeMail } from './MailLetter';
 import { createNativeMailbox } from './transport';
+import { useNativeMailCache } from './useNativeMailCache';
 import { useMailStyles } from './styles';
 
 export function MailtoTab({ session, url }: { session: AuthSession; url: string }) {
   const client = useMemo(() => createNativeMailbox(session), [session]);
   const browser = useNativeBrowser();
-  const state = useMailbox(client, async target => browser.openTab(target), undefined, false);
+  const cache = useNativeMailCache(session);
+  const state = useMailbox(client, async target => browser.openTab(target), cache, false);
   const [sent, setSent] = useState(false);
   const styles = useMailStyles();
   const accountId = state.accountId || state.accounts[0]?.id;
