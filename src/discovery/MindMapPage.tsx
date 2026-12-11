@@ -12,6 +12,7 @@ import type { MapController } from '../../vendor/shared/mind-map/controller';
 import { displayText, useLanguage } from '../i18n';
 import { useThemeMode } from '../theme/store';
 import { nativeMapPath } from './nativeMindMap';
+import { nativeMapThumbnail } from './nativeMapThumbnail';
 
 const source = { html: mindMapHTML };
 export function MindMapPage({ controller, onBack }: { controller: MapController; onBack(): void }) {
@@ -37,6 +38,7 @@ export function MindMapPage({ controller, onBack }: { controller: MapController;
       try { message = JSON.parse(event.nativeEvent.data); } catch { return; }
       editing.current = message?.type === 'edit';
       void handleEditor(controller, message, { ready: () => { last.current = null; render(); }, back: onBack,
+        thumbnail: file => nativeMapThumbnail(nativeMapPath(controller.options.scope, file.hash)),
         preview: data => webview.current?.injectJavaScript('window.renderMindMap?.(' + JSON.stringify(data) + ');true;'),
         attach: async id => {
           const result = await Picker.getDocumentAsync({ copyToCacheDirectory:true, multiple:false });
