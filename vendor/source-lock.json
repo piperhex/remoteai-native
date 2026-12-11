@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "24872d76a3cf0d46278b219e206942d0b8d16385",
+  "revision": "169392208878414135961af13a3ee6db3fdb0edb",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
     "revision": "842bc63872e436692e60b3b929761985f20ab478"
@@ -431,7 +431,7 @@
     "shared/project-explorer/useMobileFiles.ts": "6c288729141ae11b64dfc98e0ea3ddcf809435fd9961250388c5a4799a95c90f",
     "shared/project-explorer/useMobileFileActions.ts": "81fa46a1896c6f9d321f01b35a92ba9d08a9e27c5729f0b1a7bf9e2857bb51e2",
     "shared/project-explorer/useMobileFilePreview.ts": "8aa9773f0925f2c75dfc681c3ae09e8c758f301094d030e6cf86151891e158dd",
-    "packages/mind-elixir/document.js": "5fbcea9a3e1d5b4b7afb3ddef844b06be0e78f26537dbd5fc2fc9ff2b4fcff46",
+    "packages/mind-elixir/document.js": "a370b19bc43b19ffea489cc8e6ca5b0b1ff1e7f8e0fc283747827cdb88b780ea",
     "shared/mind-map/model.ts": "488ec1d10f7b5fc5c97791f4fa1c4cf1cbb3e885668ea366d502bb38ba072d88",
     "shared/mind-map/bridge.ts": "ae28eed97bab8dc33da02f4898d6d683f5e5e5e2160802e8423187441f5434b7",
     "shared/mind-map/controller.ts": "624558c6b6cf24a77c1ea621e19b1dd1ee754c7433c566473402900b984abcc6",
