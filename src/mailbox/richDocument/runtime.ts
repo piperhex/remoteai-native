@@ -146,13 +146,14 @@ function renderEditor(input: EditorInput) {
   };
   area.ondrop = event => event.preventDefault();
   area.oninput = publish;
+  // Android accessibility services can replace editable text without dispatching an input event.
+  new MutationObserver(publish).observe(area, { childList: true, characterData: true, subtree: true });
   bridge.enableMailEditor = enabled => {
     area.contentEditable = String(enabled);
     toolbar.querySelectorAll('button').forEach(button => { button.disabled = !enabled; });
   };
+  document.body.className = 'compose';
   document.body.replaceChildren(toolbar, area);
-  new ResizeObserver(() => post({ type: 'height', height: document.body.getBoundingClientRect().height }))
-    .observe(document.body);
 }
 
 bridge.displayMail = input => {

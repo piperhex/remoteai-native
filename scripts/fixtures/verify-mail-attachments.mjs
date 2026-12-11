@@ -46,7 +46,7 @@ async function reveal(ui, text) {
   }
   await ui.find(text, { contains: true });
 }
-async function pick(ui) {
+export async function pickMailFile(ui) {
   await reveal(ui, ui.mail('addAttachments')); await ui.tap(ui.mail('addAttachments'));
   await ui.tap('显示根目录', { picker: true });
   const downloads = (await ui.xml()).includes('text="下载内容"') ? '下载内容' : '下载';
@@ -75,8 +75,8 @@ export async function verifyMailAttachments(ui, fixture, title, retry = false) {
   assert.match(fixture.file.longName, /^测试附件.+\.spreadsheet$/u);
   assert.ok(Buffer.byteLength(fixture.file.longName) <= 255);
   await reveal(ui, ui.mail('reply')); await ui.tap(ui.mail('reply'));
-  await pick(ui); const remove = ui.mail('removeAttachment').replace('{name}', uploadName);
-  await reveal(ui, remove); await ui.tap(remove); await pick(ui);
+  await pickMailFile(ui); const remove = ui.mail('removeAttachment').replace('{name}', uploadName);
+  await reveal(ui, remove); await ui.tap(remove); await pickMailFile(ui);
   await reveal(ui, ui.mail('send')); await ui.snap('draft'); await ui.tap(ui.mail('send')); await ui.find(ui.mail('sent'));
   assert.equal(fixture.sent.length, 1); const [sent] = fixture.sent;
   assert.equal(sent.body, ''); assert.equal(sent.attachments.length, 1);

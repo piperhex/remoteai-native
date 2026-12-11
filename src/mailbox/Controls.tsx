@@ -8,14 +8,16 @@ import { useMailStyles } from './styles';
 export type MailIconName = ComponentProps<typeof Ionicons>['name'];
 type Action = { label: string; action: () => void; disabled?: boolean };
 
-export function MailIcon({ icon, label, action, disabled, loading }: Action & { icon: MailIconName; loading?: boolean }) {
+export function MailIcon({ icon, label, action, disabled, loading, accent }: Action & {
+  icon: MailIconName; loading?: boolean; accent?: boolean;
+}) {
   const styles = useMailStyles();
   const inactive = disabled || loading;
   return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={inactive}
     accessibilityState={{ disabled: !!inactive, busy: loading }} onPress={action}
     style={({ pressed }) => [styles.iconButton, disabled && !loading && styles.disabled, pressed && styles.pressed]}>
     {loading ? <ActivityIndicator accessible={false} size="small" color={styles.accent.color} />
-      : <Ionicons name={icon} color={styles.name.color} size={21} />}
+      : <Ionicons name={icon} color={accent ? styles.accent.color : styles.name.color} size={21} />}
   </Pressable>;
 }
 

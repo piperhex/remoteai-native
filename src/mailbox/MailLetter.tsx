@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { MailAccount } from '../../vendor/shared/mailbox/client';
-import { readMailFiles, type MailFile } from './attachments';
-import { MailDraftFiles, mailFileError } from './MailDraftFiles';
+import { readMailFiles } from './attachments';
+import { MailDraftFiles, mailFileError, useDraftAttachments } from './MailDraftFiles';
 import { BottomSheet } from '../components/BottomSheet';
 import { t } from '../i18n';
 import { createThemedStyles } from '../theme/styles';
 import { textMetrics } from '../theme/text';
-import { MailButton, MailScroll } from './Controls';
+import { MailIcon, MailScroll } from './Controls';
 import { MailProviderMark } from './MailAvatar';
 import { MailRecipientField } from './MailRecipientField';
 import { MailRichContent } from './MailRichContent';
@@ -32,19 +32,21 @@ function SenderAccount({ account, change }: { account: MailAccount; change?: () 
   </Pressable>;
 }
 
-export function ComposeMail({ initial, state, sent }: { initial: Draft; state: MailState; sent: () => void }) {
+export function ComposeMail({ initial, state, sent, back }: {
+  initial: Draft; state: MailState; sent: () => void; back?: () => void;
+}) {
   const styles = useMailStyles();
   const paper = useLetterStyles();
   const [draft, setDraft] = useState(initial);
   const [picking, setPicking] = useState(false);
-  const [files, setFiles] = useState<MailFile[]>([]);
-  const [choosing, setChoosing] = useState(false);
+  const attachments = useDraftAttachments();
+  const { files } = attachments;
   const [preparing, setPreparing] = useState(false);
   const [fileError, setFileError] = useState('');
   const mounted = useRef(true);
   const sending = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const busy = preparing || choosing;
+  const busy = preparing || attachments.choosing || state.sending;
   const account = state.accounts.find(item => item.id === draft.accountId);
   const field = (key: 'to' | 'subject' | 'body') => (value: string) =>
     setDraft(current => ({ ...current, [key]: value }));
@@ -60,43 +62,51 @@ export function ComposeMail({ initial, state, sent }: { initial: Draft; state: M
     } catch (error) { if (mounted.current) setFileError(mailFileError(error)); }
     finally { sending.current = false; if (mounted.current) setPreparing(false); }
   };
-  const send = <MailButton label={t('client.mail.send')} icon="paper-plane-outline"
-    style={paper.sendButton} disabled={!ready || busy || state.sending} action={() => void submit()} />;
-  return <MailScroll label={t('client.mail.compose')}><View style={paper.letter}>
-    {account && <SenderAccount account={account} change={draft.chooseSender && !busy
-      ? () => setPicking(true) : undefined} />}
-    <MailRecipientField value={draft.to} change={field('to')} disabled={busy} search={state.searchRecipients} />
-    <TextInput accessibilityLabel={t('client.mail.subject')} value={draft.subject} onChangeText={field('subject')}
-      placeholder={t('client.mail.subject')} placeholderTextColor={styles.thumb.color} autoCapitalize="sentences"
-      editable={!busy} style={paper.subjectInput} />
+  const notice = fileError || attachments.error;
+  return <View style={styles.listViewport}>
+    <View style={styles.header}>
+      {back && <MailIcon label={t('client.mail.back')} icon="chevron-back" action={back} />}
+      <Text accessibilityRole="header" numberOfLines={2} style={[styles.title, styles.optionMain]}>
+        {t('client.mail.compose')}</Text>
+      {state.features.attachments && <MailIcon label={t('client.mail.addAttachments')}
+        icon="attach-outline" action={attachments.pick} disabled={busy} />}
+      <MailIcon label={t('client.mail.send')} icon="paper-plane-outline" accent
+        disabled={!ready || busy} action={() => void submit()} />
+    </View>
+    <View style={paper.fieldsViewport}><MailScroll label={t('client.mail.compose')}><View style={paper.fields}>
+      {account && <SenderAccount account={account} change={draft.chooseSender && !busy
+        ? () => setPicking(true) : undefined} />}
+      <MailRecipientField value={draft.to} change={field('to')} disabled={busy} search={state.searchRecipients} />
+      <TextInput accessibilityLabel={t('client.mail.subject')} value={draft.subject} onChangeText={field('subject')}
+        placeholder={t('client.mail.subject')} placeholderTextColor={styles.thumb.color} autoCapitalize="sentences"
+        editable={!busy} style={paper.subjectInput} />
+      <MailDraftFiles files={files} remove={attachments.remove} busy={busy} />
+      {!!notice && <Text accessibilityRole="alert" style={[styles.muted, styles.dangerText]}>{notice}</Text>}
+    </View></MailScroll></View>
     {state.features.richText ? <MailRichContent editor={{ body: draft.body, html: draft.html, disabled: busy,
       change: (body, html) => setDraft(current => ({ ...current, body, html })) }} />
       : <TextInput accessibilityLabel={t('client.mail.body')} value={draft.body} onChangeText={field('body')}
       placeholder={t('client.mail.body')} placeholderTextColor={styles.thumb.color}
-      autoCapitalize="sentences" editable={!busy} multiline style={paper.bodyInput} />}
-    {!!fileError && <Text accessibilityRole="alert" style={[styles.muted, styles.dangerText]}>{fileError}</Text>}
-    {state.features.attachments
-      ? <MailDraftFiles files={files} change={setFiles} busy={busy} setPicking={setChoosing} send={send} />
-      : <View style={paper.send}>{send}</View>}
+      autoCapitalize="sentences" editable={!busy} multiline scrollEnabled style={paper.bodyInput} />}
     {picking && <BottomSheet visible title={t('client.mail.fromAccount')} onClose={() => setPicking(false)}
       fullWidthContent><MailScroll label={t('client.mail.fromAccount')}>
         <MailAccountRows accounts={state.accounts} selectedId={draft.accountId} select={accountId => {
           setDraft(current => ({ ...current, accountId })); setPicking(false);
         }} /></MailScroll></BottomSheet>}
-  </View></MailScroll>;
+  </View>;
 }
 
 const useLetterStyles = createThemedStyles(color => {
   const borderColor = color('#dce6e0', 'border');
   const ink = color('#192d29', 'ink');
   return {
-    letter: { paddingHorizontal: 21, paddingVertical: 18, gap: 12 },
+    fieldsViewport: { maxHeight: '55%' },
+    fields: { paddingHorizontal: 21, paddingTop: 14, gap: 12 },
     fromAccount: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingBottom: 12,
       borderBottomWidth: StyleSheet.hairlineWidth, borderColor },
     subjectInput: { ...textMetrics(21, 29), minHeight: 54, fontWeight: '600', color: ink,
       borderBottomWidth: StyleSheet.hairlineWidth, borderColor },
-    bodyInput: { ...textMetrics(16, 26), minHeight: 220, color: ink, textAlignVertical: 'top' },
-    send: { paddingTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderColor },
-    sendButton: { alignSelf: 'flex-end' },
+    bodyInput: { ...textMetrics(16, 26), flex: 1, paddingHorizontal: 21, paddingVertical: 12,
+      color: ink, textAlignVertical: 'top' },
   };
 });

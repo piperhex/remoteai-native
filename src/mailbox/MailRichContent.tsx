@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { WebView } from 'react-native-webview';
 import type { MailMessage } from '../../vendor/shared/mailbox/client';
@@ -15,7 +15,6 @@ const editorSource = { html: richMailDocument.replace('img-src https: data:', "i
 type Editor = { body: string; html?: string; disabled: boolean; change: (body: string, html: string) => void };
 type Reader = { item: MailMessage; source?: string; reply: () => void; openLink: (url: string) => void;
   download: (file: MailAttachment) => Promise<void> };
-const MAX_EDITOR_HEIGHT = 640;
 
 function readerOptions({ item, source }: Reader, theme: 'light' | 'dark'): RichDocumentInput['reader'] {
   const sender = mailSender(item.from);
@@ -44,7 +43,6 @@ export function MailRichContent({ editor, reader }: { editor?: Editor; reader?: 
   const color = useThemeColor();
   const theme = useThemeMode();
   const { fontScale } = useWindowDimensions();
-  const [height, setHeight] = useState(230);
   const load = () => {
     const config: RichDocumentInput = {
       style: { color: color('#192d29', 'ink'), line: color('#dce6e0', 'border'), muted: color('#586c65', 'muted'),
@@ -70,9 +68,6 @@ export function MailRichContent({ editor, reader }: { editor?: Editor; reader?: 
       const href = allowedMailLink(message.href);
       if (href) reader.openLink(href);
     }
-    if (editor && message.type === 'height' && typeof message.height === 'number' && Number.isFinite(message.height)) {
-      setHeight(Math.min(MAX_EDITOR_HEIGHT, Math.max(160, Math.ceil(message.height))));
-    }
     if (editor && !editor.disabled && message.type === 'change' &&
       typeof message.body === 'string' && typeof message.html === 'string') editor.change(message.body, message.html);
   };
@@ -97,6 +92,6 @@ export function MailRichContent({ editor, reader }: { editor?: Editor; reader?: 
       dataDetectorTypes={['none']} mixedContentMode="never" javaScriptCanOpenWindowsAutomatically={false}
       setSupportMultipleWindows={false} sharedCookiesEnabled={false} thirdPartyCookiesEnabled={false}
       geolocationEnabled={false} mediaCapturePermissionGrantType="deny" mediaPlaybackRequiresUserAction
-      keyboardDisplayRequiresUserAction={false} nestedScrollEnabled={editing} />, [documentKey, backgroundColor, editing]);
-  return <View style={reader ? { flex: 1 } : { height }}>{document}</View>;
+      keyboardDisplayRequiresUserAction={false} />, [documentKey, backgroundColor, editing]);
+  return <View style={{ flex: 1 }}>{document}</View>;
 }

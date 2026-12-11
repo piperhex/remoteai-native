@@ -69,13 +69,13 @@ export function MailboxPage({ session, client, onBack, active = true }: {
     setSent(false);
     setDraft({ accountId, chooseSender: state.allInboxes && state.accounts.length > 1, to: '', subject: '', body: '' });
   };
-  const title = connecting ? 'client.mail.addAccount' : draft ? 'client.mail.compose' : 'client.mail.title';
+  const title = connecting ? 'client.mail.addAccount' : 'client.mail.title';
   const readingCached = state.showingCached && !!state.message && !draft && !connecting;
   const loading = home && (state.busy && !state.loadingMore)
     || connecting && state.changingAccount || !!draft && state.sending;
   const refreshLoading = loading && home && state.accounts.length > 0;
   return <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-    <View style={styles.header} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
+    {!draft && <View style={styles.header} onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}>
       <MailIcon label={t(home ? 'client.discovery.back' : 'client.mail.back')}
         icon="chevron-back" action={back} disabled={connecting && state.changingAccount} />
       {home && account && !state.allInboxes
@@ -85,7 +85,7 @@ export function MailboxPage({ session, client, onBack, active = true }: {
         </Text>}
       {home && (account || state.allInboxes) && <AccountButton account={account} expanded={accountsOpen}
         open={() => { state.cancelOpen(); setSent(false); setAccountsOpen(value => !value); }} />}
-    </View>
+    </View>}
     {loading && !refreshLoading && <ActivityIndicator color={styles.accent.color}
       accessibilityLabel={t('client.projectBrowser.loading')} />}
     {!!state.error && (!readingCached || state.error === 'client.mail.signIn') && <View style={[styles.notice, styles.error]}>
@@ -106,7 +106,7 @@ export function MailboxPage({ session, client, onBack, active = true }: {
           navigated={() => setSent(false)} compose={compose} />
       </View>}
       {connecting && <ConnectMail state={state} done={() => setConnecting(false)} />}
-      {draft && <ComposeMail initial={draft} state={state} sent={() => {
+      {draft && <ComposeMail initial={draft} state={state} back={back} sent={() => {
         setDraft(null); state.closeMessage(); setSent(true); void state.refreshMessages();
       }} />}
       {!connecting && !draft && readerLoading && <ActivityIndicator style={styles.listViewport}

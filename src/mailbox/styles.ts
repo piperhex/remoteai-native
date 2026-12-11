@@ -17,7 +17,6 @@ export const useMailStyles = createThemedStyles(color => {
     folderChoice: { minHeight: 44, minWidth: 0, flexShrink: 1, marginEnd: 'auto',
       flexDirection: 'row', alignItems: 'center', gap: 4 },
     iconButton: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 14 },
-    attachmentActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
     accountOverlay: { ...StyleSheet.absoluteFillObject, alignItems: 'flex-end', paddingHorizontal: 8, paddingBottom: 8 },
     accountMenu: { width: 320, maxWidth: '100%', maxHeight: '100%', flexShrink: 1, backgroundColor: surface,
       borderWidth: 1, borderColor: line, borderRadius: 12, elevation: 6, shadowColor: '#122f25',

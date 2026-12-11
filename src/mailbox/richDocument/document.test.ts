@@ -69,7 +69,7 @@ it('preserves nested layout tables, links and lists in an HTML bulletin', () => 
   expect(document.querySelector('article table td ul li a')?.getAttribute('href')).toBe('https://example.test/map');
 });
 
-it('emits separately usable HTML and plain text, and disables all controls during submission', () => {
+it('emits separately usable HTML and plain text, and disables all controls during submission', async () => {
   window.displayMail({ ...base, editor: {
     body: '', html: '<p><b>Draft</b></p>', label: 'Body', toolbar: 'Format', formats: {
       bold: 'Bold', italic: 'Italic', underline: 'Underline', insertOrderedList: 'Numbers', insertUnorderedList: 'Bullets',
@@ -89,6 +89,12 @@ it('emits separately usable HTML and plain text, and disables all controls durin
   document.querySelector<HTMLButtonElement>('button.italic')!.click();
   expect(postMessage).toHaveBeenLastCalledWith(JSON.stringify({
     type: 'change', body: 'Updated', html: '<i><b>Updated</b></i>',
+  }));
+  area.innerHTML = '<div>Replacement</div>';
+  Object.defineProperty(area, 'innerText', { value: 'Replacement', configurable: true });
+  await Promise.resolve();
+  expect(postMessage).toHaveBeenLastCalledWith(JSON.stringify({
+    type: 'change', body: 'Replacement', html: '<div>Replacement</div>',
   }));
   window.enableMailEditor(false);
   expect(area.contentEditable).toBe('false');

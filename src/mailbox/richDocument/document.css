@@ -37,11 +37,16 @@ article.prose{padding:12px 0}
 .fileRow button:disabled{opacity:.45}
 button{font:inherit;color:var(--accent);background:var(--surface);border:1px solid var(--line)}
 .reply{display:inline-flex;align-items:center;gap:8px;padding:6px 18px;border-radius:13px;min-height:44px;font-weight:650}
-.toolbar{display:flex;gap:2px;flex-wrap:wrap;padding:4px 0 0}
+.compose{height:100vh;display:flex;flex-direction:column;overflow:hidden}
+.toolbar{display:flex;flex:none;gap:2px;flex-wrap:wrap;padding:4px 21px 0}
 .toolbar button{min-width:40px;min-height:42px;border-radius:6px;border:0;color:var(--muted);font-size:1rem}
 .toolbar button[aria-pressed=true]{background:var(--line);color:var(--accent)}
 button svg{width:1em;height:1em;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .bold{font-weight:750}.italic{font-style:italic}.underline{text-decoration:underline}
 .srOnly{width:1px;height:1px;position:absolute;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.editor{padding:12px 0 20px;min-height:210px;outline:none;border-bottom:1px solid var(--line);white-space:pre-wrap}
+.editor{flex:1;min-height:0;padding:12px 21px 20px;outline:none;white-space:pre-wrap;
+ overflow:auto;overscroll-behavior:contain}
+.editor::-webkit-scrollbar{width:8px}
+.editor::-webkit-scrollbar-thumb{min-height:36px;border:2px solid transparent;border-radius:8px;
+ background:color-mix(in srgb,var(--muted) 35%,transparent);background-clip:padding-box}
 .editor:empty:before{content:attr(data-placeholder);color:var(--muted);pointer-events:none}

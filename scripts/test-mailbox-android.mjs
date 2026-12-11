@@ -17,12 +17,14 @@ import { unifiedLabels, verifyUnifiedMailbox } from './fixtures/verify-unified-m
 import { richFixture } from './fixtures/rich-mailbox.mjs';
 import { templateLetters, verifyMailTemplates } from './fixtures/mail-templates.mjs';
 import { richLabels, verifyRichMailbox } from './fixtures/verify-rich-mailbox.mjs';
+import { verifyComposeScroll } from './fixtures/verify-mail-compose-scroll.mjs';
 import { documentBytes, fileLabels, mailFiles, prepareMailFile, removeMailFile, verifyMailAttachments }
   from './fixtures/verify-mail-attachments.mjs';
 
 // Install the isolated APK built with scripts/discovery-back-fixture.init.gradle.
 // Pass --unified to exercise merging, account-specific replies and recovery with two connected mailboxes.
 // Pass --connection-methods to verify provider capabilities, sign-in, setup links and manual server settings.
+// Pass --compose-scroll to verify long drafts, the keyboard and header actions. Add --plain for the basic editor.
 // Use --font-scale=1.0 or --font-scale=1.3 to repeat one size across both themes.
 const port = 18427;
 const app = process.env.MAIL_FIXTURE_APP_ID || 'com.codexswitch.mobile.discoverybacktest';
@@ -36,13 +38,17 @@ const connections = process.argv.includes('--connection-methods');
 const attachments = process.argv.includes('--attachments');
 const retryAttachment = process.argv.includes('--attachment-retry');
 const templates = process.argv.includes('--templates');
-const rich = templates || process.argv.includes('--rich') || attachments;
+const composeScroll = process.argv.includes('--compose-scroll');
+const plainCompose = composeScroll && process.argv.includes('--plain');
+const rich = templates || process.argv.includes('--rich') || attachments || composeScroll;
 const fontScales = ['1.0', '1.3'];
 const selectedScale = process.argv.find(arg => arg.startsWith('--font-scale='))?.split('=')[1];
 if (selectedScale !== undefined) assert.ok(fontScales.includes(selectedScale), 'Choose a supported font scale.');
 const evidenceFolder = backgroundAlerts ? 'mail-background' : unreadBadges ? 'mail-unread' : attachments ? 'mailbox-attachments-android' : rich ? 'mailbox-rich-android' : connections ? 'mailbox-gmail-auth-android' : unified ? 'mailbox-unified-android'
   : 'mailbox-redesign-android';
-const output = fileURLToPath(new URL('../.codex-tmp/' + (templates ? 'mail-templates' : evidenceFolder) + '/', import.meta.url));
+const composeFolder = 'mail-compose-' + (plainCompose ? 'plain' : 'rich');
+const output = fileURLToPath(new URL('../.codex-tmp/' +
+  (composeScroll ? composeFolder : templates ? 'mail-templates' : evidenceFolder) + '/', import.meta.url));
 const exec = promisify(execFile);
 const flags = { windowsHide: true, timeout: 30_000, maxBuffer: 16 * 1024 * 1024 };
 const adb = async (...args) => (await exec('adb', ['-s', serial, ...args], flags)).stdout.trim();
@@ -80,6 +86,7 @@ function mailboxRoute(request, pathname, body, url) {
   if (pathname === '/unread' && backgroundAlerts) return backgroundFixture.route(url, account.id);
   if (pathname === '/unread') return { counts: unreadBadges
     ? { [account.id]: messages.filter(row => row.unread).length } : {} };
+  if (plainCompose && pathname === '/providers') return { providers: ['qq'], features: { attachments: true } };
   if (rich) return richData.route(pathname, url, body);
   if (connections) {
     if (pathname === '/accounts' && request.method === 'GET') {
@@ -264,7 +271,7 @@ async function verify(scale) {
   messages = unreadBadges ? sample.slice(0, 3) : sample;
   if (unified) unifiedData = unifiedFixture();
   if (connections) connectionData = connectionFixture();
-  if (rich) richData = richFixture(attachments ? mailFiles : undefined, 'http://127.0.0.1:' + port);
+  if (rich) richData = richFixture(attachments || composeScroll ? mailFiles : undefined, 'http://127.0.0.1:' + port);
   if (templates) richData.templates = templateLetters();
   keepMailboxCache = false;
   await adb('shell', 'settings', 'put', 'system', 'font_scale', scale);
@@ -315,13 +322,19 @@ async function verify(scale) {
         }
       },
     };
-    if (attachments) await verifyMailAttachments(ui, richData, zh['client.downloads.downloads'], retryAttachment);
+    if (composeScroll) await verifyComposeScroll({ ...ui, swipeEditor: async ([l, t, r, b], down) => {
+      const x = String(Math.round((l + r) / 2));
+      const near = String(Math.round(t + (b - t) * .15)), far = String(Math.round(t + (b - t) * .85));
+      await adb('shell', 'input', 'swipe', x, down ? near : far, x, down ? far : near, '280');
+    } }, richData, !plainCompose);
+    else if (attachments) await verifyMailAttachments(ui, richData, zh['client.downloads.downloads'], retryAttachment);
     else if (templates) await verifyMailTemplates(ui);
     else if (rich) await verifyRichMailbox(ui, richData);
     else if (connections) await verifyMailConnections(ui, connectionData);
     else await verifyUnifiedMailbox(ui, unifiedData);
     await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await find(zh['client.discovery.ssh']);
-    console.log('PASS', rich ? 'rich mailbox' : connections ? 'mail connections' : 'unified inbox', 'Android', theme, scale);
+    const scenario = composeScroll ? composeFolder : rich ? 'rich mailbox' : connections ? 'mail connections' : 'unified inbox';
+    console.log('PASS', scenario, 'Android', theme, scale);
     return;
   }
   await screenshot(prefix + 'discover');
@@ -384,6 +397,7 @@ async function writeGallery() {
     overflow: '长列表', last: '长列表末条', return: '读信后返回原位置', disconnect: '移除邮箱确认' };
   const states = backgroundAlerts ? { notification: '后台新邮件通知与摘要', mailbox: '点按通知打开邮箱' }
     : unreadBadges ? { discover: '两封未读邮件', 'after-read': '阅读后剩余一封' }
+    : composeScroll ? { short: '空白正文', start: '长正文开头', end: '长正文末尾', keyboard: '打开键盘' }
     : templates ? { banner: '横幅与图片链接', card: '通知卡片与二维码' } : labels;
   const sections = ['light', 'dark'].flatMap(mode => ['1.0', '1.3'].map(scale => {
     const heading = 'Android · ' + (mode === 'light' ? '浅色' : '深色') + ' · 系统字体 ' + scale;
@@ -409,7 +423,7 @@ await prepareComposerInput({ adb, output });
 await new Promise(resolve => server.listen(port, '127.0.0.1', resolve));
 const originalScale = await adb('shell', 'settings', 'get', 'system', 'font_scale');
 try {
-  if (attachments) await prepareMailFile(adb, output);
+  if (attachments || composeScroll) await prepareMailFile(adb, output);
   await adb('reverse', 'tcp:' + port, 'tcp:' + port);
   await adb('shell', 'pm', 'grant', app, 'android.permission.POST_NOTIFICATIONS');
   for (const mode of ['light', 'dark']) {
@@ -418,7 +432,7 @@ try {
   }
   await writeGallery();
 } finally {
-  if (attachments) await removeMailFile(adb);
+  if (attachments || composeScroll) await removeMailFile(adb);
   await adb('shell', 'am', 'force-stop', app);
   await adb('shell', 'settings', 'put', 'system', 'font_scale', originalScale);
   await adb('reverse', '--remove', 'tcp:' + port);
