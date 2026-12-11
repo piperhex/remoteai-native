@@ -5,14 +5,14 @@ import { isCurrentSession } from '../api/sessionStore';
 import { chatAccountKey } from '../chat/notificationTarget';
 import { t } from '../i18n';
 import type { AuthSession } from '../types';
-import type { InboxCounts } from '../../vendor/shared/mailbox/inboxUnread';
+import type { InboxStatus } from '../../vendor/shared/mailbox/inboxUnread';
 import { requireSecureMailServer } from '../../vendor/shared/mailbox/client';
 import { fetchMailResponse } from './transport';
 
 const channelId = 'mail-arrivals';
 interface Arrival { id: string; from: string; subject: string; preview: string }
 interface Update { cursor: string; messages?: Arrival[] }
-interface Result { counts: InboxCounts; updates?: Record<string, Update> }
+interface Result extends InboxStatus { updates?: Record<string, Update> }
 
 export async function prepareMailChannel() {
   await Notifications.setNotificationChannelAsync(channelId, {

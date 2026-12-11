@@ -40,7 +40,8 @@ export function useMailbox(client: MailboxClient | MailboxSession, openUrl: (url
   const paginationLabel = state.loadingMore ? 'client.mail.loadingMore' as const
     : state.busy && state.messages.length > 0 && !state.error ? 'client.projectBrowser.loading' as const
     : reachedEnd ? 'client.mail.noMore' as const : null;
-  return { ...state, folders, paginationLabel, refresh, refreshMessages, cancelOpen, search, selectAccount,
+  const interval = (client instanceof MailboxSession ? client.client : client).inboxUnread.interval;
+  return { ...state, interval, folders, paginationLabel, refresh, refreshMessages, cancelOpen, search, selectAccount,
     selectAllInboxes, retryInboxes, selectFolder, more, openMessage, closeMessage, clearError, connect, cancelOAuth,
     finishOAuth, disconnect, send, sendFrom,
     canOpenMessage: store.canOpenMessage, openConnectionUrl: openUrl };

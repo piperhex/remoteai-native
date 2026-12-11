@@ -13,6 +13,7 @@ import { ConnectMail } from './MailForms';
 import { ReadMail } from './ReadMail';
 import { ComposeMail, type Draft } from './MailLetter';
 import { AccountButton, MailAccounts } from './MailAccounts';
+import { MailRefreshSettings } from './MailRefreshSettings';
 import { MailFolderChoice } from './MailFolderChoice';
 import { EmptyMailbox, MailList } from './MailMessages';
 import { useMailStyles } from './styles';
@@ -28,6 +29,7 @@ export function MailboxPage({ session, client, onBack, active = true }: {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [removing, setRemoving] = useState(false);
   const [accountsOpen, setAccountsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [headerHeight, setHeaderHeight] = useState(0);
   const [sent, setSent] = useState(false);
   const readerLoading = !!state.openingKey && !state.message;
@@ -38,6 +40,7 @@ export function MailboxPage({ session, client, onBack, active = true }: {
   const add = () => { state.cancelOpen(); setAccountsOpen(false); state.clearError(); setSent(false); setConnecting(true); };
   const back = () => {
     if (accountsOpen) { setAccountsOpen(false); return; }
+    if (settingsOpen) { setSettingsOpen(false); return; }
     if (home) { onBack(); return; }
     if (connecting && state.changingAccount) return;
     if (!state.showingCached || !state.message || draft || connecting) state.clearError();
@@ -114,7 +117,9 @@ export function MailboxPage({ session, client, onBack, active = true }: {
         <MailButton label={t('client.mail.refresh')} action={state.refresh} />}
     </View>
     {accountsOpen && home && <MailAccounts state={state} top={headerHeight} close={() => setAccountsOpen(false)} add={add}
+      settings={() => { setAccountsOpen(false); setSettingsOpen(true); }}
       remove={() => { setAccountsOpen(false); setRemoving(true); }} />}
+    {settingsOpen && <MailRefreshSettings interval={state.interval} close={() => setSettingsOpen(false)} />}
     {removing && <BottomSheet visible title={t('client.mail.disconnect')} maxWidth={400}
       subtitle={t('client.mail.confirmDisconnect')} onClose={() => setRemoving(false)}
       actions={[

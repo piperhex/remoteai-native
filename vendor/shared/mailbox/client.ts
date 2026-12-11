@@ -60,7 +60,8 @@ export function createMailboxClient(request: MailRequest, loadUnread?: Construct
   const detailPath = (id: string, folder: string, uid: string, suffix = '') =>
     account(id) + '/messages/' + encodeURIComponent(uid) + suffix + '?folder=' + encodeURIComponent(folder);
   return {
-    inboxUnread: new InboxUnread(loadUnread ?? (() => request(base + '/unread', 'GET'))),
+    inboxUnread: new InboxUnread(loadUnread ?? (() => request(base + '/unread', 'GET')),
+      refreshSeconds => request(base + '/settings', 'POST', { refreshSeconds })),
     providers: async () => {
       const response = await request<Parameters<typeof mailProviderCatalog>[0] & { features?: Partial<MailFeatures> }>(
         base + '/providers', 'GET');

@@ -45,8 +45,8 @@ export function MailAccountRows({ accounts, selectedId, select, remove }: {
   });
 }
 
-export function MailAccounts({ state, top, close, add, remove }: {
-  state: MailState; top: number; close: () => void; add: () => void; remove: () => void;
+export function MailAccounts({ state, top, close, add, remove, settings }: {
+  state: MailState; top: number; close: () => void; add: () => void; remove: () => void; settings: () => void;
 }) {
   const styles = useMailStyles();
   return <View style={[styles.accountOverlay, { paddingTop: top + 4 }]}
@@ -71,6 +71,11 @@ export function MailAccounts({ state, top, close, add, remove }: {
           style={({ pressed }) => [styles.option, pressed && styles.pressed]}>
           <Ionicons name="add-circle-outline" size={21} color={styles.accent.color} />
           <Text style={[styles.label, styles.quietText]}>{t('client.mail.addAccount')}</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('client.app.settings')} onPress={settings}
+          style={({ pressed }) => [styles.option, pressed && styles.pressed]}>
+          <Ionicons name="settings-outline" size={21} color={styles.accent.color} />
+          <Text style={[styles.label, styles.quietText]}>{t('client.app.settings')}</Text>
         </Pressable>
       </View>
     </View>

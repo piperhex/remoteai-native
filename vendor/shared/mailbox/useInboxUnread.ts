@@ -2,7 +2,6 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { browserLoungeRuntime, type LoungeRuntime } from '../lounge/runtime';
 import type { InboxUnread } from './inboxUnread';
 
-const POLL_INTERVAL_MS = 30_000;
 const empty = () => 0;
 const unsubscribe = () => () => {};
 const browserLifecycle = {
@@ -18,8 +17,8 @@ export function useInboxUnread(inbox: InboxUnread | undefined,
     void inbox.refresh();
     const refresh = () => { if (runtime.isVisible()) void inbox.refresh(); };
     const stop = runtime.subscribe(refresh);
-    const timer = setInterval(() => { void inbox.refresh(); }, POLL_INTERVAL_MS);
-    return () => { clearInterval(timer); stop(); };
+    const stopTimer = inbox.interval.schedule(() => { void inbox.refresh(); });
+    return () => { stopTimer(); stop(); };
   }, [inbox, runtime]);
   return count;
 }

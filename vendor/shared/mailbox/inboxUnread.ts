@@ -1,4 +1,7 @@
+import { MailRefreshInterval } from './refreshInterval';
+
 export type InboxCounts = Record<string, number | null>;
+export interface InboxStatus { counts: InboxCounts; refreshSeconds?: number; versions?: Record<string, string> }
 
 /** One instance belongs to one authenticated mailbox client. */
 export class InboxUnread {
@@ -6,10 +9,22 @@ export class InboxUnread {
   private listeners = new Set<() => void>();
   private loading = false;
   private changed = false;
+  private versions?: Record<string, string>;
 
-  constructor(private load: () => Promise<{ counts: InboxCounts }>) {}
+  readonly interval: MailRefreshInterval;
+  constructor(private load: () => Promise<InboxStatus>,
+    persist?: ConstructorParameters<typeof MailRefreshInterval>[0]) {
+    this.interval = new MailRefreshInterval(persist);
+  }
 
   snapshot = () => Array.from(this.counts.values()).reduce((sum, count) => sum + count, 0);
+  version(account: string, all: boolean) {
+    const versions = this.versions;
+    if (!versions) return;
+    const ids = all ? Object.keys(versions).sort() : [account];
+    if (!ids.length || ids.some(id => !versions[id])) return;
+    return JSON.stringify(ids.map(id => [id, versions[id]]));
+  }
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
@@ -25,8 +40,11 @@ export class InboxUnread {
     this.loading = true;
     this.changed = false;
     try {
-      const { counts } = await this.load();
+      const revision = this.interval.revision;
+      const { counts, refreshSeconds, versions } = await this.load();
       if (this.changed) return;
+      this.interval.sync(refreshSeconds, revision);
+      this.versions = versions;
       const next = new Map<string, number>();
       for (const [id, count] of Object.entries(counts)) {
         // A temporarily unavailable provider retains its last count. Unlinked accounts disappear.
