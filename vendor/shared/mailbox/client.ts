@@ -12,6 +12,7 @@ export { DEFAULT_MAIL_SERVERS, formatMailServerPort, isValidMailServers, mailSer
   type MailServerSettings } from './servers';
 export interface MailConnectionOptions { method?: MailAuthMethod; servers?: MailServerSettings }
 export interface MailAccount { id: string; provider: MailProvider; email: string }
+export interface MailRecipient { email: string; name: string }
 export interface MailFolder { id: string; name: string; role?: string; total?: number }
 export interface MailSummary { id: string; subject: string; from: string; date: string; unread: boolean; source?: string }
 export interface MailMessage extends MailSummary {
@@ -31,6 +32,7 @@ export interface MailFeatures {
   messagePreview?: boolean;
   incrementalList?: boolean;
   markAllRead?: boolean;
+  recipientHistory?: boolean;
 }
 interface PageOptions { order?: 'date'; query?: string; known?: MailSummary[] }
 export function locateMail<T extends MailSummary>(item: T, accountId: string, folderId: string): T & MailLocation {
@@ -70,6 +72,7 @@ export function createMailboxClient(request: MailRequest, loadUnread?: Construct
         search: response.features?.search === true, richText: response.features?.richText === true,
         ...(response.features?.attachments === true && { attachments: true }),
         ...(response.features?.markAllRead === true && { markAllRead: true }),
+        ...(response.features?.recipientHistory === true && { recipientHistory: true }),
         ...(response.features?.messagePreview === true && { messagePreview: true }),
         ...(response.features?.incrementalList === true && { incrementalList: true }),
         ...(Number.isSafeInteger(response.features?.templateVersion) && (response.features?.templateVersion ?? 0) > 0 &&
@@ -77,6 +80,8 @@ export function createMailboxClient(request: MailRequest, loadUnread?: Construct
         ...(response.features?.templateLayout === true && { templateLayout: true }),
       } };
     },
+    searchRecipients: async (query: string) => (await request<{ recipients: MailRecipient[] }>(
+      base + '/recipients/search', 'POST', { query })).recipients,
     accounts: async (includeOther = false) => (await request<{ accounts: MailAccount[] }>(
       base + '/accounts' + (includeOther ? '?include=other' : ''), 'GET')).accounts,
     connect: (provider: MailProvider, email: string, authorizationCode: string, options: MailConnectionOptions = {}) =>

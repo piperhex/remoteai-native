@@ -10,6 +10,7 @@ import { createThemedStyles } from '../theme/styles';
 import { textMetrics } from '../theme/text';
 import { MailButton, MailScroll } from './Controls';
 import { MailProviderMark } from './MailAvatar';
+import { MailRecipientField } from './MailRecipientField';
 import { MailRichContent } from './MailRichContent';
 import { MailAccountRows } from './MailAccounts';
 import type { MailState } from './MailForms';
@@ -64,11 +65,7 @@ export function ComposeMail({ initial, state, sent }: { initial: Draft; state: M
   return <MailScroll label={t('client.mail.compose')}><View style={paper.letter}>
     {account && <SenderAccount account={account} change={draft.chooseSender && !busy
       ? () => setPicking(true) : undefined} />}
-    <View style={paper.recipient}><Text style={styles.label}>{t('client.mail.to')}</Text>
-      <TextInput accessibilityLabel={t('client.mail.to')} value={draft.to} onChangeText={field('to')}
-        autoCorrect={false} keyboardType="email-address" autoComplete="email"
-        autoCapitalize="none" editable={!busy}
-        style={paper.inlineInput} /></View>
+    <MailRecipientField value={draft.to} change={field('to')} disabled={busy} search={state.searchRecipients} />
     <TextInput accessibilityLabel={t('client.mail.subject')} value={draft.subject} onChangeText={field('subject')}
       placeholder={t('client.mail.subject')} placeholderTextColor={styles.thumb.color} autoCapitalize="sentences"
       editable={!busy} style={paper.subjectInput} />
@@ -96,9 +93,6 @@ const useLetterStyles = createThemedStyles(color => {
     letter: { paddingHorizontal: 21, paddingVertical: 18, gap: 12 },
     fromAccount: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingBottom: 12,
       borderBottomWidth: StyleSheet.hairlineWidth, borderColor },
-    recipient: { flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: StyleSheet.hairlineWidth,
-      borderColor, paddingBottom: 5 },
-    inlineInput: { ...textMetrics(16, 23), minHeight: 46, flex: 1, minWidth: 0, color: ink },
     subjectInput: { ...textMetrics(21, 29), minHeight: 54, fontWeight: '600', color: ink,
       borderBottomWidth: StyleSheet.hairlineWidth, borderColor },
     bodyInput: { ...textMetrics(16, 26), minHeight: 220, color: ink, textAlignVertical: 'top' },
