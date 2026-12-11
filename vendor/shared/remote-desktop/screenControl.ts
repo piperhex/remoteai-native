@@ -3,7 +3,7 @@ interface ScreenDevice { platform: string }
 export interface ScreenPowerDevice extends ScreenDevice {
   deviceId: string;
   online: boolean;
-  capabilities: readonly string[];
+  capabilities?: readonly string[];
 }
 
 export type ScreenPowerState = 'on' | 'off';
@@ -33,7 +33,10 @@ export function screenPowerError(error: unknown): ScreenPowerError {
 }
 
 export async function readScreenPower(request: ScreenPowerRequest, deviceId: string, signal: AbortSignal) {
-  const result = await request(screenPowerPath(deviceId), { method: 'GET', signal });
+  return parseScreenPower(await request(screenPowerPath(deviceId), { method: 'GET', signal }));
+}
+
+export function parseScreenPower(result: unknown) {
   const state = result && typeof result === 'object' && 'state' in result ? result.state : undefined;
   if (state === 'on' || state === 'off') return state;
   throw new Error(screenPowerErrors[0]);
@@ -41,9 +44,9 @@ export async function readScreenPower(request: ScreenPowerRequest, deviceId: str
 
 export function screenPowerAction(device: ScreenPowerDevice, reading: ScreenPowerReading) {
   if (!device.online) return { label: 'client.remoteDesktop.monitor', detail: 'client.chat.offline' } as const;
-  if (reading === 'on') return { label: 'client.deviceScreen.turnOff', action: 'off' } as const;
-  if (reading === 'off') return { label: 'client.deviceScreen.restore', action: 'on' } as const;
-  const detail = device.capabilities.includes('screen-power-status')
+  if (reading === 'on') return { state: reading, label: 'client.deviceScreen.turnOff', action: 'off' } as const;
+  if (reading === 'off') return { state: reading, label: 'client.deviceScreen.restore', action: 'on' } as const;
+  const detail = device.capabilities?.includes('screen-power-status')
     ? reading ?? 'client.mobile.loading' : 'client.deviceScreen.updateRequired';
   return { label: 'client.remoteDesktop.monitor', detail } as const;
 }

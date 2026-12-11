@@ -12,16 +12,17 @@ export interface BrowserReferenceActions extends SelectionReference {
 /** Bind the selected text and draft when the menu opens, before its controls can move focus. */
 export function useMenuSelection() {
   const generation = useRef(0);
-  const [quote, setQuote] = useState<() => void>();
-  const open = (source?: SelectionReference, selectedText?: string) => {
+  const [selection, setSelection] = useState<{ text: string; quote?: () => void }>();
+  const open = (source?: SelectionReference, selectedText?: string | Promise<string>) => {
     const request = ++generation.current;
-    setQuote(undefined);
-    if (!source) return;
+    setSelection(undefined);
     const capture = (text: string) => {
-      if (request === generation.current && text.trim()) setQuote(() => () => source.quoteSelection(text));
+      if (request === generation.current && text.trim()) {
+        setSelection({ text, quote: source && (() => source.quoteSelection(text)) });
+      }
     };
-    if (selectedText !== undefined) capture(selectedText);
-    else void source.readSelection().then(capture).catch(() => {});
+    if (typeof selectedText === 'string') capture(selectedText);
+    else void (selectedText ?? source?.readSelection())?.then(capture).catch(() => {});
   };
-  return { open, quote };
+  return { open, text: selection?.text ?? '', quote: selection?.quote };
 }

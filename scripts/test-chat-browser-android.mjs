@@ -20,6 +20,7 @@ const imagesOnly = process.argv.includes('--images-only');
 const navigationOnly = process.argv.includes('--navigation-only');
 const downloadsOnly = process.argv.includes('--downloads-only');
 const refreshOnly = process.argv.includes('--refresh-only');
+const searchOnly = process.argv.includes('--search-only');
 const output = fileURLToPath(new URL('../.codex-tmp/chat-browser/', import.meta.url));
 const adb = async (command, ...args) => (await run('adb', ['-s', serial, command,
   ...(command === 'shell' ? ['-n'] : []), ...args], {
@@ -106,7 +107,7 @@ const server = createServer((request, response) => {
   response.end(`<!doctype html><title>${title}</title>`
     + `<meta name="viewport" content="width=device-width,initial-scale=1"><h1>${title}</h1>`
     + '<a href="/next">Next page</a>'
-    + (process.argv.includes('--selection-only') ? '<p>前文 <b id="phrase">交付时间已确认</b> 后文</p>'
+    + (searchOnly || process.argv.includes('--selection-only') ? '<p>前文 <b id="phrase">交付时间已确认</b> 后文</p>'
       + '<button onclick="const r=document.createRange();r.selectNodeContents(phrase);'
       + 'getSelection().removeAllRanges();getSelection().addRange(r)">选中原文</button>' : '')
     + (request.url === '/next' ? '<p><label for="query">Search this page</label> <input id="query"></p>' : '')
@@ -130,6 +131,32 @@ try {
     if (process.argv.includes('--source-preview-only')) {
       await verifySourcePreview({ adb, find, tap, nodes, screenshot, prefix, app, scale }); continue;
     }
+    if (searchOnly) {
+      await tap('网页链接'); await find('Website preview');
+      await tap('设置'); await tap('默认搜索引擎'); await tap('百度');
+      await adb('shell', 'input', 'keyevent', '4');
+      await tap('选中原文'); await tap('交付时间已确认', 0, true);
+      const search = '用百度搜索“交付时间已确认”';
+      await find(search); await screenshot(prefix + '-selection-search');
+      await tap(search);
+      // The result site can ask for location before the toolbar becomes accessible.
+      let address;
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const layout = await nodes();
+        if (layout.some(node => node['content-desc'] === '管理标签页（3）')) {
+          address = layout.find(node => node['content-desc'] === '访问地址')?.text;
+          if (address) break;
+        }
+        if (layout.some(node => node.text === '位置信息') && layout.some(node => node.text === '取消')) {
+          await tap('取消');
+        }
+      }
+      assert.ok(address, 'Expected the search result in a third tab');
+      const url = new URL(address);
+      assert.equal(url.hostname, 'www.baidu.com'); assert.equal(url.searchParams.get('wd'), '交付时间已确认');
+      console.log('PASS selection search', prefix);
+      continue;
+    }
     if (process.argv.includes('--selection-only')) {
       await tap('网页链接'); await find('Website preview');
       await tap('设置'); await find('引用网页');
@@ -142,6 +169,7 @@ try {
         if (menu === 'tab') { await tap('管理标签页（2）'); await tap('Website preview', 0, true); }
         await find('引用选中文本');
         const labels = ['引用选中文本', '引用网页', '截图并标注'];
+        if (menu === 'content') labels.push('用谷歌搜索“交付时间已确认”');
         const items = (await nodes()).map(node => node['content-desc']).filter(label => labels.includes(label));
         assert.deepEqual(items, labels);
         await screenshot(prefix + '-selection-' + menu);

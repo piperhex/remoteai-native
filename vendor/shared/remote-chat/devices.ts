@@ -1,6 +1,11 @@
 /** Public identity and presence used by computer pickers. */
 export interface ComputerSystem { platform: string; ipAddress?: string | null }
-export interface ChatComputer extends ComputerSystem { deviceId: string; name: string; online: boolean }
+export interface ChatComputer extends ComputerSystem {
+  deviceId: string;
+  name: string;
+  online: boolean;
+  capabilities?: readonly string[];
+}
 
 export function onlineComputersFirst(devices: readonly ChatComputer[]) {
   return [...devices.filter(device => device.online), ...devices.filter(device => !device.online)];

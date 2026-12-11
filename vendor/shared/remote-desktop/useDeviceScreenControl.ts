@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { screenPowerError, screenPowerPath, supportsScreenControl, type ScreenPowerRequest } from './screenControl';
+import { screenPowerError, supportsScreenControl, type ScreenPowerRequest } from './screenControl';
+import { sendDeviceAction } from './deviceActions';
 
 const FAILURE = 'client.deviceScreen.failed';
 const REQUEST_TIMEOUT_MS = 35_000;
@@ -29,9 +30,7 @@ export function useDeviceScreenControl({ scope, request, notify }: Options) {
     }, REQUEST_TIMEOUT_MS);
     controller.signal.addEventListener('abort', () => clearTimeout(timeout), { once: true });
     try {
-      await request(screenPowerPath(device.deviceId), {
-        method: 'POST', signal: controller.signal, body: JSON.stringify({ action: enabled ? 'off' : 'on' }),
-      });
+      await sendDeviceAction(request, device.deviceId, enabled ? 'screenOff' : 'screenOn', controller.signal);
       if (!controller.signal.aborted) notify(enabled ? 'client.deviceScreen.offSent' : 'client.deviceScreen.onSent', false);
     } catch (error) {
       if (!controller.signal.aborted) notify(screenPowerError(error), true);

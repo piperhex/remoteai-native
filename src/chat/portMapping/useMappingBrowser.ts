@@ -113,7 +113,7 @@ export function useMappingBrowser(initialUrl: string, resource?: NativeBrowserRe
     setSource({ uri: currentUrl || source.uri });
   };
   const editAddress = (value: string) => { editing.current = true; setAddress(value); };
-  return { webview, source, address, setAddress: editAddress,
+  return { webview, source, address, setAddress: editAddress, searchEngine: search.engine,
     currentUrl: homeVisible ? '' : resourceVisible ? resource!.url : currentUrl,
     title: homeVisible ? '' : resourceVisible ? resource!.title : title,
     history: homeVisible ? { back: homeReturn === 'goBack', forward: homeReturn === 'goForward' }

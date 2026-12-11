@@ -28,6 +28,7 @@ import { BrowserMousePanel, useBrowserMousePreference } from '../../browser/Brow
 import { BrowserPortMappings } from '../../browser/BrowserPortMappings';
 import type { BrowserDevice } from '../../browser/browserMappings';
 import { BrowserSearchEngines } from '../../browser/BrowserSearchEngines';
+import { selectionSearch } from '../../../vendor/shared/browser/selectionSearch';
 import { BrowserAgentPicker } from '../../browser/BrowserAgentPicker';
 import { useBrowserNavigationGestures } from '../../browser/useBrowserNavigationGestures';
 import { useBrowserSafeAreaEdges } from '../../browser/context';
@@ -96,6 +97,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
     available: !browser.homeVisible && !browser.resourceVisible && !suspended && !failure && !!browser.currentUrl,
     referenced: onReferenced });
   const selectionMenu = useMenuSelection();
+  const search = openChildTab && selectionSearch(labels, browser.searchEngine, selectionMenu.text, openChildTab);
   useEffect(() => {
     onSelectionSource?.(live.selection);
     return () => onSelectionSource?.();
@@ -294,7 +296,8 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
     {visible && pageMenu && <BrowserTabMenu top={toolbar.height} anchor={pageMenu} dismiss={() => setPageMenu(undefined)}
       actions={[...(selectionMenu.quote ? [{ label: labels('market.browserQuoteSelection'), icon: 'text-outline' as const,
         run: selectionMenu.quote }] : []), { label: labels('market.browserReferencePage'), icon: 'link-outline', run: live.reference },
-        { label: labels('market.browserAnnotateAndReference'), icon: 'pencil-outline', run: annotation.enabled ? annotation.open : undefined }]} />}
+        { label: labels('market.browserAnnotateAndReference'), icon: 'pencil-outline', run: annotation.enabled ? annotation.open : undefined },
+        ...(search ? [{ ...search, icon: 'search-outline' as const }] : [])]} />}
     {annotation.editor}
     {fullscreen && <BrowserFullscreenExit open={fullscreenMenuOpen} setOpen={setFullscreenMenuOpen}
       exit={() => onFullscreenChange(false)} />}

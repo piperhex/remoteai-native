@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useReducer, useState } from 'react';
 import { screenPowerAction, screenPowerError, supportsScreenControl } from './screenControl';
 import type { ReadScreenPower, ScreenPowerDevice, ScreenPowerReading } from './screenControl';
 
@@ -9,8 +9,9 @@ const REQUEST_TIMEOUT_MS = 6_000;
 export function useScreenPowerStatus(device: ScreenPowerDevice, open: boolean, read: ReadScreenPower) {
   const { deviceId } = device;
   const enabled = open && device.online && supportsScreenControl(device)
-    && device.capabilities.includes('screen-power-status');
+    && device.capabilities?.includes('screen-power-status');
   const [observed, setObserved] = useState<{ deviceId: string; reading: ScreenPowerReading }>();
+  const [revision, refreshStatus] = useReducer((value: number) => value + 1, 0);
 
   useEffect(() => {
     setObserved(undefined);
@@ -20,7 +21,10 @@ export function useScreenPowerStatus(device: ScreenPowerDevice, open: boolean, r
     let next: ReturnType<typeof setTimeout>;
     async function refresh() {
       request = new AbortController();
-      const timeout = setTimeout(() => request.abort(), REQUEST_TIMEOUT_MS);
+      const timeout = setTimeout(() => {
+        request.abort();
+        if (!stopped) setObserved({ deviceId, reading: 'client.deviceScreen.failed' });
+      }, REQUEST_TIMEOUT_MS);
       try {
         const reading = await read(deviceId, request.signal);
         if (!stopped && !request.signal.aborted) setObserved({ deviceId, reading });
@@ -37,8 +41,8 @@ export function useScreenPowerStatus(device: ScreenPowerDevice, open: boolean, r
       clearTimeout(next);
       request.abort();
     };
-  }, [deviceId, enabled, read]);
+  }, [deviceId, enabled, read, revision]);
 
   const reading = enabled && observed?.deviceId === deviceId ? observed.reading : undefined;
-  return screenPowerAction(device, reading);
+  return { ...screenPowerAction(device, reading), refreshStatus };
 }
