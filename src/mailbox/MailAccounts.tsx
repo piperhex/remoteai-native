@@ -67,6 +67,13 @@ export function MailAccounts({ state, top, close, add, remove, settings }: {
         }} />
       </MailScroll>
       <View style={styles.addAccountFooter}>
+        {!state.allInboxes && state.features.markAllRead && state.folderId.toUpperCase() === 'INBOX' &&
+          <Pressable accessibilityRole="button" accessibilityLabel={t('client.mail.markAllRead')}
+            disabled={state.changingAccount} onPress={() => { close(); void state.markAllRead(); }}
+            style={({ pressed }) => [styles.option, pressed && styles.pressed]}>
+            <Ionicons name="mail-open-outline" size={21} color={styles.accent.color} />
+            <Text style={[styles.label, styles.quietText]}>{t('client.mail.markAllRead')}</Text>
+          </Pressable>}
         <Pressable accessibilityRole="button" accessibilityLabel={t('client.mail.addAccount')} onPress={add}
           style={({ pressed }) => [styles.option, pressed && styles.pressed]}>
           <Ionicons name="add-circle-outline" size={21} color={styles.accent.color} />

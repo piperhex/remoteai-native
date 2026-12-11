@@ -30,6 +30,7 @@ export interface MailFeatures {
   search: boolean; richText: boolean; attachments?: boolean; templateLayout?: boolean; templateVersion?: number;
   messagePreview?: boolean;
   incrementalList?: boolean;
+  markAllRead?: boolean;
 }
 interface PageOptions { order?: 'date'; query?: string; known?: MailSummary[] }
 export function locateMail<T extends MailSummary>(item: T, accountId: string, folderId: string): T & MailLocation {
@@ -68,6 +69,7 @@ export function createMailboxClient(request: MailRequest, loadUnread?: Construct
       return { ...mailProviderCatalog(response), features: {
         search: response.features?.search === true, richText: response.features?.richText === true,
         ...(response.features?.attachments === true && { attachments: true }),
+        ...(response.features?.markAllRead === true && { markAllRead: true }),
         ...(response.features?.messagePreview === true && { messagePreview: true }),
         ...(response.features?.incrementalList === true && { incrementalList: true }),
         ...(Number.isSafeInteger(response.features?.templateVersion) && (response.features?.templateVersion ?? 0) > 0 &&
@@ -101,6 +103,8 @@ export function createMailboxClient(request: MailRequest, loadUnread?: Construct
       request<MailMessage>(detailPath(id, folder, uid), 'GET'),
     preview: (id: string, folder: string, uid: string) =>
       request<MailMessage>(detailPath(id, folder, uid, '/preview'), 'GET'),
+    markAllRead: (id: string, observed?: string) => request<{ source: string; cursor: string }>(
+      account(id) + '/read-all', 'POST', { clickedAt: new Date().toISOString(), observed }),
     markRead: (id: string, folder: string, uid: string) =>
       request<{ unread: boolean }>(detailPath(id, folder, uid, '/read'), 'POST', {}),
     send: (id: string, draft: MailDraft) =>

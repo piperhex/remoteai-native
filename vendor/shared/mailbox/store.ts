@@ -488,6 +488,16 @@ export class MailboxStore {
     this.update({ accounts });
     return this.accountChanged();
   });
+  markAllRead = () => this.mutate('changingAccount', async session => {
+    const { accountId, folderId, allInboxes, features } = this.state;
+    if (!features.markAllRead || allInboxes || !accountId || folderId.toUpperCase() !== INBOX_FOLDER) return false;
+    const { cursor, source } = await this.client.markAllRead(accountId, this.client.inboxUnread.cursor(accountId));
+    if (this.session !== session) return false;
+    this.cache.markInboxRead(accountId, source, cursor);
+    this.client.inboxUnread.clearAccount(accountId);
+    if (this.state.accountId === accountId || this.state.allInboxes) await this.refreshMessages();
+    return true;
+  });
   sendFrom = (accountId: string, draft: MailDraft) => this.mutate('sending', async () => {
     if (!this.state.accounts.some(account => account.id === accountId)) throw Error('client.mail.notFound');
     if (draft.attachments?.length) {

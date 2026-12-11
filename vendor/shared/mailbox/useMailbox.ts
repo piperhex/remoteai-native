@@ -34,7 +34,7 @@ export function useMailbox(client: MailboxClient | MailboxSession, openUrl: (url
     return store.dispose;
   }, [client, store]);
   const { refresh, refreshMessages, cancelOpen, search, selectAccount, selectAllInboxes, retryInboxes, selectFolder,
-    more, openMessage, closeMessage, clearError, connect, cancelOAuth, finishOAuth, disconnect, send, sendFrom } = store;
+    more, openMessage, closeMessage, clearError, connect, cancelOAuth, finishOAuth, disconnect, markAllRead, send, sendFrom } = store;
   const reachedEnd = state.messages.length > 0 && !state.next && !state.busy && !state.error &&
     !state.showingCached && !state.partialAccountIds.length;
   const paginationLabel = state.loadingMore ? 'client.mail.loadingMore' as const
@@ -43,7 +43,7 @@ export function useMailbox(client: MailboxClient | MailboxSession, openUrl: (url
   const interval = (client instanceof MailboxSession ? client.client : client).inboxUnread.interval;
   return { ...state, interval, folders, paginationLabel, refresh, refreshMessages, cancelOpen, search, selectAccount,
     selectAllInboxes, retryInboxes, selectFolder, more, openMessage, closeMessage, clearError, connect, cancelOAuth,
-    finishOAuth, disconnect, send, sendFrom,
+    finishOAuth, disconnect, markAllRead, send, sendFrom,
     canOpenMessage: store.canOpenMessage, openConnectionUrl: openUrl };
 }
 export type MailboxState = ReturnType<typeof useMailbox>;

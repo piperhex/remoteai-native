@@ -18,6 +18,7 @@ export class InboxUnread {
   }
 
   snapshot = () => Array.from(this.counts.values()).reduce((sum, count) => sum + count, 0);
+  cursor(account: string) { return /^(\d+\.\d+)\./.exec(this.versions?.[account] ?? '')?.[1]; }
   version(account: string, all: boolean) {
     const versions = this.versions;
     if (!versions) return;
@@ -29,6 +30,12 @@ export class InboxUnread {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
   };
+
+  clearAccount(id: string) {
+    this.counts.delete(id);
+    this.invalidate();
+    this.listeners.forEach(listener => listener());
+  }
 
   invalidate = () => {
     this.changed = true;

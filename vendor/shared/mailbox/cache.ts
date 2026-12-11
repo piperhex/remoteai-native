@@ -21,7 +21,7 @@ interface FolderVersion { prefix: string; validity: string; requested: number }
 interface AccountFolders { accountId: string; folders: MailFolder[] }
 interface Snapshot {
   version: 1; accounts: MailAccount[]; folders: AccountFolders[]; catalog: MailCatalog | null;
-  directoryFetchedAt?: number;
+  directoryFetchedAt?: number; directoryVersion?: number;
   sources?: Record<string, string>;
   selection?: Scope & { at: number };
   views: View[]; details: string[]; accountRevision: number;
@@ -31,6 +31,8 @@ interface Snapshot {
 export const MAX_CACHED_MAIL_ROWS = 5000;
 const MAX_VIEWS = 24, MAX_MEMORY_DETAILS = 64, MAX_CHARS = 4_000_000;
 const DIRECTORY_TTL_MS = 5 * 24 * 60 * 60 * 1000;
+// Refresh older provider catalogs once to discover newly available mailbox actions.
+const DIRECTORY_VERSION = 2;
 const writes = new WeakMap<MailboxCacheStorage, Promise<void>>();
 const empty = (): Snapshot => ({
   version: 1, accounts: [], folders: [], views: [], details: [], catalog: null, accountRevision: 0, recentReads: [],
@@ -146,6 +148,19 @@ export class MailboxCache {
         previous.end !== head.end || !head.ids.every((id, index) => id === previous.ids[index])) return;
     return { messages: cached.messages.slice(head.ids.length), next: cached.next, total };
   }
+  markInboxRead(accountId: string, source: string, cursor: string) {
+    const [validity, firstNew] = cursor.split('.');
+    this.change(data => {
+      if (data.sources?.[accountId] !== source) return;
+      for (const view of data.views) {
+        view.messages = view.messages.map(row => {
+          if (!row.unread || row.accountId !== accountId || row.folderId.toUpperCase() !== 'INBOX') return row;
+          const [generation, uid] = row.id.split('.');
+          return generation === validity && Number(uid) < Number(firstNew) ? { ...row, unread: false } : row;
+        });
+      }
+    });
+  }
   rememberSelection(scope: Scope) {
     const { accountId, allInboxes, folderId, query } = scope;
     const selection = { accountId, allInboxes, folderId, query, at: cacheRequestTime() };
@@ -175,7 +190,8 @@ export class MailboxCache {
   }
   directory() {
     const age = Date.now() - (this.data.directoryFetchedAt ?? 0);
-    if (this.data.directoryFetchedAt && this.data.catalog && age >= 0 && age < DIRECTORY_TTL_MS)
+    if (this.data.directoryVersion === DIRECTORY_VERSION && this.data.directoryFetchedAt &&
+        this.data.catalog && age >= 0 && age < DIRECTORY_TTL_MS)
       return { ...this.data.catalog, accounts: this.data.accounts };
   }
   saveDirectory(catalog: MailCatalog, accounts: MailAccount[], requested: number) {
@@ -184,6 +200,7 @@ export class MailboxCache {
       if (requested < data.accountRevision) return;
       keepAccounts(data, accounts, requested);
       data.catalog = catalog;
+      data.directoryVersion = DIRECTORY_VERSION;
       data.directoryFetchedAt = requested;
     });
     removed.forEach(account => this.clearPrefix(accountPrefix(account.id)));
