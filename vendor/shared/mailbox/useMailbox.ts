@@ -29,6 +29,9 @@ export function useMailbox(client: MailboxClient | MailboxSession, openUrl: (url
     });
   }, [state.folders, provider, language]);
   useEffect(() => {
+    if (client instanceof MailboxSession) client.setPageActive(preloadList);
+  }, [client, preloadList]);
+  useEffect(() => {
     if (client instanceof MailboxSession) return client.enter(url => opener.current(url));
     void store.refresh();
     return store.dispose;

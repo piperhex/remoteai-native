@@ -24,7 +24,7 @@ export function MailboxPage({ session, client, onBack, active = true }: {
   useLanguage();
   const styles = useMailStyles();
   const browser = useNativeBrowser();
-  const state = useMailbox(client, async url => browser.openTab(url));
+  const state = useMailbox(client, async url => browser.openTab(url), undefined, active);
   const [connecting, setConnecting] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [removing, setRemoving] = useState(false);

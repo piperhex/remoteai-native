@@ -10,9 +10,13 @@ export function newerThanCachedTail(last?: MailSummary, tail?: MailSummary) {
 }
 
 export function knownPage(rows: LocatedMailSummary[], account: string, folder: string, before: string) {
-  const source = rows.filter(row => row.accountId === account && row.folderId === folder);
-  const start = before ? source.findIndex(row => row.id === before) + 1 : 0;
-  return source.slice(start, start + MAX_KNOWN_ROWS);
+  const matches = (row: LocatedMailSummary) => row.accountId === account && row.folderId === folder;
+  const start = before ? rows.findIndex(row => matches(row) && row.id === before) + 1 : 0;
+  const known: LocatedMailSummary[] = [];
+  for (let i = start; i < rows.length && known.length < MAX_KNOWN_ROWS; i++) {
+    if (matches(rows[i])) known.push(rows[i]);
+  }
+  return known;
 }
 
 export function knownQuery(rows: MailSummary[]) {

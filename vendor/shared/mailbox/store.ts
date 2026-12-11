@@ -4,11 +4,10 @@ import {
 } from './client';
 import { CombinedInbox, INBOX_FOLDER } from './combinedInbox';
 import { MailDetailPreloader } from './detailPreloader';
-import { DirectoryError, MailboxDirectory } from './directory';
-import { knownPage, newerThanCachedTail } from './incremental';
-import {
-  cacheRequestTime, MailboxCache, MAX_CACHED_MAIL_ROWS, type MailboxCacheStorage, type MailPageAnchor,
-} from './cache';
+import { DirectoryError, MailboxDirectory, type DirectoryPolicy } from './directory';
+import { FolderPages } from './folderPages';
+import { knownPage } from './incremental';
+import { cacheRequestTime, MailboxCache, type MailboxCacheStorage } from './cache';
 import {
   isValidGmailAppPassword, legacyMailMethod, normalizeGmailAppPassword, type MailAuthMethod,
 } from './providers';
@@ -16,6 +15,8 @@ import { isValidMailServers } from './servers';
 import { validDraftAttachments } from './attachments';
 import { emptyView, inboxFolder, initialState, mailError, needsDetailRefresh } from './storeState';
 export { mailError } from './storeState';
+
+type ReadOperation = 'read' | 'select' | 'more' | 'refresh';
 
 export class MailboxStore {
   private state = initialState();
@@ -25,8 +26,8 @@ export class MailboxStore {
   private upgrading = new Map<string, number>();
   private session = 0;
   private catalogLoaded = false;
-  private folderCursors = new Set<string>();
-  private head?: MailPageAnchor;
+  private historyDeferred = false;
+  private folderPages = new FolderPages();
   private combined: CombinedInbox | null = null;
   private cache: MailboxCache;
   private directory: MailboxDirectory;
@@ -54,19 +55,19 @@ export class MailboxStore {
     }
     this.listeners.forEach(listener => listener());
   }
-  private async run(work: (epoch: number) => Promise<boolean>, operation: 'read' | 'select' | 'more' = 'read') {
+  private async run(work: (epoch: number) => Promise<boolean>, operation: ReadOperation = 'read') {
     if (this.state.busy && operation !== 'select') return false;
     const epoch = operation === 'select' ? ++this.epoch : this.epoch;
     if (operation === 'select' && this.opening) this.cancelOpen();
     this.update({ busy: true, loadingMore: operation === 'more', error: '' });
-    try { return await this.readWithRecovery(epoch, work) && epoch === this.epoch; }
+    try { return await this.readWithRecovery(epoch, work, operation === 'refresh') && epoch === this.epoch; }
     catch (error) { if (epoch === this.epoch) this.update({ error: mailError(error) }); return false; }
     finally {
       if (epoch === this.epoch) this.update({ busy: false, loadingMore: false });
     }
   }
-  private async readWithRecovery(epoch: number, work: (epoch: number) => Promise<boolean>) {
-    if (this.catalogLoaded && !this.cache.directory()) {
+  private async readWithRecovery(epoch: number, work: (epoch: number) => Promise<boolean>, readsDirectory: boolean) {
+    if (!readsDirectory && this.catalogLoaded && !this.cache.directory()) {
       if (!await this.loadDirectory(epoch)) return false;
       if (this.state.accountId && !this.state.accounts.some(account => account.id === this.state.accountId)) {
         await this.loadSelected(epoch);
@@ -82,7 +83,7 @@ export class MailboxStore {
       restart = mailError(error) === 'client.mail.changed';
     }
     const previous = this.state.accounts;
-    if (!await this.loadDirectory(epoch, true)) return false;
+    if (!await this.loadDirectory(epoch, 'reload')) return false;
     const accounts = this.state.accounts;
     this.fullPageEpoch = epoch;
     try {
@@ -113,13 +114,16 @@ export class MailboxStore {
     this.combined = null;
     ++this.session;
     this.catalogLoaded = false;
+    this.historyDeferred = false;
     this.hydrated = false;
     this.authorizationId = '';
     this.opening = undefined;
     this.state = initialState();
   };
   clearError = () => this.update({ error: '' });
+  get needsHistoryRefresh() { return this.historyDeferred; }
   setListVisible(visible: boolean) {
+    if (visible === this.preloadList) return;
     this.preloadList = visible;
     this.previews.setRows(visible && this.state.features.messagePreview ? this.state.messages : []);
   }
@@ -145,7 +149,8 @@ export class MailboxStore {
     }
   }
   private saveView(requested: number) {
-    const absent = this.cache.saveView({ ...this.state, head: this.head }, this.state.accounts, requested);
+    const head = this.state.allInboxes ? undefined : this.folderPages.head;
+    const absent = this.cache.saveView({ ...this.state, head }, this.state.accounts, requested, this.historyDeferred);
     if (this.state.message && absent(this.state.message.key)) this.closeMessage();
   }
   private readPage: MailboxClient['messages'] = async (account, folder, before, options) => {
@@ -165,38 +170,24 @@ export class MailboxStore {
   };
   private async listMessages(epoch: number, accountId: string, folderId: string, before = '') {
     const requested = cacheRequestTime();
-    if (!folderId || epoch !== this.epoch) return;
+    if (epoch !== this.epoch) return;
+    if (!folderId) { this.historyDeferred = false; return; }
     const options = this.state.query ? { query: this.state.query } : undefined;
-    const target = !before && this.state.showingCached ? this.state.messages.length : 0;
-    const tailRow = target && !options && this.state.features.incrementalList ? this.state.messages[target - 1] : undefined;
-    const messages = before ? [...this.state.messages] : [];
-    const ids = new Set(messages.map(row => row.id));
-    const cursors = before ? new Set(this.folderCursors) : new Set<string>();
-    let next = before, total = null as number | null;
-    do {
-      const page = await this.readPage(accountId, folderId, next, options);
-      if (epoch !== this.epoch) return;
-      cursors.add(next);
-      if (page.next && cursors.has(page.next)) throw Error('client.mail.changed');
-      for (const item of page.messages) {
-        if (!ids.has(item.id)) messages.push(locateMail(item, accountId, folderId));
-        ids.add(item.id);
-      }
-      if (!next) {
-        this.head = { ids: page.messages.map(row => row.id), end: page.next || '' };
-        const tail = target && !this.state.features.incrementalList && this.cache.retainedTail(this.state, this.head, page.total);
-        if (tail) {
-          messages.push(...tail.messages);
-          next = tail.next; total = tail.total;
-          break;
-        }
-      }
-      next = page.next || '';
-      total = page.total ?? null;
-    } while (next && (messages.length < target || (messages.length < MAX_CACHED_MAIL_ROWS &&
-      newerThanCachedTail(messages[messages.length - 1], tailRow))));
-    this.folderCursors = cursors;
-    this.update({ messages: this.cache.reconcile(messages, requested), next, total, showingCached: false });
+    const history = this.cache.view(this.state)?.history;
+    const target = !before && this.state.showingCached ? Math.max(history?.depth ?? 0, this.state.messages.length) : 0;
+    const tailRow = target && !options && this.state.features.incrementalList
+      ? history?.tail ?? this.state.messages.at(-1) : undefined;
+    const page = await this.folderPages.load({
+      accountId, folderId, before, rows: this.state.messages, target, tail: tailRow,
+      read: cursor => this.readPage(accountId, folderId, cursor, options),
+      current: () => epoch === this.epoch, visible: () => this.preloadList,
+      retained: (head, total) => this.historyDeferred || this.state.features.incrementalList
+        ? undefined : this.cache.retainedTail(this.state, head, total),
+    });
+    if (!page || epoch !== this.epoch) return;
+    this.historyDeferred = page.historyDeferred;
+    this.update({ messages: this.cache.reconcile(page.messages, requested), next: page.next, total: page.total,
+      showingCached: false });
     this.saveView(requested);
     const folders = this.cache.folders(accountId);
     if (folders !== this.state.folders) this.update({ folders });
@@ -206,7 +197,7 @@ export class MailboxStore {
     this.combined = null;
     const previous = previousFolder || inboxFolder(this.cache.folders(id))?.id;
     this.showScope(id, previous ?? '');
-    if (!id) return;
+    if (!id) { this.historyDeferred = false; return; }
     const folders = await this.client.folders(id);
     if (epoch !== this.epoch) return;
     this.cache.saveFolders(id, folders);
@@ -220,20 +211,21 @@ export class MailboxStore {
     const requested = cacheRequestTime();
     const combined = this.combined;
     if (!combined) return;
-    const page = await combined.load(() => epoch === this.epoch);
+    const { historyDeferred, ...page } = await combined.load(() => epoch === this.epoch, () => this.preloadList);
     if (epoch !== this.epoch) return;
     if (page.partialAccountIds.length && this.state.showingCached) {
       const total = page.partialAccountIds.length === this.state.accounts.length ? this.state.total : null;
       this.update({ partialAccountIds: page.partialAccountIds, total, next: '' });
       return;
     }
+    this.historyDeferred = historyDeferred;
     this.update({ ...page, messages: this.cache.reconcile(page.messages, requested), showingCached: false });
     if (!page.partialAccountIds.length) this.saveView(requested);
   }
   private async selectCombined(epoch: number, accounts: MailAccount[]) {
-    this.head = undefined;
     this.showScope('', INBOX_FOLDER, true);
-    this.combined = new CombinedInbox(accounts, { messages: this.readPage }, this.state.query, this.state.messages.length);
+    const target = Math.max(this.cache.view(this.state)?.history?.depth ?? 0, this.state.messages.length);
+    this.combined = new CombinedInbox(accounts, { messages: this.readPage }, this.state.query, target);
     await this.loadCombined(epoch);
   }
   private async loadSelected(epoch: number, preferred?: string) {
@@ -243,24 +235,28 @@ export class MailboxStore {
     if (!preferred && this.state.allInboxes && accounts.length > 1) return this.selectCombined(epoch, accounts);
     await this.loadAccount(epoch, id, id === this.state.accountId ? this.state.folderId : '');
   }
-  private async loadDirectory(epoch: number, force = false) {
-    const directory = await this.directory.read(() => epoch === this.epoch, force);
+  private async loadDirectory(epoch: number, policy: DirectoryPolicy = 'cached') {
+    const directory = await this.directory.read(() => epoch === this.epoch, policy);
     if (!directory || epoch !== this.epoch) return false;
     this.catalogLoaded = true;
     this.update(directory);
     const open = this.state.message;
-    if (!force && open && needsDetailRefresh(open, this.state.features)) void this.refreshDetail(open, epoch);
+    if (policy !== 'reload' && open && needsDetailRefresh(open, this.state.features)) void this.refreshDetail(open, epoch);
     if (!this.state.features.search) this.update({ query: '' });
     return true;
   }
-  refresh = () => this.run(async epoch => {
-    await this.hydrate(epoch);
-    if (epoch !== this.epoch) return false;
-    if (this.cache.view(this.state)) this.update({ showingCached: true });
-    if (!await this.loadDirectory(epoch)) return false;
-    await this.loadSelected(epoch);
-    return true;
-  });
+  refresh = () => this.refreshFromDirectory('accounts');
+  poll = () => this.refreshFromDirectory(this.catalogLoaded ? 'cached' : 'accounts');
+  private refreshFromDirectory(policy: DirectoryPolicy) {
+    return this.run(async epoch => {
+      await this.hydrate(epoch);
+      if (epoch !== this.epoch) return false;
+      if (this.cache.view(this.state)) this.update({ showingCached: true });
+      if (!await this.loadDirectory(epoch, policy)) return false;
+      await this.loadSelected(epoch);
+      return true;
+    }, 'refresh');
+  }
   refreshMessages = () => this.run(async epoch => {
     const { accounts, allInboxes, accountId, folderId } = this.state;
     if (allInboxes) await this.selectCombined(epoch, accounts);
@@ -385,7 +381,7 @@ export class MailboxStore {
     const fetch = () => this.client.message(row.accountId, row.folderId, row.id);
     try { return await fetch(); }
     catch (error) {
-      if (epoch !== this.epoch || !await this.loadDirectory(epoch, true)) throw error;
+      if (epoch !== this.epoch || !await this.loadDirectory(epoch, 'reload')) throw error;
       if (!this.state.accounts.some(account => account.id === row.accountId)) {
         await this.run(async current => { await this.loadSelected(current); return true; }, 'select');
         throw error;

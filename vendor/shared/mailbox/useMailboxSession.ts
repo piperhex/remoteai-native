@@ -18,6 +18,8 @@ const browserLifecycle: Lifecycle = {
 export class MailboxSession {
   readonly store: MailboxStore;
   private openUrl?: OpenUrl;
+  private runtime?: Lifecycle;
+  private pageActive = true;
   private lastRefresh = -Infinity;
   private lastVersion?: string;
   private lastInbox?: string;
@@ -30,7 +32,8 @@ export class MailboxSession {
     const sameInbox = this.lastInbox === (state.allInboxes ? '' : state.accountId);
     if (version && this.lastVersion && sameInbox && version !== this.lastVersion) return true;
     if (trigger === 'status' && !version) return false;
-    if (trigger === 'enter' && state.error) return true;
+    if (this.listVisible && this.store.needsHistoryRefresh) return true;
+    if (trigger === 'enter' && (state.error || !state.accounts.length)) return true;
     if (version && sameInbox && version === this.lastVersion && !state.error && !state.partialAccountIds.length) {
       return false;
     }
@@ -38,19 +41,30 @@ export class MailboxSession {
     return Date.now() - this.lastRefresh >= this.client.inboxUnread.interval.snapshot() * 1000;
   }
 
+  private get listVisible() {
+    return !!this.openUrl && this.pageActive && (this.runtime?.isVisible() ?? true);
+  }
+
   private refreshIfDue(trigger: RefreshTrigger) {
+    this.store.setListVisible(this.listVisible);
     const state = this.store.snapshot();
     if (occupied(state)) return;
-    const version = this.openUrl && state.folderId.toUpperCase() === 'INBOX'
+    const version = this.listVisible && state.folderId.toUpperCase() === 'INBOX'
       ? this.client.inboxUnread.version(state.accountId, state.allInboxes) : undefined;
     if (!this.due(trigger, state, version)) return;
     this.lastRefresh = Date.now();
     this.lastInbox = state.allInboxes ? '' : state.accountId;
     this.lastVersion = version;
-    void this.store.refresh();
+    const pending = trigger === 'enter' ? this.store.refresh() : this.store.poll();
+    void pending.then(ok => {
+      if (ok && this.listVisible && this.store.needsHistoryRefresh && !this.store.snapshot().partialAccountIds.length) {
+        this.refreshIfDue('enter');
+      }
+    });
   }
 
   start(runtime: Lifecycle) {
+    this.runtime = runtime;
     const refresh = () => {
       // Suspended apps resume here through the lifecycle subscription. Linked inboxes can
       // keep updating while the OS still lets the timer run in the background.
@@ -66,13 +80,13 @@ export class MailboxSession {
       unsubscribe();
       this.lastRefresh = -Infinity;
       this.lastVersion = undefined;
+      this.runtime = undefined;
       this.store.dispose();
     };
   }
 
   enter(openUrl: OpenUrl) {
     this.openUrl = openUrl;
-    this.store.setListVisible(true);
     this.refreshIfDue('enter');
     return () => {
       this.openUrl = undefined;
@@ -80,6 +94,13 @@ export class MailboxSession {
       this.store.closeMessage();
       this.store.cancelOAuth();
     };
+  }
+
+  setPageActive(active: boolean) {
+    if (active === this.pageActive) return;
+    this.pageActive = active;
+    this.store.setListVisible(this.listVisible);
+    if (this.listVisible) this.refreshIfDue('enter');
   }
 }
 

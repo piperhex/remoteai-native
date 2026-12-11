@@ -99,10 +99,15 @@ export class CombinedInbox {
     this.visible = this.visible.map(update);
   }
 
-  async load(active: () => boolean) {
+  async load(active: () => boolean, loadHistory = () => true) {
+    let historyDeferred = false;
     while (active() && this.visible.length < this.target) {
       // A drained source can still contain the next global item ahead of another source's buffered head.
       const missing = this.sources.filter(s => !s.failure && s.next !== null && s.position === s.rows.length);
+      if (!loadHistory() && (this.visible.length >= PAGE_SIZE || missing.some(source => source.cursors.size > 0))) {
+        historyDeferred = true;
+        break;
+      }
       if (missing.length) {
         await this.refillSources(missing, active);
         continue;
@@ -114,7 +119,7 @@ export class CombinedInbox {
     }
     const more = this.sources.some(s => s.position < s.rows.length || (!s.failure && s.next !== null));
     return {
-      messages: this.visible.slice(), next: more ? 'more' : '',
+      messages: this.visible.slice(), next: more ? 'more' : '', historyDeferred: more && historyDeferred,
       total: this.sources.every(source => !source.failure && source.total !== null)
         ? this.sources.reduce((sum, source) => sum + (source.total ?? 0), 0) : null,
       partialAccountIds: this.sources.filter(source => source.failure).map(source => source.accountId),

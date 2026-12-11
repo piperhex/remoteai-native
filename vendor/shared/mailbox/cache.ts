@@ -14,6 +14,7 @@ export interface MailCatalog { features: MailFeatures; providers: MailProvider[]
 export interface MailPageAnchor { ids: string[]; end: string }
 interface View extends Scope {
   messages: LocatedMailSummary[]; total: number | null; requested?: number; head?: MailPageAnchor; next?: string;
+  history?: { depth: number; tail?: LocatedMailSummary };
 }
 export const cacheRequestTime = () => typeof performance !== 'undefined' && Number.isFinite(performance.timeOrigin)
   ? performance.timeOrigin + performance.now() : Date.now();
@@ -99,6 +100,18 @@ function folderVersions(messages: LocatedMailSummary[], requested: number) {
 function outdated(key: string, version: FolderVersion) {
   return key.startsWith(version.prefix) && !key.startsWith(version.prefix + '"' + version.validity + '.');
 }
+function retainHistory(view: View, previous?: View): View {
+  if (!previous) return view;
+  const history = previous.history ?? { depth: previous.messages.length, tail: previous.messages.at(-1) };
+  // Only join the lists at a confirmed common row. A gap requires online pagination to reconnect them.
+  const last = view.messages.at(-1);
+  const anchor = last ? previous.messages.findIndex(row => row.key === last.key && row.source === last.source) : -1;
+  const versions = folderVersions(view.messages, 0);
+  const fresh = new Set(view.messages.map(row => row.key));
+  const older = anchor < 0 ? [] : previous.messages.slice(anchor + 1)
+    .filter(row => !fresh.has(row.key) && !versions.some(version => outdated(row.key, version)));
+  return { ...view, history, messages: [...view.messages, ...older], next: undefined };
+}
 function applyReadReceipts(data: Snapshot, rows: LocatedMailSummary[], requested: number) {
   const confirmed = new Set(data.recentReads.filter(item => item.at >= requested).map(item => item.key));
   return confirmed.size ? rows.map(row => row.unread && confirmed.has(row.key) ? { ...row, unread: false } : row) : rows;
@@ -141,8 +154,8 @@ export class MailboxCache {
   view(scope: Scope) { return this.data.views.find(item => sameScope(item, scope)); }
   retainedTail(scope: Scope, head: MailPageAnchor, total?: number) {
     const cached = this.view(scope);
-    if (!head.end || !cached?.head || cached.next === undefined || total === undefined || cached.total !== total)
-      return;
+    if (!head.end || !cached?.head || cached.history || cached.next === undefined ||
+        total === undefined || cached.total !== total) return;
     const previous = cached.head;
     if (cached.messages.length <= head.ids.length || previous.ids.length !== head.ids.length ||
         previous.end !== head.end || !head.ids.every((id, index) => id === previous.ids[index])) return;
@@ -256,10 +269,11 @@ export class MailboxCache {
         folders.some(item => key.startsWith(JSON.stringify([accountId, item.id]).slice(0, -1) + ',')));
     });
   }
-  saveView(state: View, accounts: MailAccount[], requested: number) {
+  saveView(state: View, accounts: MailAccount[], requested: number, deferHistory = false) {
+    if (deferHistory) state = retainHistory(state, this.view(state));
     const { accountId, allInboxes, folderId, query, total } = state;
     const messages = state.messages.slice(0, MAX_CACHED_MAIL_ROWS);
-    const complete = !allInboxes && !query && messages.length === total;
+    const complete = !deferHistory && !allInboxes && !query && messages.length === total;
     const prefix = folderPrefix(accountId, folderId);
     const versions = folderVersions(messages, requested);
     const bindings = { ...this.data.bindings };
@@ -281,7 +295,7 @@ export class MailboxCache {
           account.folders = account.folders.map(folder => folder.id === folderId ? { ...folder, total } : folder);
         }
       }
-      const view = { accountId, allInboxes, folderId, query, total, head: state.head,
+      const view = { accountId, allInboxes, folderId, query, total, head: state.head, history: state.history,
         next: state.messages.length === messages.length ? state.next : undefined,
         requested, messages: applyReadReceipts(data, [...messages], requested) };
       data.views = [view, ...data.views.filter(item => !sameScope(item, view))].slice(0, MAX_VIEWS);
