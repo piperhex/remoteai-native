@@ -1,11 +1,22 @@
-const { withAndroidManifest, withInfoPlist } = require('expo/config-plugins');
+const { withAndroidManifest, withInfoPlist, withProjectBuildGradle } = require('expo/config-plugins');
 
 // The base prompt uses the same generated resource as Expo's localized permission prompts.
 const LOCAL_NETWORK_USAGE = require('../locales/zh.json').ios.NSLocalNetworkUsageDescription;
 const MICROPHONE_USAGE = require('../locales/zh.json').ios.NSMicrophoneUsageDescription;
 
+function addBouncyCastle(result) {
+  const { modResults } = result;
+  const apply = "apply from: rootProject.file('../scripts/android-bouncy-castle.gradle')";
+  if (modResults.language !== 'groovy') throw new Error('Expected a Groovy Android project build file');
+  if (modResults.contents.split(/\r?\n/).some(line => line.trim() === apply)) return result;
+  const newline = modResults.contents.includes('\r\n') ? '\r\n' : '\n';
+  modResults.contents += `${newline}${apply}${newline}`;
+  return result;
+}
+
 module.exports = function withChatTransport(config) {
   config = require('./withChatConnectivity.cjs')(config);
+  config = withProjectBuildGradle(config, addBouncyCastle);
   require('../scripts/patch-tcp-punch.cjs').applyTcpPunchPatch();
   require('../scripts/patch-webrtc-audio.cjs').applyWebrtcAudioPatch();
   config = require('./withIosTcpPunch.cjs')(config);
@@ -30,3 +41,4 @@ module.exports = function withChatTransport(config) {
 };
 module.exports.LOCAL_NETWORK_USAGE = LOCAL_NETWORK_USAGE;
 module.exports.MICROPHONE_USAGE = MICROPHONE_USAGE;
+module.exports.addBouncyCastle = addBouncyCastle;

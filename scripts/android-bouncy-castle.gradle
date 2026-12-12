@@ -1,0 +1,9 @@
+// Align the socket library's compile dependencies and the app's transitive runtime dependencies.
+// bcprov must be at least 1.85 for GHSA-9pwp-9qqc-pr26 and GHSA-574f-3g2m-x479.
+project(':react-native-tcp-socket') {
+    pluginManager.withPlugin('com.android.library') {
+        dependencies {
+            implementation platform('org.bouncycastle:bc-jdk15to18-bom:1.87')
+        }
+    }
+}
