@@ -1,0 +1,14 @@
+gradle.afterProject { project ->
+    if (project.path == ':app') {
+        def root = new File(project.rootDir, '..')
+        project.layout.buildDirectory.set(new File(project.projectDir, 'build-rtc-hz'))
+        project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.rtchztest'
+        project.android.sourceSets.main.manifest.srcFile(new File(root, 'scripts/rtchz/AndroidManifest.xml'))
+        def react = project.extensions.getByName('react')
+        react.root.set(root)
+        react.entryFile = new File(root, 'scripts/rtchz/Viewer.tsx')
+        project.android.applicationVariants.all { variant ->
+            variant.outputs.all { outputFileName = 'rtc-hz-fixture.apk' }
+        }
+    }
+}

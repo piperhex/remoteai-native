@@ -12,6 +12,8 @@ export type DesktopQuality = 'auto' | 'smooth' | 'clear' | 'original';
 export type DesktopVideoCodec = 'h264' | 'h265';
 export interface DesktopSettings {
   fps: 'auto' | number; quality: DesktopQuality; displayId?: string; clipboardChannel?: boolean;
+  /** Session-only scaling below a compatibility ceiling for automatic quality. */
+  adaptiveResolution?: boolean;
   retainedSession?: string;
   nativeMedia?: boolean; relayStandby?: boolean;
   videoCodecs?: DesktopVideoCodec[];
@@ -143,6 +145,7 @@ export function validateSettings(value: unknown): DesktopSettings {
     || input.videoCodecs.some(codec => codec !== 'h264' && codec !== 'h265')
     || !input.videoCodecs.includes('h264'))) throw new Error('桌面连接信息无效，请重新连接。');
   return { fps: input.fps!, quality: input.quality!,
+    ...(input.quality === 'clear' && input.adaptiveResolution === true ? { adaptiveResolution: true } : {}),
     ...(input.retainedSession === undefined ? {} : { retainedSession: input.retainedSession }),
     ...(input.videoCodecs ? { videoCodecs: [...new Set(input.videoCodecs)] } : {}),
     ...(input.nativeMedia === true ? { nativeMedia: true } : {}),

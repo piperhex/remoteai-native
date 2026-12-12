@@ -220,12 +220,20 @@ it.each(['ios', 'android'] as const)('waits for positive video dimensions before
   Platform.OS = platform;
   runtime.status = '正在加载桌面画面…';
   const elements = render();
+  const visible = platform === 'android' ? { current: true } : undefined;
+  expect(runtime.session.mock.calls[0][0].decoderVisible).toEqual(visible);
   expect(elements.some(node => node.type === Text && node.props.children === runtime.status)).toBe(true);
   const video = elements.find(node => node.type === RTCView)!;
   video.props.onDimensionsChange!({ nativeEvent: { width: 0, height: 0 } });
   expect(runtime.frameRendered).not.toHaveBeenCalled();
   video.props.onDimensionsChange!({ nativeEvent: { width: 1920, height: 1080 } });
   expect(runtime.frameRendered).toHaveBeenCalledOnce();
+});
+
+it('leaves a retained Android connection active without diagnosing a hidden video surface', () => {
+  Platform.OS = 'android';
+  RemoteDesktop({ client, active: false, keepAlive: true, close: vi.fn() });
+  expect(runtime.session.mock.calls[0][0]).toMatchObject({ active: true, decoderVisible: { current: false } });
 });
 
 it.each([false, true])('fits the video and keeps the iPhone/iPad home indicator clear in landscape=%s', landscape => {

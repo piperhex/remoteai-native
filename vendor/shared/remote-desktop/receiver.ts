@@ -5,6 +5,7 @@ import { DesktopClipboard } from './clipboardTransfer';
 import { MAX_CONTROL_MESSAGE_BYTES, type ClipboardReply } from './clipboard';
 import { monitorDesktopStats } from './statsMonitor';
 import { desktopPresentationStats } from './presentation';
+import type { VideoCounters } from './videoCounters';
 import { addIceCandidate } from '../remote-chat/iceCandidate';
 import { desktopFailure } from './diagnostics';
 import { RtcObserver } from '../remote-chat/rtcObserver';
@@ -22,6 +23,7 @@ export interface ReceiverOptions {
   stream: (stream: MediaStream | undefined) => void;
   status: (status: string) => void;
   stats: (stats: DesktopStats) => void;
+  videoSample?: (report: VideoCounters | undefined, width: number) => 'reconnect' | void;
   audio?: (available: boolean) => void;
   displays?: (value: DesktopDisplays) => void;
   capabilities?: (value: DesktopCapabilities) => void;
@@ -92,8 +94,7 @@ export class DesktopReceiver {
     let stage: DiagnosticFields['stage'] = 'request-open';
     this.options.status('正在连接桌面…');
     this.diagnostic('desktop-start');
-    this.timeout = setTimeout(() => this.fail(this.pc?.connectionState === 'connected'
-      ? '获取屏幕画面超时，请重新连接。' : '桌面连接超时，请检查两端网络后重试。', 'timeout'), CONNECT_TIMEOUT);
+    this.timeout = setTimeout(() => this.connectionTimeout(), CONNECT_TIMEOUT);
     try {
       this.nativeMedia = await openNativeMedia(this.options.client.nativeMedia, this.id, this.diagnostic);
       if (this.stopped) { await closeNativeMedia(this.nativeMedia); return; }
@@ -176,11 +177,20 @@ export class DesktopReceiver {
     });
   }
 
+  private connectionTimeout() {
+    this.fail(this.pc?.connectionState === 'connected'
+      ? '获取屏幕画面超时，请重新连接。' : '桌面连接超时，请检查两端网络后重试。', 'timeout');
+  }
+
   private startStats(pc: RTCPeerConnection) {
     this.stopStats ??= monitorDesktopStats(pc, stats => {
-      if (!this.videoReady && ((stats.decodedFrames ?? 0) > 0 || (stats.receivedFps ?? 0) > 0)) {
+      if (!this.videoReady && (stats.decodedFrames ?? stats.receivedFps ?? 0) > 0) {
         this.pictureReady();
       }
+      // A decoder that never started cannot report dimensions. Use the active encoder's width.
+      const connected = pc.connectionState === 'connected';
+      if (this.options.videoSample?.(connected ? stats.videoReceiver : undefined, this.hostStats.width)
+        === 'reconnect') { this.connectionTimeout(); return; }
       const selected = stats.nativeMedia === true && stats.connection === 'direct';
       const presentation = this.media && desktopPresentationStats(this.media);
       if (presentation) stats.videoReceiver = { ...stats.videoReceiver, ...presentation };

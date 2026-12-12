@@ -2,6 +2,7 @@
 // it can include stream identifiers, implementation strings and references to other reports.
 const counters = [
   'packetsReceived', 'packetsLost', 'bytesReceived', 'framesReceived', 'framesDecoded', 'framesDropped',
+  'jitterBufferEmittedCount', 'pliCount',
   'videoPacketsReceived', 'videoBytesReceived', 'videoFramesAssembled', 'videoAssemblyDrops', 'videoAssemblyMaxMs',
   'videoKeyframesReceived', 'videoPliSent', 'videoPliSuppressed', 'audioLossPackets',
   'ipcVideoQueue', 'ipcVideoAgeMs', 'ipcVideoMaxMs', 'ipcVideoDrops',

@@ -1,5 +1,7 @@
 import { displaySettingsError } from './displayActions';
 import { DesktopReceiver, type ReceiverOptions } from './receiver';
+import type { DesktopDecoderRecovery } from './decoderRecovery';
+import type { VideoCounters } from './videoCounters';
 import type { DesktopSecurityChange } from './security';
 import type { DesktopCapabilities, DesktopDisplays, DesktopResolution, DesktopSettings, DesktopStats } from './protocol';
 
@@ -28,8 +30,10 @@ export class DesktopDisplaySession {
   private switching = false;
   private background = false;
   private pending = Promise.resolve();
+  private pendingChanges = 0;
   private closing?: Promise<void>;
-  constructor(private readonly options: ReceiverOptions, private readonly privacyRestore = { failed: false }) {}
+  constructor(private readonly options: ReceiverOptions, private readonly privacyRestore = { failed: false },
+    private readonly decoder?: DesktopDecoderRecovery) {}
 
   get displayId() { return this.selected?.displays.displayId; }
   get preferredSettings() { return this.selected?.settings; }
@@ -54,18 +58,35 @@ export class DesktopDisplaySession {
     const focus = await selected.receiver.inputFocus();
     return !this.stopped && !this.switching && this.selected === selected ? focus : null;
   }
-  frameRendered(stream: MediaStream | undefined) { this.selected?.receiver.frameRendered(stream); }
+  frameRendered(stream: MediaStream | undefined) {
+    if (stream && stream === this.selected?.stream) this.decoder?.rendered();
+    this.selected?.receiver.frameRendered(stream);
+  }
   mute(value: boolean) { this.muted = value; if (!this.selected?.external) this.selected?.receiver.mute(value); }
 
   // Visibility changes share the capture settings channel with opening and switching displays.
   private enqueue(change: () => Promise<void>) {
+    this.decoder?.reset();
+    this.pendingChanges++;
     const result = this.pending.then(() => { if (!this.stopped) return change(); });
-    this.pending = result.catch(() => {}); // The caller handles failure; later changes must still run.
+    const done = () => { this.pendingChanges--; };
+    this.pending = result.then(done, done); // The caller handles failure; later changes must still run.
     return result;
   }
 
   private captureSettings(settings: DesktopSettings, background = this.background): DesktopSettings {
-    return background ? { ...settings, fps: BACKGROUND_DISPLAY_FPS } : settings;
+    const capture = this.decoder?.capture(settings) ?? settings;
+    return background ? { ...capture, fps: BACKGROUND_DISPLAY_FPS } : capture;
+  }
+
+  private sampleVideo(entry: DisplaySession, report: VideoCounters | undefined, width: number) {
+    if (!this.decoder || this.selected !== entry || this.stopped || this.background || this.pendingChanges) return;
+    const action = this.decoder.sample(report, width, performance.now());
+    if (action === 'reconnect') return action;
+    if (action !== 'limit') return;
+    // Serialize with display changes. Only the wire profile is capped, never entry.settings.
+    void this.enqueue(() => entry.receiver.settings(this.captureSettings(entry.settings)))
+      .catch(() => { /* A lost acknowledgement must not interrupt media. First-frame timeout still applies. */ });
   }
 
   setBackground(background: boolean) {
@@ -135,6 +156,7 @@ export class DesktopDisplaySession {
   private create(settings: DesktopSettings): DisplaySession {
     const visible = () => !this.stopped && this.selected === entry;
     const receiver = new DesktopReceiver({ ...this.options,
+      videoSample: this.decoder ? (report, width) => this.sampleVideo(entry, report, width) : undefined,
       stream: value => { entry.stream = value; entry.external?.events.stream?.(value);
         if (visible()) this.options.stream(value); },
       status: value => { entry.status = value; entry.external?.events.status?.(value);

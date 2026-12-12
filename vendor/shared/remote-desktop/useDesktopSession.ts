@@ -5,6 +5,7 @@ import { DesktopDisplaySession } from './displaySession';
 import { DesktopPointer } from './input';
 import { DesktopRecovery, DESKTOP_OFFLINE_STATUS } from './recovery';
 import { DesktopDirectRetry } from './directRetry';
+import { DesktopDecoderRecovery } from './decoderRecovery';
 import { changeDesktopDisplay, displaySettingsError } from './displayActions';
 import { waitingForDesktopPermission } from './permissionWait';
 import { sessionClipboard } from './sessionClipboard';
@@ -21,8 +22,10 @@ interface Options {
   capture?: WindowCapture;
   connected?: boolean;
   createPeer: (configuration: RTCConfiguration) => RTCPeerConnection;
+  decoderVisible?: { readonly current: boolean };
 }
-export function useDesktopSession({ client, active, background = false, connected = true, createPeer, capture }: Options) {
+export function useDesktopSession({ client, active, background = false, connected = true, createPeer, capture,
+  decoderVisible }: Options) {
   const available = useRef(connected); available.current = connected;
   const takeover = useDesktopTakeover(client, active);
   const receiver = useRef<DisplayController>();
@@ -48,6 +51,8 @@ export function useDesktopSession({ client, active, background = false, connecte
   const pointer = useMemo(() => new DesktopPointer(input => receiver.current?.input(input)), []);
   const recovery = useRef<DesktopRecovery>();
   const directRetry = useMemo(() => new DesktopDirectRetry(), [client, active, createPeer]);
+  const decoder = useMemo(() => decoderVisible ? new DesktopDecoderRecovery(() => decoderVisible.current) : undefined,
+    [client, active, createPeer, decoderVisible]);
 
   useEffect(() => {
     if (!active) return;
@@ -84,7 +89,8 @@ export function useDesktopSession({ client, active, background = false, connecte
         settingsRef.current = { ...(receiver.current?.preferredSettings ?? settingsRef.current), displayId: value.displayId };
         setSettings(settingsRef.current);
       } };
-    const session = capture ? windowSession(capture, events) : new DesktopDisplaySession(events, privacyRestore.current);
+    const session = capture ? windowSession(capture, events)
+      : new DesktopDisplaySession(events, privacyRestore.current, decoder);
     owner.current = session instanceof DesktopDisplaySession ? session : undefined;
     session.mute(mutedRef.current);
     receiver.current = session;
@@ -97,7 +103,7 @@ export function useDesktopSession({ client, active, background = false, connecte
       owner.current = undefined; pointer.release(); receiver.current = undefined; pointer.dispose();
       closing.current = session.stop();
     };
-  }, [client, active, createPeer, pointer, attempt, directRetry, capture]);
+  }, [client, active, createPeer, pointer, attempt, directRetry, capture, decoder]);
 
   useEffect(() => {
     const session = receiver.current;

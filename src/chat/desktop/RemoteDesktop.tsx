@@ -1,7 +1,7 @@
 import { displayError, displayText } from '../../i18n/index';
 import { useThemeColor } from '../../theme/store';
 import { t, useLanguage } from '../../i18n';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { Modal } from '../../components/Modal';
 import { SafeAreaProvider, SafeAreaView, type Edge } from 'react-native-safe-area-context';
@@ -44,7 +44,10 @@ export function RemoteDesktop({ client, active, close, hide, keepAlive = false, 
   const s = useS();
   const color = useThemeColor();
   useLanguage();
-  const session = useDesktopSession({ client, active: keepAlive || active, connected, createPeer });
+  const decoderVisible = useRef(active);
+  decoderVisible.current = active;
+  const session = useDesktopSession({ client, active: keepAlive || active, connected, createPeer,
+    decoderVisible: Platform.OS === 'android' ? decoderVisible : undefined });
   useEffect(() => { if (!active) session.pointer.release(); }, [active, session.pointer]);
   const statusAction = desktopStatusAction(session);
   const viewOnly = session.capabilities.control === false;
