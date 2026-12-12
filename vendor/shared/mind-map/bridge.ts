@@ -1,38 +1,94 @@
-import { cleanTree, topics, type MapFile } from './model';
+import type { MapFile, MapTopic } from './model';
 import type { MapController } from './controller';
+import { exportedFile, pastedImage, type ExportFile, type PickRequest, type SendEditor } from './editorFiles';
+import type { MapVoice } from './voice';
 import { previewMime } from './thumbnail';
 
-interface Actions {
-  ready(): void; back(): void; attach(id: string): Promise<void>; open(file: MapFile): Promise<void>;
+export interface EditorActions {
+  ready(): void;
+  back(): void;
+  pick(request: PickRequest): void | Promise<void>;
+  open(file: MapFile): Promise<void>;
+  download(file: ExportFile): Promise<void>;
   thumbnail(file: MapFile, mime: string): Promise<string | null>;
-  preview(data: { type: 'preview'; hash: string; url: string | null }): void;
+  send: SendEditor;
+  link(url: string): Promise<unknown>;
+  copy(text: string): Promise<unknown>;
+  voice: Pick<MapVoice, 'start' | 'stop' | 'cancel'>;
 }
-export async function handleEditor(controller: MapController, message: unknown, actions: Actions) {
-  if (!message || typeof message !== 'object' || !('type' in message)) return;
+
+type Message = Record<string, unknown>;
+
+async function attachment(controller: MapController, message: Message, actions: EditorActions) {
+  const { id, kind, type, hash, name } = message;
+  if (typeof id !== 'string') return;
+  const topic = controller.topic(id);
+  if (type === 'pasteImage') {
+    if (!topic) return;
+    const { name, mime, bytes } = pastedImage(message.data);
+    await controller.attach(id, { name, mime, size: bytes.length }, bytes);
+    return;
+  }
+  if (type === 'attach') {
+    if (topic) await actions.pick({ id, kind: kind === 'image' || kind === 'audio' ? kind : 'file' });
+    return;
+  }
+  const file = topic?.files?.find(item => item.hash === hash && item.name === name);
+  if (type === 'open') {
+    if (file) await actions.open(file);
+  } else if (typeof hash === 'string') {
+    const mime = file && previewMime(file);
+    const url = file && mime ? await actions.thumbnail(file, mime).catch(() => null) : null;
+    actions.send({ type: 'preview', hash, url });
+  }
+}
+
+async function transfer(message: Message, actions: EditorActions) {
   try {
-    switch (message.type) {
+    if (message.type === 'download') {
+      await actions.download(exportedFile(message));
+      actions.send({ type: 'hint', key: 'exported' });
+    } else if (message.type === 'importXmind') {
+      await actions.pick({ kind: 'xmind', id: '' });
+    } else if (typeof message.text === 'string' && message.text.length <= 2 * 1024 * 1024) {
+      await actions.copy(message.text);
+      actions.send({ type: 'hint', key: 'copied' });
+    }
+  } catch {
+    actions.send({ type: 'hint', key: message.type === 'copyOutline' ? 'copyFailed' : 'fileError' });
+  }
+}
+
+function edit(controller: MapController, data: Message) {
+  if ('book' in data && typeof data.active === 'string') controller.editBook(data.book, data.active);
+  else if ('tree' in data) controller.edit(data.tree as MapTopic);
+  else throw new Error('client.mindMap.invalid');
+}
+
+export async function handleEditor(controller: MapController, message: unknown, actions: EditorActions) {
+  if (!message || typeof message !== 'object' || !('type' in message)) return;
+  const data = message as Message;
+  const id = typeof data.id === 'string' ? data.id : '';
+  try {
+    switch (data.type) {
       case 'ready': actions.ready(); break;
       case 'back': actions.back(); break;
       case 'sync': await controller.open(); break;
-      case 'keep': case 'accept': controller.resolve(message.type === 'keep'); break;
-      case 'edit':
-        if ('tree' in message) controller.edit(cleanTree(message.tree as Parameters<typeof cleanTree>[0]));
+      case 'keep': case 'accept': controller.resolve(data.type === 'keep'); break;
+      case 'edit': edit(controller, data); break;
+      case 'activate': controller.activate(id); break;
+      case 'record': await actions.voice.start(id); break;
+      case 'stop': actions.voice.stop(); break;
+      case 'cancelAudio': actions.voice.cancel(); break;
+      case 'link': {
+        const url = controller.link(id);
+        if (url && url === data.url) await actions.link(url);
+        else actions.send({ type: 'hint', key: 'linkMissing' });
         break;
-      case 'attach':
-        if ('id' in message && typeof message.id === 'string') await actions.attach(message.id);
-        break;
-      case 'preview': case 'open': {
-        if (!('id' in message) || !('hash' in message) || !('name' in message)) break;
-        const node = topics(controller.tree).find(topic => topic.id === message.id);
-        const file = node?.files?.find(item => item.hash === message.hash && item.name === message.name);
-        if (message.type === 'open') {
-          if (file) await actions.open(file);
-        } else if (typeof message.hash === 'string') {
-          const mime = file && previewMime(file);
-          const url = file && mime ? await actions.thumbnail(file, mime).catch(() => null) : null;
-          actions.preview({ type: 'preview', hash: message.hash, url });
-        }
       }
+      case 'copyOutline': case 'importXmind': case 'download': await transfer(data, actions); break;
+      case 'attach': case 'open': case 'preview': case 'pasteImage':
+        await attachment(controller, data, actions); break;
     }
-  } catch (error) { controller.report(error); }
+  } catch (error) { controller.report(error, data.type === 'edit'); }
 }

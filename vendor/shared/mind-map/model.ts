@@ -1,4 +1,10 @@
+import { resources } from '@remoteai/i18n/client';
+import { utf8ToBytes } from '@noble/hashes/utils';
+
 export const fileLimit = 16 * 1024 * 1024;
+const requestLimit = 512 * 1024;
+const replicaLimit = 256;
+const textLimit = 16 * 1024;
 export const hashPattern = /^[a-f0-9]{64}$/;
 export interface MapFile { hash: string; name: string; size: number; mime: string }
 export interface MapTopic {
@@ -15,9 +21,11 @@ export interface MapAssets {
 }
 const invalid = () => new Error('client.mindMap.invalid');
 function fileRecord(file: MapFile): MapFile {
-  if (!file || !hashPattern.test(file.hash) || typeof file.name !== 'string' || !file.name ||
+  if (!file || typeof file.hash !== 'string' || !hashPattern.test(file.hash) ||
+    typeof file.name !== 'string' || !file.name ||
     /[/\\\x00-\x1f]/.test(file.name) || file.name.length > 255 || !Number.isSafeInteger(file.size) ||
-    file.size < 0 || file.size > fileLimit || typeof file.mime !== 'string' || file.mime.length > 128) throw invalid();
+    file.size < 0 || file.size > fileLimit || typeof file.mime !== 'string' ||
+    file.mime.length > 128 || /[\x00-\x1f]/.test(file.mime)) throw invalid();
   return { hash: file.hash, name: file.name, size: file.size, mime: file.mime };
 }
 // Whitelist the fields supplied to Mind Elixir. Rich HTML, links and remote image URLs never enter the renderer.
@@ -26,7 +34,8 @@ export function cleanTree(input: MapTopic): MapTopic {
   function visit(node: MapTopic, depth: number): MapTopic {
     if (!node || typeof node.id !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(node.id) ||
       ids.has(node.id) || ids.size >= 4000 || depth > 64 || typeof node.topic !== 'string' ||
-      node.topic.length > 16384) throw invalid();
+      node.topic.length > textLimit || (node.children && !Array.isArray(node.children)) ||
+      (node.files && !Array.isArray(node.files))) throw invalid();
     ids.add(node.id);
     return { id: node.id, topic: node.topic, ...(node.expanded === false && { expanded: false }),
       ...((node.direction === 0 || node.direction === 1) && { direction: node.direction }),
@@ -39,8 +48,19 @@ export function topics(root: MapTopic): MapTopic[] { return [root, ...(root.chil
 export function mapFiles(root: MapTopic) {
   return new Map(topics(root).flatMap(topic => (topic.files || []).map(file => [file.hash, file] as const)));
 }
-export const labelKeys = ['title','topic','add','edit','remove','attach','sync','fit','local','synced','syncing',
-  'pending','storage','missing','available','holders','limit','conflict','keep','accept','invalid'] as const;
+/** Keep valid local work available when the whole document exceeds the sync service's UTF-8 limits. */
+export function fitsMapRequest(request: MapUpdate) {
+  if ((request.have?.length ?? 0) > replicaLimit) return false;
+  if (!request.document) return true;
+  if (utf8ToBytes(JSON.stringify(request)).length > requestLimit) return false;
+  const files = mapFiles(request.document);
+  if (files.size > replicaLimit) return false;
+  return topics(request.document).every(node => utf8ToBytes(node.topic).length <= textLimit &&
+    node.files?.every(file => utf8ToBytes(file.mime).length <= 128) !== false);
+}
+const prefix = 'client.mindMap.';
+export const labelKeys = Object.keys(resources.zh).filter(key => key.startsWith(prefix));
 export function editorLabels(t: (value: string) => string) {
-  return { ...Object.fromEntries(labelKeys.map(key => [key,t('client.mindMap.' + key)])), back: t('client.discovery.back') };
+  return { ...Object.fromEntries(labelKeys.map(key => [key.slice(prefix.length), t(key)])),
+    back: t('client.discovery.back') };
 }

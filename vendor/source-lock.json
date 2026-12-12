@@ -1,11 +1,11 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "cfdba8489b815edcf3edff76c2f4efcae78f19d2",
+  "revision": "e881a2e5acf41274853203ff9005d33fe644bc08",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "16916dcae378b9687518dac903bee6432b8d822a"
+    "revision": "815fd97b57f5ce612babd806355359284eedfada"
   },
-  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.103/remoteai-i18n-0.1.103.tgz",
+  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.104/remoteai-i18n-0.1.104.tgz",
   "files": {
     "shared/browser/references/page.js": "bcff76ce70490d53ce6a6feb0b85762692659af1e252a43981ceeb24d2aaaeca",
     "shared/browser/references/keyboard.js": "4ab56ee06494f0f14eed2e19ad42ed6de75fdecf1bd774207735dc2617041b45",
@@ -431,9 +431,11 @@
     "shared/project-explorer/useMobileFiles.ts": "6c288729141ae11b64dfc98e0ea3ddcf809435fd9961250388c5a4799a95c90f",
     "shared/project-explorer/useMobileFileActions.ts": "81fa46a1896c6f9d321f01b35a92ba9d08a9e27c5729f0b1a7bf9e2857bb51e2",
     "shared/project-explorer/useMobileFilePreview.ts": "8aa9773f0925f2c75dfc681c3ae09e8c758f301094d030e6cf86151891e158dd",
-    "shared/mind-map/model.ts": "488ec1d10f7b5fc5c97791f4fa1c4cf1cbb3e885668ea366d502bb38ba072d88",
-    "shared/mind-map/bridge.ts": "d636930335137d232534b79f65b158c4850c25c8698d28a971c152c54fb3c0da",
-    "shared/mind-map/controller.ts": "624558c6b6cf24a77c1ea621e19b1dd1ee754c7433c566473402900b984abcc6",
+    "shared/mind-map/controller.ts": "ec9ee8ee04a061f5e802513c2a0e735631f265707fa986c4dd315104667ed729",
+    "shared/mind-map/editorFiles.ts": "7624b4b9bec550ae301cae707ecca67a353de29a3b1d3fb1106cfc9d0cf2df22",
+    "shared/mind-map/editorSession.ts": "967cd21a6671b61cf3c6deba443e5bb8698cdec6b3f675c74c820cccb3a6883a",
+    "shared/mind-map/model.ts": "66b500d62bd772cf0c595f6b2651bd4f9c0ad151f7a28da5a54f9a1b01375310",
+    "shared/mind-map/voice.ts": "b6bd1adc29a867939e07a478787a23a6c81a9e12843933ad5372fdcc27ae7700",
     "shared/mind-map/thumbnail.ts": "a871aecc5dfb22c026c05c1e94e76b4decfea162a68cfcf69d890103578b5da1",
     "shared/mind-map/transfer.ts": "0a9729490cf229f889a3362ad65d28067d694956bdc11d4b5d36e0879ec0869c",
     "shared/lounge/attachmentManager.ts": "d47f617161106109264dbad1f5ce8fa4566d47463ac80e0620145b3670c2f330",
@@ -758,6 +760,8 @@
     "shared/conversation/fileReference.ts": "2970842b6351eacd5b4d802bad7c6ff06c702c4ccd2c7374c0e19c73ab1b03c2",
     "shared/project-explorer/loadDirectory.ts": "becbc5be8dcdecbb37d3b09e3bd538c244ce1876963031be5a4f28aab037ba05",
     "shared/project-browser/useTreeActions.ts": "048e6b0f39b72b7165616f19c27fa264a05ccbdbcf2c510c4bf32841a31d8a77",
+    "shared/mind-map/workbook.ts": "e1b64242fda94f90939b37802b5caa5e12263e718d1841d255f0bd8ff2a60a6e",
+    "shared/mind-map/bridge.ts": "5fcfce907f4b8babe53eab9321a332a39e4aa7ec08f5d1fbdc2fdf64331317d2",
     "shared/lounge/attachmentConnection.ts": "42bcb1544f78c18f1e198bc36c733ab688362a73b62ab673a32866579cdb718a",
     "shared/lounge/imageAttachmentSource.ts": "13b7934aad4ee8a66746a7146e27d5dc50ac14a7622b306ce94953dfb266da0f",
     "shared/mailbox/providers.ts": "cdbf39c5121a6ef2aca65f38df3005dbdebfef7e1a257299668b6f1cbf6645cf",
@@ -872,6 +876,7 @@
     "shared/remote-chat/useGitSettings.ts": "ec9df0061aae02334984496f430177c9cfc74d913c51a54d0a449fc867e7ef58",
     "shared/port-mapping/httpResponse.ts": "bbf747ea3ba48c91ee376edf0689ce1ba16dcbd978949e578ccbdc0f07d3ad09",
     "shared/port-mapping/streamReceive.ts": "86db583e292cae3e0445261e8a808a052db4bb9af1c41ad59f01066eaac2167a",
+    "shared/mind-map/sheetOptions.ts": "5b2cdbec4ad25ee1dc4aa8bb1ae39ecd253f2862fcb84ee51aa7e18527d5fc33",
     "shared/lounge/attachmentExchange.ts": "863a8701f22b71316b4ef23989abafb39e17fcc00eecb6d9245ac6806dadcd52",
     "shared/remote-chat/attachmentUploadProgress.ts": "28c2dd8ff0b895d36f33e36593f40ab2dd405dfdfc95be13e65543219a1a7a5c",
     "shared/remote-chat/delivery.ts": "a4e8087ac736d6cd215ac1e78132e6be2b935180d40db218a7441022a21876df",

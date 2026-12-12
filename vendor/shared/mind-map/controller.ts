@@ -1,9 +1,12 @@
 import type { LoungeAttachmentManager } from '../lounge/attachmentManager';
-import { cleanTree, fileLimit, mapFiles, topics, type MapAssets, type MapFile, type MapReply,
+import { cleanTree, fileLimit, fitsMapRequest, mapFiles, topics, type MapAssets, type MapFile, type MapReply,
   type MapTopic, type MapUpdate } from './model';
 import { digest, receiveMapFile } from './transfer';
+import { decodeBook, encodeBook, type MapBook } from './workbook';
 
-interface Saved { revision: number; tree: MapTopic; dirty: boolean; replicas?: MapReply['replicas'] }
+interface Saved {
+  revision: number; tree: MapTopic; dirty: boolean; replicas?: MapReply['replicas']; active?: string;
+}
 interface Options {
   scope: string; device: string; root: string; assets: MapAssets; peers: LoungeAttachmentManager;
   read: (key: string) => string | null; write: (key: string, text: string) => void;
@@ -17,6 +20,9 @@ export class MapController {
   private queued = false;
   private transfers?: AbortController;
   private conflict?: MapReply;
+  private unsaved = false;
+  private attached?: MapTopic;
+  private book?: MapBook;
   private listeners = new Set<() => void>();
   private view = { status: 'local', conflict: false, have: [] as string[], replicas: {} as MapReply['replicas'] };
   constructor(readonly options: Options) {
@@ -27,7 +33,9 @@ export class MapController {
       if (raw) {
         try {
           const cached: Saved = JSON.parse(raw);
-          this.saved = { ...cached, tree: cleanTree(cached.tree) };
+          const tree = cleanTree(cached.tree);
+          this.book = decodeBook(tree);
+          this.saved = { ...cached, tree };
         } catch {
           options.write(this.key + ':unreadable', raw);
           this.view.status = 'invalid';
@@ -40,42 +48,75 @@ export class MapController {
     if (this.saved.dirty && options.exchange) this.view.status = 'pending';
   }
   get tree() { return this.saved.tree; }
+  get editorDocument() {
+    const data = this.book ? { book: this.book, active: this.saved.active } : { tree: this.tree };
+    return this.attached === this.tree ? { ...data, attachment: true } : data;
+  }
+  topic(id: string) {
+    if (!this.book) return topics(this.tree).find(topic => topic.id === id);
+    for (const sheet of this.book.sheets) {
+      const found = topics(sheet.root).find(topic => topic.id === id);
+      if (found) return found;
+    }
+  }
+  link(id: string) {
+    return this.book?.sheets.flatMap(sheet => sheet.marks).find(mark => mark.id === id)?.link;
+  }
   get state() { return this.view; }
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   private notify(patch: Partial<typeof this.view>) {
+    if (this.unsaved) patch.status = 'saveError';
     this.view = { ...this.view, ...patch }; this.listeners.forEach(fn => fn());
   }
   private persist(next: Saved) {
+    const book = next.tree === this.saved.tree ? this.book : decodeBook(next.tree);
     this.options.write(this.key, JSON.stringify(next));
     this.saved = next;
+    this.book = book;
+  }
+  activate(id: string) {
+    if (id === this.saved.active || !this.book?.sheets.some(sheet => sheet.root.id === id)) return;
+    this.persist({ ...this.saved, active: id });
+  }
+  editBook(book: unknown, active: string) {
+    this.save(encodeBook(book, active), active);
   }
   edit(tree: MapTopic) {
-    this.persist({ ...this.saved, tree: cleanTree(tree), dirty: true });
+    this.save(cleanTree(tree), this.saved.active);
+  }
+  private save(tree: MapTopic, active?: string, attachment = false) {
+    this.persist({ ...this.saved, tree, dirty: true, active });
+    this.attached = attachment ? tree : undefined;
+    this.unsaved = false;
     this.notify({ status: this.options.exchange ? 'pending' : 'local' });
     clearTimeout(this.timer); this.timer = setTimeout(() => void this.sync(), 350);
   }
   async attach(id: string, file: Omit<MapFile,'hash'>, bytes: Uint8Array) {
+    if (this.unsaved || !this.topic(id)) throw new Error('client.mindMap.invalid');
     if (bytes.length > fileLimit) throw new Error('client.mindMap.limit');
     const hash = digest(bytes);
     await this.options.assets.write(hash, bytes);
     const root = cleanTree(this.tree), node = topics(root).find(node => node.id === id);
-    if (!node) throw new Error('client.mindMap.invalid');
+    if (!node || this.unsaved) throw new Error('client.mindMap.invalid');
     if (!node.files?.some(entry => entry.hash === hash && entry.name === file.name)) {
       node.files = [...node.files || [], { ...file, size: bytes.length, hash }];
-      this.edit(root);
+      this.save(cleanTree(root), this.saved.active, true);
     }
     this.notify({ have: [...new Set([...this.view.have, hash])], status: this.options.exchange ? 'pending' : 'local' });
     clearTimeout(this.timer); void this.sync();
   }
-  report(error: unknown) {
+  report(error: unknown, failedEdit = false) {
+    if (failedEdit) this.unsaved = true;
     const key = error instanceof Error ? error.message : '';
-    this.notify({ status: key === 'client.mindMap.limit' ? 'limit' : key === 'client.mindMap.invalid' ? 'invalid' : 'storage' });
+    const status = key === 'client.mindMap.limit' ? 'limit' : key === 'client.mindMap.invalid' ? 'invalid' : 'storage';
+    this.notify({ status });
   }
   resolve(local: boolean) {
     const latest = this.conflict;
-    if (!latest?.document) return;
+    if (!latest?.document || local && this.unsaved) return;
     this.persist({ revision: latest.revision, tree: local ? this.tree : cleanTree(latest.document),
-      dirty: local, replicas: latest.replicas });
+      dirty: local, replicas: latest.replicas, active: this.saved.active });
+    this.unsaved = false;
     this.conflict = undefined; this.notify({ conflict: false }); void this.open();
   }
   async inventory() {
@@ -92,20 +133,25 @@ export class MapController {
     return this.flight;
   }
   private async exchange() {
-    if (!this.options.exchange || this.conflict) return;
+    if (!this.options.exchange || this.conflict || this.unsaved) return;
     const sent = this.saved;
+    const files = mapFiles(sent.tree);
+    const input = { revision: sent.revision, device: this.options.device,
+      ...(sent.dirty && { document: sent.tree }), have: this.view.have.filter(hash => files.has(hash)) };
+    if (!fitsMapRequest(input)) return this.notify({ status: 'tooLarge' });
     this.notify({ status: 'syncing' });
-    const reply = await this.options.exchange({ revision: sent.revision, device: this.options.device,
-      ...(sent.dirty && { document: sent.tree }), have: this.view.have });
+    const reply = await this.options.exchange(input);
     const document = reply.document && cleanTree(reply.document);
-    const edited = sent !== this.saved;
-    if (document && (reply.conflict || (edited && !sent.dirty && reply.revision !== sent.revision))) {
+    if (document) decodeBook(document);
+    const edited = sent.tree !== this.saved.tree;
+    if (document && (reply.conflict || ((edited || this.unsaved) && !sent.dirty && reply.revision !== sent.revision))) {
       this.conflict = reply;
       this.notify({ status: 'conflict', conflict: true, replicas: reply.replicas }); return;
     }
-    const same = !document || JSON.stringify(document) === JSON.stringify(this.tree);
-    this.persist({ revision: reply.revision, tree: edited || same ? this.tree : document!, dirty: edited,
-      replicas: reply.replicas });
+    const same = JSON.stringify(document) === JSON.stringify(this.tree);
+    const tree = document && !edited && !same && !this.unsaved ? document : this.tree;
+    this.persist({ revision: reply.revision, tree, dirty: edited,
+      replicas: reply.replicas, active: this.saved.active });
     this.notify({ status: edited ? 'pending' : 'synced', replicas: reply.replicas });
     if (edited) this.queued = true;
   }
@@ -119,9 +165,11 @@ export class MapController {
         await this.inventory();
       } catch { if (!signal.aborted && !this.view.have.includes(file.hash)) this.notify({ status: 'missing' }); }
     }
-    if (!signal.aborted && this.view.status !== 'pending') {
+    if (!signal.aborted && !['pending', 'tooLarge'].includes(this.view.status)) {
       await this.sync();
-      if ([...mapFiles(this.tree).keys()].some(hash => !this.view.have.includes(hash))) this.notify({ status: 'missing' });
+      if ([...mapFiles(this.tree).keys()].some(hash => !this.view.have.includes(hash))) {
+        this.notify({ status: 'missing' });
+      }
     }
   }
   async open() {

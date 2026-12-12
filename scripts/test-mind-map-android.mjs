@@ -1,0 +1,202 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import zh from '@remoteai/i18n/catalogs/client/zh';
+import { hierarchy, prepareHierarchy } from '../vendor/apps/desktop/e2e/android-hierarchy.mjs';
+
+// Install the APK built with scripts/mind-map-fixture.init.gradle. No production account or service is used.
+const app = 'com.codexswitch.mobile.mindmaptest';
+const serial = process.env.ANDROID_SERIAL;
+assert.ok(serial, 'Choose a physical test device with ANDROID_SERIAL');
+const port = 18427;
+const output = process.env.MIND_MAP_OUTPUT || fileURLToPath(new URL('../.codex-tmp/mind-map', import.meta.url));
+const run = promisify(execFile);
+const adbOptions = { timeout: 30000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 };
+const adb = async (...args) => (await run('adb', ['-s', serial, ...args], adbOptions)).stdout.trim();
+const label = key => zh['client.mindMap.' + key];
+
+let theme = 'light', revision = 0, document = null;
+const server = createServer(async (req, res) => {
+  const path = new URL(req.url, 'http://127.0.0.1').pathname;
+  const routes = {
+    '/fixture/config': { theme }, '/sync/accounts/summary': { accounts: [] },
+    '/devices': { devices: [] }, '/devices/providers': { providers: [] },
+    '/auth/me': { id: 'discovery', email: 'discovery@example.test', role: 'user' },
+    '/api/mailbox/providers': { providers: [] }, '/api/mailbox/accounts': { accounts: [] },
+  };
+  if (path === '/sync/mind-map') {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const body = JSON.parse(Buffer.concat(chunks).toString());
+    if (body.document) {
+      document = body.document;
+      revision = body.revision + 1;
+    }
+    routes[path] = { document, revision: Math.max(revision, body.revision), conflict: false, replicas: {} };
+  }
+  res.writeHead(path in routes ? 200 : 503, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(routes[path] ?? {}));
+});
+
+async function foreground() {
+  const windows = await adb('shell', 'dumpsys', 'window');
+  assert.ok(windows.split('\n').some(line => line.includes('mCurrentFocus=') && line.includes(app)),
+    'The dedicated fixture has lost focus. Stop before interacting with other apps.');
+}
+
+async function screen() {
+  await foreground();
+  const xml = await hierarchy(adb);
+  const rows = [...xml.matchAll(/<node\b([^>]*)>/g)].map(match => {
+    const item = Object.fromEntries([...match[1].matchAll(/([\w-]+)="([^"]*)"/g)].map(a => [a[1], a[2]]));
+    return { text: item.text || item['content-desc'], id: item['resource-id'], enabled: item.enabled === 'true',
+      package: item.package, bounds: item.bounds.match(/-?\d+/g).map(Number) };
+  });
+  return rows.filter(item => item.package === app && (item.text || item.id));
+}
+
+async function find(name, retries = 8) {
+  let controls = [];
+  for (let attempt = 0; attempt < retries; attempt++) {
+    controls = await screen();
+    const match = controls.findLast(item => item.text === name || item.id === name);
+    if (match) return match;
+    await delay(280);
+  }
+  console.error(controls.map(row => [row.text.slice(0, 42), row.id, row.bounds]));
+  throw new Error('Missing control ' + name);
+}
+
+async function tap(name, long = false) {
+  const node = await find(name);
+  const [l, t, r, b] = node.bounds;
+  const position = [String((l + r) >> 1), String((t + b) >> 1)];
+  await foreground();
+  if (long) await adb('shell', 'input', 'swipe', ...position, ...position, '710');
+  else await adb('shell', 'input', 'tap', ...position);
+  await delay(400);
+}
+
+async function capture(name) {
+  await foreground();
+  const { stdout } = await run('adb', ['-s', serial, 'exec-out', 'screencap', '-p'],
+    { ...adbOptions, encoding: 'buffer' });
+  await writeFile(join(output, name + '.png'), stdout);
+  console.log('Captured', name);
+}
+
+async function enter() {
+  await adb('shell', 'am', 'force-stop', app);
+  await adb('shell', 'am', 'start', '-W', '-n', app + '/com.codexswitch.mobile.MainActivity');
+  await delay(1400);
+  await tap(zh['client.discovery.title']);
+  await tap(label('title'));
+  await find(label('newSheet'));
+}
+
+async function scrollPanel(name) {
+  const size = await adb('shell', 'wm', 'size');
+  const [width, height] = size.match(/(\d+)x(\d+)/g).at(-1).split('x').map(Number);
+  const x = String(Math.round(width * .26));
+  for (let step = 0; step < 7; step++) {
+    await foreground();
+    await adb('shell', 'input', 'swipe', x, String(Math.round(height * .84)),
+      x, String(Math.round(height * .59)), '290');
+    await delay(650);
+    const reset = (await screen()).find(item => item.text === label('reset'));
+    const [left, top, right, bottom] = reset?.bounds || [0, 0, 0, 0];
+    // WebView exposes offscreen controls with zero-height bounds at its lower edge.
+    if (step >= 2 && right - left > width / 2 && bottom - top > height * .028
+      && top > height * .45 && bottom <= height * .96) {
+      await capture(name + '-scrolled');
+      return;
+    }
+  }
+  throw new Error('The canvas options did not scroll to the last action');
+}
+
+async function addTopic(name) {
+  await tap('add');
+  await foreground();
+  await adb('shell', 'input', 'text', 'RemoteAI');
+  await foreground();
+  await adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER');
+  await find('RemoteAI');
+  await find(label('synced'));
+  assert.ok(JSON.stringify(document).includes('RemoteAI'));
+  await capture(name + '-edited');
+}
+
+async function exercise(scale) {
+  const name = 'android-' + theme + '-' + scale;
+  await adb('shell', 'settings', 'put', 'system', 'font_scale', scale);
+  await delay(700);
+  assert.equal(Number(await adb('shell', 'settings', 'get', 'system', 'font_scale')), Number(scale));
+  await enter();
+  await capture(name + '-entry');
+  await tap(label('newSheet'));
+  await tap(label('logic'));
+  const topic = label('branchName').replace('{n}', '1');
+  await find(topic);
+  await capture(name + '-logic');
+  await tap(topic, true);
+  await find(label('note'));
+  await capture(name + '-long-press');
+  await tap(label('task'));
+  await find(label('progress'));
+  await capture(name + '-task');
+  await tap(label('cancel'));
+  await tap('inspector');
+  await tap(label('canvas'));
+  await find(label('direction'));
+  await capture(name + '-canvas');
+  await scrollPanel(name);
+  await tap(label('close'));
+  await tap(label('sheetMenu'));
+  await find(label('duplicate'));
+  await capture(name + '-sheets');
+  await tap(label('duplicate'));
+  await find(topic);
+  await tap(label('undo'));
+  await find(label('synced'));
+  assert.equal(document?.id, 'remoteai_workbook_v2');
+  await addTopic(name);
+  await tap(zh['client.discovery.back']);
+  await find(label('title'));
+  await capture(name + '-back');
+  await enter();
+  await find(topic);
+  await find('RemoteAI');
+  await capture(name + '-restored');
+}
+
+await mkdir(output, { recursive: true });
+assert.ok((await adb('shell', 'pm', 'path', app)).includes('package:'), 'Install the isolated fixture APK');
+assert.equal(await adb('shell', 'getprop', 'ro.kernel.qemu') === '1', false);
+assert.ok(!(await adb('reverse', '--list')).includes('tcp:' + port), 'Fixture port is already in use');
+await prepareHierarchy({ adb, output });
+const originalScale = await adb('shell', 'settings', 'get', 'system', 'font_scale');
+await new Promise(resolve => server.listen(port, '127.0.0.1', resolve));
+try {
+  await adb('reverse', 'tcp:' + port, 'tcp:' + port);
+  await adb('shell', 'pm', 'grant', app, 'android.permission.POST_NOTIFICATIONS');
+  await exercise('1.0');
+  theme = 'dark';
+  await exercise('1.3');
+} catch (error) {
+  await capture('android-failure').catch(() => {});
+  throw error;
+} finally {
+  await adb('shell', 'am', 'force-stop', app).catch(() => {});
+  const reset = originalScale === 'null'
+    ? ['delete', 'system', 'font_scale'] : ['put', 'system', 'font_scale', originalScale];
+  await adb('shell', 'settings', ...reset);
+  await adb('reverse', '--remove', 'tcp:' + port);
+  server.close();
+  assert.equal(await adb('shell', 'settings', 'get', 'system', 'font_scale'), originalScale);
+}
