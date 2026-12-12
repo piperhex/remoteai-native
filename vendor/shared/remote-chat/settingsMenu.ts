@@ -1,5 +1,5 @@
 import type { Model } from './client/types';
-import { ACCESS_OPTIONS, EFFORT_LABELS, type ComposerSettings } from './composer';
+import { ACCESS_OPTIONS, EFFORT_LABELS, orderedReasoningEfforts, type ComposerSettings } from './composer';
 
 export type SettingField = keyof ComposerSettings;
 export const SETTINGS_FIELDS = [
@@ -33,7 +33,7 @@ export function settingOptions(field: SettingField, models: Model[], selection: 
     value: model.model, label: model.displayName || model.model,
   }));
   const model = models.find((entry) => entry.model === selection.model);
-  return (model?.supportedReasoningEfforts ?? []).map(({ reasoningEffort }) => ({
+  return orderedReasoningEfforts(model).map(({ reasoningEffort }) => ({
     value: reasoningEffort, label: EFFORT_LABELS[reasoningEffort] || reasoningEffort,
   }));
 }

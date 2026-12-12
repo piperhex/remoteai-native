@@ -13,7 +13,9 @@ import { interpolate, translateMessage } from "../../vendor/shared/localization/
 import { getInterfaceLanguage, setInterfaceLanguage, subscribeInterfaceLanguage } from
   "../../vendor/shared/localization/interfaceLanguage";
 import { systemLanguage } from "../../vendor/shared/localization/language";
-import { composerPatch, composerLabel } from '../../vendor/shared/remote-chat/composer';
+import { composerPatch, composerLabel, mobileComposerLabels } from '../../vendor/shared/remote-chat/composer';
+import { settingShortLabel } from '../../vendor/shared/remote-chat/settingsPresentation';
+import { persistentAstra } from '../../vendor/shared/remote-chat/testing/settingsFixture';
 import { settingOptions, settingValue } from '../../vendor/shared/remote-chat/settingsMenu';
 import { collaborationSummary } from '../../vendor/shared/conversation/collaborationActivity';
 
@@ -54,6 +56,23 @@ it('preserves untrusted values and ignores inherited dictionary properties', () 
   }
   expect(interpolate('{first} / {second}', { first: '{second}', second: 'replacement' }))
     .toBe('{second} / replacement');
+});
+
+it('uses infinity for persistent effort while keeping the localized accessible name and wire value', () => {
+  const selection = { model: persistentAstra.model, effort: 'persistent', access: 'workspace-write' } as const;
+  const models = [persistentAstra];
+  const options = settingOptions('effort', models, selection);
+  expect(options.slice(-2).map(option => option.value)).toEqual(['ultra', 'persistent']);
+  const last = options[options.length - 1];
+  for (const language of ['zh', 'en', 'ru', 'ja'] as const) {
+    const translate = (key: string) => displayText(key, {}, language);
+    const name = translateMessage(language, 'client.chat.persistentEffort');
+    expect(translate(last.label)).toBe(name);
+    expect(translate(settingShortLabel('effort', last))).toBe('∞');
+    expect(mobileComposerLabels(models, selection, translate)).toEqual({
+      label: 'GPT-6.3-Astra · ∞', accessibleLabel: `GPT-6.3-Astra · ${name}`, symbol: '∞',
+    });
+  }
 });
 
 it('switches display language without changing model, permissions or request values', () => {

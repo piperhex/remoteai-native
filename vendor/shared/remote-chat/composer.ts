@@ -21,16 +21,37 @@ export function composerThreadId(value: unknown): string | null | undefined {
   throw new Error('请选择聊天后重试。');
 }
 export const EFFORT_LABELS: Record<string, string> = {
-  none: "client.shared.none", minimal: "client.shared.minimal", low: "client.shared.low", medium: "client.shared.medium", high: "client.shared.high", xhigh: "client.shared.extraHigh", max: "client.shared.maximum", ultra: 'Ultra',
+  none: 'client.shared.none', minimal: 'client.shared.minimal', low: 'client.shared.low',
+  medium: 'client.shared.medium', high: 'client.shared.high', xhigh: 'client.shared.extraHigh',
+  max: 'client.shared.maximum', ultra: 'Ultra', persistent: 'client.chat.persistentEffort',
 };
+const EFFORT_ORDER = Object.keys(EFFORT_LABELS);
 
-export function composerLabel(models: Model[], settings: ComposerSettings, translate = defaultText) {
+/** Keep the slider and mobile segments in sync without adding levels absent from the catalog. */
+export function orderedReasoningEfforts(model?: Model) {
+  return [...(model?.supportedReasoningEfforts ?? [])].sort((left, right) =>
+    EFFORT_ORDER.indexOf(left.reasoningEffort) - EFFORT_ORDER.indexOf(right.reasoningEffort));
+}
+
+export const PERSISTENT_EFFORT_SYMBOL = 'client.chatSettings.persistent';
+
+export function mobileComposerLabels(models: Model[], settings: ComposerSettings, translate = defaultText) {
   const model = models.find((entry) => entry.model === settings.model);
   const name = model?.displayName || settings.model;
-  if (!name) return translate("client.shared.syncingModels");
+  if (!name) {
+    const label = translate('client.shared.syncingModels');
+    return { label, accessibleLabel: label, symbol: '' };
+  }
   const effort = translate(EFFORT_LABELS[settings.effort] || settings.effort);
-  return effort ? `${name} · ${effort}` : name;
+  const accessibleLabel = effort ? `${name} · ${effort}` : name;
+  const symbol = settings.effort === 'persistent' ? translate(PERSISTENT_EFFORT_SYMBOL) : '';
+  return { label: symbol ? `${name} · ${symbol}` : accessibleLabel, accessibleLabel, symbol };
 }
+
+export function composerLabel(models: Model[], settings: ComposerSettings, translate = defaultText) {
+  return mobileComposerLabels(models, settings, translate).accessibleLabel;
+}
+
 export const ACCESS_OPTIONS = [
   { value: 'read-only', label: "client.shared.askForApproval", description: "client.shared.askYouBeforeUsingAdditionalPermissions" },
   { value: 'workspace-write', label: "client.shared.approveForMe", description: "client.shared.assessRiskAndApproveSafeActionsAutomatically" },

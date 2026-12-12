@@ -1,4 +1,5 @@
 import { contextUsage, formatContextTokens } from '../context-usage/values';
+import { PERSISTENT_EFFORT_SYMBOL } from './composer';
 import type { ThreadTokenUsage } from './client/types';
 import type { SettingField, SettingOption } from './settingsMenu';
 import type { UsageSummary } from './usage';
@@ -20,6 +21,7 @@ const SPEED_SHORT_LABELS: Record<string, string> = {
 /** Short visual labels retain the full accessible names and original option values. */
 export function settingShortLabel(field: SettingField, option: SettingOption) {
   if (option.shortLabel) return option.shortLabel;
+  if (field === 'effort' && option.value === 'persistent') return PERSISTENT_EFFORT_SYMBOL;
   return field === 'speed' ? SPEED_SHORT_LABELS[option.value] ?? option.label : option.label;
 }
 

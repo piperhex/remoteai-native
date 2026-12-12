@@ -1,8 +1,9 @@
 import { displayText } from '../i18n/index';
 import { createThemedStyles } from '../theme/styles';
+import { textMetrics } from '../theme/text';
 import Feather from '@expo/vector-icons/Feather';
 import { Pressable, Text, View } from 'react-native';
-import { composerLabel, type ComposerSettings } from '../../vendor/shared/remote-chat/composer';
+import { mobileComposerLabels, type ComposerSettings } from '../../vendor/shared/remote-chat/composer';
 import { requestSpeedSuffix, speedBoltCount } from '../../vendor/shared/remote-chat/requestSpeed';
 import { t } from '../i18n';
 import { modelLabelTail } from './modelLabel';
@@ -14,13 +15,17 @@ export function ComposerModelButton({ models, selection, compact, onPress }: {
 }) {
   const styles = useStyles();
   const indicatorStyles = useIndicatorStyles();
-  const label = composerLabel(models, selection, displayText);
+  const { label, accessibleLabel, symbol } = mobileComposerLabels(models, selection, displayText);
   const bolts = speedBoltCount(selection.speed ?? 'normal');
   const { color, fontSize } = styles.composerModelText;
   return <Pressable accessibilityRole="button" style={[styles.composerModel, compact && styles.composerModelCompact]}
-    accessibilityLabel={t("client.mobile.chatSettings", { value1: label + requestSpeedSuffix(selection.speed, displayText) })}
+    accessibilityLabel={t("client.mobile.chatSettings", {
+      value1: accessibleLabel + requestSpeedSuffix(selection.speed, displayText),
+    })}
     onPress={onPress}>
-    {compact ? <Feather name="sliders" size={19} color={color} /> : <>
+    {compact && !symbol && <Feather name="sliders" size={19} color={color} />}
+    {compact && !!symbol && <Text style={[indicatorStyles.symbol, { color }]}>{symbol}</Text>}
+    {!compact && <>
       <Text numberOfLines={1} ellipsizeMode="head" style={styles.composerModelText}>{modelLabelTail(label)}</Text>
       {bolts > 0 && <View style={indicatorStyles.row} accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants">
@@ -34,6 +39,7 @@ export function ComposerModelButton({ models, selection, compact, onPress }: {
 }
 
 const useIndicatorStyles = createThemedStyles(() => ({
+  symbol: { ...textMetrics(20, 24), textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', flexShrink: 0 },
   separator: { marginRight: 4, flexShrink: 0 },
 }));

@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Pressable, Text } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { ChatSettings } from '../src/chat/ChatSettings';
+import { ComposerModelButton } from '../src/chat/ComposerModelButton';
 import { setInterfaceLanguage } from '../vendor/shared/localization/interfaceLanguage';
 import { initialSettings, settingsCardFixture } from '../vendor/shared/remote-chat/testing/settingsFixture';
 import { textMetrics } from '../src/theme/text';
@@ -27,6 +28,10 @@ function ChatSettingsFixture() {
       onPress={() => updateThemeMode('dark')}>
       <Text style={textMetrics(16, 24)}>{t('client.settings.dark')}</Text>
     </Pressable>
+    {fontsReady && <ComposerModelButton models={settingsCardFixture.models} selection={selection}
+      compact={false} onPress={() => setOpen(true)} />}
+    {fontsReady && <ComposerModelButton models={settingsCardFixture.models} selection={selection}
+      compact onPress={() => setOpen(true)} />}
     {open && fontsReady && <ChatSettings {...settingsCardFixture} selection={selection} usageActive
       updateSettings={async patch => setSelection(current => ({ ...current, ...patch }))}
       onClose={() => setOpen(false)} />}

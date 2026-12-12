@@ -2,11 +2,18 @@ import type { Model, ThreadTokenUsage } from '../client/types';
 import type { ComposerSettings } from '../composer';
 import type { GuiAccountsClient } from '../guiAccounts';
 
+export const persistentAstra: Model = {
+  id: 'gpt-6.3-astra', model: 'gpt-6.3-astra', displayName: 'GPT-6.3-Astra', isDefault: false,
+  defaultReasoningEffort: 'medium',
+  supportedReasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent']
+    .map(reasoningEffort => ({ reasoningEffort, description: '' })),
+};
+
 export const settingsModels: Model[] = [{
   id: 'gpt-6-astra', model: 'gpt-6-astra', displayName: 'GPT-6-Astra', isDefault: true,
   defaultReasoningEffort: 'xhigh', supportedReasoningEfforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra']
     .map(reasoningEffort => ({ reasoningEffort, description: '' })),
-}];
+}, persistentAstra];
 // A long picker exercises scrolling and pull-to-dismiss without changing the selected model preview.
 settingsModels.push(...Array.from({ length: 24 }, (_, index) => ({
   ...settingsModels[0], id: `preview-${index}`, model: `preview-${index}`,
