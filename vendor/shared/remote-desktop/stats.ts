@@ -1,6 +1,7 @@
 import { defaultText } from '../localization/messages';
 import type { DesktopStats } from './protocol';
 import { isNativeMediaPair, type NativeMediaEndpoint } from './nativeMedia';
+import { videoCounters } from './videoCounters';
 
 type Report = Record<string, unknown>;
 export interface DesktopStatsReports { forEach: (callback: (value: unknown) => void) => void }
@@ -48,6 +49,7 @@ export class DesktopStatsSampler {
     const previous = this.previous?.id === video.id ? this.previous : undefined;
     this.previous = video;
     result.decodedFrames = number(video.framesDecoded);
+    result.videoReceiver = videoCounters(video);
     const milliseconds = delta(video, previous, 'timestamp');
     const frames = delta(video, previous, 'framesDecoded');
     const bytes = delta(video, previous, 'bytesReceived');

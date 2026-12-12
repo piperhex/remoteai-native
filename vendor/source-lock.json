@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "db39929dc67579ab0f0f22eeee3d2238b7e0cae3",
+  "revision": "d72bfeb0b8345d35dd16315b4b9bae9893595713",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "22dee8bc1c1a323c4e8eca0cd8e9e58340b16184"
+    "revision": "689de22505d38edc628344f61a8b58f0731a3437"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.99/remoteai-i18n-0.1.99.tgz",
   "files": {
@@ -58,7 +58,7 @@
     "shared/remote-chat/client/controller.ts": "5bbb31cd4c1e277b64a021454862532372c0934b7802dbf9bbe8736c343d9c95",
     "shared/chat/groups/model.ts": "7469034a76726f5f214d1396ec86f417c22919fc13f49aa7b74c3602dc5a8b1c",
     "shared/chat/groups/mutations.ts": "e52dd878299430f43652032a910f743e9f16566aff5a95d739beeaa04a1edd01",
-    "shared/remote-desktop/protocol.ts": "8ca32bd2bc2cd0f8025101f2814686bf95416cfc7c993aad55654194c160465a",
+    "shared/remote-desktop/protocol.ts": "ebb7f4716265a307d2bb15d5da09eac4a1ff8383f53291e823640047c859efbf",
     "shared/remote-desktop/useDeviceScreenControl.ts": "f1a724949193cfa132f3998ecdd50ee479c60df0e1d969ca95be29e67dd8e644",
     "shared/remote-desktop/screenControl.ts": "78ad2f8c2d502b65dec6c74f7220b809ec9a611c61b4b56babc8839f8da76637",
     "shared/remote-chat/dictation.ts": "9087669ca49b7735570009ba5989ccf37266148dc663c2f7ca0fee04e364df64",
@@ -301,7 +301,7 @@
     "shared/remote-desktop/useScrollPad.ts": "de61575c9e5f7f50ec5b3df0209ed274cb647df6c40ca7704e876128ae25c76b",
     "shared/remote-desktop/input.ts": "67ed4228127a718e5de3478522cc69a55ecb880886e2cf9cbb69567832b69858",
     "shared/remote-desktop/scrollPad.ts": "9179736595b4533c99019a6e02a38011791615dfc7e31022324d1c0750828245",
-    "shared/remote-desktop/stats.ts": "8aff117e651a7b69985b669d1d79a27022006f001ca09c5afdccc7b5611f8e50",
+    "shared/remote-desktop/stats.ts": "f3ef027e677266cde3d475191f9fbe0d7886e1d6bbba4eaaf57a2e8653819b69",
     "shared/remote-desktop/displaySettings.ts": "c448a906ed98afb2e3262f26006532ea8859c5bb5a4ef41ecd6476f0c72bca5d",
     "shared/remote-desktop/useFrameRateInput.ts": "605fcd3384e5aee0fa9bbe1286ee5dbe5b69f9ecb6c90cf9816d1bcb7a66f67a",
     "shared/remote-desktop/displays.ts": "52a299bb7c0ff7cf175ac71443a2eb22f086cb01cb97611f44e53bec5f189337",
@@ -597,6 +597,7 @@
     "shared/remote-chat/client/petUsage.ts": "b4f1905084e54077a89ac2a4e2060f1e661c1bb5f983b162401bb9c7e407335b",
     "shared/accounts/claudeAccounts.ts": "c61cb324cf5946d674dc2f84ff1f88986d22728930af8dd5420984e37dc2d673",
     "shared/accounts/antigravityAccounts.ts": "5ddf88863069897c4909e1b792e35526eb50550813391ca3631abcf22dbf7273",
+    "shared/remote-desktop/videoCounters.ts": "151d0dbf653dd9b4f7f292ef786538f6fd32423425250e89ef61bf702634e0e0",
     "shared/remote-desktop/nativeMedia.ts": "3da8916ffaa040a178b36837123ba76c2f4f6e2e8a2079144c73488c962e1ee7",
     "shared/remote-chat/diagnostics.ts": "0c5558b939ec378ff5d2d6943a46e89365c09e59a262df6b11c90789ea29521d",
     "shared/remote-desktop/deviceActions.ts": "8eb39df8e943bc7294471ee5e2a222b7e4f77f9c13f05fdccc45c227f608d599",
@@ -706,7 +707,7 @@
     "shared/remote-chat/multipathChannel.ts": "6e7b883ab9359ae1dff61a5a9f459e4ae4249c3c457741577a737360b5323769",
     "shared/remote-desktop/mouseViewport.ts": "f9ec7799a4a544f97eee8ddf774dc208cb96ae413d596142ab3e81bf270c097d",
     "shared/remote-desktop/windowSession.ts": "c56b8643869a26aea6c91a62c8b54c8ad1bd6bb91c518f767a01f1b75403e561",
-    "shared/remote-desktop/receiver.ts": "25865d202ff2578eba5f54343a0065aa5e9145267664e9f8af39a343135b8dfe",
+    "shared/remote-desktop/receiver.ts": "3a6a195817f57d48a86188b63a7362ca3c645a438d81c6eafc33506b2b4cf2c4",
     "shared/remote-desktop/displaySession.ts": "7ce22bd7f8bebdd1ed3da45f918b3c963b35dcff008b84b17c4c36be2f9a9e59",
     "shared/remote-desktop/recovery.ts": "727538cd691f9c8739142e27cf38ab30b603bfc2d62a0be1f35d63a5bd464603",
     "shared/remote-desktop/directRetry.ts": "5cad966733d4660ed587689756980b0065d7b91c944b4b5b9f9f3439a4d66142",
@@ -865,6 +866,7 @@
     "shared/remote-chat/rtcDiagnostics.ts": "501db1d075715836c430a60bc9923b2dd8f0cac2aa719ef6c608b5931e77763e",
     "shared/remote-desktop/clipboardTransfer.ts": "7b1b51e19b788d7b196f09590399b79b55f3d65e9ec45b3b00af91da57a971ab",
     "shared/remote-desktop/statsMonitor.ts": "088dfb45cc4d5604630433631b0ee945f22f2d2a82141c67bd789bca19228b8e",
+    "shared/remote-desktop/presentation.ts": "58880efe690022ab1ce2831591bc8821f0ce4c4b4176b5a154b7370d17122f69",
     "shared/remote-desktop/diagnostics.ts": "b0d49e8879dfa648d380b82f7df1b666acb837b2188bbb6811bf70bd7249f802",
     "shared/remote-desktop/directUpgrade.ts": "794586759bdb9de095cac204d13eebcfaa828fc0562deeb9c4a0970e5114aa0c",
     "shared/remote-desktop/relayStandby.ts": "9feab57730cfd4b779e876d69ad74164ad86e26a8f3fef1b86a46a04c37364c9",

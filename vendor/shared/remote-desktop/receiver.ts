@@ -4,6 +4,7 @@ import { MAX_BUFFERED_INPUT, sendDesktopInput } from './input';
 import { DesktopClipboard } from './clipboardTransfer';
 import { MAX_CONTROL_MESSAGE_BYTES, type ClipboardReply } from './clipboard';
 import { monitorDesktopStats } from './statsMonitor';
+import { desktopPresentationStats } from './presentation';
 import { addIceCandidate } from '../remote-chat/iceCandidate';
 import { desktopFailure } from './diagnostics';
 import { RtcObserver } from '../remote-chat/rtcObserver';
@@ -181,6 +182,8 @@ export class DesktopReceiver {
         this.pictureReady();
       }
       const selected = stats.nativeMedia === true && stats.connection === 'direct';
+      const presentation = this.media && desktopPresentationStats(this.media);
+      if (presentation) stats.videoReceiver = { ...stats.videoReceiver, ...presentation };
       if (selected && !this.nativeSelected) this.diagnostic('path-selected', { transport: 'mesh', rttMs: stats.rttMs });
       this.nativeSelected = selected;
       this.measured = stats; this.options.stats({ ...this.hostStats, ...stats }); this.upgrade?.update(stats);

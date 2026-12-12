@@ -63,6 +63,11 @@ export interface DesktopStats {
   fps: number; width: number; height: number; bitrate: number; connection?: 'direct' | 'relay';
   receivedFps?: number; receivedBitrate?: number; elapsedSeconds?: number;
   decodedFrames?: number;
+  videoReceiver?: import('./videoCounters').VideoCounters;
+  videoSender?: {
+    packets: number; repairs: number; repairRequests: number; peakWriteMs: number; peakFrameMs: number;
+    rttMs?: number | null;
+  };
   rttMs?: number; decodeMs?: number; lossPercent?: number;
   transport?: 'UDP' | 'TCP' | 'TLS'; network?: 'Wi-Fi' | 'Ethernet' | 'Cellular';
 }
