@@ -132,6 +132,28 @@ async function addTopic(name) {
   await capture(name + '-edited');
 }
 
+async function sheetActions(name) {
+  await tap(label('sheetMenu'));
+  const paste = await find(label('pasteSheet'));
+  assert.equal(paste.enabled, false);
+  await capture(name + '-sheets');
+  await tap(label('saveSheetAs'));
+  await find(label('sheetExportHint'));
+  await capture(name + '-sheet-export');
+  await tap(label('cancel'));
+  await tap(label('sheetMenu'));
+  await tap(label('copySheet'));
+  await tap(label('sheetMenu'));
+  assert.ok((await find(label('pasteSheet'))).enabled);
+  await tap(label('pasteSheet'));
+  await find(label('synced'));
+  await tap(label('undo'));
+  await tap(label('sheetMenu'));
+  await tap(label('duplicate'));
+  await find(label('synced'));
+  await tap(label('undo'));
+}
+
 async function exercise(scale) {
   const name = 'android-' + theme + '-' + scale;
   await adb('shell', 'settings', 'put', 'system', 'font_scale', scale);
@@ -149,6 +171,7 @@ async function exercise(scale) {
   await capture(name + '-long-press');
   await tap(label('task'));
   await find(label('progress'));
+  await find(label('assignee'));
   await capture(name + '-task');
   await tap(label('cancel'));
   await tap('inspector');
@@ -157,12 +180,8 @@ async function exercise(scale) {
   await capture(name + '-canvas');
   await scrollPanel(name);
   await tap(label('close'));
-  await tap(label('sheetMenu'));
-  await find(label('duplicate'));
-  await capture(name + '-sheets');
-  await tap(label('duplicate'));
+  await sheetActions(name);
   await find(topic);
-  await tap(label('undo'));
   await find(label('synced'));
   assert.equal(document?.id, 'remoteai_workbook_v2');
   await addTopic(name);

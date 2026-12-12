@@ -85,6 +85,7 @@ const details = {
   style: value => fields(value, appearance), note: value => string(value, 8192),
   labels: value => list(value).map(label => string(label, 128)), marker: value => string(value, 24),
   todo: flag, start: pattern(datePattern), due: pattern(datePattern), progress: range(0, 100),
+  assignee: value => string(value, 100), predecessor: key, hideTask: flag,
   duration: range(0, 36500), callout: value => string(value, 512), equation: value => string(value, 1024),
   link: webLink, target: key, sticker: value => string(value, 32),
   illustration: oneOf('mountain', 'sunrise', 'planet', 'forest', 'harbor', 'city'),
@@ -135,6 +136,24 @@ function annotations(sheet: RecordValue, ids: Set<string>, root: MapTopic) {
   return { arrows, groups };
 }
 
+// A task can depend on one earlier task in the same sheet. Follow chains iteratively so even a
+// workbook with thousands of siblings can be validated without exhausting the call stack.
+function validatePredecessors(marks: { id: string; predecessor?: string }[], ids: Set<string>) {
+  const links = new Map(marks.map(mark => [mark.id, mark.predecessor]));
+  const complete = new Set<string>();
+  for (const mark of marks) {
+    if (!mark.predecessor || complete.has(mark.id)) continue;
+    const path = new Set<string>();
+    let next: string | undefined = mark.id;
+    while (next && !complete.has(next)) {
+      if (path.has(next) || !ids.has(next)) throw invalid();
+      path.add(next);
+      next = links.get(next);
+    }
+    path.forEach(id => complete.add(id));
+  }
+}
+
 export function sheetOptions(value: unknown, root: MapTopic, ids: Set<string>) {
   const sheet = record(value);
   const seen = new Set<string>();
@@ -145,6 +164,7 @@ export function sheetOptions(value: unknown, root: MapTopic, ids: Set<string>) {
     seen.add(id);
     return { id, ...fields(item, details) };
   });
+  validatePredecessors(marks, ids);
   return { name: string(sheet.name, 128), layout: oneOf('both', 'right', 'left', 'down')(sheet.layout),
     canvas: fields(sheet.canvas ?? {}, canvas), marks, ...annotations(sheet, ids, root) };
 }

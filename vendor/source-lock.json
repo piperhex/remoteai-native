@@ -1,11 +1,11 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "e881a2e5acf41274853203ff9005d33fe644bc08",
+  "revision": "b73d08b7acd9788ad5181da6d0f05f271ad3d950",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "5c1e529ac537ed7fbf8e95c04201fd7fbdc4cead"
+    "revision": "ae7be6a3dfde94ccaeaf1b782ac240d08ea0adc7"
   },
-  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.104/remoteai-i18n-0.1.104.tgz",
+  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.105/remoteai-i18n-0.1.105.tgz",
   "files": {
     "shared/browser/references/page.js": "bcff76ce70490d53ce6a6feb0b85762692659af1e252a43981ceeb24d2aaaeca",
     "shared/browser/references/keyboard.js": "4ab56ee06494f0f14eed2e19ad42ed6de75fdecf1bd774207735dc2617041b45",
@@ -876,7 +876,7 @@
     "shared/remote-chat/useGitSettings.ts": "ec9df0061aae02334984496f430177c9cfc74d913c51a54d0a449fc867e7ef58",
     "shared/port-mapping/httpResponse.ts": "bbf747ea3ba48c91ee376edf0689ce1ba16dcbd978949e578ccbdc0f07d3ad09",
     "shared/port-mapping/streamReceive.ts": "86db583e292cae3e0445261e8a808a052db4bb9af1c41ad59f01066eaac2167a",
-    "shared/mind-map/sheetOptions.ts": "5b2cdbec4ad25ee1dc4aa8bb1ae39ecd253f2862fcb84ee51aa7e18527d5fc33",
+    "shared/mind-map/sheetOptions.ts": "1d8819759b62f0b8dc75496969ce73ea5149d0cea1f6b7b416f72950a765c1b3",
     "shared/lounge/attachmentExchange.ts": "863a8701f22b71316b4ef23989abafb39e17fcc00eecb6d9245ac6806dadcd52",
     "shared/remote-chat/attachmentUploadProgress.ts": "28c2dd8ff0b895d36f33e36593f40ab2dd405dfdfc95be13e65543219a1a7a5c",
     "shared/remote-chat/delivery.ts": "a4e8087ac736d6cd215ac1e78132e6be2b935180d40db218a7441022a21876df",
