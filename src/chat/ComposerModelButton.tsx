@@ -6,7 +6,6 @@ import { Pressable, Text, View } from 'react-native';
 import { mobileComposerLabels, type ComposerSettings } from '../../vendor/shared/remote-chat/composer';
 import { requestSpeedSuffix, speedBoltCount } from '../../vendor/shared/remote-chat/requestSpeed';
 import { t } from '../i18n';
-import { modelLabelTail } from './modelLabel';
 import { useStyles } from './styles';
 import type { Model } from './types';
 
@@ -26,7 +25,7 @@ export function ComposerModelButton({ models, selection, compact, onPress }: {
     {compact && !symbol && <Feather name="sliders" size={19} color={color} />}
     {compact && !!symbol && <Text style={[indicatorStyles.symbol, { color }]}>{symbol}</Text>}
     {!compact && <>
-      <Text numberOfLines={1} ellipsizeMode="head" style={styles.composerModelText}>{modelLabelTail(label)}</Text>
+      <Text numberOfLines={1} ellipsizeMode="head" style={styles.composerModelText}>{label}</Text>
       {bolts > 0 && <View style={indicatorStyles.row} accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants">
         <Text style={[styles.composerModelText, indicatorStyles.separator]}>·</Text>
