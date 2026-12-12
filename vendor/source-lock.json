@@ -3,7 +3,7 @@
   "revision": "e881a2e5acf41274853203ff9005d33fe644bc08",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "815fd97b57f5ce612babd806355359284eedfada"
+    "revision": "5c1e529ac537ed7fbf8e95c04201fd7fbdc4cead"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.104/remoteai-i18n-0.1.104.tgz",
   "files": {
@@ -761,7 +761,7 @@
     "shared/project-explorer/loadDirectory.ts": "becbc5be8dcdecbb37d3b09e3bd538c244ce1876963031be5a4f28aab037ba05",
     "shared/project-browser/useTreeActions.ts": "048e6b0f39b72b7165616f19c27fa264a05ccbdbcf2c510c4bf32841a31d8a77",
     "shared/mind-map/workbook.ts": "e1b64242fda94f90939b37802b5caa5e12263e718d1841d255f0bd8ff2a60a6e",
-    "shared/mind-map/bridge.ts": "5fcfce907f4b8babe53eab9321a332a39e4aa7ec08f5d1fbdc2fdf64331317d2",
+    "shared/mind-map/bridge.ts": "9ad654b3035b143b84d35977caf9053c2c39236e7e7946e0785c13a348a3246f",
     "shared/lounge/attachmentConnection.ts": "42bcb1544f78c18f1e198bc36c733ab688362a73b62ab673a32866579cdb718a",
     "shared/lounge/imageAttachmentSource.ts": "13b7934aad4ee8a66746a7146e27d5dc50ac14a7622b306ce94953dfb266da0f",
     "shared/mailbox/providers.ts": "cdbf39c5121a6ef2aca65f38df3005dbdebfef7e1a257299668b6f1cbf6645cf",

@@ -17,20 +17,28 @@ export interface EditorActions {
   voice: Pick<MapVoice, 'start' | 'stop' | 'cancel'>;
 }
 
+// A native host can update its shared snapshot while it still pins the single-tree editor.
+type TreeActions = Pick<EditorActions, 'ready' | 'back' | 'open' | 'thumbnail'> & {
+  attach(id: string): Promise<void>;
+  preview(data: { type: 'preview'; hash: string; url: string | null }): void;
+};
+type HostActions = TreeActions | EditorActions;
 type Message = Record<string, unknown>;
 
-async function attachment(controller: MapController, message: Message, actions: EditorActions) {
+async function attachment(controller: MapController, message: Message, actions: HostActions) {
   const { id, kind, type, hash, name } = message;
   if (typeof id !== 'string') return;
   const topic = controller.topic(id);
   if (type === 'pasteImage') {
-    if (!topic) return;
+    if (!topic || !('pick' in actions)) return;
     const { name, mime, bytes } = pastedImage(message.data);
     await controller.attach(id, { name, mime, size: bytes.length }, bytes);
     return;
   }
   if (type === 'attach') {
-    if (topic) await actions.pick({ id, kind: kind === 'image' || kind === 'audio' ? kind : 'file' });
+    if (!topic) return;
+    if ('attach' in actions) return actions.attach(id);
+    await actions.pick({ id, kind: kind === 'image' || kind === 'audio' ? kind : 'file' });
     return;
   }
   const file = topic?.files?.find(item => item.hash === hash && item.name === name);
@@ -39,7 +47,9 @@ async function attachment(controller: MapController, message: Message, actions: 
   } else if (typeof hash === 'string') {
     const mime = file && previewMime(file);
     const url = file && mime ? await actions.thumbnail(file, mime).catch(() => null) : null;
-    actions.send({ type: 'preview', hash, url });
+    const result = { type: 'preview' as const, hash, url };
+    if ('preview' in actions) actions.preview(result);
+    else actions.send(result);
   }
 }
 
@@ -61,14 +71,30 @@ async function transfer(message: Message, actions: EditorActions) {
 
 function edit(controller: MapController, data: Message) {
   if ('book' in data && typeof data.active === 'string') controller.editBook(data.book, data.active);
-  else if ('tree' in data) controller.edit(data.tree as MapTopic);
+  else if ('tree' in data && !('book' in controller.editorDocument)) controller.edit(data.tree as MapTopic);
   else throw new Error('client.mindMap.invalid');
 }
 
-export async function handleEditor(controller: MapController, message: unknown, actions: EditorActions) {
+async function workbookAction(controller: MapController, data: Message, actions: EditorActions) {
+  const id = typeof data.id === 'string' ? data.id : '';
+  switch (data.type) {
+    case 'activate': controller.activate(id); break;
+    case 'record': await actions.voice.start(id); break;
+    case 'stop': actions.voice.stop(); break;
+    case 'cancelAudio': actions.voice.cancel(); break;
+    case 'link': {
+      const url = controller.link(id);
+      if (url && url === data.url) await actions.link(url);
+      else actions.send({ type: 'hint', key: 'linkMissing' });
+      break;
+    }
+    case 'copyOutline': case 'importXmind': case 'download': await transfer(data, actions); break;
+  }
+}
+
+export async function handleEditor(controller: MapController, message: unknown, actions: HostActions) {
   if (!message || typeof message !== 'object' || !('type' in message)) return;
   const data = message as Message;
-  const id = typeof data.id === 'string' ? data.id : '';
   try {
     switch (data.type) {
       case 'ready': actions.ready(); break;
@@ -76,19 +102,9 @@ export async function handleEditor(controller: MapController, message: unknown, 
       case 'sync': await controller.open(); break;
       case 'keep': case 'accept': controller.resolve(data.type === 'keep'); break;
       case 'edit': edit(controller, data); break;
-      case 'activate': controller.activate(id); break;
-      case 'record': await actions.voice.start(id); break;
-      case 'stop': actions.voice.stop(); break;
-      case 'cancelAudio': actions.voice.cancel(); break;
-      case 'link': {
-        const url = controller.link(id);
-        if (url && url === data.url) await actions.link(url);
-        else actions.send({ type: 'hint', key: 'linkMissing' });
-        break;
-      }
-      case 'copyOutline': case 'importXmind': case 'download': await transfer(data, actions); break;
       case 'attach': case 'open': case 'preview': case 'pasteImage':
         await attachment(controller, data, actions); break;
+      default: if ('send' in actions) await workbookAction(controller, data, actions);
     }
   } catch (error) { controller.report(error, data.type === 'edit'); }
 }
