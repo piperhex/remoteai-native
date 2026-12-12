@@ -58,6 +58,23 @@ it('preserves untrusted values and ignores inherited dictionary properties', () 
     .toBe('{second} / replacement');
 });
 
+it('localizes Ultra and Ultrafast without changing the saved choices', () => {
+  const selection = { model: persistentAstra.model, effort: 'ultra', speed: 'ultrafast', access: 'read-only' } as const;
+  const models = [persistentAstra];
+  const speeds = settingOptions('speed', models, selection);
+  const speed = speeds.find(option => option.value === selection.speed)!;
+  for (const [language, effort, shortSpeed, fullSpeed] of [
+    ['zh', '超高', '超快', '超快模式'],
+    ['en', 'Ultra', 'Ultrafast', 'Ultrafast mode'],
+  ] as const) {
+    setInterfaceLanguage(language);
+    expect(settingValue('effort', models, selection, displayText)).toBe(effort);
+    expect(displayText(settingShortLabel('speed', speed))).toBe(shortSpeed);
+    expect(settingValue('speed', models, selection, displayText)).toBe(fullSpeed);
+    expect(composerPatch(selection)).toEqual(selection);
+  }
+});
+
 it('uses infinity for persistent effort while keeping the localized accessible name and wire value', () => {
   const selection = { model: persistentAstra.model, effort: 'persistent', access: 'workspace-write' } as const;
   const models = [persistentAstra];

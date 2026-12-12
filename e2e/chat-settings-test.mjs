@@ -123,15 +123,18 @@ try {
     await find('极高');
     await tap('低');
     await checked('低');
-    await swipe('低', 'Ultra');
-    await swipe('Ultra', '低');
-    await swipe('普通模式', 'Ultrafast 模式');
+    await swipe('低', '超高');
+    await swipe('超高', '低');
+    await swipe('普通模式', '超快模式');
     await swipe('完全访问', '请求批准');
     await screenshot(`cool-${scale}`);
-    await tap('Ultra');
+    await tap('超高');
+    await checked('超高');
+    await checked('超快模式');
+    await screenshot(`ultra-${scale}`);
     await tap('普通模式');
     await tap('完全访问');
-    await checked('Ultra');
+    await checked('超高');
     await checked('普通模式');
     await checked('完全访问');
     await screenshot(`warm-${scale}`);
@@ -141,7 +144,7 @@ try {
     await tap('设置模型');
     await find('GPT-6-Astra');
     await tap('返回上一层');
-    await find('Ultra');
+    await find('超高');
     console.log(`PASS: native selectors, sheet dragging/rebound, nested sheets, close/reopen at font scale ${scale}`);
   }
   await adb('shell', 'settings', 'put', 'system', 'font_scale', '1.3');

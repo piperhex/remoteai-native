@@ -17,5 +17,5 @@ it('leaves the full model and effort label for native text layout to fit', () =>
   const selection = { ...initialSettings, model: persistentAstra.model, effort: 'ultra' };
   const label = renderToStaticMarkup(<ComposerModelButton models={[persistentAstra]} selection={selection}
     compact={false} onPress={vi.fn()} />);
-  expect(label).toBe('GPT-6.3-Astra · Ultra');
+  expect(label).toBe('GPT-6.3-Astra · 超高');
 });

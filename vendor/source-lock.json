@@ -1,11 +1,11 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "7a508924fba72a09bdbf8174664eb9515dfa019f",
+  "revision": "cfdba8489b815edcf3edff76c2f4efcae78f19d2",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "2ee1eb8966b8396b6a73d5db5211c8ad8e06c034"
+    "revision": "16916dcae378b9687518dac903bee6432b8d822a"
   },
-  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.101/remoteai-i18n-0.1.101.tgz",
+  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.103/remoteai-i18n-0.1.103.tgz",
   "files": {
     "shared/browser/references/page.js": "bcff76ce70490d53ce6a6feb0b85762692659af1e252a43981ceeb24d2aaaeca",
     "shared/browser/references/keyboard.js": "4ab56ee06494f0f14eed2e19ad42ed6de75fdecf1bd774207735dc2617041b45",
@@ -186,7 +186,7 @@
     "shared/remote-chat/composerAttachments.ts": "d5747d332e29ab60a819262e0cd7376b6dea6192e899328c506f70c835d86242",
     "shared/remote-chat/composerAction.ts": "c8b8704eb6f3a0b6fdf249266101c20480cb13ca5ce8298cda073c03423b4c9f",
     "shared/remote-chat/client/useChatDraft.ts": "713653e9d374f6a3f915d6710a5f4b0b67f00ead97497cd52f695f086105cd65",
-    "shared/remote-chat/composer.ts": "88dcbadc3c31d810968e78d4353f7471ed0103cdfd710918dff728b1849da5ec",
+    "shared/remote-chat/composer.ts": "4304ea75b602d13d73c7325fbdc59db1c72bf861d5877740a320ff936eeaa818",
     "shared/remote-chat/client/useQueueEditor.ts": "074cfad3142be7b8deecfbc90780be03b6dda9aab58c0370c34e23b93c02d78a",
     "shared/conversation/computerReferences.ts": "c012ebc4b320623a5d342556b25079ae814965ac03a355df1f97c933a11936ef",
     "shared/remote-chat/publicEndpoints.ts": "58f8984fdcc83d7169a7145361f6da72f33040ce46376de39a8ce6ccc9371a6b",

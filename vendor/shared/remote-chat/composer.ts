@@ -23,7 +23,7 @@ export function composerThreadId(value: unknown): string | null | undefined {
 export const EFFORT_LABELS: Record<string, string> = {
   none: 'client.shared.none', minimal: 'client.shared.minimal', low: 'client.shared.low',
   medium: 'client.shared.medium', high: 'client.shared.high', xhigh: 'client.shared.extraHigh',
-  max: 'client.shared.maximum', ultra: 'Ultra', persistent: 'client.chat.persistentEffort',
+  max: 'client.shared.maximum', ultra: 'client.chat.ultraEffort', persistent: 'client.chat.persistentEffort',
 };
 const EFFORT_ORDER = Object.keys(EFFORT_LABELS);
 
