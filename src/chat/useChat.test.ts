@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ChatController } from '../../vendor/shared/remote-chat/client/controller';
 import type { ConnectionEvents } from '../../vendor/shared/remote-chat/client/connection';
 import { useChat } from './useChat';
-import { historyDelta } from '../../vendor/shared/remote-chat/historySync';
+import { historyDelta, historyVersion } from '../../vendor/shared/remote-chat/historySync';
 import type { Thread } from './types';
 import { checkFileUploadSize, DEFAULT_CHAT_POLICY, MIB, setChatConnectionMode, setChatPolicy }
   from '../../vendor/shared/remote-chat/policy';
@@ -71,7 +71,7 @@ function mount(healthy = false) {
   let attempts = 0;
   const stop = vi.fn(() => { active = false; events.mode('offline'); });
   const retryNow = vi.fn();
-  const request = vi.fn(async (method: string): Promise<unknown> =>
+  const request = vi.fn(async (method: string, _body?: unknown): Promise<unknown> =>
     method === 'connect' ? [] : { data: [], nextCursor: null });
   const controller = new ChatController(callbacks => {
     events = callbacks;
@@ -85,7 +85,7 @@ function mount(healthy = false) {
       },
       stop,
       retryNow,
-      request: <T>(method: string) => request(method) as Promise<T>,
+      request: <T>(method: string, body?: unknown) => request(method, body) as Promise<T>,
     };
   });
   const session = { baseUrl: 'https://example.test', email: 'test@example.test',
@@ -104,11 +104,12 @@ function mount(healthy = false) {
   return { controller, events, attempts: () => attempts, stop, request, retryNow, render };
 }
 
-it('retains the selected chat and preview cache while the browser is open, without polling hidden history', async () => {
+it.each(['browser', 'background', 'inactive'])('retains chat and previews without polling during %s', async state => {
   const client = mount(true);
   await vi.advanceTimersByTimeAsync(0);
   const thread: Thread = { id: 'chat', cwd: '/project', preview: '', updatedAt: 1, turns: [
-    { id: 'turn', status: 'completed', items: [{ id: 'answer', type: 'agentMessage', text: 'Saved reply' }] },
+    { id: 'turn', status: 'inProgress', startedAt: Date.now(),
+      items: [{ id: 'answer', type: 'agentMessage', text: 'Saved reply' }] },
   ] };
   client.request.mockResolvedValue(historyDelta(thread));
   await client.controller.select(thread);
@@ -116,7 +117,8 @@ it('retains the selected chat and preview cache while the browser is open, witho
   const dispose = vi.fn();
   client.controller.previewDownloads = { image: vi.fn(), text: vi.fn(), saveImage: vi.fn(), dispose };
   const refresh = vi.spyOn(client.controller, 'refreshSelected');
-  client.render(false, true);
+  if (state !== 'browser') changeAppState(state);
+  client.render(state !== 'browser', true);
   await vi.advanceTimersByTimeAsync(30_000);
   expect(client.controller.snapshot().selected).toBe(selected);
   expect(refresh).not.toHaveBeenCalled();
@@ -126,20 +128,27 @@ it('retains the selected chat and preview cache while the browser is open, witho
   // Returning can synchronize slowly without replacing the resident messages with a loading screen.
   let finish!: (value: unknown) => void;
   client.request.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  if (state !== 'browser') changeAppState('active');
   client.render(true, true);
   await vi.advanceTimersByTimeAsync(0);
+  expect(refresh).toHaveBeenCalledOnce();
   expect(client.controller.snapshot()).toMatchObject({ selected, historyLoading: true });
   expect(client.controller.snapshot().selected?.turns).toHaveLength(1);
-  finish(historyDelta(thread));
+  const known = historyVersion(thread);
+  expect(client.request).toHaveBeenLastCalledWith('request',
+    expect.objectContaining({ operation: 'syncHistory', known }));
+  const completed = { ...thread, turns: thread.turns?.map(turn => ({ ...turn, status: 'completed' })) };
+  finish(historyDelta(completed, known));
   await vi.advanceTimersByTimeAsync(0);
   expect(client.controller.snapshot().historyLoading).toBe(false);
+  expect(client.controller.snapshot().selected?.turns).toEqual(completed.turns);
 
   client.render(false, false);
   expect(client.controller.snapshot().selected?.turns).toBeUndefined();
   expect(dispose).toHaveBeenCalledOnce();
 });
 
-it('still releases selected history when the app moves to the background from the browser', async () => {
+it('keeps previews when backgrounded from the browser and releases them on device switch', async () => {
   const client = mount(true);
   await vi.advanceTimersByTimeAsync(0);
   const dispose = vi.fn();
@@ -148,6 +157,8 @@ it('still releases selected history when the app moves to the background from th
   expect(dispose).not.toHaveBeenCalled();
   changeAppState('background');
   client.render(false, true);
+  expect(dispose).not.toHaveBeenCalled();
+  client.render(false, false);
   expect(dispose).toHaveBeenCalledOnce();
 });
 

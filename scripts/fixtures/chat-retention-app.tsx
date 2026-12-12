@@ -36,15 +36,15 @@ function Footer() {
 }
 
 function Chat({ active }: { active: boolean }) {
-  const { controller, state } = useChat(session, 'fixture-computer', active, true);
+  const { controller, state, foreground } = useChat(session, 'fixture-computer', active, true);
   const mode = useThemeMode();
   useEffect(() => { if (state.ready) void controller.select(thread); }, [controller, state.ready]);
   return <SafeAreaView style={{ flex: 1, display: active ? 'flex' : 'none',
     backgroundColor: mode === 'light' ? '#f4f4f4' : '#141414' }}>
     <Text style={{ ...textMetrics(16, 24), padding: 16, color: mode === 'light' ? '#17211b' : '#fff' }}>
-      浏览器切回聊天验证
+      聊天记录保留验证
     </Text>
-    <ChatMessages thread={state.selected} active={active} loading={state.historyLoading} />
+    <ChatMessages thread={state.selected} active={active && foreground} loading={state.historyLoading} />
   </SafeAreaView>;
 }
 

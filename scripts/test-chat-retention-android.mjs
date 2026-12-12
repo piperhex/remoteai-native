@@ -46,6 +46,23 @@ async function screenshot(name) {
   await writeFile(path.join(output, `${name}.png`), result.stdout);
 }
 
+function messagePositions(current) {
+  assert.ok(!current.some(node => node.text.includes('正在加载聊天记录')), 'The chat must remain visible');
+  return current.filter(node => /历史消息 \d+/.test(node.text)).map(node => [node.text, node.bounds]);
+}
+
+async function resumeChat(label, before) {
+  const pid = await adb('shell', 'pidof', app);
+  await adb('shell', 'input', 'keyevent', 'KEYCODE_HOME');
+  await delay(900);
+  await adb('shell', 'am', 'start', '-W', '-n', `${app}/com.codexswitch.mobile.MainActivity`);
+  await delay(500);
+  // The fixture delays subsequent history reads by five seconds.
+  await screenshot(`${label}-resumed`);
+  assert.equal(await adb('shell', 'pidof', app), pid);
+  assert.deepEqual(messagePositions(await nodes()), before, 'Backgrounding must preserve messages and position');
+}
+
 await mkdir(output, { recursive: true });
 const originalScale = await adb('shell', 'settings', 'get', 'system', 'font_scale');
 try {
@@ -53,26 +70,24 @@ try {
     await adb('shell', 'settings', 'put', 'system', 'font_scale', scale);
     await adb('shell', 'am', 'force-stop', app);
     await adb('shell', 'am', 'start', '-n', `${app}/com.codexswitch.mobile.MainActivity`);
-    await find('浏览器切回聊天验证');
+    await find('聊天记录保留验证');
     await delay(1500);
     for (const mode of ['light', 'dark']) {
       if (mode === 'dark') await tap('主题');
-      const before = (await nodes()).filter(node => /历史消息 \d+/.test(node.text));
+      const before = messagePositions(await nodes());
       assert.ok(before.length, 'The loaded chat must expose resident messages');
       await screenshot(`android-${mode}-font-${scale}-chat-before`);
+      await resumeChat(`android-${mode}-font-${scale}-chat`, before);
       await tap('浏览器');
       await find('管理标签页（1）');
       await screenshot(`android-${mode}-font-${scale}-browser`);
       await tap('聊天');
-      await find('浏览器切回聊天验证');
+      await find('聊天记录保留验证');
       await screenshot(`android-${mode}-font-${scale}-chat-returned`);
-      const after = await nodes();
-      assert.ok(!after.some(node => node.text.includes('正在加载聊天记录')), 'Returning must retain the chat');
-      assert.deepEqual(after.filter(node => /历史消息 \d+/.test(node.text)).map(node => [node.text, node.bounds]),
-        before.map(node => [node.text, node.bounds]), 'Visible messages and reading position must be retained');
+      assert.deepEqual(messagePositions(await nodes()), before, 'Browser navigation must preserve messages and position');
     }
   }
-  console.log('Native browser/chat round trips retain messages and position at font scales 1.0/1.3 in both themes.');
+  console.log('Chat survives backgrounding and browser navigation at font scales 1.0/1.3 in both themes.');
 } finally {
   await adb('shell', 'settings', 'put', 'system', 'font_scale', originalScale);
 }
