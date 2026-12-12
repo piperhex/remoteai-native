@@ -38,8 +38,12 @@ export const useStyles = createThemedStyles((color) => ({
   search: { borderRadius: 12, borderWidth: 1, borderColor: color(palette.border, 'border'),
     backgroundColor: color('#fff', 'surface'), padding: 12, color: color(palette.ink, 'ink'), fontSize: 14 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 30, gap: 12 },
-  emptyGlyph: { fontSize: 36, color: color(palette.green, 'accent') },
-  centerText: { textAlign: 'center' },
+  // Keep the welcome at its intrinsic height when the keyboard and pending messages share the screen.
+  welcomeContainer: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 16 },
+  welcome: { flexShrink: 0, alignItems: 'center' },
+  welcomeMeasure: { position: 'absolute', opacity: 0, pointerEvents: 'none' },
+  welcomeTitle: { ...textMetrics(16, 24), color: color(palette.ink, 'ink'), fontWeight: '700', textAlign: 'center' },
+  welcomeHint: { ...textMetrics(13, 20), color: color(palette.muted, 'muted'), textAlign: 'center' },
   error: { color: color(palette.danger, 'danger'), fontSize: 12, lineHeight: 18, padding: 12, maxWidth: 400 },
   // Separators keep spacing inside FlatList's measured cells; container gaps can leave a blank render window.
   messages: { padding: 16 },

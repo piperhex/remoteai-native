@@ -1,6 +1,6 @@
 import { useThemeColor } from '../theme/store';
 import { t, useLanguage } from '../i18n';
-import { memo, useCallback, useMemo, type ReactNode } from 'react';
+import { memo, useCallback, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useChatScroll } from './useChatScroll';
@@ -13,6 +13,7 @@ import { ChatProcessItems } from './ChatProcessItems';
 import { ChatTurnDuration, ChatTurnSummary } from './ChatTurnSummary';
 import { ChatTurnDetails } from './ChatTurnDetails';
 import { ChatRequestErrorGroup } from './ChatRequestErrorGroup';
+import { ChatWelcome } from './ChatWelcome';
 import { findWorkEntry } from './turnPresentation';
 import { activityTimeline, findActivityEntry, latestActivity, type TimelineEntry as Entry } from './activityTimeline';
 import { useConversationEntries } from './useConversationEntries';
@@ -114,6 +115,8 @@ export function ChatMessages({ thread, loading, loadingMore, hasMore, loadOlder,
   const firstMessageIndex = entries[0]?.kind === 'work' && entries[0].inline ? 1 : 0;
   // Keep live messages visible through completion, including replies that never call tools.
   const showInitialLoading = (!hasObservedLiveTurn && initializing) || (loading && !loadingMore && !entries.length);
+  const showWelcome = !entries.length && !showInitialLoading && !processing;
+  const [welcomeHeight, setWelcomeHeight] = useState<number>();
   const { selection, open, close } = useChatDetailSelection(active);
   // Resolve against live history so open process, plan, output and diff drawers keep receiving updates.
   const processSelection = selection?.type === 'work' || selection?.type === 'activities' ? selection : undefined;
@@ -122,11 +125,13 @@ export function ChatMessages({ thread, loading, loadingMore, hasMore, loadOlder,
   const selectedTool = selection?.type === 'item'
     ? thread?.turns?.flatMap((turn) => turn.items).find((item) => item.id === selection.id) : undefined;
   const selectedTurn = selection?.type === 'turn' ? thread?.turns?.find((turn) => turn.id === selection.id) : undefined;
-  return <><View style={styles.fill}><FlatList ref={list} data={timeline} keyExtractor={(entry) => entry.id}
+  return <><View style={styles.fill}
+    onLayout={showWelcome ? event => setWelcomeHeight(event.nativeEvent.layout.height) : undefined}>
+    <FlatList ref={list} data={timeline} keyExtractor={(entry) => entry.id}
     style={showInitialLoading && styles.messageListLoading}
     pointerEvents={showInitialLoading ? 'none' : 'auto'} accessibilityElementsHidden={showInitialLoading}
     importantForAccessibility={showInitialLoading ? 'no-hide-descendants' : 'auto'}
-    contentContainerStyle={entries.length || processing ? styles.messages : styles.empty}
+    contentContainerStyle={showWelcome ? styles.welcomeContainer : styles.messages}
     renderItem={({ item: entry }) => <View collapsable={false} onLayout={() => onItemLayout(entry.id)}>
       <TimelineEntry entry={entry} open={open} onInline={setInline} renderUserMessage={renderUserMessage}
         processing={entry === runningSummary ? processing : undefined} />
@@ -147,12 +152,8 @@ export function ChatMessages({ thread, loading, loadingMore, hasMore, loadOlder,
         <Text style={styles.subtitle}>{loadingMore ? t("client.mobile.loading") : t("client.chat.loadEarlierMessages")}</Text>
       </Pressable>}
     </View>}
-    ListEmptyComponent={showInitialLoading || processing ? null : <View style={styles.empty}>
-      <Ionicons name="terminal-outline" size={28} color={color(palette.green, 'accent')} />
-      <Text style={styles.title}>{t("client.chat.whatShallWeWorkOn")}</Text>
-      <Text style={[styles.subtitle, styles.centerText]}>{t("client.chat.askAQuestionOrChooseAProjectToGetStarted")}</Text>
-    </View>}
-    ListFooterComponent={<View style={[styles.messageFooter, { paddingBottom: historyBottomSpace }]}
+    ListEmptyComponent={showWelcome ? <ChatWelcome height={welcomeHeight} /> : null}
+    ListFooterComponent={showWelcome ? null : <View style={[styles.messageFooter, { paddingBottom: historyBottomSpace }]}
       onLayout={onFooterLayout}>{runningSummary ? null : processing}</View>} />
     {(showScrollToBottom || showLatest) && !showInitialLoading && entries.length > 0 && <Pressable
       accessibilityRole="button" accessibilityLabel={t("client.chat.scrollToBottom")}

@@ -1,6 +1,7 @@
 import React, { Children, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ChatMessages } from './ChatMessages';
+import { ChatWelcome, welcomeLayout } from './ChatWelcome';
 import { conversationEntries } from './turnPresentation';
 import type { TimelineEntry } from './activityTimeline';
 import type { Item, Turn } from './types';
@@ -191,6 +192,31 @@ it('keeps progress in the scrolling footer and preserves the history spacer and 
   list.ListFooterComponent.props.onLayout();
   expect(state.footerLayout).toHaveBeenCalledOnce();
   expect(findElement(tree, 'span')).toBeUndefined();
+});
+
+it('centers the welcome without a fixed list height, duplicate insets or a message footer', () => {
+  const list = element<ListProps>(ChatMessages({ thread: null }), 'FlatList').props;
+  expect(list.contentContainerStyle).toMatchObject({ flexGrow: 1, justifyContent: 'center' });
+  expect(list.contentContainerStyle).not.toHaveProperty('flex');
+  expect(isValidElement(list.ListEmptyComponent) && list.ListEmptyComponent.type).toBe(ChatWelcome);
+  expect(styles.welcome).toMatchObject({ flexShrink: 0 });
+  expect(styles.welcome).not.toHaveProperty('padding');
+  expect(list.ListFooterComponent).toBeNull();
+  for (const style of [styles.welcomeTitle, styles.welcomeHint]) {
+    expect(style).toMatchObject({ includeFontPadding: true, textAlign: 'center' });
+    expect(style).not.toHaveProperty('lineHeight');
+  }
+  const loading = element<ListProps>(ChatMessages({ thread: null, loading: true }), 'FlatList').props;
+  expect(loading.ListEmptyComponent).toBeNull();
+});
+
+it('keeps whole welcome lines as the keyboard, queue and wrapped hint change height', () => {
+  const full = { icon: true, title: true, hint: true };
+  expect(welcomeLayout(170, 32, 28)).toMatchObject(full);
+  expect(welcomeLayout(93, 32, 28)).toMatchObject({ ...full, icon: false });
+  expect(welcomeLayout(93, 32, 56)).toMatchObject({ icon: false, title: true, hint: false });
+  expect(welcomeLayout(31, 32, 28)).toMatchObject({ icon: false, title: false, hint: false });
+  expect(welcomeLayout(360, 32, 56)).toMatchObject(full);
 });
 
 it('shows progress instead of the empty welcome and removes it when the reply completes', () => {
