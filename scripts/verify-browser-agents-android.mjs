@@ -85,14 +85,17 @@ export async function verifyBrowserAgents(driver) {
       forwarded.push('tcp:' + devicePort);
     }
     await tap('浏览器'); await tap('PC bookmark'); await find('HTTP User-Agent');
-    const nativeAgent = state.requests.at(-1);
-    assert.match(nativeAgent, /; wv\).*Chrome\/.*Mobile/);
-    await picker(); assert.equal((await find('WebView 默认')).checked, 'true');
+    const chrome = /Android.*Chrome\/\d+\.0\.0\.0 Mobile Safari/;
+    assert.match(state.requests.at(-1), chrome);
+    await picker(); assert.equal((await find('Chrome（推荐）')).checked, 'true');
     await screenshot('profile-android-default');
     assert.ok(!(await driver.nodes()).some(n => n['content-desc'] === profile.name));
+    await tap('WebView 默认'); await verify(/; wv\).*Chrome\/.*Mobile/);
+    const nativeAgent = state.requests.at(-1);
     await back(); await tap('Return to fixture'); await tap('Sign in fixture'); await tap('浏览器'); await picker();
     await find(profile.name);
-    await tap('Chrome（推荐）'); await verify(/Android.*Chrome\/\d+\.0\.0\.0 Mobile Safari/);
+    assert.equal((await find('Chrome（推荐）')).checked, 'true');
+    await verify(chrome);
     await back(); await tap('新标签页'); await picker();
     assert.equal((await find('Chrome（推荐）')).checked, 'true');
     await tap(profile.name); await screenshot('ua-android-light-1.0'); await back();

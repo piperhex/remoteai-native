@@ -19,6 +19,17 @@ interface Storage { getItemSync(key: string): string | null; setItemSync(key: st
 interface Account { owner: string; read: () => Promise<Response>; current: () => boolean }
 
 const profileId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const defaultAgent = 'chrome';
+
+function readPreference(storage: Storage, key: string, base: string): string {
+  const saved = storage.getItemSync(key);
+  if (saved !== null) return saved;
+  const legacy = storage.getItemSync('remoteai.browser.agents.v1:' + base);
+  if (legacy === null) return defaultAgent;
+  const previous = JSON.parse(legacy);
+  return previous?.version === 1 && previous.selected === 'chrome' ? 'chrome' : 'system';
+}
+
 const validHeader = (value: unknown) =>
   typeof value === 'string' && value.trim() === value && /^[ -~]{1,1024}$/.test(value);
 
@@ -68,22 +79,20 @@ export class BrowserAgentProfiles {
   private readonly key: string;
   private readonly listeners = new Set<() => void>();
   private pending?: Promise<void>;
-  private preference = 'system';
-  private state = { selected: 'system', profiles: [] as BrowserAgentProfile[], offline: false,
+  private preference: string = defaultAgent;
+  private state = { selected: this.preference, profiles: [] as BrowserAgentProfile[], offline: false,
     saveError: false, awaitingProfile: false };
 
   constructor(baseUrl: string, private storage: Storage, private account?: Account) {
     const base = baseUrl.trim().replace(/\/+$/, '');
     this.key = 'remoteai.browser.profile.v2:' + JSON.stringify([base, account?.owner ?? null]);
     try {
-      const legacyKey = 'remoteai.browser.agents.v1:' + base;
-      const legacy = JSON.parse(storage.getItemSync(legacyKey) ?? 'null');
-      const fallback = legacy?.version === 1 && legacy.selected === 'chrome' ? 'chrome' : 'system';
-      const selected = storage.getItemSync(this.key) ?? fallback;
-      this.preference = account && profileId.test(selected) ? selected : selected === 'chrome' ? selected : 'system';
-      this.state.selected = this.preference === 'chrome' ? 'chrome' : 'system';
-      this.state.awaitingProfile = this.preference !== this.state.selected;
-    } catch { /* Missing preferences start in the native WebView. */ }
+      const selected = readPreference(storage, this.key, base);
+      const managed = !!account && profileId.test(selected);
+      this.preference = managed || selected === 'chrome' ? selected : 'system';
+      this.state.selected = managed ? 'system' : this.preference;
+      this.state.awaitingProfile = managed;
+    } catch { /* Keep the initial choice if storage is unavailable. */ }
   }
 
   snapshot = () => this.state;

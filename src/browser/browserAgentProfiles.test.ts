@@ -14,6 +14,30 @@ afterEach(() => vi.unstubAllGlobals());
 
 const account = (owner: string, read = vi.fn<() => Promise<Response>>()) => ({ owner, read, current: () => true });
 
+it('defaults to Chrome until a built-in preference is saved, including while signed out', async () => {
+  const disk = storage();
+  const user = account('alice');
+  user.read.mockResolvedValue(reply([]));
+  for (const session of [undefined, user]) {
+    const store = new BrowserAgentProfiles(base, disk, session);
+    await store.refresh();
+    expect(store.snapshot().selected).toBe('chrome');
+    store.select('system');
+    const restored = new BrowserAgentProfiles(base, disk, session);
+    await restored.refresh();
+    expect(restored.snapshot().selected).toBe('system');
+  }
+});
+
+it('keeps a legacy WebView choice until the current preference overrides it', () => {
+  const disk = storage();
+  disk.setItemSync('remoteai.browser.agents.v1:' + base, JSON.stringify({ version: 1, selected: 'system' }));
+  const store = new BrowserAgentProfiles(base, disk);
+  expect(store.snapshot().selected).toBe('system');
+  store.select('chrome');
+  expect(new BrowserAgentProfiles(base, disk).snapshot().selected).toBe('chrome');
+});
+
 it('ignores named public caches and never requests managed profiles while signed out', async () => {
   const disk = storage();
   disk.setItemSync('remoteai.browser.agents.v1:' + base, JSON.stringify({ version: 1, selected: profile.id, profiles: [profile] }));
@@ -38,7 +62,7 @@ it('restores a managed preference only after that account obtains a new authoriz
   expect(restored.snapshot().selected).toBe(profile.id);
   expect(new BrowserAgentProfiles(base, disk, account('bob')).snapshot().awaitingProfile).toBe(false);
   const other = new BrowserAgentProfiles(base + '/other', disk, user);
-  expect(other.snapshot()).toMatchObject({ profiles: [], selected: 'system' });
+  expect(other.snapshot()).toMatchObject({ profiles: [], selected: 'chrome' });
 });
 
 it('drops late results after logout, including responses from the previous login of the same account', async () => {
@@ -48,7 +72,7 @@ it('drops late results after logout, including responses from the previous login
   const pending = store.refresh();
   expect(store.refresh()).toBe(pending);
   store.revoke(); send(reply([profile])); await pending;
-  expect(store.snapshot()).toMatchObject({ profiles: [], selected: 'system' });
+  expect(store.snapshot()).toMatchObject({ profiles: [], selected: 'chrome' });
 });
 
 it('keeps a live authorized catalog on a network failure and removes it on denial or deletion', async () => {
@@ -71,7 +95,7 @@ it('rejects malformed device metrics before they reach the page', async () => {
     viewport: { width: '390', height: 844 },
   } } }]));
   await store.refresh();
-  expect(store.snapshot()).toMatchObject({ profiles: [], selected: 'system', offline: true });
+  expect(store.snapshot()).toMatchObject({ profiles: [], selected: 'chrome', offline: true });
 });
 
 it('uses the exact selected mobile and desktop headers, including on iPad', () => {
