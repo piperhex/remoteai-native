@@ -1,7 +1,7 @@
 // Isolated Android entry point: uses real chat rendering without an account, network or model.
 import 'react-native-gesture-handler';
 import { registerRootComponent } from 'expo';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -14,12 +14,14 @@ import { historyLoadResult, type HistoryLoadResult } from '../vendor/shared/remo
 const STREAM_STEPS = 160;
 const STREAM_INTERVAL_MS = 100;
 const HISTORY_DELAY_MS = 500;
+const REFLOW_DELAY_MS = 300;
+const OFFSCREEN_ROW = 40;
 const LINE = '正在检查富文本、代码高亮、工具详情、目录分组和文件预览，继续验证实时输出时的聊天位置。';
 const DIFF = Array.from({ length: 55 }, (_, index) => [
   `diff --git a/src/file-${index}.ts b/src/file-${index}.ts`,
   `--- a/src/file-${index}.ts`, `+++ b/src/file-${index}.ts`, '@@ -1 +1 @@', '-before', '+after',
 ].join('\n')).join('\n');
-const modes = ['long', 'short', 'plain', 'progress', 'history', 'collapsed', 'build-log'] as const;
+const modes = ['long', 'short', 'plain', 'progress', 'history', 'collapsed', 'build-log', 'reflow'] as const;
 type Mode = typeof modes[number];
 
 function history(count: number, prefix: string): Item[] {
@@ -39,7 +41,7 @@ function fixtureItems(mode: Mode, pages: number): Item[] {
     ...history(pages * 10, 'older').reverse(), ...history(10, 'anchor'),
     { id: 'answer', type: 'agentMessage', phase: 'final_answer', text: '折叠历史测试。' },
   ];
-  if (mode === 'progress') return Array.from({ length: 50 }, (_, index) => ({
+  if (mode === 'progress' || mode === 'reflow') return Array.from({ length: 50 }, (_, index) => ({
     id: `history-${index}`, type: 'userMessage', text: `历史消息 ${index}`,
   }));
   if (mode === 'history') return [
@@ -62,6 +64,13 @@ function App() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [historyLoad, setHistoryLoad] = useState<HistoryLoadResult>();
   const [historyRequests, setHistoryRequests] = useState(0);
+  const touches = useRef(0);
+  const [returning, setReturning] = useState(false);
+  useEffect(() => {
+    if (!returning) return;
+    const timer = setTimeout(() => setRunning(true), REFLOW_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [returning]);
   useEffect(() => {
     if (!running) return;
     const timer = setInterval(() => setStep((value) => Math.min(STREAM_STEPS, value + 1)), STREAM_INTERVAL_MS);
@@ -69,6 +78,8 @@ function App() {
   }, [running]);
   useEffect(() => { if (step === STREAM_STEPS) setRunning(false); }, [step]);
   const items = fixtureItems(mode, historyPages);
+  // An earlier row shrinks just as the reader reaches the end, before the next reply grows.
+  if (mode === 'reflow' && !running && !step) items[OFFSCREEN_ROW].text += '\n正在处理';
   if (step) items.push({ id: 'reply', type: 'agentMessage', phase: 'commentary',
     text: LINE.repeat(12).slice(0, step * 3) });
   const completed = mode === 'collapsed' || mode === 'build-log';
@@ -92,16 +103,21 @@ function App() {
       {modes.map((value) => <Pressable key={value}
         accessibilityRole="button" onPress={() => {
           setMode(value); setRunning(false); setStep(0); setHistoryPages(0); setHistoryLoad(undefined);
+          touches.current = 0; setReturning(false);
           setHistoryRequests(0);
         }}><Text>{value}</Text></Pressable>)}
       <Pressable accessibilityRole="button" accessibilityLabel="Start stream"
         onPress={() => { setStep(0); setRunning(true); }}><Text>Start {step}</Text></Pressable>
     </View>
     <Text accessibilityLabel={`History requests ${historyRequests}`}>History requests {historyRequests}</Text>
-    {fonts && <ChatMessages key={mode} thread={thread}
-      hasMore={mode === 'collapsed' ? historyPages < 3 : ['short', 'history'].includes(mode) && !historyPages}
-      loadOlder={loadOlder} loadingMore={loadingMore} historyLoad={historyLoad}
-      processing={!completed && <ChatProcessing turn={thread.turns![0]} active />} />}
+    <View style={{ flex: 1 }} onTouchStart={() => {
+      if (mode === 'reflow' && ++touches.current === 2) setReturning(true);
+    }}>
+      {fonts && <ChatMessages key={mode} thread={thread}
+        hasMore={mode === 'collapsed' ? historyPages < 3 : ['short', 'history'].includes(mode) && !historyPages}
+        loadOlder={loadOlder} loadingMore={loadingMore} historyLoad={historyLoad}
+        processing={!completed && <ChatProcessing turn={thread.turns![0]} active />} />}
+    </View>
     <TextInput accessibilityLabel="Keyboard test" placeholder="Keyboard test"
       style={{ padding: 16, backgroundColor: 'white' }} />
   </SafeAreaView></SafeAreaProvider>;

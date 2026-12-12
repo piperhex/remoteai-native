@@ -59,7 +59,8 @@ async function screenshot(name) {
 
 await mkdir(output, { recursive: true });
 await prepareHierarchy({ adb, output });
-const focus = (await adb('shell', 'dumpsys', 'window')).match(/mCurrentFocus=.* u0 ([\w.$]+\/[\w.$]+)/)?.[1];
+const focus = (await adb('shell', 'dumpsys', 'activity', 'activities'))
+  .match(/topResumedActivity=.* u0 ([\w.$]+\/[\w.$]+)/)?.[1];
 try {
   await adb('install', '-r', path.join(root, 'android/app/build/outputs/apk/release/chat-scroll-fixture.apk'));
   await adb('shell', 'am', 'force-stop', applicationId);
@@ -67,8 +68,11 @@ try {
   await tap('build-log');
   const log = await nodes();
   const tail = bounds(log.find(node => node.text === 'Build log end'));
+  const copy = bounds(log.find(node => node['content-desc'] === '复制消息'));
   const reply = bounds(log.find(node => node.text === 'Reply after build log'));
-  assert.ok(reply[1] >= tail[3] && reply[1] - tail[3] < 3 * (tail[3] - tail[1]),
+  // The 44dp copy target sits between the messages and does not scale with the text.
+  const whitespace = copy[1] - tail[3] + reply[1] - copy[3];
+  assert.ok(copy[1] >= tail[3] && reply[1] >= copy[3] && whitespace < copy[3] - copy[1],
     'The reply follows the last line without empty screens after short code blocks');
   await screenshot('build-log-reply');
   await tap('short');

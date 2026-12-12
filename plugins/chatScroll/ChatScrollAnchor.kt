@@ -13,12 +13,16 @@ import java.util.WeakHashMap
 @OptIn(UnstableReactNativeAPI::class)
 class ChatScrollAnchor : ReactScrollViewHelper.ScrollListener,
   ReactScrollViewHelper.LayoutChangeListener, UIManagerListener {
+  private enum class Motion { IDLE, DRAG, MOMENTUM }
+
   private data class Position(
     var following: Boolean,
     val edgeDistance: Float,
     var offset: Int,
-    var interacting: Boolean = false,
+    var motion: Motion = Motion.IDLE,
     var paused: Boolean = false,
+    var mounting: Boolean = false,
+    var pinnedBeforeMount: Boolean = false,
   )
   private val positions = WeakHashMap<ReactScrollView, Position>()
   private var listening = false
@@ -40,7 +44,7 @@ class ChatScrollAnchor : ReactScrollViewHelper.ScrollListener,
     position.following = following
     // A pagination request must remain paused through the drag that requested it.
     position.paused = !following
-    if (following) position.interacting = false
+    if (following) position.motion = Motion.IDLE
     follow(view)
   }
 
@@ -67,7 +71,8 @@ class ChatScrollAnchor : ReactScrollViewHelper.ScrollListener,
   private fun follow(view: ViewGroup?) {
     if (view !is ReactScrollView || !view.isShown || view.height <= 0) return
     val position = positions[view] ?: return
-    if (!position.following || position.interacting || view.getChildAt(0) == null) return
+    if (!position.following || view.getChildAt(0) == null) return
+    if (position.motion != Motion.IDLE && !position.pinnedBeforeMount) return
     val target = bottom(view)
     if (view.scrollY != target) view.scrollTo(view.scrollX, target)
   }
@@ -75,12 +80,30 @@ class ChatScrollAnchor : ReactScrollViewHelper.ScrollListener,
   override fun onLayout(scrollView: ViewGroup?) = follow(scrollView)
   override fun onLayoutChange(scrollView: ViewGroup) = follow(scrollView)
 
-  // Fabric's visible-row preservation runs after individual layout events. Finish following after that batch.
+  // Read any throttled finger/fling movement before Fabric clamps the offset and restores its visible row.
+  override fun willMountItems(uiManager: UIManager) {
+    positions.forEach { (view, position) ->
+      if (position.motion == Motion.IDLE || position.mounting) return@forEach
+      updateFollowing(view, position)
+      position.mounting = true
+      position.pinnedBeforeMount = position.motion == Motion.MOMENTUM && position.following &&
+        view.scrollY == bottom(view)
+    }
+  }
+
+  // Both adjustments can emit scroll events, or neither may fire. Resume from the final native offset.
   override fun didDispatchMountItems(uiManager: UIManager) {
-    positions.keys.toList().forEach { follow(it) }
+    positions.keys.toList().forEach { view ->
+      follow(view)
+      val position = positions[view] ?: return@forEach
+      if (position.mounting) {
+        position.offset = view.scrollY
+        position.mounting = false
+        position.pinnedBeforeMount = false
+      }
+    }
   }
   override fun willDispatchViewUpdates(uiManager: UIManager) = Unit
-  override fun willMountItems(uiManager: UIManager) = Unit
   override fun didMountItems(uiManager: UIManager) = Unit
   override fun didScheduleMountItems(uiManager: UIManager) = Unit
 
@@ -88,7 +111,7 @@ class ChatScrollAnchor : ReactScrollViewHelper.ScrollListener,
     val movement = view.scrollY - position.offset
     position.offset = view.scrollY
     // End events often repeat the final offset; proximity alone must not resume an upward drag.
-    if (!position.interacting || position.paused || movement == 0) return
+    if (position.motion == Motion.IDLE || position.paused || movement == 0) return
     position.following = movement > 0 && bottom(view) - view.scrollY < position.edgeDistance
   }
 
@@ -98,14 +121,14 @@ class ChatScrollAnchor : ReactScrollViewHelper.ScrollListener,
     when (type) {
       ScrollEventType.BEGIN_DRAG -> {
         position.offset = view.scrollY
-        position.interacting = true
+        position.motion = Motion.DRAG
       }
-      ScrollEventType.MOMENTUM_BEGIN -> position.interacting = true
+      ScrollEventType.MOMENTUM_BEGIN -> position.motion = Motion.MOMENTUM
       ScrollEventType.END_DRAG, ScrollEventType.MOMENTUM_END -> {
         updateFollowing(view, position)
-        position.interacting = false
+        position.motion = Motion.IDLE
       }
-      ScrollEventType.SCROLL -> updateFollowing(view, position)
+      ScrollEventType.SCROLL -> if (!position.mounting) updateFollowing(view, position)
       else -> Unit
     }
   }
