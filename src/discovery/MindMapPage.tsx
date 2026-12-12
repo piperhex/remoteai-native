@@ -5,7 +5,7 @@ import * as Files from 'expo-file-system';
 import * as Picker from 'expo-document-picker';
 import BlobUtil from 'react-native-blob-util';
 import { toByteArray } from 'base64-js';
-import { mindMapHTML } from '../../vendor/packages/mind-elixir/document.js';
+import { mindMapHTML } from '@remoteai/mind-elixir/document.js';
 import { editorLabels, fileLimit, type MapTopic } from '../../vendor/shared/mind-map/model';
 import { handleEditor } from '../../vendor/shared/mind-map/bridge';
 import type { MapController } from '../../vendor/shared/mind-map/controller';

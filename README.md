@@ -69,6 +69,10 @@ Back in this repository, run `npm install`, `npm run generate:assets`, `npm run 
 Commit the snapshot, generated assets and lockfile together. Do not hand-edit generated dependencies.
 The export includes Web adapters used by parity tests, so these tests also run without a parent checkout.
 
+The mind map WebView uses the self-contained document from
+[`@remoteai/mind-elixir`](https://github.com/piperhex/remoteai-mindmap/releases). To upgrade it, update the
+GitHub Release URL in `package.json`, run `npm install` and verify both Android and iOS exports.
+
 Translations come from the pinned release of [`@remoteai/i18n`](https://github.com/piperhex/remoteai-i18n).
 `i18n.config.json` maps its native permission resources to `locales/`; `npm run check:i18n` verifies these
 generated files and application translation ownership. Preserve all existing language and offline behavior.

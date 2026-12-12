@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "4fd7d8384cacf16b0eb4f85b6a07a0ef788344ba",
+  "revision": "77ad3a148456cb5df2aebd3f3a0a6f0e048825bb",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
     "revision": "cd6dff2842b3d063221f58af32cc38eb1f210905"
@@ -10,8 +10,6 @@
     "shared/browser/references/page.js": "bcff76ce70490d53ce6a6feb0b85762692659af1e252a43981ceeb24d2aaaeca",
     "shared/browser/references/keyboard.js": "4ab56ee06494f0f14eed2e19ad42ed6de75fdecf1bd774207735dc2617041b45",
     "shared/dependencies.json": "fa1826269f4e917bfd1d9783322093e1f9b71c38bb7695b97a5bec13bdb31f32",
-    "packages/mind-elixir/LICENSE": "945ce1477efcf5e45be0b8901176a5b0361215df462961f6b6d0f7370f8a5a4d",
-    "packages/mind-elixir/src/viselect/LICENSE": "7129bc74b781d3db2979d4617940b00e75885914b8d636a3155a64e57481e5e5",
     "apps/desktop/src-tauri/icons/32x32.png": "f1ef425afd70853a3f0b4abd58163ef5614d707d7e5e210f27e7077b352c02b0",
     "apps/desktop/src-tauri/icons/128x128.png": "7bddfd1a2388c61fc938654c7693453b737b609fe3646e6af34ee9c3cef1e132",
     "shared/localization/testLocale.ts": "6ca4daa3a6a5d9442013a8b5861803edfafebf20d2bd875d6a2608158dc53e35",
@@ -433,7 +431,6 @@
     "shared/project-explorer/useMobileFiles.ts": "6c288729141ae11b64dfc98e0ea3ddcf809435fd9961250388c5a4799a95c90f",
     "shared/project-explorer/useMobileFileActions.ts": "81fa46a1896c6f9d321f01b35a92ba9d08a9e27c5729f0b1a7bf9e2857bb51e2",
     "shared/project-explorer/useMobileFilePreview.ts": "8aa9773f0925f2c75dfc681c3ae09e8c758f301094d030e6cf86151891e158dd",
-    "packages/mind-elixir/document.js": "3c5658f8fa0846118f8c76f5ddae550e6a0d438c352bd4395f1a3af0197635f9",
     "shared/mind-map/model.ts": "488ec1d10f7b5fc5c97791f4fa1c4cf1cbb3e885668ea366d502bb38ba072d88",
     "shared/mind-map/bridge.ts": "d636930335137d232534b79f65b158c4850c25c8698d28a971c152c54fb3c0da",
     "shared/mind-map/controller.ts": "624558c6b6cf24a77c1ea621e19b1dd1ee754c7433c566473402900b984abcc6",
@@ -761,7 +758,6 @@
     "shared/conversation/fileReference.ts": "2970842b6351eacd5b4d802bad7c6ff06c702c4ccd2c7374c0e19c73ab1b03c2",
     "shared/project-explorer/loadDirectory.ts": "becbc5be8dcdecbb37d3b09e3bd538c244ce1876963031be5a4f28aab037ba05",
     "shared/project-browser/useTreeActions.ts": "048e6b0f39b72b7165616f19c27fa264a05ccbdbcf2c510c4bf32841a31d8a77",
-    "packages/mind-elixir/document.d.ts": "0a67249db948883d9c0a16252acd0555200abcb89e363e27000c315b2f44a7cc",
     "shared/lounge/attachmentConnection.ts": "42bcb1544f78c18f1e198bc36c733ab688362a73b62ab673a32866579cdb718a",
     "shared/lounge/imageAttachmentSource.ts": "13b7934aad4ee8a66746a7146e27d5dc50ac14a7622b306ce94953dfb266da0f",
     "shared/mailbox/providers.ts": "cdbf39c5121a6ef2aca65f38df3005dbdebfef7e1a257299668b6f1cbf6645cf",
