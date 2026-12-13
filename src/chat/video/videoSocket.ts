@@ -7,16 +7,20 @@ import { videoRangeStream, type RangeSource } from './videoRangeStream';
 const MAX_HEADER_BYTES = 8192;
 const SOCKET_TIMEOUT_MS = 30_000;
 
+// WebView cancels metadata probes and old ranges on seek. Android can report the
+// failed write before emitting error/close, so stop only this HTTP response.
 function write(socket: Socket, data: string | Buffer) {
-  return new Promise<void>((resolve, reject) => {
-    const closed = () => finish(new Error('Video connection closed'));
-    const finish = (error?: Error | null) => {
+  return new Promise<boolean>(resolve => {
+    const closed = () => resolve(false);
+    const finish = (written: boolean) => {
       socket.off('close', closed);
-      if (error) reject(error); else resolve();
+      if (!written) socket.destroy();
+      resolve(written);
     };
-    if (socket.destroyed) { reject(new Error('Video connection closed')); return; }
+    if (socket.destroyed) return closed();
     socket.once('close', closed);
-    socket.write(data, undefined, finish);
+    try { socket.write(data, undefined, error => finish(!error)); }
+    catch { finish(false); }
   });
 }
 
@@ -29,9 +33,11 @@ async function respond(socket: Socket, header: string, source: RangeSource, sign
       + (request ? 'Content-Range: bytes */' + source.info.size + '\r\n' : '') + '\r\n');
     return;
   }
-  await write(socket, videoHeaders(source.info, range));
+  if (!await write(socket, videoHeaders(source.info, range))) return;
   if (!request.head) {
-    for await (const bytes of videoRangeStream(source, range, signal)) await write(socket, bytes);
+    for await (const bytes of videoRangeStream(source, range, signal)) {
+      if (!await write(socket, bytes)) return;
+    }
   }
   if (!socket.destroyed) socket.end();
 }
@@ -40,10 +46,10 @@ export function serveVideoSocket(socket: Socket, source: RangeSource, onError: (
   const abort = new AbortController();
   let header = '';
   let responding = false;
-  socket.setTimeout(SOCKET_TIMEOUT_MS, () => socket.destroy());
+  const cancel = () => { abort.abort(); socket.destroy(); };
+  socket.setTimeout(SOCKET_TIMEOUT_MS, cancel);
   socket.on('close', () => abort.abort());
-  // Player cancellation and seeks routinely reset their old HTTP connection.
-  socket.on('error', () => { abort.abort(); socket.destroy(); });
+  socket.on('error', cancel);
   socket.on('data', (data) => {
     if (responding || abort.signal.aborted) return;
     header += data.toString();
