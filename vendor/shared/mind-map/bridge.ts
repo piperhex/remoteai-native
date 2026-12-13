@@ -6,7 +6,7 @@ import { previewMime } from './thumbnail';
 
 export interface EditorActions {
   ready(): void;
-  back(): void;
+  back(cover?: unknown): void;
   pick(request: PickRequest): void | Promise<void>;
   open(file: MapFile): Promise<void>;
   download(file: ExportFile): Promise<void>;
@@ -95,13 +95,23 @@ async function workbookAction(controller: MapController, data: Message, actions:
   }
 }
 
+function back(controller: MapController, data: Message, actions: HostActions) {
+  // Blurring an input and pressing Back can post an edit and navigation before the editor sees a save failure.
+  if (!controller.file.id || controller.state.status !== 'saveError' || !('send' in actions)) {
+    return actions.back(data.cover);
+  }
+  if (data.discard !== true) return actions.send({ type: 'confirmLeave' });
+  controller.discardFailedEdit();
+  actions.back();
+}
+
 export async function handleEditor(controller: MapController, message: unknown, actions: HostActions) {
   if (!message || typeof message !== 'object' || !('type' in message)) return;
   const data = message as Message;
   try {
     switch (data.type) {
       case 'ready': actions.ready(); break;
-      case 'back': actions.back(); break;
+      case 'back': back(controller, data, actions); break;
       case 'sync': await controller.refresh(); break;
       case 'keep': case 'accept': controller.resolve(data.type === 'keep'); break;
       case 'edit': edit(controller, data); break;

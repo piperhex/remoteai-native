@@ -11,13 +11,18 @@ export interface MapFile { hash: string; name: string; size: number; mime: strin
 export interface MapTopic {
   id: string; topic: string; expanded?: boolean; direction?: number; files?: MapFile[]; children?: MapTopic[];
 }
-export interface MapUpdate { revision: number; device: string; document?: MapTopic; have?: string[] }
+export interface MapUpdate {
+  revision: number; device: string; document?: MapTopic; have?: string[];
+  fileId?: string; name?: string; deleted?: boolean;
+}
 export interface MapSync {
   exchange(input: MapUpdate): Promise<MapReply>;
+  listFiles?(): Promise<unknown>;
   loadLimits(signal: AbortSignal): Promise<unknown>;
 }
 export interface MapReply {
   revision: number; document: MapTopic | null; conflict: boolean; replicas: Record<string, string[]>;
+  name?: string; modified?: number; deleted?: boolean;
 }
 export interface MapAssets {
   read(hash: string): Promise<Uint8Array | undefined>;

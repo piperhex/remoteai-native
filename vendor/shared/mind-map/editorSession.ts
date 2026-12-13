@@ -12,6 +12,7 @@ export function editorSession(controller: MapController, actions: Omit<EditorAct
   function render() {
     const { dark, size, text } = appearance();
     const state = { ...controller.state, imagePreview: !!actions.viewImage,
+      fileName: controller.file.name, library: !!controller.file.id,
       nodeLimit: controller.limits.mindMapNodeLimit, fileLimit: controller.fileLimit };
     actions.send({ type: 'render', dark, size, cloud: !!controller.options.exchange,
       labels: editorLabels(text, controller.limits), state,

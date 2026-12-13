@@ -7,12 +7,15 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import zh from '@remoteai/i18n/catalogs/client/zh';
+import { checkFiles, serveMaps } from './mind-map-files-android.mjs';
 import { hierarchy, prepareHierarchy } from '../vendor/apps/desktop/e2e/android-hierarchy.mjs';
 
 // Install the APK built with scripts/mind-map-fixture.init.gradle. No production account or service is used.
 const imagePort = Number(process.env.MIND_MAP_IMAGE_PORT || 0);
 assert.ok(Number.isInteger(imagePort) && imagePort >= 0 && imagePort <= 65535);
-const app = imagePort ? 'com.codexswitch.mobile.mindmapimagetest' : 'com.codexswitch.mobile.mindmaptest';
+const fileTest = process.env.MIND_MAP_FILES_ONLY === '1';
+const imageApp = imagePort ? 'com.codexswitch.mobile.mindmapimagetest' : 'com.codexswitch.mobile.mindmaptest';
+const app = fileTest ? 'com.codexswitch.mobile.mindmapfilestest' : imageApp;
 const serial = process.env.ANDROID_SERIAL;
 assert.ok(serial, 'Choose a physical test device with ANDROID_SERIAL');
 const port = 18427;
@@ -36,6 +39,7 @@ const server = createServer(async (req, res) => {
     '/api/mailbox/providers': { providers: [] }, '/api/mailbox/accounts': { accounts: [] },
   };
   if (path === '/sync/mind-map/limits') limitReads++;
+  if (fileTest && path.startsWith('/api/v1/mind-maps')) routes[path] = await serveMaps(req, path);
   if (path === '/sync/mind-map') {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -97,13 +101,26 @@ async function capture(name) {
   console.log('Captured', name);
 }
 
-async function enter() {
-  const before = limitReads;
+async function launch() {
   await adb('shell', 'am', 'force-stop', app);
   await adb('shell', 'am', 'start', '-W', '-n', app + '/com.codexswitch.mobile.MainActivity');
   await delay(1400);
   await tap(zh['client.discovery.title']);
   await tap(label('title'));
+  await find(label('library'));
+  await delay(480);
+}
+
+async function enter() {
+  const before = limitReads;
+  await launch();
+  const visible = await screen();
+  if (imagePort) await tap(label('title'));
+  else if (visible.some(item => item.text === label('defaultFile'))) await tap(label('defaultFile'));
+  else {
+    await tap(label('newFrom'));
+    await tap(label('createFile'));
+  }
   await find(label('newSheet'));
   if (imagePort) return;
   for (let attempt = 0; attempt < 20 && before === limitReads; attempt++) await delay(100);
@@ -188,8 +205,8 @@ async function verifyLimitRefresh(name) {
   await capture(name + '-limited');
   assert.equal(limitReads, reads);
   limits.mindMapNodeLimit = 6000;
-  await tap(zh['client.discovery.back']);
-  await tap(label('title'));
+  await tap(label('backToFiles'));
+  await tap(label('defaultFile'));
   await find(label('synced'));
   assert.equal(limitReads, reads + 1);
   await find(label('branchName').replace('{n}', '1'));
@@ -256,6 +273,10 @@ async function exercise(scale) {
   await adb('shell', 'settings', 'put', 'system', 'font_scale', scale);
   await delay(700);
   assert.equal(Number(await adb('shell', 'settings', 'get', 'system', 'font_scale')), Number(scale));
+  if (fileTest) {
+    const controls = { adb, capture, find, foreground, label, launch, screen, tap };
+    return checkFiles(controls, name, theme === 'dark');
+  }
   if (imagePort) return imagePreview(name);
   if (process.env.MIND_MAP_LIMITS_ONLY) return verifyLimitRefresh(name);
   await enter();
@@ -284,6 +305,8 @@ async function exercise(scale) {
   await find(label('synced'));
   assert.equal(document?.id, 'remoteai_workbook_v2');
   await addTopic(name);
+  await tap(label('backToFiles'));
+  await find(label('library'));
   await tap(zh['client.discovery.back']);
   await find(label('title'));
   await capture(name + '-back');

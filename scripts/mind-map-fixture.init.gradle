@@ -5,6 +5,9 @@ gradle.afterProject { project ->
         def imageTest = project.hasProperty('mindMapImageTest')
         project.android.defaultConfig.applicationId = imageTest ?
             'com.codexswitch.mobile.mindmapimagetest' : 'com.codexswitch.mobile.mindmaptest'
+        if (project.hasProperty('mindMapFileTest')) {
+            project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.mindmapfilestest'
+        }
         def react = project.extensions.getByName('react')
         react.entryFile = new File(project.rootDir, '../e2e/DiscoveryBackFixture.tsx')
         react.debuggableVariants = []
@@ -14,6 +17,8 @@ gradle.afterProject { project ->
             inputs.file(new File(sourceRoot, 'node_modules/@remoteai/mind-elixir/document.js'))
             inputs.file(new File(sourceRoot, 'package-lock.json'))
             inputs.file(new File(sourceRoot, 'vendor/source-lock.json'))
+            inputs.file(new File(sourceRoot, 'App.tsx'))
+            inputs.files(project.fileTree(new File(sourceRoot, 'src/discovery')))
         }
     }
 }

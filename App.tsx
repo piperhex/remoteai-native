@@ -965,7 +965,8 @@ function AppContent() {
   useEffect(() => {
     // Android's system Back action also covers the edge-swipe gesture. Keep
     // top-level tabs in the app before allowing the Activity to finish.
-    if (!session || [DEFAULT_APP_PAGE, 'admin', 'downloads', 'browser', 'files', 'mailbox'].includes(activePage)) {
+    const ownBack = [DEFAULT_APP_PAGE, 'admin', 'downloads', 'browser', 'files', 'mailbox', 'mind-map'];
+    if (!session || ownBack.includes(activePage)) {
       return undefined;
     }
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -1279,7 +1280,7 @@ function AppContent() {
       setActivePage(downloadsBack); setDownloadsBack('discover');
     }} />}
     {activePage === 'ssh' && directSsh && <SshPage client={directSsh} onBack={() => setActivePage('discover')} />}
-    {activePage === 'mind-map' && mindMap && <MindMapPage key={mindMap.options.scope} controller={mindMap}
+    {activePage === 'mind-map' && mindMap && <MindMapPage key={mindMap.options.scope} library={mindMap}
       onBack={() => setActivePage('discover')} />}
     {mailbox && (activePage === 'mailbox' || (activePage === 'browser' && browserFromMail)) &&
       <MailboxPage key={JSON.stringify([session.baseUrl, session.profile?.id, session.email, mailOpenCount])} client={mailbox}

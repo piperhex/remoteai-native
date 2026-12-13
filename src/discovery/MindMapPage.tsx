@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef } from 'react';
-import { Linking, Platform, useWindowDimensions } from 'react-native';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { BackHandler, Linking, Platform, useWindowDimensions } from 'react-native';
 import { WebView } from 'react-native-webview';
 import * as Clipboard from 'expo-clipboard';
 import * as Files from 'expo-file-system';
@@ -8,6 +8,8 @@ import BlobUtil from 'react-native-blob-util';
 import { fromByteArray, toByteArray } from 'base64-js';
 import { mindMapHTML } from '@remoteai/mind-elixir/document.js';
 import type { MapController } from '../../vendor/shared/mind-map/controller';
+import type { MapLibrary } from '../../vendor/shared/mind-map/library';
+import { librarySession } from '../../vendor/shared/mind-map/librarySession';
 import { checkPickedSize, loadPickedFile, pickerTypes, type ExportFile,
   type PickKind } from '../../vendor/shared/mind-map/editorFiles';
 import { editorSession } from '../../vendor/shared/mind-map/editorSession';
@@ -59,7 +61,14 @@ async function pickFile(kind: PickKind, controller: MapController) {
   return { name: file.name, mime: file.mimeType || '', bytes };
 }
 
-export function MindMapPage({ controller, onBack }: { controller: MapController; onBack(): void }) {
+interface Props { library: MapLibrary; onBack(): void }
+
+export function MindMapPage(props: Props) {
+  const controller = useSyncExternalStore(props.library.subscribe, props.library.current);
+  return <MapView key={controller?.file.id || 'library'} {...props} controller={controller} />;
+}
+
+function MapView({ controller, library, onBack }: Props & { controller?: MapController }) {
   const { current, open } = useMapImageViewer(controller);
   const webview = useRef<WebView>(null);
   const { fontScale } = useWindowDimensions();
@@ -67,13 +76,15 @@ export function MindMapPage({ controller, onBack }: { controller: MapController;
   const prefs = useRef({ dark, fontScale, onBack });
   prefs.current = { dark, fontScale, onBack };
   const editor = useMemo(() => {
-    const { scope } = controller.options;
     function send(data: unknown) {
       webview.current?.injectJavaScript('window.renderMindMap?.(' + JSON.stringify(data) + ');true;');
     }
+    const appearance = () => ({ dark: prefs.current.dark, size: 14 * prefs.current.fontScale, text: displayText });
+    if (!controller) return librarySession(library, { send, appearance, back: () => prefs.current.onBack() });
+    const { scope } = controller.options;
     const voice = new MapVoice(controller, startNativeRecording, state => send({ type: 'audio', state }));
     return editorSession(controller, {
-      send, voice, download, back: () => prefs.current.onBack(),
+      send, voice, download, back: cover => library.back(cover),
       link: url => Linking.openURL(url), copy: text => Clipboard.setStringAsync(text),
       thumbnail: file => controller.images.thumbnail(file), viewImage: open,
       open: file => openAttachment(scope, file),
@@ -81,8 +92,15 @@ export function MindMapPage({ controller, onBack }: { controller: MapController;
         const file = await pickFile(request.kind, controller);
         if (file && webview.current) await loadPickedFile(controller, request, file, send);
       },
-    }, () => ({ dark: prefs.current.dark, size: 14 * prefs.current.fontScale, text: displayText }));
-  }, [controller, open]);
+    }, appearance);
+  }, [controller, library, open]);
+  useEffect(() => {
+    const handler = BackHandler.addEventListener('hardwareBackPress', () => {
+      webview.current?.injectJavaScript('window.renderMindMap?.({type:"hardwareBack"});true;');
+      return true;
+    });
+    return () => handler.remove();
+  }, []);
   useEffect(() => editor.open(), [editor]);
   useEffect(() => editor.render(), [editor, dark, language, fontScale]);
   return <>
@@ -94,7 +112,7 @@ export function MindMapPage({ controller, onBack }: { controller: MapController;
         try { message = JSON.parse(event.nativeEvent.data); } catch { return; }
         editor.receive(message);
       }} />
-    {current && <ImageViewer key={current.file.hash} {...current.props} autoLoadOriginal
+    {controller && current && <ImageViewer key={current.file.hash} {...current.props} autoLoadOriginal
       save={uri => saveImage(uri, previewMime(current.file))} load={async options => {
         await controller.images.original(current.file, options);
         return nativeMapPath(controller.options.scope, current.file.hash);

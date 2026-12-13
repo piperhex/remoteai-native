@@ -5,7 +5,7 @@ import { randomUUID } from 'expo-crypto';
 import Storage from 'expo-sqlite/kv-store';
 import { utf8ToBytes } from '@noble/hashes/utils';
 import { fromByteArray, toByteArray } from 'base64-js';
-import { MapController } from '../../vendor/shared/mind-map/controller';
+import { MapLibrary, catalogPath } from '../../vendor/shared/mind-map/library';
 import { digest, bindMapAssets } from '../../vendor/shared/mind-map/transfer';
 import { hashPattern, type MapAssets, type MapReply } from '../../vendor/shared/mind-map/model';
 import type { LoungeAttachmentManager } from '../../vendor/shared/lounge/attachmentManager';
@@ -47,10 +47,13 @@ export function useNativeMap(session: AuthSession | null, peers: LoungeAttachmen
     const key = 'remoteai.mind-map.device';
     const device = Storage.getItemSync(key) || Platform.OS + '-' + randomUUID().slice(0,12);
     Storage.setItemSync(key, device);
-    return new MapController({ scope, peers, device, root: t('client.mindMap.root'), assets: nativeAssets(scope),
+    return new MapLibrary({ scope, peers, device, root: t('client.mindMap.root'), assets: nativeAssets(scope),
+      newId: randomUUID, keys: () => Storage.getAllKeysSync(), remove: key => Storage.removeItemSync(key),
       read: key => Storage.getItemSync(key), write: (key,text) => Storage.setItemSync(key,text),
       loadLimits: signal => adminRequest<unknown>(session, '/sync/mind-map/limits', { signal }),
-      exchange: input => adminRequest<MapReply>(session, '/sync/mind-map', { method:'PUT', body:JSON.stringify(input) }) });
+      listFiles: () => adminRequest<unknown>(session, catalogPath),
+      exchange: ({ fileId, ...input }) => adminRequest<MapReply>(session,
+        fileId ? catalogPath + '/' + fileId : '/sync/mind-map', { method:'PUT', body:JSON.stringify(input) }) });
   }, [session, peers]);
   useEffect(() => controller && bindMapAssets(peers, controller.options.assets), [controller, peers]);
   return controller;
