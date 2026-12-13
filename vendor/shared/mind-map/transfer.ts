@@ -2,7 +2,7 @@ import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex } from '@noble/hashes/utils';
 import { fromByteArray, toByteArray } from 'base64-js';
 import type { LoungeAttachmentManager } from '../lounge/attachmentManager';
-import { fileLimit, hashPattern, type MapAssets, type MapFile } from './model';
+import { maxReadableFile, hashPattern, type MapAssets, type MapFile } from './model';
 
 export const digest = (bytes: Uint8Array) => bytesToHex(sha256(bytes));
 const prefix = 'mind-map-';
@@ -17,7 +17,7 @@ export function bindMapAssets(manager: LoungeAttachmentManager, assets: MapAsset
   });
 }
 export async function receiveMapFile(file: MapFile, assets: MapAssets, manager: LoungeAttachmentManager, signal: AbortSignal) {
-  if (file.size > fileLimit) throw new Error('client.mindMap.limit');
+  if (file.size > maxReadableFile) throw new Error('client.mindMap.limit');
   const bytes = new Uint8Array(file.size);
   let offset = 0;
   await manager.download({ ...file, id: prefix + file.hash, kind: 'file', device: '' }, {

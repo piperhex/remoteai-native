@@ -1,10 +1,11 @@
 import type { MapTopic } from './model';
+import { MIND_MAP_FIELDS } from '../chat/mindMapLimits';
 
 const invalid = () => new Error('client.mindMap.invalid');
 const keyPattern = /^[a-zA-Z0-9_-]{1,100}$/;
 const colorPattern = /^#[\da-f]{6}$/i;
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-const limit = 4000;
+const limit = MIND_MAP_FIELDS.mindMapNodeLimit.max;
 
 type RecordValue = Record<string, unknown>;
 function record(value: unknown): RecordValue {

@@ -21,14 +21,19 @@ const adb = async (...args) => (await run('adb', ['-s', serial, ...args], adbOpt
 const label = key => zh['client.mindMap.' + key];
 
 let theme = 'light', revision = 0, document = null;
+const limits = { mindMapRequestMaxKiB: 1024, mindMapNodeLimit: 6000,
+  mindMapAttachmentLimit: 512, mindMapAttachmentMaxMiB: 32 };
+let limitReads = 0;
 const server = createServer(async (req, res) => {
   const path = new URL(req.url, 'http://127.0.0.1').pathname;
   const routes = {
+    '/sync/mind-map/limits': limits,
     '/fixture/config': { theme }, '/sync/accounts/summary': { accounts: [] },
     '/devices': { devices: [] }, '/devices/providers': { providers: [] },
     '/auth/me': { id: 'discovery', email: 'discovery@example.test', role: 'user' },
     '/api/mailbox/providers': { providers: [] }, '/api/mailbox/accounts': { accounts: [] },
   };
+  if (path === '/sync/mind-map/limits') limitReads++;
   if (path === '/sync/mind-map') {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -91,12 +96,33 @@ async function capture(name) {
 }
 
 async function enter() {
+  const before = limitReads;
   await adb('shell', 'am', 'force-stop', app);
   await adb('shell', 'am', 'start', '-W', '-n', app + '/com.codexswitch.mobile.MainActivity');
   await delay(1400);
   await tap(zh['client.discovery.title']);
   await tap(label('title'));
   await find(label('newSheet'));
+  for (let attempt = 0; attempt < 20 && before === limitReads; attempt++) await delay(100);
+  assert.equal(limitReads, before + 1);
+}
+
+async function verifyLimitRefresh(name) {
+  limits.mindMapNodeLimit = 1;
+  await enter();
+  const reads = limitReads;
+  await tap(label('newSheet'));
+  await tap(label('logic'));
+  await find(label('tooLarge'));
+  await capture(name + '-limited');
+  assert.equal(limitReads, reads);
+  limits.mindMapNodeLimit = 6000;
+  await tap(zh['client.discovery.back']);
+  await tap(label('title'));
+  await find(label('synced'));
+  assert.equal(limitReads, reads + 1);
+  await find(label('branchName').replace('{n}', '1'));
+  await capture(name + '-resumed');
 }
 
 async function scrollPanel(name) {
@@ -159,6 +185,7 @@ async function exercise(scale) {
   await adb('shell', 'settings', 'put', 'system', 'font_scale', scale);
   await delay(700);
   assert.equal(Number(await adb('shell', 'settings', 'get', 'system', 'font_scale')), Number(scale));
+  if (process.env.MIND_MAP_LIMITS_ONLY) return verifyLimitRefresh(name);
   await enter();
   await capture(name + '-entry');
   await tap(label('newSheet'));
@@ -192,6 +219,7 @@ async function exercise(scale) {
   await find(topic);
   await find('RemoteAI');
   await capture(name + '-restored');
+  await verifyLimitRefresh(name);
 }
 
 await mkdir(output, { recursive: true });

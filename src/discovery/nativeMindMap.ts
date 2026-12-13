@@ -41,6 +41,7 @@ export function useNativeMap(session: AuthSession | null, peers: LoungeAttachmen
     Storage.setItemSync(key, device);
     return new MapController({ scope, peers, device, root: t('client.mindMap.root'), assets: nativeAssets(scope),
       read: key => Storage.getItemSync(key), write: (key,text) => Storage.setItemSync(key,text),
+      loadLimits: signal => adminRequest<unknown>(session, '/sync/mind-map/limits', { signal }),
       exchange: input => adminRequest<MapReply>(session, '/sync/mind-map', { method:'PUT', body:JSON.stringify(input) }) });
   }, [session, peers]);
   useEffect(() => controller && bindMapAssets(peers, controller.options.assets), [controller, peers]);

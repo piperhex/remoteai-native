@@ -8,9 +8,10 @@ import BlobUtil from 'react-native-blob-util';
 import { fromByteArray, toByteArray } from 'base64-js';
 import { mindMapHTML } from '@remoteai/mind-elixir/document.js';
 import type { MapController } from '../../vendor/shared/mind-map/controller';
-import { loadPickedFile, pickerTypes, type ExportFile } from '../../vendor/shared/mind-map/editorFiles';
+import { checkPickedSize, loadPickedFile, pickerTypes, type ExportFile,
+  type PickKind } from '../../vendor/shared/mind-map/editorFiles';
 import { editorSession } from '../../vendor/shared/mind-map/editorSession';
-import { fileLimit, type MapFile } from '../../vendor/shared/mind-map/model';
+import type { MapFile } from '../../vendor/shared/mind-map/model';
 import { MapVoice } from '../../vendor/shared/mind-map/voice';
 import { startNativeRecording } from '../chat/dictation/recording';
 import { nativeDownloadTarget } from '../chat/fileDownloadTarget';
@@ -44,12 +45,13 @@ async function openAttachment(scope: string, file: MapFile) {
   }
 }
 
-async function pickFile(type: string) {
+async function pickFile(kind: PickKind, controller: MapController) {
+  const type = pickerTypes[kind];
   const result = await Picker.getDocumentAsync({ type, copyToCacheDirectory: true, multiple: false });
   if (result.canceled) return;
   const file = result.assets[0], info = await Files.getInfoAsync(file.uri);
   if (!info.exists || info.isDirectory) throw new Error('client.mindMap.invalid');
-  if (info.size > fileLimit) throw new Error('client.mindMap.limit');
+  checkPickedSize(kind, info.size, controller.fileLimit);
   const bytes = toByteArray(await Files.readAsStringAsync(file.uri, { encoding: Files.EncodingType.Base64 }));
   return { name: file.name, mime: file.mimeType || '', bytes };
 }
@@ -72,7 +74,7 @@ export function MindMapPage({ controller, onBack }: { controller: MapController;
       thumbnail: file => nativeMapThumbnail(nativeMapPath(scope, file.hash)),
       open: file => openAttachment(scope, file),
       pick: async request => {
-        const file = await pickFile(pickerTypes[request.kind]);
+        const file = await pickFile(request.kind, controller);
         if (file && webview.current) await loadPickedFile(controller, request, file, send);
       },
     }, () => ({ dark: prefs.current.dark, size: 14 * prefs.current.fontScale, text: displayText }));

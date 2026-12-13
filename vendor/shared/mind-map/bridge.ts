@@ -31,7 +31,7 @@ async function attachment(controller: MapController, message: Message, actions: 
   const topic = controller.topic(id);
   if (type === 'pasteImage') {
     if (!topic || !('pick' in actions)) return;
-    const { name, mime, bytes } = pastedImage(message.data);
+    const { name, mime, bytes } = pastedImage(message.data, controller.fileLimit);
     await controller.attach(id, { name, mime, size: bytes.length }, bytes);
     return;
   }
@@ -99,7 +99,7 @@ export async function handleEditor(controller: MapController, message: unknown, 
     switch (data.type) {
       case 'ready': actions.ready(); break;
       case 'back': actions.back(); break;
-      case 'sync': await controller.open(); break;
+      case 'sync': await controller.refresh(); break;
       case 'keep': case 'accept': controller.resolve(data.type === 'keep'); break;
       case 'edit': edit(controller, data); break;
       case 'attach': case 'open': case 'preview': case 'pasteImage':

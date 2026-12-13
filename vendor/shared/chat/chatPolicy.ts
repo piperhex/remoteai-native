@@ -1,4 +1,5 @@
 import { DEFAULT_TITLE_SETTINGS, parseTitleSettings, type TitleSettings } from './titleSettings';
+import { MIND_MAP_FIELDS } from './mindMapLimits';
 
 // Defaults are fallback durations, not upper bounds; administrators may choose larger values.
 export const P2P_POLICY_FIELDS = {
@@ -9,6 +10,7 @@ export const P2P_POLICY_FIELDS = {
 
 /** Public numeric contract shared by the admin form, chat clients and desktop host. */
 export const CHAT_POLICY_FIELDS = {
+  ...MIND_MAP_FIELDS,
   loungeFileMaxMb: { min: 1, max: undefined, default: 300 },
   loungeGroupImageMaxMb: { min: 1, max: undefined, default: 1 },
   loungeDirectImageMaxMb: { min: 1, max: undefined, default: 1 },
@@ -57,7 +59,8 @@ export function parseChatPolicy(value: unknown): ChatPolicy {
       || key === 'relayHeartbeatTimeoutSeconds' || key === 'fileDownloadWindowSize'
       || key === 'portMappingConnectionLimit' || key === 'portMappingStreamLimit'
       || key === 'remoteCommandConcurrencyLimit' || key === 'fileBulkEnabled'
-      || key === 'conversationSyncRelayKbps' || key.startsWith('lounge') || key in P2P_POLICY_FIELDS;
+      || key === 'conversationSyncRelayKbps' || key.startsWith('lounge') || key in P2P_POLICY_FIELDS
+      || key in MIND_MAP_FIELDS;
     const number = optional && record[key] === undefined ? field.default : record[key];
     if (typeof number !== 'number' || !Number.isSafeInteger(number) || number < field.min
       || (field.default === -1 && number === 0) || (field.max !== undefined && number > field.max)) {

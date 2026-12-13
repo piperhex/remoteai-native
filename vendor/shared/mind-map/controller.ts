@@ -1,20 +1,21 @@
 import type { LoungeAttachmentManager } from '../lounge/attachmentManager';
-import { cleanTree, fileLimit, fitsMapRequest, mapFiles, topics, type MapAssets, type MapFile, type MapReply,
-  type MapTopic, type MapUpdate } from './model';
+import { cleanTree, fitsMapRequest, mapFiles, MiB, topics, type MapAssets, type MapFile, type MapReply,
+  type MapSync, type MapTopic, type MapUpdate } from './model';
+import { MapLimitCache } from './limits';
 import { digest, receiveMapFile } from './transfer';
 import { decodeBook, encodeBook, type MapBook } from './workbook';
 
 interface Saved {
   revision: number; tree: MapTopic; dirty: boolean; replicas?: MapReply['replicas']; active?: string;
 }
-interface Options {
+interface Options extends Partial<MapSync> {
   scope: string; device: string; root: string; assets: MapAssets; peers: LoungeAttachmentManager;
   read: (key: string) => string | null; write: (key: string, text: string) => void;
-  exchange?: (input: MapUpdate) => Promise<MapReply>;
 }
 export class MapController {
   private saved: Saved;
   private readonly key: string;
+  private readonly policy: MapLimitCache;
   private timer?: ReturnType<typeof setTimeout>;
   private flight?: Promise<void>;
   private queued = false;
@@ -27,6 +28,7 @@ export class MapController {
   private view = { status: 'local', conflict: false, have: [] as string[], replicas: {} as MapReply['replicas'] };
   constructor(readonly options: Options) {
     this.key = 'remoteai.mind-map.v1:' + options.scope;
+    this.policy = new MapLimitCache(this.key + ':limits', options);
     this.saved = { revision: 0, tree: { id: 'root', topic: options.root }, dirty: false };
     try {
       const raw = options.read(this.key);
@@ -48,6 +50,8 @@ export class MapController {
     if (this.saved.dirty && options.exchange) this.view.status = 'pending';
   }
   get tree() { return this.saved.tree; }
+  get limits() { return this.policy.current; }
+  get fileLimit() { return this.limits.mindMapAttachmentMaxMiB * MiB; }
   get editorDocument() {
     const data = this.book ? { book: this.book, active: this.saved.active } : { tree: this.tree };
     return this.attached === this.tree ? { ...data, attachment: true } : data;
@@ -91,11 +95,22 @@ export class MapController {
     this.notify({ status: this.options.exchange ? 'pending' : 'local' });
     clearTimeout(this.timer); this.timer = setTimeout(() => void this.sync(), 350);
   }
+  private checkAttachment(hash: string, size: number) {
+    if (size > this.fileLimit) throw new Error('client.mindMap.limit');
+    const files = mapFiles(this.tree);
+    if (!files.has(hash) && files.size >= this.limits.mindMapAttachmentLimit) {
+      throw new Error('client.mindMap.attachmentLimit');
+    }
+  }
   async attach(id: string, file: Omit<MapFile,'hash'>, bytes: Uint8Array) {
+    if (this.policy.pending) await this.policy.pending;
     if (this.unsaved || !this.topic(id)) throw new Error('client.mindMap.invalid');
-    if (bytes.length > fileLimit) throw new Error('client.mindMap.limit');
+    if (bytes.length > this.fileLimit) throw new Error('client.mindMap.limit');
     const hash = digest(bytes);
+    this.checkAttachment(hash, bytes.length);
+    const previous = this.tree;
     await this.options.assets.write(hash, bytes);
+    if (previous !== this.tree) this.checkAttachment(hash, bytes.length);
     const root = cleanTree(this.tree), node = topics(root).find(node => node.id === id);
     if (!node || this.unsaved) throw new Error('client.mindMap.invalid');
     if (!node.files?.some(entry => entry.hash === hash && entry.name === file.name)) {
@@ -108,8 +123,8 @@ export class MapController {
   report(error: unknown, failedEdit = false) {
     if (failedEdit) this.unsaved = true;
     const key = error instanceof Error ? error.message : '';
-    const status = key === 'client.mindMap.limit' ? 'limit' : key === 'client.mindMap.invalid' ? 'invalid' : 'storage';
-    this.notify({ status });
+    const known = ['limit', 'attachmentLimit', 'invalid', 'importFailed'];
+    this.notify({ status: known.find(name => key === 'client.mindMap.' + name) ?? 'storage' });
   }
   resolve(local: boolean) {
     const latest = this.conflict;
@@ -117,7 +132,7 @@ export class MapController {
     this.persist({ revision: latest.revision, tree: local ? this.tree : cleanTree(latest.document),
       dirty: local, replicas: latest.replicas, active: this.saved.active });
     this.unsaved = false;
-    this.conflict = undefined; this.notify({ conflict: false }); void this.open();
+    this.conflict = undefined; this.notify({ conflict: false }); void this.refresh();
   }
   async inventory() {
     const files = Array.from(mapFiles(this.tree).keys());
@@ -133,12 +148,17 @@ export class MapController {
     return this.flight;
   }
   private async exchange() {
+    if (this.policy.pending) await this.policy.pending;
     if (!this.options.exchange || this.conflict || this.unsaved) return;
     const sent = this.saved;
     const files = mapFiles(sent.tree);
-    const input = { revision: sent.revision, device: this.options.device,
+    const input: MapUpdate = { revision: sent.revision, device: this.options.device,
       ...(sent.dirty && { document: sent.tree }), have: this.view.have.filter(hash => files.has(hash)) };
-    if (!fitsMapRequest(input)) return this.notify({ status: 'tooLarge' });
+    // A reduced limit must never prevent a pull or publish a misleading partial inventory.
+    if (!fitsMapRequest(input, this.limits)) {
+      if (sent.dirty) return this.notify({ status: 'tooLarge' });
+      delete input.have;
+    }
     this.notify({ status: 'syncing' });
     const reply = await this.options.exchange(input);
     const document = reply.document && cleanTree(reply.document);
@@ -161,6 +181,7 @@ export class MapController {
       if (signal.aborted || this.conflict) return;
       if (this.view.have.includes(file.hash)) continue;
       try {
+        if (file.size > this.fileLimit) throw new Error('client.mindMap.limit');
         await receiveMapFile(file, this.options.assets, this.options.peers, signal);
         await this.inventory();
       } catch { if (!signal.aborted && !this.view.have.includes(file.hash)) this.notify({ status: 'missing' }); }
@@ -172,14 +193,24 @@ export class MapController {
       }
     }
   }
-  async open() {
+  open() {
+    this.policy.refresh();
+    return this.refresh();
+  }
+  async refresh() {
     if (this.transfers) return;
     const controller = new AbortController(); this.transfers = controller;
     try {
+      if (this.policy.pending) await this.policy.pending;
+      if (controller.signal.aborted) return;
       await this.inventory(); await this.sync();
       if (!controller.signal.aborted) await this.recover(controller.signal);
     } catch (error) { this.report(error); }
     finally { if (this.transfers === controller) this.transfers = undefined; }
   }
-  close() { this.transfers?.abort(); this.transfers = undefined; }
+  close() {
+    this.policy.cancel();
+    this.transfers?.abort();
+    this.transfers = undefined;
+  }
 }

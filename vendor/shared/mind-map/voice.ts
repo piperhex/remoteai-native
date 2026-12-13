@@ -30,8 +30,12 @@ export class MapVoice {
       const name = 'Audio-' + new Date().toISOString().replace(/[:.]/g, '-') + '.' + extension;
       await this.controller.attach(id, { name, mime, size: bytes.length }, bytes);
       if (!capture.signal.aborted) this.notify('audioSaved');
-    } catch {
-      if (!capture.signal.aborted) this.notify('audioError');
+    } catch (error) {
+      if (capture.signal.aborted) return;
+      this.notify('audioError');
+      if (error instanceof Error && ['client.mindMap.limit', 'client.mindMap.attachmentLimit'].includes(error.message)) {
+        this.controller.report(error);
+      }
     } finally {
       if (this.capture === capture) {
         this.capture = undefined;

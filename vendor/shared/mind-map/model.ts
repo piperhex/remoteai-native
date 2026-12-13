@@ -1,9 +1,10 @@
 import { resources } from '@remoteai/i18n/client';
+import { interpolate } from '@remoteai/i18n';
 import { utf8ToBytes } from '@noble/hashes/utils';
+import { DEFAULT_MAP_LIMITS, MIND_MAP_FIELDS, type MindMapLimits } from '../chat/mindMapLimits';
 
-export const fileLimit = 16 * 1024 * 1024;
-const requestLimit = 512 * 1024;
-const replicaLimit = 256;
+export const MiB = 1024 * 1024;
+export const maxReadableFile = MIND_MAP_FIELDS.mindMapAttachmentMaxMiB.max * MiB;
 const textLimit = 16 * 1024;
 export const hashPattern = /^[a-f0-9]{64}$/;
 export interface MapFile { hash: string; name: string; size: number; mime: string }
@@ -11,6 +12,10 @@ export interface MapTopic {
   id: string; topic: string; expanded?: boolean; direction?: number; files?: MapFile[]; children?: MapTopic[];
 }
 export interface MapUpdate { revision: number; device: string; document?: MapTopic; have?: string[] }
+export interface MapSync {
+  exchange(input: MapUpdate): Promise<MapReply>;
+  loadLimits(signal: AbortSignal): Promise<unknown>;
+}
 export interface MapReply {
   revision: number; document: MapTopic | null; conflict: boolean; replicas: Record<string, string[]>;
 }
@@ -24,7 +29,7 @@ function fileRecord(file: MapFile): MapFile {
   if (!file || typeof file.hash !== 'string' || !hashPattern.test(file.hash) ||
     typeof file.name !== 'string' || !file.name ||
     /[/\\\x00-\x1f]/.test(file.name) || file.name.length > 255 || !Number.isSafeInteger(file.size) ||
-    file.size < 0 || file.size > fileLimit || typeof file.mime !== 'string' ||
+    file.size < 0 || file.size > maxReadableFile || typeof file.mime !== 'string' ||
     file.mime.length > 128 || /[\x00-\x1f]/.test(file.mime)) throw invalid();
   return { hash: file.hash, name: file.name, size: file.size, mime: file.mime };
 }
@@ -33,7 +38,8 @@ export function cleanTree(input: MapTopic): MapTopic {
   const ids = new Set<string>();
   function visit(node: MapTopic, depth: number): MapTopic {
     if (!node || typeof node.id !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(node.id) ||
-      ids.has(node.id) || ids.size >= 4000 || depth > 64 || typeof node.topic !== 'string' ||
+      ids.has(node.id) || ids.size >= MIND_MAP_FIELDS.mindMapNodeLimit.max || depth > 64 ||
+      typeof node.topic !== 'string' ||
       node.topic.length > textLimit || (node.children && !Array.isArray(node.children)) ||
       (node.files && !Array.isArray(node.files))) throw invalid();
     ids.add(node.id);
@@ -49,18 +55,23 @@ export function mapFiles(root: MapTopic) {
   return new Map(topics(root).flatMap(topic => (topic.files || []).map(file => [file.hash, file] as const)));
 }
 /** Keep valid local work available when the whole document exceeds the sync service's UTF-8 limits. */
-export function fitsMapRequest(request: MapUpdate) {
-  if ((request.have?.length ?? 0) > replicaLimit) return false;
+export function fitsMapRequest(request: MapUpdate, limits: MindMapLimits = DEFAULT_MAP_LIMITS) {
+  if ((request.have?.length ?? 0) > limits.mindMapAttachmentLimit) return false;
+  if (utf8ToBytes(JSON.stringify(request)).length > limits.mindMapRequestMaxKiB * 1024) return false;
   if (!request.document) return true;
-  if (utf8ToBytes(JSON.stringify(request)).length > requestLimit) return false;
-  const files = mapFiles(request.document);
-  if (files.size > replicaLimit) return false;
-  return topics(request.document).every(node => utf8ToBytes(node.topic).length <= textLimit &&
-    node.files?.every(file => utf8ToBytes(file.mime).length <= 128) !== false);
+  const nodes = topics(request.document);
+  if (nodes.length > limits.mindMapNodeLimit || mapFiles(request.document).size > limits.mindMapAttachmentLimit) {
+    return false;
+  }
+  const maxSize = limits.mindMapAttachmentMaxMiB * MiB;
+  return nodes.every(node => utf8ToBytes(node.topic).length <= textLimit &&
+    node.files?.every(file => file.size <= maxSize && utf8ToBytes(file.mime).length <= 128) !== false);
 }
 const prefix = 'client.mindMap.';
 export const labelKeys = Object.keys(resources.zh).filter(key => key.startsWith(prefix));
-export function editorLabels(t: (value: string) => string) {
+export function editorLabels(t: (value: string) => string, limits = DEFAULT_MAP_LIMITS) {
   return { ...Object.fromEntries(labelKeys.map(key => [key.slice(prefix.length), t(key)])),
+    limit: interpolate(t('client.mindMap.limit'), { size: limits.mindMapAttachmentMaxMiB }),
+    attachmentLimit: interpolate(t('client.mindMap.attachmentLimit'), { count: limits.mindMapAttachmentLimit }),
     back: t('client.discovery.back') };
 }

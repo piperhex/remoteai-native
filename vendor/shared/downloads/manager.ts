@@ -3,6 +3,7 @@ import { DownloadPolicyError } from '../remote-chat/policy';
 import { DownloadCancelled } from '../remote-chat/fileDownload';
 import { BulkError } from '../remote-chat/bulkLimits';
 import { normalizeFileError } from '../remote-chat/fileErrors';
+import { syncErrorMessage } from '../conversation/sync/errors';
 import { canRetryDownload, DownloadRetry } from '../remote-chat/downloadRetry';
 import { saveDownload } from './saveDownload';
 import { openBrowserDownload, type DownloadOpener } from './openDownload';
@@ -358,9 +359,7 @@ export class WebDownloadManager {
       message: retrying ? '下载暂时中断，正在重试…' : signal.aborted ? ''
         : error instanceof DownloadPolicyError || error instanceof BulkError ? error.message
         : '下载未完成，请检查连接和存储空间后重试。' };
-    if (task.sync && !signal.aborted) task.message = error instanceof Error
-      && error.message === 'CONVERSATION_SYNC_CHANGED' ? 'client.conversationSync.changed'
-      : 'client.conversationSync.failed';
+    if (task.sync && !signal.aborted) task.message = syncErrorMessage(error);
     if (task.website && !paused && !retrying) task.message = 'client.downloads.browser.failed';
     if (task.mailAttachment && !paused && !retrying) task.message =
       error instanceof Error && error.message === 'client.mail.attachmentTooLarge'

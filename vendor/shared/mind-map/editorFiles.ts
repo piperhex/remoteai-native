@@ -1,6 +1,7 @@
 import { fromByteArray, toByteArray } from 'base64-js';
 import type { MapController } from './controller';
-import { fileLimit } from './model';
+import { MiB } from './model';
+import { DEFAULT_MAP_LIMITS } from '../chat/mindMapLimits';
 
 export type PickKind = 'file' | 'image' | 'audio' | 'xmind';
 export interface ExportFile { name: string; mime: string; bytes: Uint8Array }
@@ -9,10 +10,20 @@ export type SendEditor = (message: Record<string, unknown>) => void;
 
 export const pickerTypes = { file: '*/*', image: 'image/*', audio: 'audio/*', xmind: '*/*' };
 
+// Archive imports and generated exports are independent of peer attachment limits.
+const exchangeFileLimit = 16 * MiB;
+export function checkPickedSize(kind: PickKind, size: number, limit: number) {
+  if (kind === 'xmind') {
+    if (size > exchangeFileLimit) throw new Error('client.mindMap.importFailed');
+    return;
+  }
+  if (size > limit) throw new Error('client.mindMap.limit');
+}
+
 export async function loadPickedFile(
   controller: MapController, request: PickRequest, file: ExportFile, send: SendEditor,
 ) {
-  if (file.bytes.length > fileLimit) throw new Error('client.mindMap.limit');
+  checkPickedSize(request.kind, file.bytes.length, controller.fileLimit);
   if (request.kind === 'xmind') {
     send({ type: 'xmind', data: fromByteArray(file.bytes) });
     return;
@@ -23,8 +34,9 @@ export async function loadPickedFile(
 
 const formats = { xmind: 'application/vnd.xmind.workbook', md: 'text/markdown', png: 'image/png' };
 
-function fileBytes(data: unknown) {
-  if (typeof data !== 'string' || data.length > Math.ceil(fileLimit / 3) * 4 ||
+function fileBytes(data: unknown, fileLimit = exchangeFileLimit) {
+  if (typeof data === 'string' && data.length > Math.ceil(fileLimit / 3) * 4) throw new Error('client.mindMap.limit');
+  if (typeof data !== 'string' ||
     !data.length || data.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new Error('client.mindMap.invalid');
   const bytes = toByteArray(data);
   if (bytes.length > fileLimit) throw new Error('client.mindMap.limit');
@@ -41,8 +53,8 @@ function imageType(bytes: Uint8Array) {
 }
 
 // Use the file signature instead of trusting a filename or MIME from a paste or drop event.
-export function pastedImage(data: unknown): ExportFile {
-  const bytes = fileBytes(data);
+export function pastedImage(data: unknown, limit = DEFAULT_MAP_LIMITS.mindMapAttachmentMaxMiB * MiB): ExportFile {
+  const bytes = fileBytes(data, limit);
   const type = imageType(bytes);
   return { name: 'Image-' + Date.now() + '.' + type, mime: 'image/' + type, bytes };
 }
