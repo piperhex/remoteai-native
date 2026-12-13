@@ -6,7 +6,7 @@ import { RelayQuota } from '../remote-chat/relayUsage';
 import { setChatPolicy } from '../remote-chat/policy';
 import { AttachmentExchange } from './attachmentExchange';
 import { InvalidImageGrant } from './imageGrantRenewal';
-import type { AttachmentSource, LoungeAttachment } from './attachments';
+import { isMapAttachment, type AttachmentSource, type LoungeAttachment } from './attachments';
 import type { LoungeSyncTransport } from './syncConnection';
 import { ReconnectBackoff } from '../realtime/reconnectBackoff';
 
@@ -132,7 +132,7 @@ export class AttachmentConnection {
       if (signal?.aborted) throw new Error('client.lounge.fileUnavailable');
       await new Promise(resolve => setTimeout(resolve, 100));
     }
-    const ownMap = /^mind-map-[0-9a-f]{64}$/.test(file.id);
+    const ownMap = isMapAttachment(file.id);
     if (!this.ready || (!ownMap && !file.grant) || signal?.aborted) throw new Error('client.lounge.fileUnavailable');
     return new Promise((resolve, reject) => {
       if (this.pending.has(file.id)) { reject(new Error('client.lounge.fileUnavailable')); return; }

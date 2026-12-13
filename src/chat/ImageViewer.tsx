@@ -23,14 +23,15 @@ interface Props {
   save?: (url: string) => Promise<void>;
   embedded?: boolean;
   active?: boolean;
+  autoLoadOriginal?: boolean;
   navigation?: Navigation;
 }
 
 export function ImageViewer({ thumbnail, description, load, close, save, embedded = false,
-  active = true, navigation }: Props) {
+  active = true, autoLoadOriginal = false, navigation }: Props) {
   const styles = useStyles();
   useLanguage();
-  const image = useImageViewer(load);
+  const image = useImageViewer(load, autoLoadOriginal);
   const orientation = useImageOrientation(active);
   // A browser resource shares image transforms, but its taps must not dismiss the browser.
   const dismiss = embedded ? undefined : close;

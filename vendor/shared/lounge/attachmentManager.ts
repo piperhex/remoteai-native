@@ -1,6 +1,7 @@
 import { AttachmentConnection } from './attachmentConnection';
 import { authorize } from './authorize';
-import { ATTACHMENT_CHUNK_BYTES, MAX_ATTACHMENTS, checkAttachmentSize, parseAttachments, type AttachmentSource,
+import { ATTACHMENT_CHUNK_BYTES, MAX_ATTACHMENTS, checkAttachmentSize, isMapAttachment, parseAttachments,
+  type AttachmentSource,
   type AttachmentSink, type LoungeAttachment } from './attachments';
 import type { LoungeDraft, LoungeMessage, LoungeSession } from './types';
 import { imageAttachmentSource } from './imageAttachmentSource';
@@ -32,6 +33,20 @@ export class LoungeAttachmentManager {
   }
   /** The app binds its persistent download manager for the lifetime of the signed-in lounge. */
   enqueue?: (file: LoungeAttachment) => Promise<string>;
+  async mapThumbnail(file: LoungeAttachment, signal: AbortSignal) {
+    const connection = this.connection;
+    if (!connection || !isMapAttachment(file.id) || signal.aborted) throw new Error('client.lounge.fileUnavailable');
+    const peer = await connection.open(file, signal);
+    const close = () => peer.exchange.close();
+    signal.addEventListener('abort', close, { once: true });
+    try {
+      if (signal.aborted) throw new Error('client.lounge.fileUnavailable');
+      return await peer.exchange.mapThumbnail();
+    } finally {
+      signal.removeEventListener('abort', close);
+      connection.release(peer);
+    }
+  }
   async openReader(file: LoungeAttachment, signal?: AbortSignal) {
     const source = await this.source(file.id);
     if (signal?.aborted) throw new Error('client.lounge.fileUnavailable');

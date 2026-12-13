@@ -11,7 +11,8 @@ export function editorSession(controller: MapController, actions: Omit<EditorAct
   let editing = false;
   function render() {
     const { dark, size, text } = appearance();
-    const state = { ...controller.state, nodeLimit: controller.limits.mindMapNodeLimit, fileLimit: controller.fileLimit };
+    const state = { ...controller.state, imagePreview: !!actions.viewImage,
+      nodeLimit: controller.limits.mindMapNodeLimit, fileLimit: controller.fileLimit };
     actions.send({ type: 'render', dark, size, cloud: !!controller.options.exchange,
       labels: editorLabels(text, controller.limits), state,
       ...(!editing && last !== controller.tree && controller.editorDocument) });

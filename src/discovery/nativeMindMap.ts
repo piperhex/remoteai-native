@@ -12,6 +12,7 @@ import type { LoungeAttachmentManager } from '../../vendor/shared/lounge/attachm
 import { adminRequest } from '../api/client';
 import { t } from '../i18n';
 import type { AuthSession } from '../types';
+import { nativeMapThumbnail } from './nativeMapThumbnail';
 
 export function nativeMapPath(scope: string, hash: string) {
   if (!hashPattern.test(hash)) throw new Error('client.mindMap.invalid');
@@ -19,9 +20,16 @@ export function nativeMapPath(scope: string, hash: string) {
 }
 function nativeAssets(scope: string): MapAssets {
   const path = (hash: string) => nativeMapPath(scope, hash);
+  const thumbnail = (hash: string) => path(hash) + '.thumbnail';
   const encoding = Files.EncodingType.Base64;
   const has = async (hash: string) => (await Files.getInfoAsync(path(hash))).exists;
   return { has,
+    thumbnails: {
+      create: hash => nativeMapThumbnail(path(hash)),
+      read: async hash => (await Files.getInfoAsync(thumbnail(hash))).exists
+        ? Files.readAsStringAsync(thumbnail(hash)) : undefined,
+      write: (hash, url) => Files.writeAsStringAsync(thumbnail(hash), url),
+    },
     read: async hash => await has(hash) ? toByteArray(await Files.readAsStringAsync(path(hash), { encoding })) : undefined,
     write: async (hash, bytes) => {
       if (await has(hash)) return;

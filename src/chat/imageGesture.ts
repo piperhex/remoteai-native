@@ -1,7 +1,5 @@
-import { moveImage, type ImageTransform, type Point } from '../../vendor/shared/chat/imageTransform';
-
-const TAP_DISTANCE = 8;
-const TAP_DURATION_MS = 250;
+import { IMAGE_TAP_DISTANCE, IMAGE_TAP_DURATION_MS, moveImage,
+  type ImageTransform, type Point } from '../../vendor/shared/chat/imageTransform';
 
 export interface ImageGestureTouch extends Point { identifier: string }
 export interface ImageGestureState {
@@ -17,7 +15,7 @@ function isTapPosition(origin: ImageGestureTouch | undefined, touches: ImageGest
   'worklet';
   const touch = touches[0];
   return !!origin && touches.length === 1 && touch.identifier === origin.identifier
-    && Math.hypot(touch.x - origin.x, touch.y - origin.y) <= TAP_DISTANCE;
+    && Math.hypot(touch.x - origin.x, touch.y - origin.y) <= IMAGE_TAP_DISTANCE;
 }
 
 export function beginImageGesture(
@@ -42,6 +40,6 @@ export function isImageGestureTap(
   state: ImageGestureState | null, released: ImageGestureTouch[], ended: number, closeBlockedUntil = 0,
 ): boolean {
   'worklet';
-  return !!state && !state.moved && state.started >= closeBlockedUntil && ended - state.started <= TAP_DURATION_MS
+  return !!state && !state.moved && state.started >= closeBlockedUntil && ended - state.started <= IMAGE_TAP_DURATION_MS
     && isTapPosition(state.origin, released);
 }

@@ -10,7 +10,9 @@ import zh from '@remoteai/i18n/catalogs/client/zh';
 import { hierarchy, prepareHierarchy } from '../vendor/apps/desktop/e2e/android-hierarchy.mjs';
 
 // Install the APK built with scripts/mind-map-fixture.init.gradle. No production account or service is used.
-const app = 'com.codexswitch.mobile.mindmaptest';
+const imagePort = Number(process.env.MIND_MAP_IMAGE_PORT || 0);
+assert.ok(Number.isInteger(imagePort) && imagePort >= 0 && imagePort <= 65535);
+const app = imagePort ? 'com.codexswitch.mobile.mindmapimagetest' : 'com.codexswitch.mobile.mindmaptest';
 const serial = process.env.ANDROID_SERIAL;
 assert.ok(serial, 'Choose a physical test device with ANDROID_SERIAL');
 const port = 18427;
@@ -103,8 +105,77 @@ async function enter() {
   await tap(zh['client.discovery.title']);
   await tap(label('title'));
   await find(label('newSheet'));
+  if (imagePort) return;
   for (let attempt = 0; attempt < 20 && before === limitReads; attempt++) await delay(100);
   assert.equal(limitReads, before + 1);
+}
+
+async function imageState() {
+  const response = await fetch('http://127.0.0.1:' + imagePort + '/fixture/image?theme=' + theme);
+  assert.ok(response.ok);
+  return response.json();
+}
+
+async function panFromRoot(name) {
+  const [l, t, r, b] = (await find(label('root'))).bounds;
+  const x = (l + r) >> 1, y = (t + b) >> 1;
+  await capture(name + '-before');
+  await foreground();
+  await adb('shell', 'input', 'swipe', ...[x, y, x + 85, y + 190].map(String), '450');
+  await delay(350);
+  await capture(name + '-after');
+  await tap('fit');
+}
+
+async function previewGestures(name) {
+  const [l, t, r, b] = (await find('discovery.png')).bounds;
+  await foreground();
+  const result = await adb('shell', 'uiautomator', 'runtest', '/system/framework/android.test.base.jar',
+    '/data/local/tmp/chat-hierarchy.jar', '-c', 'dev.codexswitch.testing.ImageGestureTest',
+    '-e', 'label', 'discovery.png', '-e', 'direction', 'out', '-e', 'capture', 'host');
+  assert.ok(result.includes('OK (1 test)'), result);
+  await find(zh['client.mobile.saveImageToPhotos']);
+  await capture(name + '-preview-out');
+  // A swipe starting at a screen edge is the Android back gesture.
+  const x = (l + r) >> 1, y = (t + b) >> 1, delta = (r - l) >> 3;
+  await foreground();
+  await adb('shell', 'input', 'swipe', ...[x + delta, y, x - delta, y].map(String), '450');
+  await find(zh['client.mobile.saveImageToPhotos']);
+  await capture(name + '-preview-pan');
+  await foreground();
+  if (theme === 'light') await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
+  else await adb('shell', 'input', 'tap', String(x), String(y));
+  await find(label('root'));
+}
+
+async function imagePreview(name) {
+  await imageState();
+  await enter();
+  await find('discovery.png');
+  await find(label('synced'));
+  await panFromRoot(name);
+  await tap('discovery.png');
+  await capture(name + '-selected');
+  const before = await imageState();
+  assert.equal(before.original, theme === 'dark');
+  assert.equal(before.requests, theme === 'dark' ? 2 : 1);
+  const [l, t, r, b] = (await find('discovery.png')).bounds;
+  const point = [String((l + r) >> 1), String((t + b) >> 1)];
+  await foreground();
+  await adb('shell', 'input', 'tap', ...point);
+  await adb('shell', 'input', 'tap', ...point);
+  await find(zh['client.mobile.saveImageToPhotos']);
+  for (let step = 0; step < 100 && !(await imageState()).original; step++) await delay(200);
+  assert.deepEqual(await imageState(), { original: true, requests: 2 });
+  await delay(800);
+  const entries = await screen();
+  assert.ok(!entries.some(entry => entry.text === zh['client.shared.couldNotLoadFullImage']));
+  await capture(name + '-preview');
+  await previewGestures(name);
+  await tap('discovery.png', true);
+  await find(zh['client.shared.viewImage']);
+  await find(zh['client.lounge.removeImage']);
+  await capture(name + '-image-menu');
 }
 
 async function verifyLimitRefresh(name) {
@@ -185,6 +256,7 @@ async function exercise(scale) {
   await adb('shell', 'settings', 'put', 'system', 'font_scale', scale);
   await delay(700);
   assert.equal(Number(await adb('shell', 'settings', 'get', 'system', 'font_scale')), Number(scale));
+  if (imagePort) return imagePreview(name);
   if (process.env.MIND_MAP_LIMITS_ONLY) return verifyLimitRefresh(name);
   await enter();
   await capture(name + '-entry');
@@ -228,9 +300,9 @@ assert.equal(await adb('shell', 'getprop', 'ro.kernel.qemu') === '1', false);
 assert.ok(!(await adb('reverse', '--list')).includes('tcp:' + port), 'Fixture port is already in use');
 await prepareHierarchy({ adb, output });
 const originalScale = await adb('shell', 'settings', 'get', 'system', 'font_scale');
-await new Promise(resolve => server.listen(port, '127.0.0.1', resolve));
+if (!imagePort) await new Promise(resolve => server.listen(port, '127.0.0.1', resolve));
 try {
-  await adb('reverse', 'tcp:' + port, 'tcp:' + port);
+  await adb('reverse', 'tcp:' + port, 'tcp:' + (imagePort || port));
   await adb('shell', 'pm', 'grant', app, 'android.permission.POST_NOTIFICATIONS');
   await exercise('1.0');
   theme = 'dark';
@@ -244,6 +316,6 @@ try {
     ? ['delete', 'system', 'font_scale'] : ['put', 'system', 'font_scale', originalScale];
   await adb('shell', 'settings', ...reset);
   await adb('reverse', '--remove', 'tcp:' + port);
-  server.close();
+  if (!imagePort) server.close();
   assert.equal(await adb('shell', 'settings', 'get', 'system', 'font_scale'), originalScale);
 }

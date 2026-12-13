@@ -2,6 +2,7 @@ import { fromByteArray, toByteArray } from 'base64-js';
 import type { MapController } from './controller';
 import { MiB } from './model';
 import { DEFAULT_MAP_LIMITS } from '../chat/mindMapLimits';
+import { imageMime } from '../remote-chat/imageDataUrl';
 
 export type PickKind = 'file' | 'image' | 'audio' | 'xmind';
 export interface ExportFile { name: string; mime: string; bytes: Uint8Array }
@@ -43,20 +44,17 @@ function fileBytes(data: unknown, fileLimit = exchangeFileLimit) {
   return bytes;
 }
 
-function imageType(bytes: Uint8Array) {
-  const header = String.fromCharCode(...bytes.subarray(0, 12));
-  if (header.startsWith('\x89PNG\r\n\x1a\n')) return 'png';
-  if (header.startsWith('\xff\xd8\xff')) return 'jpeg';
-  if (/^GIF8[79]a/.test(header)) return 'gif';
-  if (/^RIFF[\s\S]{4}WEBP/.test(header)) return 'webp';
-  throw new Error('client.mindMap.invalid');
+export function mapImageMime(bytes: Uint8Array) {
+  const mime = imageMime(String.fromCharCode(...bytes.subarray(0, 12)));
+  if (!mime) throw new Error('client.mindMap.invalid');
+  return mime;
 }
 
 // Use the file signature instead of trusting a filename or MIME from a paste or drop event.
 export function pastedImage(data: unknown, limit = DEFAULT_MAP_LIMITS.mindMapAttachmentMaxMiB * MiB): ExportFile {
   const bytes = fileBytes(data, limit);
-  const type = imageType(bytes);
-  return { name: 'Image-' + Date.now() + '.' + type, mime: 'image/' + type, bytes };
+  const mime = mapImageMime(bytes);
+  return { name: 'Image-' + Date.now() + '.' + mime.slice('image/'.length), mime, bytes };
 }
 
 // A sandbox message cannot choose an arbitrary filename, extension, MIME type or destination.

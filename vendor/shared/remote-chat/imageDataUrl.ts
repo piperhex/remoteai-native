@@ -15,7 +15,7 @@ export function normalizeImageDataUrl(url: string): string {
   return `data:${mime};base64,${url.slice(separator + 1)}`;
 }
 
-function imageMime(signature: string): string | undefined {
+export function imageMime(signature: string): string | undefined {
   if (signature.startsWith('\x89PNG\r\n\x1a\n')) return 'image/png';
   if (signature.startsWith('\xff\xd8\xff')) return 'image/jpeg';
   if (signature.startsWith('GIF87a') || signature.startsWith('GIF89a')) return 'image/gif';

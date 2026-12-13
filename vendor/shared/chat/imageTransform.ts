@@ -1,6 +1,11 @@
 export interface Point { x: number; y: number }
 export interface ImageTransform { scale: number; rotation: number; x: number; y: number }
 export const INITIAL_TRANSFORM: ImageTransform = { scale: 1, rotation: 0, x: 0, y: 0 };
+// A brief pause after pinching prevents a lifting finger from closing the full-screen picture.
+export const IMAGE_TAP_DISTANCE = 8;
+export const IMAGE_TAP_DURATION_MS = 250;
+export const PINCH_CLOSE_COOLDOWN_MS = 1000;
+
 export const clampZoom = (scale: number) => {
   'worklet';
   return Math.max(0.5, Math.min(8, scale));

@@ -11,14 +11,17 @@ import type { MapController } from '../../vendor/shared/mind-map/controller';
 import { checkPickedSize, loadPickedFile, pickerTypes, type ExportFile,
   type PickKind } from '../../vendor/shared/mind-map/editorFiles';
 import { editorSession } from '../../vendor/shared/mind-map/editorSession';
+import { useMapImageViewer } from '../../vendor/shared/mind-map/useMapImageViewer';
+import { previewMime } from '../../vendor/shared/mind-map/thumbnail';
 import type { MapFile } from '../../vendor/shared/mind-map/model';
 import { MapVoice } from '../../vendor/shared/mind-map/voice';
 import { startNativeRecording } from '../chat/dictation/recording';
 import { nativeDownloadTarget } from '../chat/fileDownloadTarget';
+import { ImageViewer } from '../chat/ImageViewer';
+import { saveImage } from '../chat/saveImage';
 import { displayText, useLanguage } from '../i18n';
 import { useThemeMode } from '../theme/store';
 import { nativeMapPath } from './nativeMindMap';
-import { nativeMapThumbnail } from './nativeMapThumbnail';
 
 const source = { html: mindMapHTML };
 const chunkSize = 192 * 1024;
@@ -57,6 +60,7 @@ async function pickFile(kind: PickKind, controller: MapController) {
 }
 
 export function MindMapPage({ controller, onBack }: { controller: MapController; onBack(): void }) {
+  const { current, open } = useMapImageViewer(controller);
   const webview = useRef<WebView>(null);
   const { fontScale } = useWindowDimensions();
   const dark = useThemeMode() === 'dark', language = useLanguage();
@@ -71,22 +75,29 @@ export function MindMapPage({ controller, onBack }: { controller: MapController;
     return editorSession(controller, {
       send, voice, download, back: () => prefs.current.onBack(),
       link: url => Linking.openURL(url), copy: text => Clipboard.setStringAsync(text),
-      thumbnail: file => nativeMapThumbnail(nativeMapPath(scope, file.hash)),
+      thumbnail: file => controller.images.thumbnail(file), viewImage: open,
       open: file => openAttachment(scope, file),
       pick: async request => {
         const file = await pickFile(request.kind, controller);
         if (file && webview.current) await loadPickedFile(controller, request, file, send);
       },
     }, () => ({ dark: prefs.current.dark, size: 14 * prefs.current.fontScale, text: displayText }));
-  }, [controller]);
+  }, [controller, open]);
   useEffect(() => editor.open(), [editor]);
   useEffect(() => editor.render(), [editor, dark, language, fontScale]);
-  return <WebView ref={webview} source={source} originWhitelist={['*']} textZoom={100}
-    onShouldStartLoadWithRequest={request => request.url === 'about:blank'}
-    allowFileAccess={false} allowUniversalAccessFromFileURLs={false} setSupportMultipleWindows={false}
-    onMessage={event => {
-      let message: unknown;
-      try { message = JSON.parse(event.nativeEvent.data); } catch { return; }
-      editor.receive(message);
-    }} />;
+  return <>
+    <WebView ref={webview} source={source} originWhitelist={['*']} textZoom={100}
+      onShouldStartLoadWithRequest={request => request.url === 'about:blank'}
+      allowFileAccess={false} allowUniversalAccessFromFileURLs={false} setSupportMultipleWindows={false}
+      onMessage={event => {
+        let message: unknown;
+        try { message = JSON.parse(event.nativeEvent.data); } catch { return; }
+        editor.receive(message);
+      }} />
+    {current && <ImageViewer key={current.file.hash} {...current.props} autoLoadOriginal
+      save={uri => saveImage(uri, previewMime(current.file))} load={async options => {
+        await controller.images.original(current.file, options);
+        return nativeMapPath(controller.options.scope, current.file.hash);
+      }} />}
+  </>;
 }

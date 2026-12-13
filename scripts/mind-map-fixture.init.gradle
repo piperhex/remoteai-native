@@ -2,9 +2,18 @@
 gradle.afterProject { project ->
     if (project.path == ':app') {
         project.layout.buildDirectory.set(new File(project.projectDir, 'build-mind-map'))
-        project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.mindmaptest'
+        def imageTest = project.hasProperty('mindMapImageTest')
+        project.android.defaultConfig.applicationId = imageTest ?
+            'com.codexswitch.mobile.mindmapimagetest' : 'com.codexswitch.mobile.mindmaptest'
         def react = project.extensions.getByName('react')
         react.entryFile = new File(project.rootDir, '../e2e/DiscoveryBackFixture.tsx')
         react.debuggableVariants = []
+        // Metro bundles this document from node_modules, outside Gradle's default JS inputs.
+        project.tasks.matching { it.name == 'createBundleReleaseJsAndAssets' }.configureEach {
+            def sourceRoot = project.rootDir.parentFile
+            inputs.file(new File(sourceRoot, 'node_modules/@remoteai/mind-elixir/document.js'))
+            inputs.file(new File(sourceRoot, 'package-lock.json'))
+            inputs.file(new File(sourceRoot, 'vendor/source-lock.json'))
+        }
     }
 }

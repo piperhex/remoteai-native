@@ -1,9 +1,24 @@
+import { toByteArray } from 'base64-js';
+import { imageMime } from '../remote-chat/imageDataUrl';
 import { ChatRpc } from '../remote-chat/rpc';
 import type { RpcMessage, RpcRequest } from '../remote-chat/protocol';
 import { base64Bytes } from '../remote-chat/policy';
-import { ATTACHMENT_CHUNK_BYTES, type AttachmentSource, type AttachmentSink, type LoungeAttachment } from './attachments';
+import { ATTACHMENT_CHUNK_BYTES, isMapAttachment, type AttachmentSource, type AttachmentSink,
+  type LoungeAttachment } from './attachments';
 
 const PROTOCOL = 'lounge-attachment-v1';
+const MAP_THUMBNAIL = 'mind-map-thumbnail-v1';
+const MAX_THUMBNAIL_URL = Math.ceil(ATTACHMENT_CHUNK_BYTES / 3) * 4 + 'data:image/webp;base64,'.length;
+const SIGNATURE_LENGTH = 16; // 12 bytes cover the PNG, JPEG and WebP signatures.
+
+// A preview must fit one acknowledgement. A peer cannot supply an external URL or an active document.
+export function validMapThumbnail(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > MAX_THUMBNAIL_URL) return false;
+  const match = /^data:(image\/(?:png|jpeg|webp));base64,([a-zA-Z0-9+/]+={0,2})$/.exec(value);
+  if (!match || match[2].length % 4 || base64Bytes(value) > ATTACHMENT_CHUNK_BYTES) return false;
+  const header = toByteArray(match[2].slice(0, SIGNATURE_LENGTH));
+  return imageMime(String.fromCharCode(...header)) === match[1];
+}
 
 /** Bounded, acknowledged chunks keep large files out of message frames and whole-file base64 buffers. */
 export class AttachmentExchange {
@@ -47,6 +62,12 @@ export class AttachmentExchange {
       const file = await this.reader;
       if (this.closed) return;
       if (!file) this.reader = undefined;
+      if (message.method === 'request' && body?.protocol === MAP_THUMBNAIL && isMapAttachment(this.options.fileId)) {
+        const data = await file?.mapThumbnail?.();
+        if (!validMapThumbnail(data)) throw new Error('client.lounge.fileUnavailable');
+        if (!this.closed) await this.options.send({ kind: 'response', id: message.id, data });
+        return;
+      }
       if (message.method !== 'request' || !file || body?.protocol !== PROTOCOL || !Number.isSafeInteger(body.offset)
         || !Number.isSafeInteger(body.length) || body.offset! < 0 || body.length! < 1
         || body.length! > ATTACHMENT_CHUNK_BYTES || body.offset! + body.length! > file.size) {
@@ -58,6 +79,12 @@ export class AttachmentExchange {
       if (!this.closed) await this.options.send({ kind: 'response', id: message.id,
         error: 'client.lounge.fileUnavailable' }).catch(() => this.close());
     }
+  }
+  async mapThumbnail(): Promise<string> {
+    if (this.closed || !isMapAttachment(this.options.fileId)) throw new Error('client.lounge.fileUnavailable');
+    const data = await this.rpc.request<unknown>('request', { protocol: MAP_THUMBNAIL });
+    if (!validMapThumbnail(data)) throw new Error('client.lounge.fileUnavailable');
+    return data;
   }
   async download(file: LoungeAttachment, sink: AttachmentSink, options: {
     signal?: AbortSignal; progress?: (fraction: number) => void;

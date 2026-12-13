@@ -10,7 +10,8 @@ export interface EditorActions {
   pick(request: PickRequest): void | Promise<void>;
   open(file: MapFile): Promise<void>;
   download(file: ExportFile): Promise<void>;
-  thumbnail(file: MapFile, mime: string): Promise<string | null>;
+  thumbnail(file: MapFile, mime: string): Promise<string | Blob | null>;
+  viewImage?(id: string, file: MapFile): void;
   send: SendEditor;
   link(url: string): Promise<unknown>;
   copy(text: string): Promise<unknown>;
@@ -42,13 +43,15 @@ async function attachment(controller: MapController, message: Message, actions: 
     return;
   }
   const file = topic?.files?.find(item => item.hash === hash && item.name === name);
-  if (type === 'open') {
+  if (type === 'viewImage') {
+    if (file && previewMime(file) && 'viewImage' in actions) actions.viewImage?.(id, file);
+  } else if (type === 'open') {
     if (file) await actions.open(file);
   } else if (typeof hash === 'string') {
     const mime = file && previewMime(file);
     const url = file && mime ? await actions.thumbnail(file, mime).catch(() => null) : null;
     const result = { type: 'preview' as const, hash, url };
-    if ('preview' in actions) actions.preview(result);
+    if ('preview' in actions) actions.preview({ ...result, url: typeof url === 'string' ? url : null });
     else actions.send(result);
   }
 }
@@ -102,7 +105,7 @@ export async function handleEditor(controller: MapController, message: unknown, 
       case 'sync': await controller.refresh(); break;
       case 'keep': case 'accept': controller.resolve(data.type === 'keep'); break;
       case 'edit': edit(controller, data); break;
-      case 'attach': case 'open': case 'preview': case 'pasteImage':
+      case 'attach': case 'open': case 'preview': case 'pasteImage': case 'viewImage':
         await attachment(controller, data, actions); break;
       default: if ('send' in actions) await workbookAction(controller, data, actions);
     }

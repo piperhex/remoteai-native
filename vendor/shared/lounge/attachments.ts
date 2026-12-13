@@ -1,6 +1,7 @@
 import { getChatPolicy, MIB } from '../remote-chat/policy';
 
 export const ATTACHMENT_CHUNK_BYTES = 192 * 1024;
+export const isMapAttachment = (id: string) => /^mind-map-[0-9a-f]{64}$/.test(id);
 export const MAX_ATTACHMENTS = 3;
 export interface LoungeAttachment {
   id: string; device: string; name: string; size: number; mime: string; kind: 'file' | 'image'; grant?: string;
@@ -8,6 +9,7 @@ export interface LoungeAttachment {
 export interface AttachmentSource {
   name: string; size: number; mime: string;
   read: (offset: number, length: number) => Promise<string>;
+  mapThumbnail?: () => Promise<string | null>;
 }
 export interface AttachmentSink {
   write: (base64: string) => Promise<void>;

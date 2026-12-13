@@ -2,6 +2,8 @@ import type { LoungeAttachmentManager } from '../lounge/attachmentManager';
 import { cleanTree, fitsMapRequest, mapFiles, MiB, topics, type MapAssets, type MapFile, type MapReply,
   type MapSync, type MapTopic, type MapUpdate } from './model';
 import { MapLimitCache } from './limits';
+import { MapImages } from './images';
+import { previewMime } from './thumbnail';
 import { digest, receiveMapFile } from './transfer';
 import { decodeBook, encodeBook, type MapBook } from './workbook';
 
@@ -13,6 +15,7 @@ interface Options extends Partial<MapSync> {
   read: (key: string) => string | null; write: (key: string, text: string) => void;
 }
 export class MapController {
+  readonly images: MapImages;
   private saved: Saved;
   private readonly key: string;
   private readonly policy: MapLimitCache;
@@ -25,10 +28,20 @@ export class MapController {
   private attached?: MapTopic;
   private book?: MapBook;
   private listeners = new Set<() => void>();
-  private view = { status: 'local', conflict: false, have: [] as string[], replicas: {} as MapReply['replicas'] };
+  private view = { status: 'local', conflict: false, have: [] as string[],
+    replicas: {} as MapReply['replicas'], imageRefresh: 0 };
   constructor(readonly options: Options) {
     this.key = 'remoteai.mind-map.v1:' + options.scope;
     this.policy = new MapLimitCache(this.key + ':limits', options);
+    this.images = new MapImages({
+      assets: options.assets, peers: options.peers,
+      limit: async () => { await this.policy.pending; return this.fileLimit; },
+      received: hash => {
+        if (this.view.have.includes(hash) || !mapFiles(this.tree).has(hash)) return;
+        this.notify({ have: [...this.view.have, hash] });
+        void this.sync();
+      },
+    });
     this.saved = { revision: 0, tree: { id: 'root', topic: options.root }, dirty: false };
     try {
       const raw = options.read(this.key);
@@ -179,7 +192,7 @@ export class MapController {
     await this.inventory();
     for (const file of mapFiles(this.tree).values()) {
       if (signal.aborted || this.conflict) return;
-      if (this.view.have.includes(file.hash)) continue;
+      if (previewMime(file) || this.view.have.includes(file.hash)) continue;
       try {
         if (file.size > this.fileLimit) throw new Error('client.mindMap.limit');
         await receiveMapFile(file, this.options.assets, this.options.peers, signal);
@@ -188,7 +201,7 @@ export class MapController {
     }
     if (!signal.aborted && !['pending', 'tooLarge'].includes(this.view.status)) {
       await this.sync();
-      if ([...mapFiles(this.tree).keys()].some(hash => !this.view.have.includes(hash))) {
+      if ([...mapFiles(this.tree).values()].some(file => !previewMime(file) && !this.view.have.includes(file.hash))) {
         this.notify({ status: 'missing' });
       }
     }
@@ -199,6 +212,7 @@ export class MapController {
   }
   async refresh() {
     if (this.transfers) return;
+    this.view = { ...this.view, imageRefresh: this.view.imageRefresh + 1 };
     const controller = new AbortController(); this.transfers = controller;
     try {
       if (this.policy.pending) await this.policy.pending;
@@ -209,6 +223,7 @@ export class MapController {
     finally { if (this.transfers === controller) this.transfers = undefined; }
   }
   close() {
+    this.images.close();
     this.policy.cancel();
     this.transfers?.abort();
     this.transfers = undefined;

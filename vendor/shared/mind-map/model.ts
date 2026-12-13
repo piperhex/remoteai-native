@@ -23,6 +23,11 @@ export interface MapAssets {
   read(hash: string): Promise<Uint8Array | undefined>;
   has(hash: string): Promise<boolean>;
   write(hash: string, bytes: Uint8Array): Promise<void>;
+  thumbnails?: {
+    create(hash: string, bytes: Uint8Array, mime: string): Promise<string | null>;
+    read(hash: string): Promise<string | undefined>;
+    write(hash: string, url: string): Promise<void>;
+  };
 }
 const invalid = () => new Error('client.mindMap.invalid');
 function fileRecord(file: MapFile): MapFile {
@@ -73,5 +78,6 @@ export function editorLabels(t: (value: string) => string, limits = DEFAULT_MAP_
   return { ...Object.fromEntries(labelKeys.map(key => [key.slice(prefix.length), t(key)])),
     limit: interpolate(t('client.mindMap.limit'), { size: limits.mindMapAttachmentMaxMiB }),
     attachmentLimit: interpolate(t('client.mindMap.attachmentLimit'), { count: limits.mindMapAttachmentLimit }),
+    viewImage: t('client.shared.viewImage'), removeImage: t('client.lounge.removeImage'),
     back: t('client.discovery.back') };
 }
