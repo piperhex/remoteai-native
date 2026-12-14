@@ -8,21 +8,27 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import zh from '@remoteai/i18n/catalogs/client/zh';
 import { checkFiles, serveMaps } from './mind-map-files-android.mjs';
+import { checkBranchDrag } from './mind-map-drag-android.mjs';
 import { hierarchy, prepareHierarchy } from '../vendor/apps/desktop/e2e/android-hierarchy.mjs';
 
 // Install the APK built with scripts/mind-map-fixture.init.gradle. No production account or service is used.
 const imagePort = Number(process.env.MIND_MAP_IMAGE_PORT || 0);
 assert.ok(Number.isInteger(imagePort) && imagePort >= 0 && imagePort <= 65535);
 const fileTest = process.env.MIND_MAP_FILES_ONLY === '1';
+const dragTest = process.env.MIND_MAP_DRAG_ONLY === '1';
+assert.ok(!dragTest || (!imagePort && !fileTest), 'Run the drag fixture separately');
 const imageApp = imagePort ? 'com.codexswitch.mobile.mindmapimagetest' : 'com.codexswitch.mobile.mindmaptest';
 const app = fileTest ? 'com.codexswitch.mobile.mindmapfilestest' : imageApp;
 const serial = process.env.ANDROID_SERIAL;
-assert.ok(serial, 'Choose a physical test device with ANDROID_SERIAL');
+assert.ok(serial, 'Choose a test device with ANDROID_SERIAL');
 const port = 18427;
 const output = process.env.MIND_MAP_OUTPUT || fileURLToPath(new URL('../.codex-tmp/mind-map', import.meta.url));
 const run = promisify(execFile);
 const adbOptions = { timeout: 30000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 };
-const adb = async (...args) => (await run('adb', ['-s', serial, ...args], adbOptions)).stdout.trim();
+const adb = async (...args) => {
+  if (args[0] === 'shell') args.splice(1, 0, '-n');
+  return (await run('adb', ['-s', serial, ...args], adbOptions)).stdout.trim();
+};
 const label = key => zh['client.mindMap.' + key];
 
 let theme = 'light', revision = 0, document = null;
@@ -39,7 +45,7 @@ const server = createServer(async (req, res) => {
     '/api/mailbox/providers': { providers: [] }, '/api/mailbox/accounts': { accounts: [] },
   };
   if (path === '/sync/mind-map/limits') limitReads++;
-  if (fileTest && path.startsWith('/api/v1/mind-maps')) routes[path] = await serveMaps(req, path);
+  if ((fileTest || dragTest) && path.startsWith('/api/v1/mind-maps')) routes[path] = await serveMaps(req, path);
   if (path === '/sync/mind-map') {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -60,9 +66,20 @@ async function foreground() {
     'The dedicated fixture has lost focus. Stop before interacting with other apps.');
 }
 
+async function readHierarchy() {
+  try { return await hierarchy(adb); }
+  catch (error) {
+    // Some Android 15 images resolve UiAutomator's hierarchy path from /data/local/tmp.
+    if (!dragTest || error.message !== 'Hierarchy read did not return XML.') throw error;
+    const xml = await adb('exec-out', 'cat', '/data/local/tmp/local/tmp/chat-live.xml');
+    if (!xml.includes('<hierarchy')) throw error;
+    return xml;
+  }
+}
+
 async function screen() {
   await foreground();
-  const xml = await hierarchy(adb);
+  const xml = await readHierarchy();
   const rows = [...xml.matchAll(/<node\b([^>]*)>/g)].map(match => {
     const item = Object.fromEntries([...match[1].matchAll(/([\w-]+)="([^"]*)"/g)].map(a => [a[1], a[2]]));
     return { text: item.text || item['content-desc'], id: item['resource-id'], enabled: item.enabled === 'true',
@@ -99,6 +116,16 @@ async function capture(name) {
     { ...adbOptions, encoding: 'buffer' });
   await writeFile(join(output, name + '.png'), stdout);
   console.log('Captured', name);
+}
+
+async function readPixels() {
+  await foreground();
+  const { stdout } = await run('adb', ['-s', serial, 'exec-out', 'screencap'],
+    { ...adbOptions, encoding: 'buffer', maxBuffer: 48 * 1024 * 1024 });
+  const width = stdout.readUInt32LE(0), height = stdout.readUInt32LE(4);
+  assert.ok([1, 2].includes(stdout.readUInt32LE(8)), 'Expected RGBA or RGBX pixels');
+  const pixels = stdout.subarray(-width * height * 4);
+  return { width, height, color: (x, y) => pixels.readUIntBE((y * width + x) * 4, 3) };
 }
 
 async function launch() {
@@ -273,8 +300,9 @@ async function exercise(scale) {
   await adb('shell', 'settings', 'put', 'system', 'font_scale', scale);
   await delay(700);
   assert.equal(Number(await adb('shell', 'settings', 'get', 'system', 'font_scale')), Number(scale));
-  if (fileTest) {
+  if (fileTest || dragTest) {
     const controls = { adb, capture, find, foreground, label, launch, screen, tap };
+    if (dragTest) return checkBranchDrag({ ...controls, readPixels }, name);
     return checkFiles(controls, name, theme === 'dark');
   }
   if (imagePort) return imagePreview(name);
@@ -319,7 +347,7 @@ async function exercise(scale) {
 
 await mkdir(output, { recursive: true });
 assert.ok((await adb('shell', 'pm', 'path', app)).includes('package:'), 'Install the isolated fixture APK');
-assert.equal(await adb('shell', 'getprop', 'ro.kernel.qemu') === '1', false);
+if (!dragTest) assert.equal(await adb('shell', 'getprop', 'ro.kernel.qemu') === '1', false);
 assert.ok(!(await adb('reverse', '--list')).includes('tcp:' + port), 'Fixture port is already in use');
 await prepareHierarchy({ adb, output });
 const originalScale = await adb('shell', 'settings', 'get', 'system', 'font_scale');

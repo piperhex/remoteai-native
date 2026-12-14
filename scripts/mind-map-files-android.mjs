@@ -5,6 +5,12 @@ import { randomUUID } from 'node:crypto';
 const path = '/api/v1/mind-maps';
 const files = new Map();
 
+export function seedMap(name, document) {
+  const id = randomUUID();
+  files.set(id, { revision: 1, modified: Date.now(), name, document, conflict: false, replicas: {} });
+  return () => files.get(id).document;
+}
+
 export async function serveMaps(request, route) {
   if (route === path) {
     const list = Array.from(files, ([id, { name, modified, revision }]) => ({ id, name, modified, revision }));
