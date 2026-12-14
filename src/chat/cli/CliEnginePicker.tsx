@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Keyboard, Pressable, Text } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { useCliGui } from '../../../vendor/shared/cli-gui/context';
+import { switchBlocked } from '../../../vendor/shared/cli-gui/hubSession';
 import { BottomSheet } from '../../components/BottomSheet';
 import { SheetScrollView } from '../../components/SheetScrollView';
 import { t, useLanguage } from '../../i18n';
@@ -21,8 +22,8 @@ export function CliEnginePicker({ locked = false, active, ready, cwd }: {
   useLanguage();
   useEffect(() => { if (!active || !ready) setOpen(false); }, [active, ready]);
   if (!cli) return null;
-  const { engine, selected, busy, runtime } = cli.state;
-  const fixed = locked || Boolean(selected) || busy;
+  const { engine, runtime } = cli.state;
+  const fixed = locked || switchBlocked(cli.state);
   const version = engine === 'codex' ? undefined : runtime[engine]?.cliVersion;
   return <>
     <Pressable accessibilityRole="button" accessibilityLabel={t('client.cliGui.choose')}

@@ -4,6 +4,7 @@ import { resolveModelSelection } from '../conversation/modelSelection';
 import { cliPickerModels } from './modelSelection';
 import { cliModeLabel } from './modeLabels';
 import type { CliState } from './controller';
+import { hubTarget } from './hubSession';
 
 const COMPACT_MODE_LABELS: Record<string, string> = {
   plan: 'client.mobile.plan', acceptEdits: 'client.chat.edit.051836', autoEdit: 'client.chat.edit.051836',
@@ -23,7 +24,7 @@ export function cliSettingsFields(state: CliState, connected: boolean): Settings
     { field: 'effort', label: 'client.shared.reasoningEffort', value: state.effort, disabled,
       options: (model?.efforts ?? []).map(entry => ({ value: entry.id,
         label: EFFORT_LABELS[entry.id] ?? entry.label })) },
-    { field: 'access', label: 'client.cliGui.mode', value: state.mode, disabled: disabled || Boolean(selected),
+    { field: 'access', label: 'client.cliGui.mode', value: state.mode, disabled: disabled || Boolean(hubTarget(state)),
       options: (catalog?.modes ?? []).map(entry => ({ value: entry.id, label: cliModeLabel(engine, entry),
         shortLabel: entry.id === 'default' && engine === 'claude' ? 'client.shared.askForApproval'
           : COMPACT_MODE_LABELS[entry.id] })) },

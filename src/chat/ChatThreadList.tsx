@@ -16,7 +16,6 @@ import { useGrouping } from '../../vendor/shared/chat/groups/context';
 import { NativeGroupIcon } from './groups/GroupChoice';
 import { useCliSidebar } from '../../vendor/shared/cli-gui/useCliSidebar';
 import { useCliGui } from '../../vendor/shared/cli-gui/context';
-import { engineNames } from './cli/engine';
 import { DirectoryMore, CliDirectoryMore } from './DirectoryMore';
 
 interface Props {
@@ -39,7 +38,7 @@ export function ChatThreadList({ state, newChat, select, controller, bottomInset
   const grouping = useGrouping();
   const cli = useCliGui();
   const sidebar = useCliSidebar({ threads: state.threads, archived: state.archived });
-  const selected = cli && cli.state.engine !== 'codex' ? sidebar.selected : state.selected;
+  const selected = sidebar.selected ?? state.selected;
   useLanguage();
   const { groups, toggle, toggleCollapse } = useThreadGroups({ ...state, threads: sidebar.threads, selected }, sidebar.hasMore);
   const layoutKey = JSON.stringify(groups.map(group => [group.id, group.data.length, group.canToggle]));
@@ -107,7 +106,6 @@ export function ChatThreadList({ state, newChat, select, controller, bottomInset
       </Pressable> : null}</>}
       renderItem={({ item, section }) => {
         const view = threadPresentation(item, state.sidebar, displayText);
-        const session = sidebar.session(item);
         return <Pressable accessibilityRole="button" accessibilityLabel={view.title}
           accessibilityHint={t("client.mobile.longPressToManageConversation")} delayLongPress={THREAD_LONG_PRESS_MS}
           onLongPress={() => openActions(item)}
@@ -120,7 +118,6 @@ export function ChatThreadList({ state, newChat, select, controller, bottomInset
             selected?.id === item.id && listStyles.selected]}
           onPress={() => select(item)}>
           <Text numberOfLines={1} style={listStyles.title}>{view.title}</Text>
-          {session && <Text style={listStyles.project}>{t(engineNames[session.engine])}</Text>}
           <View style={listStyles.status}>
             {ready && view.running ? <ActivityIndicator size="small" color={color(palette.muted, 'muted')} accessibilityLabel={t("client.chat.replying")} />
               : view.unread && <View accessible accessibilityLabel={t("client.chat.unreadReply")} style={listStyles.dot} />}
@@ -145,8 +142,8 @@ export function ChatThreadList({ state, newChat, select, controller, bottomInset
 const useListStyles = createThemedStyles((color) => ({
   content: { paddingHorizontal: 14 },
   pagination: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  projectToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 10 },
   project: { ...textMetrics(12, 18), color: color(palette.muted, 'muted'), fontWeight: '600' },
+  projectToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 10 },
   add: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   plus: { color: color(palette.muted, 'muted'), fontSize: 22 },
   thread: { minHeight: 46, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center',

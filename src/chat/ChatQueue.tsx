@@ -11,14 +11,14 @@ import { useQueueSelection } from '../../vendor/shared/remote-chat/client/useQue
 
 type Props = QueueProps & { edit: (id: string) => Promise<void>; editDisabled: boolean };
 
-export function ChatQueue({ messages, running, disabled, act, edit, editDisabled }: Props) {
+export function ChatQueue({ messages, running, disabled, waitForIdle, act, edit, editDisabled }: Props) {
   const queueStyles = useQueueStyles();
   const styles = useStyles();
   const color = useThemeColor();
   useLanguage();
   const { selected, select, canMoveUp, canMoveDown } = useQueueSelection(messages, disabled);
   if (!messages.length) return null;
-  const sending = messages.some((message) => message.busy || message.local);
+  const sending = !!(waitForIdle && running) || messages.some((message) => message.busy || message.local);
   return <View style={queueStyles.queue} accessibilityLabel={t("client.chat.queuedMessages")}>
     <View style={queueStyles.heading}><Text style={styles.subtitle}>{t("client.chat.queued")}{' '}{messages.length}</Text>
       <View style={queueStyles.actions}>

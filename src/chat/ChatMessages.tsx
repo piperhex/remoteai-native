@@ -1,6 +1,6 @@
 import { useThemeColor } from '../theme/store';
 import { t, useLanguage } from '../i18n';
-import { memo, useCallback, useMemo, useState, type ReactNode } from 'react';
+import { memo, useCallback, useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useChatScroll } from './useChatScroll';
@@ -90,8 +90,8 @@ const TimelineEntry = memo(function TimelineEntry({ entry, open, onInline, proce
 });
 
 export function ChatMessages({ thread, loading, loadingMore, hasMore, loadOlder, showLatest, historyLoad, offline, processing,
-  active = true, renderUserMessage }: ChatMessagesProps & {
-    processing?: ReactNode; active?: boolean; renderUserMessage?: RenderUserMessage;
+  active = true, renderUserMessage, welcome }: ChatMessagesProps & {
+    processing?: ReactNode; active?: boolean; renderUserMessage?: RenderUserMessage; welcome?: ReactElement;
   }) {
   const styles = useStyles();
   const color = useThemeColor();
@@ -152,7 +152,7 @@ export function ChatMessages({ thread, loading, loadingMore, hasMore, loadOlder,
         <Text style={styles.subtitle}>{loadingMore ? t("client.mobile.loading") : t("client.chat.loadEarlierMessages")}</Text>
       </Pressable>}
     </View>}
-    ListEmptyComponent={showWelcome ? <ChatWelcome height={welcomeHeight} /> : null}
+    ListEmptyComponent={showWelcome ? welcome ?? <ChatWelcome height={welcomeHeight} /> : null}
     ListFooterComponent={showWelcome ? null : <View style={[styles.messageFooter, { paddingBottom: historyBottomSpace }]}
       onLayout={onFooterLayout}>{runningSummary ? null : processing}</View>} />
     {(showScrollToBottom || showLatest) && !showInitialLoading && entries.length > 0 && <Pressable

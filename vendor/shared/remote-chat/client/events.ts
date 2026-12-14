@@ -1,4 +1,5 @@
 import type { ChatState, GuiEvent, Item, Thread, Turn } from './types';
+import { computerUseSetupState } from '../../conversation/computerUseSetup';
 import { restoreTurnTiming } from '../../conversation/turnTiming';
 import { acknowledgeMessage, MESSAGE_ACKNOWLEDGED } from '../../chat/acknowledgedMessages';
 import { syncChatProcessing } from './processing';
@@ -95,6 +96,7 @@ function applyDelta(turn: Turn, event: GuiEvent, threadId?: string): Turn {
 
 export function applyChatEvent(state: ChatState, event: GuiEvent): ChatState {
   if (!event || typeof event.method !== 'string' || !event.params) return state;
+  if (event.method === 'computerUse/setup') return { ...state, ...computerUseSetupState(event.params) };
   return syncChatProcessing(reduceChatEvent(state, event), state, event);
 }
 
@@ -106,7 +108,7 @@ function reduceChatEvent(state: ChatState, event: GuiEvent): ChatState {
   if (method === 'serverRequest/resolved') return { ...state,
     approvals: state.approvals.filter((entry) => entry.id !== params.requestId) };
   if (method === 'codex/disconnected' || method === 'connection/closed') {
-    return { ...state, ready: false, compacting: undefined, error: '电脑上的聊天已断开，正在重新连接…' };
+    return { ...state, ...computerUseSetupState(), ready: false, compacting: undefined, error: '电脑上的聊天已断开，正在重新连接…' };
   }
   const threadId = params.threadId ?? params.thread?.id;
   if (threadId && ['thread/goal/updated', 'thread/goal/cleared'].includes(method)) {

@@ -13,6 +13,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { QueueDraft } from '../../vendor/shared/remote-chat/queue';
 import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native';
 import { ChatSettings } from './ChatSettings';
+import { useCliGui } from '../../vendor/shared/cli-gui/context';
+import { hubServiceIds } from '../../vendor/shared/cli-gui/hubSession';
 import type { ChatConnectionProps } from './ChatProfileMenu';
 import { ComposerGoal } from './ComposerGoal';
 import { useGoalMode } from '../../vendor/shared/remote-chat/client/useGoalMode';
@@ -118,7 +120,11 @@ export function ChatComposer({ loadComputers, sshProfiles, dictation, projectPic
   catalog, cwd, compactReason, compacting, compact, loadCatalog, loadFiles, loadConversations }: Props) {
   const styles = useStyles();
   useLanguage();
+  const cli = useCliGui();
+  const { codexId, contextId, metricsId } = hubServiceIds(cli?.state, threadId);
+  const external = !!cli && cli.state.engine !== 'codex';
   const [settings, setSettings] = useState(false);
+  useEffect(() => { setSettings(false); }, [cli?.state.engine]);
   const goalMode = useGoalMode(threadId, sending);
   useEffect(() => { if (active && ready && threadId) void goals?.load(threadId); }, [goals, threadId, active, ready]);
   const [adding, setAdding] = useState(false);
@@ -174,7 +180,8 @@ export function ChatComposer({ loadComputers, sshProfiles, dictation, projectPic
   useEffect(() => { if (!active) { setSettings(false); setAdding(false); setProjectFiles(null); } }, [active]);
   useEffect(() => { setSettings(false); setAdding(false); setProjectFiles(null); setAttachmentError(''); }, [threadId]);
   useEffect(() => { setProjectFiles(null); }, [cwd]);
-  const action = composerAction({ running: running && !hasDraft, interrupted: interrupted && !goalMode.enabled, hasDraft });
+  const action = composerAction({ running: running && (!hasDraft || external && !queue),
+    interrupted: interrupted && !goalMode.enabled, hasDraft });
   const attachmentBusy = sending || photos.busy || attachments.busy || queueEditor.loading;
   useAgentShareReceiver(JSON.stringify([draftScope, cwd]),
     !attachmentBusy && !dictationBusy && !goalMode.enabled ? incomingMode : undefined, prepared => {
@@ -241,10 +248,10 @@ export function ChatComposer({ loadComputers, sshProfiles, dictation, projectPic
       ready={ready && !attachmentBusy} close={menu.close}
       choose={reference => { if (attachments.add(reference)) menu.consumeTrigger(); }} />;
     if (menu.files) return <ComposerFileMenu key={`${threadId}:${cwd}`} query={menu.query}
-      threadId={threadId} cwd={cwd} ready={ready && !attachmentBusy} load={loadFiles} close={menu.close}
+      threadId={codexId} cwd={cwd} ready={ready && !attachmentBusy} load={loadFiles} close={menu.close}
       choose={reference => { if (attachments.add(reference)) menu.consumeTrigger(); }} />;
     if (menu.conversations) return <ComposerConversationMenu key={threadId} query={menu.query}
-      threadId={threadId} ready={ready && !attachmentBusy} load={loadConversations} close={menu.close}
+      threadId={codexId} ready={ready && !attachmentBusy} load={loadConversations} close={menu.close}
       choose={reference => { if (attachments.add(reference)) menu.consumeTrigger(); }} />;
     if (menu.plugins) return <ComposerPluginMenu catalog={catalog} query={menu.query} load={readCatalog}
       chooseSkill={menu.choose}
@@ -252,7 +259,7 @@ export function ChatComposer({ loadComputers, sshProfiles, dictation, projectPic
     return <ChatCommandMenu catalog={catalog} query={menu.query} skillsOnly={menu.skillsOnly}
       compactReason={compactReason} choose={menu.choose}
       goal={goals ? () => { menu.consumeTrigger(); goalMode.enter(); } : undefined}
-      compact={() => { void menu.runCompact(); }} close={menu.close} />;
+        compact={external ? undefined : () => { void menu.runCompact(); }} close={menu.close} />;
   };
   return <View style={styles.composerDock}>
     {queue && <ChatQueue {...queue} {...queueEditor} />}
@@ -321,13 +328,13 @@ export function ChatComposer({ loadComputers, sshProfiles, dictation, projectPic
         </View>
       </View>
     </View>
-    {projectFiles && <ComposerProjectFiles imagesOnly={projectFiles === 'photos'} threadId={threadId} cwd={cwd}
+    {projectFiles && <ComposerProjectFiles imagesOnly={projectFiles === 'photos'} threadId={codexId} cwd={cwd}
       load={loadFiles} close={() => setProjectFiles(null)} choose={(file) => {
         if (attachments.add({ kind: 'file', name: file.name, path: file.path })) setProjectFiles(null);
       }} />}
     {settings && <ChatSettings models={models} selection={selection} connection={connection}
-      cwd={cwd} cliLocked={sending || running}
-      threadId={threadId} contextSettings={contextSettings}
+      cwd={cwd} cliLocked={sending || running || goalMode.enabled}
+      threadId={contextId} metricsId={metricsId} contextSettings={contextSettings}
       readUsage={readUsage} usageActive={active && usageActive} tokenUsage={tokenUsage}
       readConversationMetrics={readConversationMetrics}
       saving={settingsBusy} error={settingsError} ready={ready} refreshModels={refreshModels}

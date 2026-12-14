@@ -3,6 +3,7 @@ export type {
   Skill, SkillReference, SkillsResponse, Thread, ThreadTokenUsage, Turn,
 } from '../../conversation/types';
 import type { GuiEvent, Model, SkillReference, Thread } from '../../conversation/types';
+import type { ComputerUseSetup } from '../../conversation/computerUseSetup';
 import type { AttachmentReference } from '../../conversation/attachmentTypes';
 import type { ConnectionMode } from '../protocol';
 import { DEFAULT_COMPOSER, type ComposerSettings } from '../composer';
@@ -25,7 +26,7 @@ export interface SendInput {
 
 export interface ChatProject { cwd: string; label: string }
 
-export interface ChatState {
+export interface ChatState extends ComputerUseSetup {
   olderView?: { thread: Thread; page: import('../historyPage').HistoryPage };
   directorySync?: boolean;
   groupCursors?: Record<string, string | null>;

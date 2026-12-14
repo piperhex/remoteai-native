@@ -6,6 +6,8 @@ import { currentRunningTurn } from '../../chat/runningTurn';
 export interface QueueProps {
   messages: QueueMessage[];
   running: boolean;
+  /** Some CLIs accept the next message only after the active turn completes. */
+  waitForIdle?: boolean;
   disabled: boolean;
   act: (operation: QueueAction, id?: string) => Promise<void>;
   take: (id: string) => Promise<QueueDraft | undefined>;

@@ -4,6 +4,7 @@ import { cliSidebarThread } from '../../../vendor/shared/cli-gui/useCliSidebar';
 import { cliThread } from '../../../vendor/shared/cli-gui/presentation';
 import { createCliFixture } from '../../../scripts/fixtures/cli-gui';
 
+const host = { create: vi.fn(), send: vi.fn() };
 afterEach(() => vi.useRealTimers());
 
 it('routes creation, messages, approvals, history and archive through the selected CLI with a native ID', async () => {
@@ -12,8 +13,7 @@ it('routes creation, messages, approvals, history and archive through the select
   await controller.refresh();
   controller.chooseEngine('claude');
   await controller.loadCatalog();
-  controller.edit('检查项目');
-  await controller.send();
+  expect(await controller.submit({ text: '检查项目', access: 'read-only' }, host)).toBe(true);
   expect(fixture.calls).toContainEqual({ engine: 'claude', action: 'send', id: 'created-2',
     text: '检查项目', messageId: 'expo-uuid', model: 'model-a', effort: 'high' });
   controller.chooseEngine('gemini');
@@ -34,41 +34,21 @@ it('routes creation, messages, approvals, history and archive through the select
   ]);
 });
 
-it('isolates engine drafts and refuses unavailable models after switching accounts', async () => {
+it('refuses unavailable models after switching accounts', async () => {
   const fixture = createCliFixture();
   const controller = new CliController(fixture.transport, () => 'native-id');
   const stop = controller.start();
   await controller.refresh();
-  controller.chooseEngine('claude'); await controller.loadCatalog(); controller.edit('Claude draft');
-  controller.chooseEngine('gemini'); await controller.loadCatalog(); controller.edit('Gemini draft');
   controller.chooseEngine('claude'); await controller.loadCatalog();
-  expect(controller.getSnapshot().draft).toBe('Claude draft');
-  controller.patch({ model: 'removed-model' }); await controller.send();
+  controller.chooseEngine('gemini'); await controller.loadCatalog();
+  controller.chooseEngine('claude'); await controller.loadCatalog();
+  controller.patch({ model: 'removed-model' });
+  expect(await controller.submit({ text: 'Check', access: 'read-only' }, host)).toBe(false);
   expect(fixture.calls.some(call => call.action === 'create')).toBe(false);
   await fixture.accounts.select({ kind: 'provider', id: 'team', engine: 'claude' });
   await controller.loadCatalog();
   expect(controller.getSnapshot().model).toBe('team-model');
   stop();
-});
-
-it('retains independent empty-project and project drafts alongside existing conversations', async () => {
-  const fixture = createCliFixture();
-  const controller = new CliController(fixture.transport, () => 'native-draft');
-  controller.chooseEngine('claude');
-  for (const cwd of ['', '/project-a', '/project-b']) {
-    controller.newConversation(cwd);
-    expect(controller.getSnapshot().draft).toBe('');
-    controller.edit(`Draft ${cwd}`);
-  }
-  controller.open(fixture.sessions[0]);
-  controller.edit('Existing draft');
-  for (const cwd of ['/project-a', '', '/project-b']) {
-    controller.newConversation(cwd);
-    expect(controller.getSnapshot().draft).toBe(`Draft ${cwd}`);
-  }
-  controller.open(fixture.sessions[0]);
-  expect(controller.getSnapshot().draft).toBe('Existing draft');
-  await controller.refresh();
 });
 
 it('stops refreshing after the native view becomes inactive and resumes its selected session', async () => {

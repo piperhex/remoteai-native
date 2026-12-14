@@ -15,12 +15,15 @@ import { ChatContextSettings } from './ChatContextSettings';
 import { ChatProfileMenu, type ChatConnectionProps } from './ChatProfileMenu';
 import { ChatSettingsFields, ChatSettingsModelSheet } from './ChatSettingsFields';
 import { ChatSettingsSheet } from './ChatSettingsSheet';
+import { useCliGui } from '../../vendor/shared/cli-gui/context';
+import { cliSettingsFields, cliSettingsPatch } from '../../vendor/shared/cli-gui/settingsFields';
 
 interface Props {
   connection: ChatConnectionProps;
   cliLocked?: boolean;
   cwd?: string;
   threadId: string | null;
+  metricsId?: string | null;
   contextSettings: ContextSettingsApi;
   tokenUsage?: ThreadTokenUsage;
   readUsage: ReadUsage;
@@ -37,22 +40,27 @@ interface Props {
 }
 
 export function ChatSettings({ models, selection, saving, ready, error, updateSettings, refreshModels, onClose,
-  readUsage, readConversationMetrics, usageActive, tokenUsage, threadId, contextSettings, connection,
+  readUsage, readConversationMetrics, usageActive, tokenUsage, threadId, metricsId = threadId,
+  contextSettings, connection,
   cliLocked = false, cwd }: Props) {
   const styles = useStyles();
+  const cli = useCliGui();
+  const external = !!cli && cli.state.engine !== 'codex';
   useLanguage();
   const [field, setField] = useState<SettingField | null>(null);
   const [contextOpen, setContextOpen] = useState(false);
   const nestedOpen = field !== null || contextOpen;
   useEffect(() => { setContextOpen(false); }, [threadId, ready]);
   const notice = settingsNotice({ saving, ready, error });
-  const fields = composerSettingsFields(models, selection);
+  const fields = external ? cliSettingsFields(cli.state, ready) : composerSettingsFields(models, selection);
   const selectInline = (field: SettingField, value: string) => {
+    if (external) return cli.controller.patch(cliSettingsPatch(cli.state, field, value));
     if (value !== selection[field] || error) void updateSettings({ [field]: value });
   };
   const choose = async (value: string) => {
     if (!field) return;
-    if (value !== selection[field] || error) await updateSettings({ [field]: value });
+    if (external) cli.controller.patch(cliSettingsPatch(cli.state, field, value));
+    else if (value !== selection[field] || error) await updateSettings({ [field]: value });
     setField((current) => current === field ? null : current);
   };
   return <ChatSettingsSheet nestedOpen={nestedOpen} close={onClose} panels={<>
@@ -62,12 +70,17 @@ export function ChatSettings({ models, selection, saving, ready, error, updateSe
       choose={value => { void choose(value); }} close={() => setField(null)} />}
   </>}>
       <ChatUsage read={readUsage} active={usageActive && !nestedOpen} ready={ready} tokenUsage={tokenUsage}
-        readConversationMetrics={readConversationMetrics} threadId={threadId}
-        onContextSettings={threadId && ready ? () => setContextOpen(true) : undefined} />
+        readConversationMetrics={readConversationMetrics} threadId={metricsId}
+        onContextSettings={threadId && ready && !external ? () => setContextOpen(true) : undefined} />
       <ChatProfileMenu {...connection} variant="settings" ready={ready} active={usageActive}
-        cliLocked={Boolean(threadId) || cliLocked} cliCwd={cwd} />
+        cliLocked={cliLocked} cliCwd={cwd} />
       <ChatSettingsFields fields={fields} openModel={() => setField('model')} change={selectInline} />
-      {!!notice && <Text accessibilityRole={error ? 'alert' : undefined}
+      {external && <Pressable accessibilityRole="button" disabled={fields[0].disabled}
+        style={[styles.button, fields[0].disabled && styles.disabled]}
+        onPress={() => { onClose(); void cli.controller.install(); }}>
+        <Text style={styles.buttonText}>{t('client.cliGui.update')}</Text>
+      </Pressable>}
+      {!external && !!notice && <Text accessibilityRole={error ? 'alert' : undefined}
         style={error ? styles.error : styles.subtitle}>{displayError(notice)}</Text>}
       {!!error && <Pressable accessibilityRole="button" style={styles.button}
         onPress={() => { void updateSettings(selection); }}><Text style={styles.buttonText}>{t("client.chat.saveAgain")}</Text></Pressable>}

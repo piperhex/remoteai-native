@@ -1,4 +1,5 @@
 import type { InstallationProgress } from '../cli/installProgressTypes';
+import type { AttachmentReference } from '../conversation/attachmentTypes';
 import type { FileChange } from '../conversation/types';
 
 export type GuiEngine = 'codex' | 'claude' | 'gemini';
@@ -16,8 +17,13 @@ export interface CliCatalog {
   models: CliModel[];
   modes: CliMode[];
   defaultMode?: string;
+  currentMode?: string;
 }
 export interface CliRuntimeStatus {
+  threadSwitchV1?: boolean;
+  fileAttachmentsV1?: boolean;
+  conversationReferencesV1?: boolean;
+  queueV1?: boolean;
   directorySyncV1?: boolean;
   status: 'missing' | 'installing' | 'ready' | 'error';
   version: string;
@@ -31,6 +37,9 @@ export interface CliPermission {
   questions?: { question: string; options: string[]; multiple?: boolean }[];
 }
 export interface CliSession {
+  /** Created as a backing session of another conversation. It never owns a separate sidebar row. */
+  backing?: boolean;
+  fixedModel?: boolean;
   metricsSessionId?: string;
   permissionCount?: number;
   id: string; engine: ExternalEngine; title: string; cwd: string; model: string;
@@ -39,30 +48,55 @@ export interface CliSession {
   permissions: CliPermission[];
 }
 export interface CliEntry {
+  /** Native message order is stable across CLI replay epochs. Sequence numbers are not. */
+  ordinal?: number;
   detailCursor?: CliCursor;
   id: string; first: number; last: number;
   role: 'user' | 'assistant' | 'reasoning' | 'tool' | 'error' | 'notice';
   text: string; title?: string; status?: string;
+  tool?: 'shell' | 'read' | 'search' | 'plan';
+  cwd?: string;
+  exitCode?: number | null;
   changes?: FileChange[];
   images?: string[];
+  attachments?: AttachmentReference[];
 }
 export interface CliCursor { epoch: string; seq: number }
 export interface CliDetailChunk { token: string; offset?: number }
 export interface CliDetailPart { token: string; offset: number; total: number; text: string; epoch?: string }
 export type CliDetailResponse = CliHistory | { detailPart: CliDetailPart };
 export interface CliHistory {
+  queue?: import('../remote-chat/queue').QueueMessage[];
   session: CliSession; entries: CliEntry[]; cursor?: CliCursor; hasOlder: boolean;
+}
+export interface AgentSession { engine: GuiEngine; id: string }
+export interface ThreadSegment {
+  engine: GuiEngine;
+  /** Inclusive Codex turn ID or external user-message ordinal. The active segment is open. */
+  through?: string | number;
+}
+export interface ThreadLink {
+  sessions: Partial<Record<GuiEngine, string>>;
+  segments: ThreadSegment[];
+}
+export interface ThreadSwitch {
+  source: AgentSession; target: AgentSession; revision: number; codexTurnId?: string;
 }
 export type CliRequest = { engine: ExternalEngine } & (
   | { action: 'status' | 'install' }
+  | { action: 'threadLinks' }
+  | ({ action: 'switchThread' } & ThreadSwitch)
   | { action: 'catalog'; cwd?: string; id?: string }
   | { action: 'list'; archived: boolean }
   | { action: 'syncList'; archived: boolean; search?: string; more?: boolean;
       checkpoint?: import('../chat/directory/protocol').DirectoryCheckpoint }
-  | { action: 'create'; cwd: string; model: string; mode?: string; effort?: string }
+  | { action: 'create'; cwd: string; model: string; mode?: string; effort?: string; backing?: boolean }
   | { action: 'read'; id: string; cursor?: CliCursor; previews?: boolean; detailId?: string;
       detailChunk?: CliDetailChunk }
-  | { action: 'send'; id: string; text: string; messageId: string; images?: string[]; model?: string; effort?: string }
+  | { action: 'send'; id: string; text: string; messageId: string; images?: string[]; model?: string; effort?: string;
+      context?: string; revision?: number; attachments?: AttachmentReference[]; enqueue?: boolean }
+  | { action: 'queue'; id: string; command: import('../remote-chat/queue').QueueAction | 'queueTake';
+      messageId?: string }
   | { action: 'image'; id: string; source: string }
   | { action: 'stop' | 'archive'; id: string }
   | { action: 'approve'; id: string; permissionId: string; actionId: string;
@@ -78,6 +112,7 @@ export interface CliTransport {
 export type CliDirectoryEntry = { key: string; kind: 'session'; value: CliSession }
   | { key: '@page'; kind: 'page'; cursor: string | null; complete: boolean };
 export interface CliChange {
+  linksChanged?: boolean;
   changes?: CliChange[];
   engine?: ExternalEngine;
   id?: string;

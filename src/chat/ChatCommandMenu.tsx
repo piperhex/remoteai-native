@@ -12,7 +12,7 @@ interface Props {
   skillsOnly: boolean;
   compactReason: string | null;
   choose: (skill: Skill) => void;
-  compact: () => void;
+  compact?: () => void;
   goal?: () => void;
   close: () => void;
 }
@@ -24,7 +24,8 @@ export function ChatCommandMenu({ catalog, query, skillsOnly, compactReason, cho
   const search = query.toLocaleLowerCase();
   const skills = catalog.skills.filter((skill) =>
     `${skill.name} ${skillLabel(skill)} ${skillDescription(skill, language)}`.toLocaleLowerCase().includes(search));
-  const showCompact = !skillsOnly && `compact 压缩 上下文 ${t("client.chat.compactThisConversationSContext")}`.toLocaleLowerCase().includes(search);
+  const showCompact = !!compact && !skillsOnly
+    && `compact 压缩 上下文 ${t("client.chat.compactThisConversationSContext")}`.toLocaleLowerCase().includes(search);
   const showGoal = !!goal && !skillsOnly && `goal 目标 持续推进 ${t("client.chat.keepWorkingUntilTheGoalIsComplete")}`.toLocaleLowerCase().includes(search);
   return <View style={menuStyles.panel} accessibilityLabel={t("client.chat.commandsAndSkills")}>
     <View style={menuStyles.heading}>

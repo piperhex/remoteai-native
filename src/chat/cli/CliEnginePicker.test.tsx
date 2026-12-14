@@ -35,7 +35,7 @@ it('offers all three engines for a fresh native conversation and forwards its pr
   expect(mocked.controller?.getSnapshot()).toMatchObject({ engine: 'gemini', cwd: '/new-project' });
 });
 
-it('locks existing Codex and external conversations and prevents offline switching', () => {
+it('locks busy or legacy sessions and prevents offline switching', () => {
   const existing = nodes(CliEnginePicker({ active: true, ready: true, locked: true }));
   expect(existing.find(node => node.props.accessibilityLabel === 'Claude GUI')?.props.disabled).toBe(true);
   mocked.controller?.patch({ engine: 'claude', selected: createCliFixture().sessions[0] });

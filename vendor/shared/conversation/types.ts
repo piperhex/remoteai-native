@@ -1,4 +1,5 @@
 import type { ThreadGoal } from "./goalTypes";
+import type { ComputerUseSetup } from "./computerUseSetup";
 import type { AttachmentReference } from "./attachmentTypes";
 import type { PendingRequest, ProcessingState } from "./processing";
 
@@ -105,6 +106,8 @@ export interface Turn {
   planExplanation?: string | null;
 }
 export interface Thread {
+  /** Activity from the CLI currently handling this sidebar entry. */
+  agentActivity?: { running: boolean; needsInput: boolean };
   tokenUsage?: ThreadTokenUsage;
   id: string;
   name?: string | null;
@@ -128,7 +131,7 @@ export interface ThreadTokenUsage {
   last: { totalTokens: number };
   modelContextWindow?: number | null;
 }
-export interface EventParams {
+export interface EventParams extends ComputerUseSetup {
   review?: { turnId: string; fields: import('./savedReview').ReviewFields };
   notificationEventId?: string;
   threadName?: string | null;
@@ -140,7 +143,6 @@ export interface EventParams {
   beforeItemId?: string;
   afterTurnId?: string;
   beforeTurnId?: string;
-  computerUseSetup?: AutomaticSetupStatus;
   unattendedSetup?: AutomaticSetupStatus;
   goal?: ThreadGoal;
   threadId?: string;
@@ -186,14 +188,13 @@ export interface Conversation {
 export interface ListResponse<T> { data: T[]; nextCursor: string | null }
 export interface Settings { cwd: string; model: string; effort: string; access: AccessMode }
 export interface ThreadReadState { turnId: string; unread: boolean; failed?: boolean }
-export interface GuiState {
+export interface GuiState extends ComputerUseSetup {
     groupCursors?: Record<string, string | null>;
     groupLoading?: Record<string, boolean>;
   capacityRetry?: import("./capacityRetry").CapacityRetryState;
   modelSettingsLoading?: boolean;
   modelCatalogLoading?: boolean;
   modelCatalogError?: string;
-  computerUseSetup?: AutomaticSetupStatus;
   unattendedSetup?: AutomaticSetupStatus;
   workspaceBusy?: boolean;
   pendingRequest?: PendingRequest;

@@ -1,10 +1,13 @@
 import { randomUUID } from '../crypto/randomUUID';
 import type { CliCatalog, CliChange, CliHistory, CliRequest, CliRuntimeStatus, CliSession,
-  CliTransport, ExternalEngine, GuiEngine } from './types';
-import { modelSelectionError, resolveModelSelection } from '../conversation/modelSelection';
-import { cliPickerModels, cliRequestEffort } from './modelSelection';
-import { validateChatImages } from '../remote-chat/attachments';
-import type { DraftImage } from '../chat/draftImages';
+  CliTransport, ExternalEngine, GuiEngine, ThreadLink } from './types';
+import { resolveModelSelection } from '../conversation/modelSelection';
+import { cliPickerModels } from './modelSelection';
+import { activeSession, externalEngines, replaceLink, rootSession, sessionKey, validThreadLinks } from './threadLinks';
+import { externalSession, hubLink, hubRoot, hubSource, hubTarget, selectLinkedHistory,
+  sessionHistory, switchBlocked } from './hubSession';
+import { dispatchMessage, type CodexDispatch } from './hubDispatch';
+import type { SendInput } from '../remote-chat/client/types';
 import { CliListDirectory } from './directory';
 import { boundedCliHistory, mergeEntries, refreshCliHistory, sameHistory } from './historyWindow';
 import { readCliDetail } from './readDetail';
@@ -16,25 +19,31 @@ const FALLBACK_REFRESH_DELAY_MS = 1000;
 const METADATA_REFRESH_INTERVAL_MS = 60_000;
 
 export interface CliState {
+  /** The visible conversation is independent of the next provider selected in its composer. */
+  origin?: CliSession;
+  codexId?: string;
+  links?: ThreadLink[];
+  companion?: CliHistory;
+  locked?: boolean;
   olderView?: CliHistory;
   search?: string;
   listMore?: Partial<Record<ExternalEngine, boolean>>;
   listLoading?: boolean;
   engine: GuiEngine; selected: CliSession | null; sessions: CliSession[]; history: CliHistory | null;
   runtime: Partial<Record<ExternalEngine, CliRuntimeStatus>>; catalog: CliCatalog | null;
-  cwd: string; model: string; effort: string; mode: string; draft: string;
-  images: DraftImage[];
+  cwd: string; model: string; effort: string; mode: string;
   busy: boolean; loading: boolean; error: string; archived: boolean;
 }
 export class CliController {
   private state: CliState = { engine: 'codex', selected: null, sessions: [], history: null, runtime: {},
-    catalog: null, cwd: '', model: '', effort: '', mode: '', draft: '', images: [],
+    catalog: null, cwd: '', model: '', effort: '', mode: '',
     busy: false, loading: false, error: '', archived: false };
   private listeners = new Set<() => void>();
-  private drafts = new Map<string, string>();
-  private imageDrafts = new Map<string, DraftImage[]>();
+  private readonly choices = new Map<ExternalEngine, Pick<CliState, 'model' | 'effort' | 'mode'>>();
   private revision = 0;
   private catalogRevision = 0;
+  private linkRevision = 0;
+  private reloadLinks = false;
   private refreshPromise?: Promise<void>;
   private active = false;
   private expandedHistory = false;
@@ -69,35 +78,23 @@ export class CliController {
       this.expandedHistory = false;
       patch = { ...patch, olderView: undefined };
     }
-    if (!this.state.selected && patch.selected === undefined && patch.cwd !== undefined
-      && patch.cwd !== this.state.cwd) {
-      this.saveDraft();
-      const key = `${this.state.engine}:draft:${patch.cwd}`;
-      patch = { draft: this.drafts.get(key) ?? '', images: this.imageDrafts.get(key) ?? [], ...patch };
-    }
     this.state = { ...this.state, ...patch };
+    if (patch.busy === false && this.reloadLinks) {
+      this.reloadLinks = false;
+      void this.loadLinks().catch(this.report);
+    }
     if (this.older && !this.isOlderCurrent(this.older)) {
       this.older = undefined;
       this.state.loading = patch.loading ?? false;
     } else if (this.older) this.state.loading = true;
     this.listeners.forEach(fn => fn());
   };
-  private key() { return `${this.state.engine}:${this.state.selected?.id ?? `draft:${this.state.cwd}`}`; }
-  private saveDraft() {
-    this.drafts.set(this.key(), this.state.draft);
-    this.imageDrafts.set(this.key(), this.state.images);
-  }
-  edit = (draft: string) => { this.patch({ draft }); this.saveDraft(); };
-  editImages = (images: DraftImage[]) => { this.patch({ images }); this.saveDraft(); };
-  addAnnotatedImage = (url: string) => {
-    const images = [...this.state.images, { id: this.createMessageId(), name: 'annotation.jpg', url }];
-    validateChatImages(images.map(image => image.url ?? ''), 'relay');
-    this.editImages(images);
-  };
+  imageOwner = (source: string) => [this.state.olderView, this.state.history, this.state.companion]
+    .find(page => page?.entries.some(entry => entry.images?.includes(source)))?.session;
   loadImage = async (id: string, source: string) => {
-    const engine = this.state.engine;
-    if (engine === 'codex') throw new Error('client.cliGui.invalidRequest');
-    return this.read<string>({ engine, action: 'image', id, source });
+    const owner = this.imageOwner(source);
+    if (!owner) throw new Error('client.cliGui.invalidRequest');
+    return this.read<string>({ engine: owner.engine, action: 'image', id: owner.id, source });
   };
   report = (error: unknown) => this.patch({ error: typeof error === 'string' ? error
     : error instanceof Error ? error.message : 'client.cliGui.requestFailed' });
@@ -105,10 +102,12 @@ export class CliController {
   start() {
     const generation = ++this.generation;
     this.active = true;
+    this.metadataRefreshedAt = -Infinity;
     if (this.transport.subscribeAccountChange) {
       void Promise.resolve(this.transport.subscribeAccountChange(() => {
         this.catalogRevision++;
-        this.patch({ catalog: null, ...(!this.state.selected ? { model: '', effort: '' } : {}) });
+        this.choices.clear();
+        this.patch({ catalog: null, ...(!hubTarget(this.state) ? { model: '', effort: '', mode: '' } : {}) });
         void this.loadCatalog();
       })).then(stop => {
         if (this.active && generation === this.generation) this.unsubscribeAccount = stop; else stop();
@@ -117,13 +116,15 @@ export class CliController {
     void Promise.resolve(this.transport.subscribe(this.changed)).then(unsubscribe => {
       if (this.active && generation === this.generation) this.unsubscribe = unsubscribe; else unsubscribe();
     }).catch(this.report);
-    if (this.listVisible || this.state.engine !== 'codex') void this.refresh();
+    if (this.listVisible || this.state.engine !== 'codex' || hubRoot(this.state)) void this.refresh();
     return () => { if (generation !== this.generation) return;
-      ++this.generation; this.active = false; this.unsubscribe?.(); this.unsubscribeAccount?.();
+      ++this.generation; ++this.linkRevision; ++this.catalogRevision;
+      this.active = false; this.unsubscribe?.(); this.unsubscribeAccount?.();
+      this.reloadLinks = false;
       this.directory.disconnect();
       this.older = undefined;
       this.refreshAgain = undefined;
-      this.patch({ history: null, loading: false });
+      this.patch({ history: null, companion: undefined, loading: false });
       clearTimeout(this.timer); this.timer = undefined; };
   }
   setListVisible = (visible: boolean) => {
@@ -134,7 +135,10 @@ export class CliController {
     if (change?.changes) { change.changes.forEach(this.changed); return; }
     if (!change || !Object.keys(change).length) { this.schedule(true); return; }
     if (change.batch) this.directory.receive(change);
-    if (change.history && this.state.selected?.id === change.id && this.state.engine === change.engine) this.schedule(true);
+    if (change.linksChanged) void this.loadLinks().catch(this.report);
+    if (change.history && this.state.selected?.id === change.id && this.state.selected?.engine === change.engine) {
+      this.schedule(true);
+    }
     if (change.runtime) { this.metadataRefreshedAt = -Infinity; void this.refresh(); }
     if (change.invalidated) void this.synchronizeLists(change.engine).catch(this.report);
   };
@@ -145,39 +149,90 @@ export class CliController {
     this.scheduledLive = immediate;
     this.timer = setTimeout(() => {
       this.timer = undefined;
-      void this.refresh(true);
+      const installing = Object.values(this.state.runtime).some(runtime => runtime.status === 'installing');
+      void this.refresh(!installing && this.metadataRefreshedAt !== -Infinity);
     }, immediate ? LIVE_REFRESH_DELAY_MS : FALLBACK_REFRESH_DELAY_MS);
   };
   showCodex = () => {
-    this.saveDraft(); this.revision++;
-    this.patch({ engine: 'codex', selected: null, history: null, loading: false, error: '' });
+    this.choices.clear(); this.revision++;
+    this.patch({ engine: 'codex', origin: undefined, codexId: undefined, companion: undefined,
+      selected: null, history: null, loading: false, error: '' });
   };
   chooseEngine = (engine: GuiEngine) => {
-    if (this.state.selected || this.state.busy || this.state.engine === engine) return;
-    this.saveDraft(); this.revision++;
-    this.patch({ engine, history: null, catalog: null, model: '', effort: '', mode: '', loading: false, error: '',
-      draft: this.drafts.get(`${engine}:draft:${this.state.cwd}`) ?? '',
-      images: this.imageDrafts.get(`${engine}:draft:${this.state.cwd}`) ?? [] });
-    if (engine !== 'codex') void this.refresh().then(this.loadCatalog);
+    if (switchBlocked(this.state) || this.state.engine === engine) return;
+    this.catalogRevision++;
+    const { engine: previous, model, effort, mode } = this.state;
+    if (previous !== 'codex') this.choices.set(previous, { model, effort, mode });
+    const choice = engine !== 'codex' ? this.choices.get(engine) : undefined;
+    const session = externalSession(this.state, engine);
+    this.patch({ engine, catalog: null, model: choice?.model || session?.model || '',
+      effort: choice?.effort || session?.effort || '', mode: choice?.mode ?? '', error: '' });
+    if (engine !== 'codex') {
+      if (this.state.runtime[engine]?.status === 'ready') void this.loadCatalog();
+      else void this.refresh();
+    }
   };
   newConversation = (cwd = '') => {
     if (this.state.busy) return;
-    this.saveDraft(); this.revision++;
-    this.patch({ selected: null, cwd, history: null, catalog: null, model: '', effort: '', loading: false, error: '',
-      draft: this.drafts.get(`${this.state.engine}:draft:${cwd}`) ?? '',
-      images: this.imageDrafts.get(`${this.state.engine}:draft:${cwd}`) ?? [] });
+    this.choices.clear(); this.revision++;
+    this.patch({ selected: null, origin: undefined, codexId: undefined, companion: undefined,
+      cwd, history: null, catalog: null, model: '', effort: '', mode: '', loading: false, error: '' });
     if (this.state.engine !== 'codex') void this.loadCatalog();
   };
   open = (selected: CliSession) => {
     if (this.state.busy) return;
-    this.saveDraft(); this.revision++;
-    this.patch({ selected, engine: selected.engine, model: selected.model, effort: selected.effort ?? '',
-      history: null, catalog: null, loading: true, error: '',
-      draft: this.drafts.get(`${selected.engine}:${selected.id}`) ?? '',
-      images: this.imageDrafts.get(`${selected.engine}:${selected.id}`) ?? [] });
+    this.choices.clear(); this.revision++;
+    this.patch({ selected, origin: selected, codexId: undefined, companion: undefined, cwd: selected.cwd,
+      engine: selected.engine, model: selected.model, effort: selected.effort ?? '',
+      history: null, catalog: null, mode: '', loading: true, error: '' });
+    if (this.restoreLink()) return;
     void this.refresh();
     void this.loadCatalog();
   };
+  followCodex = (id: string | undefined, cwd: string, locked: boolean) => {
+    const state = this.state;
+    if (locked !== state.locked) this.patch({ locked });
+    if (state.origin) return;
+    if (id !== state.codexId) {
+      this.choices.clear(); this.revision++;
+      this.patch({ codexId: id, engine: 'codex', cwd, selected: null, history: null, companion: undefined,
+        catalog: null, loading: false, error: '' });
+      if (id && !this.restoreLink() && !this.state.links) void this.refresh();
+    } else if (state.cwd !== cwd) {
+      this.choices.clear();
+      this.patch({ cwd, mode: '' });
+      void this.loadCatalog();
+    }
+  };
+
+  private async loadLinks() {
+    const engine = externalEngines.find(value => this.state.runtime[value]?.threadSwitchV1);
+    if (this.state.busy) { this.reloadLinks = true; return; }
+    const revision = ++this.linkRevision;
+    if (!engine) {
+      if (this.state.links) this.patch({ links: undefined });
+      return;
+    }
+    const links = await this.read<ThreadLink[]>({ action: 'threadLinks', engine });
+    if (revision !== this.linkRevision) return;
+    if (!validThreadLinks(links)) throw new Error('client.cliGui.historyFailed');
+    if (this.state.busy) { this.reloadLinks = true; return; }
+    const before = hubLink(this.state);
+    this.patch({ links });
+    if (before?.segments.length !== hubLink(this.state)?.segments.length) this.restoreLink();
+  }
+
+  private restoreLink() {
+    const link = hubLink(this.state);
+    if (!link) return false;
+    this.choices.clear(); this.revision++;
+    const engine = activeSession(link).engine;
+    const session = externalSession(this.state, engine);
+    this.patch({ ...selectLinkedHistory(this.state, link), engine, model: session?.model ?? '',
+      effort: session?.effort ?? '', mode: '', catalog: null, loading: true });
+    void this.refresh().then(this.loadCatalog);
+    return true;
+  }
   private async read<T>(request: CliRequest) { return this.transport.request<T>(request); }
 
   refresh = (historyOnly = false): Promise<void> => {
@@ -187,7 +242,7 @@ export class CliController {
     }
     const generation = this.generation;
     this.refreshPromise = this.synchronize(historyOnly).catch(error => {
-      if (generation === this.generation && this.state.engine !== 'codex') {
+      if (generation === this.generation && (this.state.engine !== 'codex' || hubLink(this.state))) {
         this.report(error); this.patch({ loading: false });
       }
     }).finally(() => {
@@ -200,7 +255,7 @@ export class CliController {
   };
   private async synchronize(historyOnly: boolean) {
     const revision = this.revision;
-    if (historyOnly && this.state.selected) {
+    if (historyOnly && (this.state.selected || hubLink(this.state))) {
       await this.synchronizeHistory(revision);
       return;
     }
@@ -217,6 +272,7 @@ export class CliController {
       [engine, await this.read<CliRuntimeStatus>({ engine, action: 'status' })] as const));
     if (generation !== this.generation) return;
     this.patch({ runtime: Object.fromEntries(runtimes) });
+    await this.loadLinks();
     if (runtimes.some(([, value]) => value.status === 'installing')) { this.schedule(); return; }
     if (!runtimes.some(([, value]) => value.status === 'ready')) return;
     await this.synchronizeLists();
@@ -246,20 +302,54 @@ export class CliController {
     finally { this.patch({ listLoading: false }); }
   };
   private async synchronizeHistory(revision: number) {
+    const link = hubLink(this.state);
+    if (link) return this.synchronizeLinked(link, revision);
     const { selected } = this.state;
     if (!selected || revision !== this.revision) return;
     const generation = this.generation;
     const history = await this.read<CliHistory>({ engine: selected.engine, action: 'read',
       id: selected.id, previews: true });
     if (revision !== this.revision || generation !== this.generation) return;
+    if (history.session.engine !== selected.engine || history.session.id !== selected.id) {
+      throw new Error('client.cliGui.historyFailed');
+    }
     const previous = this.state.history;
     const refreshed = refreshCliHistory(previous, history, this.expandedHistory || Boolean(this.older));
     const evicted = previous && this.expandedHistory && sameHistory(previous, refreshed)
       && previous.entries[0]?.first < refreshed.entries[0]?.first;
     this.patch({ history: refreshed, ...(evicted && !this.state.olderView && { olderView: previous }),
-      selected: history.session, loading: false,
+      selected: history.session, ...(this.state.origin && { origin: history.session }), loading: false,
       sessions: this.state.sessions.map(session => session.engine === selected.engine && session.id === selected.id
         ? history.session : session) });
+    if (history.session.status === 'running' || history.session.permissions.length) this.schedule();
+  }
+  private async synchronizeLinked(link: ThreadLink, revision: number) {
+    if (revision !== this.revision) return;
+    const generation = this.generation;
+    const primary = [...link.segments].reverse().find(step => step.engine !== 'codex')!.engine;
+    const pages = await Promise.all(externalEngines.map(async engine => {
+      const id = link.sessions[engine];
+      if (!id) return;
+      const previous = sessionHistory(this.state, engine);
+      if (engine !== primary && previous && previous.session.id === id) return previous;
+      const page = await this.read<CliHistory>({ action: 'read', id, engine, previews: true });
+      if (page.session.id !== id || page.session.engine !== engine) throw new Error('client.cliGui.historyFailed');
+      return refreshCliHistory(sessionHistory(this.state, engine) ?? null, page, this.expandedHistory || !!this.older);
+    }));
+    if (generation !== this.generation || revision !== this.revision
+      || link.segments.length !== hubLink(this.state)?.segments.length) return;
+    const history = pages.find(page => page?.session.engine === primary)!;
+    const companion = pages.find(page => page && page !== history);
+    const updated = (value: CliSession) => pages.find(page =>
+      page?.session.engine === value.engine && page.session.id === value.id)?.session ?? value;
+    const { sessions, history: previous } = this.state;
+    const root = rootSession(link);
+    const origin = pages.find(page => page?.session.engine === root.engine)?.session;
+    const evicted = previous && this.expandedHistory && sameHistory(previous, history)
+      && previous.entries[0]?.first < history.entries[0]?.first;
+    this.patch({ history, companion, selected: history.session, loading: false,
+      ...(evicted && !this.state.olderView && { olderView: previous }),
+      origin, ...(origin && { codexId: undefined, cwd: origin.cwd }), sessions: sessions.map(updated) });
     if (history.session.status === 'running' || history.session.permissions.length) this.schedule();
   }
   filter = (archived: boolean, search = '') => {
@@ -275,11 +365,12 @@ export class CliController {
     this.patch({ catalog: null });
     try {
       const catalog = await this.read<CliCatalog>({ engine, action: 'catalog', cwd: cwd || undefined,
-        id: this.state.selected?.id });
+        id: hubTarget(this.state)?.id });
       if (revision !== this.revision || catalogRevision !== this.catalogRevision || cwd !== this.state.cwd) return;
       const selection = resolveModelSelection(cliPickerModels(catalog.models), this.state);
       this.patch({ catalog, ...selection,
-        mode: catalog.modes.some(mode => mode.id === 'default') ? 'default' : catalog.defaultMode ?? '' });
+        mode: catalog.currentMode ?? (catalog.modes.some(mode => mode.id === this.state.mode) ? this.state.mode
+          : catalog.modes.some(mode => mode.id === 'default') ? 'default' : catalog.defaultMode ?? '') });
     } catch (error) {
       if (revision === this.revision && catalogRevision === this.catalogRevision) this.report(error);
     }
@@ -287,62 +378,88 @@ export class CliController {
   install = async () => {
     const engine = this.state.engine;
     if (engine === 'codex') return;
-    try { await this.read({ engine, action: 'install' }); this.patch({ error: '' }); this.schedule(); }
+    try {
+      await this.read({ engine, action: 'install' });
+      this.metadataRefreshedAt = -Infinity;
+      this.patch({ error: '' });
+      await this.refresh();
+    }
     catch (error) { this.report(error); }
   };
-  send = async () => {
-    const { engine, selected, cwd, model, mode, draft, images, catalog } = this.state;
-    const draftKey = this.key();
-    if (engine === 'codex' || this.state.busy || (!draft.trim() && !images.length) || selected?.archived) return;
-    if (images.some(image => !image.url)) return;
-    if (catalog?.status !== 'ready' || this.state.runtime[engine]?.status !== 'ready'
-      || selected?.status === 'running' || selected?.permissions.length) return;
-    const error = modelSelectionError(cliPickerModels(catalog.models), this.state);
-    if (error) { this.report(error); return; }
-    const chosen = catalog.models.find(entry => entry.id === model);
-    if (!chosen) return;
-    const effort = cliRequestEffort(chosen, this.state.effort);
+  submit = async (input: SendInput, host: CodexDispatch) => {
+    const state = this.state;
+    const source = hubSource(state);
+    if (state.busy || (host.selected && host.selected() !== host.thread?.id)) return false;
+    if (state.engine === 'codex' && (!source || source.engine === 'codex' && !hubLink(state))) {
+      return host.send(input);
+    }
     const revision = this.revision;
+    const generation = this.generation;
+    const current = () => revision === this.revision && generation === this.generation;
     this.patch({ busy: true, error: '' });
     try {
-      const target = selected ?? await this.read<CliSession>({ engine, action: 'create', cwd, model, effort: effort || undefined,
-        ...(mode ? { mode } : {}) });
-      if (revision === this.revision && !selected) {
-        this.patch({ selected: target, history: null });
-        this.drafts.delete(draftKey); this.imageDrafts.delete(draftKey); this.saveDraft();
+      return await dispatchMessage({ state, transport: this.transport, host, current,
+        createMessageId: this.createMessageId,
+        attach: (link, created) => {
+          if (current() && created?.fixedModel && this.state.catalog) {
+            const catalog = this.state.catalog;
+            this.patch({ catalog: { ...catalog, models: catalog.models.filter(model => model.id === created.model) } });
+          }
+          if (link) {
+            this.linkRevision++;
+            this.patch({ links: replaceLink(this.state.links ?? [], link),
+              ...(current() && selectLinkedHistory(this.state, link, created)) });
+          } else if (current() && created) {
+            host.claimDraft?.(sessionKey(created));
+            this.patch({ selected: created, origin: created, history: null });
+          }
+        },
+      }, input);
+    } catch (error) {
+      if (current()) {
+        this.report(error);
+        if (source && state.links) this.reloadLinks = true;
       }
-      await this.read({ engine, action: 'send', id: target.id, text: draft, messageId: this.createMessageId(),
-        ...(images.length ? { images: images.map(image => image.url!) } : {}), model, effort: effort || undefined });
-      this.drafts.delete(draftKey);
-      this.imageDrafts.delete(draftKey);
-      if (revision === this.revision) { this.patch({ draft: '', images: [] }); this.saveDraft(); }
-      await this.refresh();
+      return false;
+    } finally {
+      if (current()) await this.refresh();
+      this.patch({ busy: false });
+    }
+  };
+
+  queueAction = async (request: Extract<CliRequest, { action: 'queue' }>) => {
+    const selected = this.state.selected;
+    if (this.state.busy || !selected || selected.engine !== request.engine || selected.id !== request.id) return;
+    this.patch({ busy: true, error: '' });
+    try {
+      const { draft } = await this.read<{ draft?: import('../remote-chat/queue').QueueDraft }>(request);
+      return draft;
     } catch (error) { this.report(error); }
-    finally { this.patch({ busy: false }); }
+    finally { await this.refresh(true); this.patch({ busy: false }); }
   };
   act = async (request: CliRequest) => {
     if (this.state.busy) return;
     this.patch({ busy: true, error: '' });
     try {
       await this.read(request);
-      if (request.action === 'archive' && this.state.selected?.id === request.id) {
+      if (request.action === 'archive' && hubRoot(this.state)?.id === request.id) {
         this.patch({ busy: false }); this.newConversation();
       }
       await this.refresh();
     } catch (error) { this.report(error); }
     finally { this.patch({ busy: false }); }
   };
-  loadOlder = async () => {
-    const { selected } = this.state;
-    const history = this.state.olderView ?? this.state.history;
-    if (!selected || !history?.cursor || this.state.loading) return;
+  loadOlder = async (companion = false) => {
+    const history = this.state.olderView ?? (companion ? this.state.companion : this.state.history);
+    if (!history?.cursor || this.state.loading) return;
+    const selected = history.session;
     const request = { revision: this.revision, generation: this.generation, history };
     this.older = request;
     this.patch({ loading: true, error: '' });
     try {
       const page = await this.read<CliHistory>({ engine: selected.engine, action: 'read', id: selected.id,
         cursor: history.cursor, previews: true });
-      const latest = this.state.olderView ?? this.state.history;
+      const latest = this.state.olderView ?? sessionHistory(this.state, selected.engine);
       const pageEpoch = page.cursor?.epoch ?? (!page.hasOlder && !page.entries.length ? history.cursor.epoch : undefined);
       if (this.older !== request || !this.isOlderCurrent(request) || !latest
         || page.session.id !== selected.id || page.session.engine !== selected.engine
@@ -352,6 +469,7 @@ export class CliController {
       const bounded = boundedCliHistory({ ...latest, cursor: page.cursor ?? latest.cursor, hasOlder: page.hasOlder,
         entries: mergeEntries(page.entries, latest.entries) }, true);
       if (bounded.cut || this.state.olderView) this.patch({ olderView: bounded.history, loading: false });
+      else if (companion) this.patch({ companion: bounded.history, loading: false });
       else { this.expandedHistory = true; this.patch({ history: bounded.history, loading: false }); }
     } catch (error) { if (this.older === request) this.report(error); }
     finally {
@@ -359,10 +477,8 @@ export class CliController {
     }
   };
   private isOlderCurrent(request: NonNullable<CliController['older']>) {
-    const { selected } = this.state;
-    const history = this.state.olderView ?? this.state.history;
+    const history = this.state.olderView ?? sessionHistory(this.state, request.history.session.engine);
     return request.revision === this.revision && request.generation === this.generation
-      && selected?.id === request.history.session.id && selected.engine === request.history.session.engine
       && !!history && sameHistory(request.history, history)
       && request.history.cursor?.seq === history.cursor?.seq;
   }
@@ -372,7 +488,8 @@ export class CliController {
     this.patch({ olderView: undefined, loading: false });
   };
   loadToolDetails = (target: NonNullable<Item['detailsRef']>) => {
-    const history = this.state.olderView ?? this.state.history;
+    const history = [this.state.olderView, this.state.history, this.state.companion]
+      .find(page => page?.session.id === target.threadId);
     const cursor = history?.entries.find(entry => entry.id === target.itemId)?.detailCursor;
     if (!history || history.session.id !== target.threadId || !cursor) {
       return Promise.reject(new Error('client.cliGui.historyFailed'));

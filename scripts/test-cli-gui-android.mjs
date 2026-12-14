@@ -34,7 +34,7 @@ async function hierarchy() {
   const result = await adb('shell', 'uiautomator', 'runtest', '/system/framework/android.test.base.jar',
     '/data/local/tmp/native-cli-hierarchy.jar', '-c', 'dev.remoteai.testing.NativeCliHierarchy#testDump');
   assert.ok(result.includes('OK (1 test)'), result);
-  return adb('exec-out', 'cat', '/data/local/tmp/local/tmp/native-cli.xml');
+  return adb('exec-out', 'cat', '/data/local/tmp/native-cli.xml');
 }
 async function prepareHierarchy() {
   const sdk = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
@@ -51,6 +51,7 @@ async function prepareHierarchy() {
   await exec(binary('java'), ['-cp', path.join(sdk, 'build-tools/35.0.0/lib/d8.jar'), 'com.android.tools.r8.D8',
     ...libraries.flatMap(file => ['--lib', file]), '--output', jar,
     path.join(build, 'dev/remoteai/testing/NativeCliHierarchy.class')]);
+  await adb('shell', 'mkdir', '-p', '/data/local/tmp/local/tmp');
   await adb('push', jar, '/data/local/tmp/native-cli-hierarchy.jar');
 }
 async function waitFor(label, present = true) {
@@ -85,12 +86,12 @@ async function screenshot(name) {
   await adb('shell', 'screencap', '-p', '/sdcard/cli-gui-evidence.png');
   await adb('pull', '/sdcard/cli-gui-evidence.png', path.join(output, `${name}.png`));
 }
-async function checkLockedPicker(current) {
+async function checkPicker(current) {
   const xml = await waitFor('content-desc="Gemini GUI"');
   for (const engine of ['Codex GUI', 'Claude GUI', 'Gemini GUI']) {
     const selected = engine === current;
     const row = xml.match(new RegExp(`<node\\b[^>]*content-desc="${engine}"[^>]*>`))?.[0] ?? '';
-    assert.ok(row.includes(`checked="${selected}"`) && row.includes(`enabled="${selected}"`), engine);
+    assert.ok(row.includes(`checked="${selected}"`) && row.includes('enabled="true"'), engine);
   }
   assert.ok(!xml.includes('当前对话使用的 CLI 已固定'));
   assert.ok(!xml.includes('text="选择 CLI"'));
@@ -105,7 +106,7 @@ async function revealSettingsOptions() {
     String(x), String(Math.round(top + (bottom - top) * 0.3)), '350');
 }
 async function enterMessage() {
-  await waitFor('消息');
+  await waitFor('聊天消息');
   const result = await adb('shell', 'uiautomator', 'runtest', '/system/framework/android.test.base.jar',
     '/data/local/tmp/native-cli-hierarchy.jar', '-c', 'dev.remoteai.testing.NativeCliHierarchy#testEnterMessage');
   assert.ok(result.includes('OK (1 test)'), result);
@@ -117,7 +118,7 @@ async function installFixture() {
   const hash = createHash('sha256').update(await readFile(apk)).digest('hex');
   if (installed && (await adb('shell', 'sha256sum', installed)).startsWith(hash)) return;
   console.log('Installing isolated native CLI fixture');
-  await adb('install', '--no-streaming', '-r', '-g', apk);
+  await adb('install', '--no-streaming', '-r', apk);
 }
 async function openSettings() {
   const composer = await waitFor(/聊天设置/);
@@ -171,7 +172,7 @@ async function checkSwipes(prefix, state) {
   await waitFor('content-desc="active-tab-accounts"');
   await screenshot(`${prefix}-${state}-left-accounts`);
   await tap('chat-tab');
-  await waitFor('content-desc="active-tab-chat"');
+  await waitFor(/聊天设置/);
   console.log(`${prefix}: ${state} swipes passed`);
 }
 async function checkSentInput(prefix, engine, index) {
@@ -182,7 +183,7 @@ async function checkSentInput(prefix, engine, index) {
     await adb('shell', 'input', 'keyevent', '4');
     await tap('发送消息');
   } else {
-    await tap('消息');
+    await tap('聊天消息');
     await adb('shell', 'input', 'keycombination', 'KEYCODE_CTRL_LEFT', 'KEYCODE_ENTER');
   }
   await waitFor('更新项目说明');
@@ -199,12 +200,12 @@ async function checkGestures(prefix) {
   for (const engine of ['claude', 'gemini']) {
     await openSettings(); await tap('选择 CLI');
     await tap(engine === 'claude' ? 'Claude GUI' : 'Gemini GUI');
-    await waitFor('消息');
+    await waitFor('聊天消息');
     if (!inputOnly) await checkSwipes(prefix, `${engine}-empty`);
     await checkSentInput(prefix, engine, 1);
     await checkSentInput(prefix, engine, 2);
     if (!inputOnly) await checkSwipes(prefix, `${engine}-conversation`);
-    await tap('new-conversation');
+    await tap('打开聊天列表'); await tap('新聊天'); await waitFor('聊天消息');
   }
 }
 async function check(scale) {
@@ -214,7 +215,6 @@ async function check(scale) {
   await adb('shell', 'settings', 'put', 'system', 'font_scale', scale);
   await adb('shell', 'am', 'start', '-n', `${app}/com.codexswitch.mobile.MainActivity`);
   await waitFor(/聊天设置/);
-  if (scale !== '1.0') await tap('toggle-theme');
   if (gesturesOnly || inputOnly) { await checkGestures(prefix); return; }
   await openSettings();
   await screenshot(`${prefix}-codex-settings`);
@@ -224,13 +224,13 @@ async function check(scale) {
   }
   await tap('选择 CLI'); await waitFor('Gemini GUI');
   await screenshot(`${prefix}-selector`);
-  await tap('Claude GUI'); await waitFor('消息');
+  await tap('Claude GUI'); await waitFor('聊天消息');
   await checkProjects(prefix, 'claude');
   await checkUnifiedSettings(prefix, 'claude');
-  await openSettings(); await tap('选择 CLI'); await tap('Gemini GUI'); await waitFor('消息');
+  await openSettings(); await tap('选择 CLI'); await tap('Gemini GUI'); await waitFor('聊天消息');
   await checkProjects(prefix, 'gemini');
   await checkUnifiedSettings(prefix, 'gemini');
-  await openSettings(); await tap('选择 CLI'); await tap('Claude GUI'); await waitFor('消息');
+  await openSettings(); await tap('选择 CLI'); await tap('Claude GUI'); await waitFor('聊天消息');
   console.log(`${prefix}: selection and settings passed`);
   if (settingsOnly) return;
   await enterMessage();
@@ -242,21 +242,49 @@ async function check(scale) {
   console.log(`${prefix}: exact message and approval passed`);
   await tap('允许这一次'); await waitFor('已完成项目检查。');
   await openSettings();
-  await tap('选择 CLI'); await checkLockedPicker('Claude GUI');
-  await screenshot(`${prefix}-locked`);
+  await tap('选择 CLI'); await checkPicker('Claude GUI');
+  await screenshot(`${prefix}-switch`);
+  await tap('Gemini GUI');
+  await waitFor('聊天消息'); await waitFor('已完成项目检查。');
+  await enterMessage(); await waitFor('text="Check project"');
   await adb('shell', 'input', 'keyevent', '4');
+  await tap('发送消息'); await tap('允许这一次');
+  await waitFor('Gemini 已完成项目检查。');
+  await screenshot(`${prefix}-to-gemini`);
+  await openSettings(); await tap('选择 CLI'); await tap('Codex GUI');
+  await waitFor('聊天消息');
+  await enterMessage(); await waitFor('text="Check project"');
   await adb('shell', 'input', 'keyevent', '4');
-  await tap('history'); await waitFor('整理测试计划');
+  await tap('发送消息');
+  await waitFor('Codex 已接着完成检查。');
+  await screenshot(`${prefix}-to-codex`);
+  await openSettings();
+  await tap('设置当前对话的上下文容量');
+  await waitFor('text="128"');
+  await screenshot(`${prefix}-codex-context`);
+  await tap('取消');
+  await waitFor('content-desc="选择 CLI"');
+  await adb('shell', 'input', 'keyevent', '4');
+  await waitFor('聊天消息');
+  await tap('打开聊天列表'); await waitFor('整理测试计划');
   await screenshot(`${prefix}-history-list`);
   await tap('整理测试计划'); await waitFor('已检查项目结构');
   await screenshot(`${prefix}-gemini-history`);
-  await tap('history'); await tap('检查项目结构', true); await waitFor('归档');
+  await enterMessage();
+  await waitFor('text="Check project"');
+  await adb('shell', 'input', 'keyevent', '4');
+  await tap('发送消息'); await waitFor('删除待发送消息');
+  await screenshot(`${prefix}-gemini-queue`);
+  await tap('编辑待发送消息');
+  await waitFor('删除待发送消息', false);
+  await waitFor('text="Check project"');
+  await tap('打开聊天列表'); await tap('检查项目结构', true); await waitFor('归档');
   await screenshot(`${prefix}-long-press`);
   await adb('shell', 'input', 'keyevent', '4');
   await tap('Codex 历史对话'); await openSettings();
-  await tap('选择 CLI'); await checkLockedPicker('Codex GUI');
-  await screenshot(`${prefix}-codex-locked`);
-  console.log(`${prefix}: history, engine locks and long press passed`);
+  await tap('选择 CLI'); await checkPicker('Codex GUI');
+  await screenshot(`${prefix}-codex-existing-picker`);
+  console.log(`${prefix}: history, engine switching and long press passed`);
 }
 
 await mkdir(output, { recursive: true });

@@ -1,4 +1,5 @@
 import type { Conversation, GuiEvent, GuiState, Item, Thread, Turn } from "./types";
+import { computerUseSetupState } from "./computerUseSetup";
 import { completeTurnTiming, restoreTurnTiming } from "./turnTiming";
 import { cachedTurnDetails } from "./turnDetailsStorage";
 import { restoreModelChanges } from "./modelChangeHistory";
@@ -155,7 +156,7 @@ export function reduceEvent(state: GuiState, event: GuiEvent): GuiState {
         [threadId]: { ...current, thread: { ...current.thread, name } } } : state.conversations };
   }
   if (event.method === "computerUse/setup") {
-    return { ...state, computerUseSetup: event.params.computerUseSetup };
+    return { ...state, ...computerUseSetupState(event.params) };
   }
   if (event.method === "unattended/setup") {
     return { ...state, unattendedSetup: event.params.unattendedSetup };
@@ -167,7 +168,8 @@ export function reduceEvent(state: GuiState, event: GuiEvent): GuiState {
   if (event.method === "connection/closed") {
     const conversations = Object.fromEntries(Object.entries(state.conversations)
       .map(([id, value]) => [id, { ...value, activeTurn: null, processing: undefined }]));
-    return { ...state, connection: "offline", approvals: [], conversations, sending: false, compacting: undefined,
+    return { ...state, ...computerUseSetupState(), connection: "offline", approvals: [], conversations,
+      sending: false, compacting: undefined,
       pendingRequest: undefined, error: "Codex 已断开连接。重新连接后可以继续对话。" };
   }
   if (event.id != null) return { ...state,

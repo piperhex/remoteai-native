@@ -2,9 +2,14 @@ import type { CliCatalog, CliEntry, CliHistory, CliRequest, CliSession, CliTrans
   from '../../vendor/shared/cli-gui/types';
 import type { GuiAccountsClient, GuiAccountSwitchRequest } from '../../vendor/shared/remote-chat/guiAccounts';
 
+import { appendSwitch, replaceLink } from '../../vendor/shared/cli-gui/threadLinks';
+import type { ThreadLink } from '../../vendor/shared/cli-gui/types';
+
 /** Deterministic remote host for native interaction tests; no credentials or paid requests. */
 export function createCliFixture() {
   const calls: CliRequest[] = [];
+  let links: ThreadLink[] = [];
+  const queue = new Map<string, Extract<CliRequest, { action: 'send' }>>();
   const accountCalls: GuiAccountSwitchRequest[] = [];
   const listeners = new Set<() => void>();
   const accountListeners = new Set<() => void>();
@@ -39,7 +44,15 @@ export function createCliFixture() {
   };
   async function request(input: CliRequest): Promise<unknown> {
     calls.push(input);
-    if (input.action === 'status') return { status: installed.has(input.engine) ? 'ready' : 'missing',
+    if (input.action === 'threadLinks') return links;
+    if (input.action === 'switchThread') {
+      const count = entries.get(input.source.id)?.filter(item => item.role === 'user').length;
+      const link = appendSwitch(links, input, count);
+      links = replaceLink(links, link);
+      return link;
+    }
+    if (input.action === 'status') return { threadSwitchV1: true, fileAttachmentsV1: true, queueV1: true,
+      status: installed.has(input.engine) ? 'ready' : 'missing',
       version: '0.15.4', cliVersion: input.engine === 'claude' ? '2.1.42' : '0.32.1' };
     if (input.action === 'install') { installed.add(input.engine); notify(); return {}; }
     if (input.action === 'catalog') return catalog(input.engine);
@@ -52,18 +65,34 @@ export function createCliFixture() {
     if (!('id' in input)) throw new Error('client.cliGui.invalidRequest');
     const session = sessions.find(s => s.id === input.id && s.engine === input.engine);
     if (!session) throw new Error('client.cliGui.invalidRequest');
-    if (input.action === 'read') return { session: { ...session }, entries: input.cursor
+    if (input.action === 'queue' && input.messageId) {
+      const item = queue.get(input.messageId);
+      if (!item || item.id !== session.id) throw new Error('client.cliGui.busy');
+      queue.delete(input.messageId); notify();
+      return input.command === 'queueTake' ? { draft: { text: item.text, images: [], skills: [] } } : {};
+    }
+    if (input.action === 'read') return { session: { ...session },
+      queue: [...queue.values()].filter(item => item.id === session.id).map(item => ({
+        id: item.messageId, text: item.text, imageCount: 0, attachmentCount: 0, busy: false,
+      })), entries: input.cursor
       ? [{ id: 'older', first: 0, last: 0, role: 'assistant', text: '更早的项目讨论。' }] : entries.get(session.id) ?? [],
       hasOlder: !input.cursor, cursor: { epoch: 'test', seq: input.cursor ? 0 : 1 } } satisfies CliHistory;
     if (input.action === 'send') {
-      entries.get(session.id)?.push({ id: input.messageId, first: 3, last: 3, role: 'user', text: input.text });
+      if (input.enqueue) { queue.set(input.messageId, input); notify(); return {}; }
+      const page = entries.get(session.id)!;
+      const first = (page.at(-1)?.last ?? 0) + 1;
+      const ordinal = page.filter(item => item.role === 'user').length + 1;
+      page.push({ id: input.messageId, first, last: first, ordinal, role: 'user', text: input.text });
       session.permissions = [{ id: 'permission', title: '更新项目说明', actions: [
         { id: 'allow-exact', behavior: 'allow', label: '' }, { id: 'deny-exact', behavior: 'deny', label: '' },
       ] }];
     }
     if (input.action === 'approve') {
       session.permissions = [];
-      entries.get(session.id)?.push({ id: 'result', first: 4, last: 4, role: 'assistant', text: '已完成项目检查。' });
+      const page = entries.get(session.id)!;
+      const first = (page.at(-1)?.last ?? 0) + 1;
+      page.push({ id: 'result-' + first, first, last: first, ordinal: page.at(-1)?.ordinal, role: 'assistant',
+        text: session.engine === 'claude' ? '已完成项目检查。' : 'Gemini 已完成项目检查。' });
     }
     if (input.action === 'stop') session.status = 'idle';
     if (input.action === 'archive') session.archived = true;

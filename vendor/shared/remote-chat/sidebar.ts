@@ -32,7 +32,7 @@ export function threadPresentation(thread: Thread, sidebar: SidebarSnapshot, tra
   return {
     cwd, title: entry?.title || thread.name || thread.preview || translate("client.chat.newChat"),
     projectName: entry?.projectName || cwd?.split(/[\\/]/).filter(Boolean).at(-1) || translate("client.chat.recent"),
-    running: entry?.running ?? (thread.status?.type === 'active'
+    running: thread.agentActivity?.running ?? entry?.running ?? (thread.status?.type === 'active'
       || thread.turns?.some((turn) => turn.status === 'inProgress') === true),
     unread: sidebar.readState[thread.id]?.unread ?? false,
   };
