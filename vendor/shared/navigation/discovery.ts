@@ -1,6 +1,7 @@
 export const discoveryEntries = [
   { page: 'lounge', label: 'client.lounge.title' },
   { page: 'mailbox', label: 'client.mail.title' },
+  { page: 'notes', label: 'client.notes.title' },
   { page: 'mind-map', label: 'client.mindMap.title' },
   { page: 'browser', label: 'client.configLabels.browser' },
   { page: 'port-mappings', label: 'client.portForwarding.portMapping' },

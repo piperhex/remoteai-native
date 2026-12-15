@@ -6,7 +6,7 @@ import { RelayQuota } from '../remote-chat/relayUsage';
 import { setChatPolicy } from '../remote-chat/policy';
 import { AttachmentExchange } from './attachmentExchange';
 import { InvalidImageGrant } from './imageGrantRenewal';
-import { isMapAttachment, type AttachmentSource, type LoungeAttachment } from './attachments';
+import { isMapAttachment, noteAttachmentPattern, type AttachmentSource, type LoungeAttachment } from './attachments';
 import type { LoungeSyncTransport } from './syncConnection';
 import { ReconnectBackoff } from '../realtime/reconnectBackoff';
 
@@ -132,16 +132,17 @@ export class AttachmentConnection {
       if (signal?.aborted) throw new Error('client.lounge.fileUnavailable');
       await new Promise(resolve => setTimeout(resolve, 100));
     }
-    const ownMap = isMapAttachment(file.id);
-    if (!this.ready || (!ownMap && !file.grant) || signal?.aborted) throw new Error('client.lounge.fileUnavailable');
+    const accountRequest = accountAttachmentRequest(file.id);
+    if (!this.ready || (!accountRequest && !file.grant) || signal?.aborted) {
+      throw new Error('client.lounge.fileUnavailable');
+    }
     return new Promise((resolve, reject) => {
       if (this.pending.has(file.id)) { reject(new Error('client.lounge.fileUnavailable')); return; }
       const cancel = () => this.reject(file.id);
       this.pending.set(file.id, { resolve, reject, timer: setTimeout(cancel, CONNECT_MS),
         cleanup: () => signal?.removeEventListener('abort', cancel) });
       signal?.addEventListener('abort', cancel, { once: true });
-      try { this.send(ownMap ? { type: 'mind-map-connect', id: file.id }
-        : { type: 'attachment-connect', id: file.id, grant: file.grant }); }
+      try { this.send(accountRequest ?? { type: 'attachment-connect', id: file.id, grant: file.grant }); }
       catch { this.reject(file.id); }
     });
   }
@@ -183,4 +184,9 @@ export class AttachmentConnection {
     this.keys?.secret.fill(0); this.keys = undefined; this.quota = new RelayQuota();
   }
   stop() { this.active = false; this.reset(); }
+}
+
+function accountAttachmentRequest(id: string) {
+  if (isMapAttachment(id)) return { type: 'mind-map-connect', id };
+  if (noteAttachmentPattern.test(id)) return { type: 'note-connect', id };
 }

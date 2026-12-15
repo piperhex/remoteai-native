@@ -86,6 +86,8 @@ import { NativeBrowserProvider } from './src/browser/NativeBrowserProvider';
 import { PortMappingPage } from './src/portMapping/PortMappingPage';
 import { DiscoveryBackButton, DiscoveryPage } from './src/discovery/DiscoveryPage';
 import { MailboxPage } from './src/mailbox/MailboxPage';
+import { NotesPage } from './src/notes/NotesPage';
+import { useNativeNotes } from './src/notes/useNativeNotes';
 import { MindMapPage } from './src/discovery/MindMapPage';
 import { useNativeMap } from './src/discovery/nativeMindMap';
 import { LoungePage } from './src/lounge/LoungePage';
@@ -600,7 +602,7 @@ function DeviceManagementPage({
 }
 
 type AppPage = 'port-mappings' | 'accounts' | 'devices' | 'chat' | 'discover' | 'totp' | 'admin' | 'settings' | 'about'
-  | 'token-summary' | 'downloads' | 'lounge' | 'mailbox' | 'ssh' | 'browser' | 'files' | 'mind-map';
+  | 'token-summary' | 'downloads' | 'lounge' | 'mailbox' | 'ssh' | 'browser' | 'files' | 'mind-map' | 'notes';
 const DEFAULT_APP_PAGE: AppPage = 'chat';
 
 function DeviceSwitchDrawer({ account, devices, switching, onClose, onSwitch }: {
@@ -965,7 +967,7 @@ function AppContent() {
   useEffect(() => {
     // Android's system Back action also covers the edge-swipe gesture. Keep
     // top-level tabs in the app before allowing the Activity to finish.
-    const ownBack = [DEFAULT_APP_PAGE, 'admin', 'downloads', 'browser', 'files', 'mailbox', 'mind-map'];
+    const ownBack = [DEFAULT_APP_PAGE, 'admin', 'downloads', 'browser', 'files', 'mailbox', 'mind-map', 'notes'];
     if (!session || ownBack.includes(activePage)) {
       return undefined;
     }
@@ -1203,6 +1205,7 @@ function AppContent() {
   }, []);
 
   const lounge = useNativeLounge(session);
+  const notes = useNativeNotes(session, lounge.controller.attachments);
   const mindMap = useNativeMap(session, lounge.controller.attachments);
   const [mailOpenCount, setMailOpenCount] = useState(0);
   const openMail = useCallback(() => {
@@ -1280,13 +1283,15 @@ function AppContent() {
       setActivePage(downloadsBack); setDownloadsBack('discover');
     }} />}
     {activePage === 'ssh' && directSsh && <SshPage client={directSsh} onBack={() => setActivePage('discover')} />}
+    {activePage === 'notes' && notes && <NotesPage key={notes.options.scope} library={notes}
+      onBack={() => setActivePage('discover')} />}
     {activePage === 'mind-map' && mindMap && <MindMapPage key={mindMap.options.scope} library={mindMap}
       onBack={() => setActivePage('discover')} />}
     {mailbox && (activePage === 'mailbox' || (activePage === 'browser' && browserFromMail)) &&
       <MailboxPage key={JSON.stringify([session.baseUrl, session.profile?.id, session.email, mailOpenCount])} client={mailbox}
         active={activePage === 'mailbox'} session={session} onBack={() => setActivePage('discover')} />}
     {isDiscoveryPage(activePage)
-      && !['files', 'downloads', 'token-summary', 'lounge', 'mailbox', 'mind-map', 'port-mappings', 'totp', 'devices', 'ssh', 'browser']
+      && !['files', 'downloads', 'token-summary', 'lounge', 'mailbox', 'mind-map', 'notes', 'port-mappings', 'totp', 'devices', 'ssh', 'browser']
         .includes(activePage)
       && <DiscoveryBackButton onBack={() => setActivePage('discover')} />}
     {activePage === 'port-mappings'

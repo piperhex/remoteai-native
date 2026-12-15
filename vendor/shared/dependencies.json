@@ -46,6 +46,7 @@
     "remark-math": "^6.0.0",
     "remark-parse": "^11.0.0",
     "unified": "^11.0.5",
+    "vditor": "4.0.1",
     "zmodem.js": "^0.1.10",
     "es-module-lexer": "^2.3.0"
   },

@@ -11,6 +11,7 @@ applyListRenderRangePatch();
 require('./scripts/patch-tcp-punch.cjs').applyTcpPunchPatch();
 require('./scripts/build-desktop-ime.cjs');
 require('./scripts/build-text-selection.cjs');
+require('./scripts/build-note-editor.cjs');
 
 const projectRoot = __dirname;
 const workspaceRoot = path.join(projectRoot, 'vendor');

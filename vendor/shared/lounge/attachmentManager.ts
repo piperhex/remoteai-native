@@ -1,6 +1,7 @@
 import { AttachmentConnection } from './attachmentConnection';
 import { authorize } from './authorize';
-import { ATTACHMENT_CHUNK_BYTES, MAX_ATTACHMENTS, checkAttachmentSize, isMapAttachment, parseAttachments,
+import { ATTACHMENT_CHUNK_BYTES, MAX_ATTACHMENTS, checkAttachmentSize, isMapAttachment, noteAttachmentPattern,
+  parseAttachments,
   type AttachmentSource,
   type AttachmentSink, type LoungeAttachment } from './attachments';
 import type { LoungeDraft, LoungeMessage, LoungeSession } from './types';
@@ -23,11 +24,17 @@ export class LoungeAttachmentManager {
   readonly device: string;
   retryNow() { this.connection?.retryNow(); }
   private mapSource?: (id: string) => Promise<AttachmentSource | undefined>;
+  private noteSource?: (id: string) => Promise<AttachmentSource | undefined>;
+  bindNoteSource(source: NonNullable<typeof this.noteSource>) {
+    this.noteSource = source;
+    return () => { if (this.noteSource === source) this.noteSource = undefined; };
+  }
   bindMapSource(source: NonNullable<typeof this.mapSource>) {
     this.mapSource = source;
     return () => { if (this.mapSource === source) this.mapSource = undefined; };
   }
   private async source(id: string) {
+    if (noteAttachmentPattern.test(id)) return this.noteSource?.(id);
     if (id.startsWith('mind-map-')) return this.mapSource?.(id);
     return this.sources.get(id)?.source ?? await this.options.session?.attachmentImages?.source?.(id);
   }

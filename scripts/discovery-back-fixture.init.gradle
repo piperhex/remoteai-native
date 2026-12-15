@@ -3,6 +3,18 @@ gradle.afterProject { project ->
     if (project.path == ':app') {
         project.layout.buildDirectory.set(new File(project.projectDir, 'build-discovery-back'))
         project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.discoverybacktest'
+        if (project.hasProperty('notesTest')) {
+            project.layout.buildDirectory.set(new File(project.projectDir, 'build-notes'))
+            project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.notestest'
+            project.tasks.matching { it.name.startsWith('createBundle') }.configureEach {
+                def root = project.rootDir.parentFile
+                inputs.file(new File(root, 'vendor/source-lock.json'))
+                inputs.file(new File(root, 'package-lock.json'))
+                inputs.files(project.fileTree(new File(root, 'src/notes')))
+                inputs.file(new File(root, 'src/components/IndicatorScrollView.tsx'))
+                inputs.file(new File(root, 'src/discovery/DiscoveryPage.tsx'))
+            }
+        }
         project.android.buildTypes.debug.debuggable = false
         def react = project.extensions.getByName('react')
         react.entryFile = new File(project.rootDir, '../e2e/DiscoveryBackFixture.tsx')

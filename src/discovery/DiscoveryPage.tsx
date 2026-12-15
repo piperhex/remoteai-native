@@ -1,15 +1,17 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { discoveryEntries, type DiscoveryPage as DiscoveryDestination } from '../../vendor/shared/navigation/discovery';
 import { t, useLanguage } from '../i18n';
 import { useThemeColor } from '../theme/store';
 import { createThemedStyles } from '../theme/styles';
 import { textMetrics } from '../theme/text';
 import { DownloadCountIcon } from '../downloads/DownloadCountIcon';
+import { IndicatorScrollView } from '../components/IndicatorScrollView';
 import { LoungeUnread } from '../lounge/LoungeMessage';
 
 const entryIcons = {
   mailbox: 'mail-outline',
+  notes: 'document-text-outline',
   'mind-map': 'git-network-outline',
   lounge: 'cafe-outline',
   files: 'folder-open-outline',
@@ -34,7 +36,7 @@ export function DiscoveryPage({ owner, loungeUnread = 0, mailUnread = 0, onOpen 
     <View style={styles.header}>
       <Text accessibilityRole="header" style={styles.title}>{t('client.discovery.title')}</Text>
     </View>
-    <ScrollView contentContainerStyle={styles.content}>
+    <IndicatorScrollView fill label={t('client.discovery.title')} thumbColor={color('#718078', 'muted')}>
       {discoveryEntries.filter(entry => entry.page !== 'browser')
         .map(entry => <Pressable key={entry.page} accessibilityRole="button"
         accessibilityLabel={entry.page === 'mailbox' ? t(entry.label) : undefined}
@@ -52,7 +54,7 @@ export function DiscoveryPage({ owner, loungeUnread = 0, mailUnread = 0, onOpen 
         <Text style={styles.label}>{t(entry.label)}</Text>
         <Ionicons name="chevron-forward" size={20} color={color('#b2b2b2', 'muted')} />
       </Pressable>)}
-    </ScrollView>
+    </IndicatorScrollView>
   </View>;
 }
 
@@ -71,7 +73,6 @@ const useStyles = createThemedStyles(color => ({
   page: { flex: 1, backgroundColor: color('#ededed', 'canvas') },
   header: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 6 },
   title: { ...textMetrics(18, 28), fontWeight: '600', color: color('#181818', 'ink') },
-  content: { paddingBottom: 20 },
   row: {
     flexDirection: 'row', alignItems: 'center', minHeight: 58, gap: 18,
     paddingHorizontal: 20, paddingVertical: 16, marginBottom: 10,

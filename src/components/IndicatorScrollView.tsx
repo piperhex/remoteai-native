@@ -3,8 +3,8 @@ import { Animated, ScrollView, StyleSheet, View, type ColorValue } from 'react-n
 import { useSheetScrollGesture } from './SheetScrollGesture';
 import { ScrollIndicatorThumb } from './ScrollIndicatorThumb';
 
-export function IndicatorScrollView({ children, label, thumbColor }: {
-  children: ReactNode; label: string; thumbColor: ColorValue;
+export function IndicatorScrollView({ children, label, thumbColor, fill = false }: {
+  children: ReactNode; label: string; thumbColor: ColorValue; fill?: boolean;
 }) {
   const scroll = useRef<ScrollView>(null);
   const gesture = useSheetScrollGesture({}, () => scroll.current);
@@ -13,7 +13,7 @@ export function IndicatorScrollView({ children, label, thumbColor }: {
   const [content, setContent] = useState(0);
   const onScroll = Animated.event([{ nativeEvent: { contentOffset: { y: offset } } }],
     { useNativeDriver: true, listener: gesture.onScroll });
-  return <View style={styles.viewport} onLayout={event => setViewport(event.nativeEvent.layout.height)}>
+  return <View style={[styles.viewport, fill && styles.fill]} onLayout={event => setViewport(event.nativeEvent.layout.height)}>
     <Animated.ScrollView ref={scroll} {...gesture} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
       accessibilityLabel={label} contentContainerStyle={styles.content}
       onContentSizeChange={(_, height) => setContent(height)} onScroll={onScroll} scrollEventThrottle={16}>
@@ -24,6 +24,7 @@ export function IndicatorScrollView({ children, label, thumbColor }: {
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1, borderRadius: 0 },
   viewport: { flexShrink: 1, overflow: 'hidden', borderRadius: 10 },
   content: { paddingVertical: 4 },
 });
