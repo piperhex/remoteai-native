@@ -90,9 +90,12 @@ export function LoungePage({ controller, onBack }: { controller: LoungeControlle
       })}</Text></View>}
       {!!state.conversation && state.status === 'connected' && !state.directAvailable && <View style={styles.notice}>
         <Text style={styles.muted}>{t('client.lounge.directUpgrade')}</Text></View>}
-      {state.historyError && <View style={styles.notice}><Text style={styles.muted}>
-        {t('client.lounge.historySaveFailed')}</Text><Pressable accessibilityRole="button" style={styles.iconButton}
-          onPress={() => void controller.retryHistory()}><Text style={styles.link}>{t('client.lounge.historyRetry')}</Text>
+      {state.historyError && <View style={styles.notice}>
+        <Text accessibilityRole="alert" style={styles.muted}>{t('client.lounge.historySaveFailed')}</Text>
+        <Pressable accessibilityRole="button" style={[styles.iconButton, state.historyRetrying && styles.disabled]}
+          disabled={state.historyRetrying}
+          accessibilityState={{ busy: state.historyRetrying }} onPress={() => void controller.retryHistory()}>
+          <Text style={styles.link}>{t(state.historyRetrying ? 'client.shared.retrying' : 'client.lounge.historyRetry')}</Text>
         </Pressable></View>}
       {model.navigation.error && <View style={styles.notice}><Text accessibilityRole="alert" style={styles.muted}>
         {t(model.navigation.error)}</Text></View>}
