@@ -10,10 +10,14 @@ export interface HistoryQuery {
   limit?: number; conversation?: string; pendingOnly?: boolean;
 }
 export interface HistoryPage { messages: LoungeMessage[]; next?: HistoryCursor }
+/** A new identity for each controller lifetime. It never goes on the wire. */
+export interface GroupHistoryObserver { id: string; since: number }
 export interface LoungeHistoryStore {
   removals?: import('./historyRemovals').HistoryRemovalStore;
   groupAttempts?: import('./groupAttempts').GroupAttemptStore;
   save(message: LoungeMessage): Promise<void>;
+  /** Return durable broadcasts in arrival order, including peer copies of this delivery, excluding retries. */
+  saveGroup?(messages: readonly LoungeMessage[], observer: GroupHistoryObserver): Promise<LoungeMessage[]>;
   page(query: HistoryQuery): Promise<HistoryPage>;
   contacts?(): Promise<LoungeContact[]>;
   saveContact?(contact: LoungeContact): Promise<void>;

@@ -41,6 +41,8 @@ export const messageKeys = [
   "client.projectBrowser.paste",
   "client.projectBrowser.renamed",
   "client.projectBrowser.deleted",
+  "client.projectExplorer.delete",
+  "client.chat.completed",
   "client.projectBrowser.openInExplorer",
   "client.projectBrowser.openInTerminal",
   "client.projectBrowser.download",

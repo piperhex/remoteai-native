@@ -67,6 +67,7 @@ export interface LoungeSnapshot {
   historyRevision: number;
   historyDeletionRevision?: number;
   historyError: boolean;
+  historyRetrying?: boolean;
   contactsSyncError?: boolean;
   deviceSyncError?: boolean;
   onlineCount?: number;

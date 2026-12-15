@@ -29,7 +29,7 @@ export interface DocumentsSnapshot {
   layout?: EditorLayout; activeGroupId?: string;
 }
 interface WorkspaceSnapshot extends DocumentsSnapshot { layout: EditorLayout; activeGroupId: string }
-interface EntryMutation { request: EntryRequest; path: string }
+interface EntryMutation { request: EntryRequest; path: string; failed?: boolean }
 
 /** Owns independent drafts and request identities for one project browser. */
 export class ProjectDocuments {
@@ -225,7 +225,7 @@ export class ProjectDocuments {
     }
     this.publish({ ...this.snapshot, mutationPath: request.path });
     try {
-      const result = await this.client.mutate(request);
+      const result = await this.requestMutation(request);
       if (request.action === 'rename' || request.action === 'move' || request.action === 'delete') {
         await this.applyEntryChange(request, result.path);
       }
@@ -233,6 +233,17 @@ export class ProjectDocuments {
       return result;
     } finally { this.publish({ ...this.snapshot, mutationPath: undefined }); }
   };
+  private async requestMutation(request: EntryRequest) {
+    try { return await this.client.mutate(request); }
+    catch (failure) {
+      if (request.action === 'delete') {
+        // Refresh every open tree without discarding drafts or masking the original delete error.
+        const change = { request, path: request.path, failed: true };
+        await Promise.allSettled([...this.entryListeners].map(async listener => listener(change)));
+      }
+      throw failure;
+    }
+  }
   private async applyEntryChange(request: EntryRequest, destination: string) {
     const affected = (path: string) => withinPath(path, request.path);
     const rebase = (path: string) => affected(path)

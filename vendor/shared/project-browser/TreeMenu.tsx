@@ -74,7 +74,8 @@ export function TreeMenu({ menu, host, canPaste, cwd, close, command, t, childre
         {item('copyPath', "client.composer.copyPath", Link)}
         {menu.entry.directory && item('paste', "client.projectBrowser.paste", ClipboardPaste, !canPaste)}
         <div role="separator" />
-        {item('rename', "client.projectBrowser.renamed", Pencil, root)}{item('delete', "client.projectBrowser.deleted", Trash2, root)}
+        {item('rename', "client.projectBrowser.renamed", Pencil, root)}
+        {item('delete', "client.projectExplorer.delete", Trash2, root)}
         <div role="separator" />
         {host.open && item('explorer', "client.projectBrowser.openInExplorer", FolderOpen)}
         {host.openTerminal && item('terminal', "client.projectBrowser.openInTerminal", Terminal)}

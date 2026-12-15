@@ -9,3 +9,6 @@
 .office-tools button:disabled { opacity: .4; }
 .office-tools svg { width: 16px; height: 16px; }
 .office-tools span { font-variant-numeric: tabular-nums; }
+.file-preview-feedback .office-retry { border: 1px solid var(--pf-accent); border-radius: 6px; padding: 8px 12px;
+  background: var(--pf-surface); color: var(--pf-ink); max-width: 100%; font: inherit; cursor: pointer; }
+.file-preview-feedback .office-retry:hover { background: var(--pf-selection); }

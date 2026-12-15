@@ -2,9 +2,15 @@ import { remoteErrorText } from '../localization/errors';
 import { useEffect, useRef, useState } from 'react';
 import type { TreePrompt } from './useTreeActions';
 import { entryNameError } from './entryActions';
+import { deleteFeedback } from './deleteFeedback';
 import type { BrowserTranslate } from './ProjectTree';
 
-const TITLES = { createFile: "client.projectBrowser.newFile", createFolder: "client.projectBrowser.newFolder", rename: "client.projectBrowser.renamed", delete: "client.projectBrowser.deleted" };
+const TITLES = {
+  createFile: "client.projectBrowser.newFile",
+  createFolder: "client.projectBrowser.newFolder",
+  rename: "client.projectBrowser.renamed",
+  delete: "client.projectExplorer.delete",
+};
 
 export function TreeActionDialog({ prompt, busy, error, connected, confirm, cancel, t }: {
   prompt: TreePrompt; busy: boolean; error: string; connected: boolean;
@@ -13,6 +19,7 @@ export function TreeActionDialog({ prompt, busy, error, connected, confirm, canc
   const element = useRef<HTMLElement>(null);
   const [name, setName] = useState(prompt.action === 'rename' ? prompt.entry.name : '');
   const deleting = prompt.action === 'delete';
+  const feedback = deleting && error ? deleteFeedback(error) : undefined;
   const invalid = deleting ? '' : entryNameError(name);
   useEffect(() => {
     const opener = document.activeElement;
@@ -40,7 +47,9 @@ export function TreeActionDialog({ prompt, busy, error, connected, confirm, canc
             <input value={name} maxLength={255} disabled={busy} aria-label={t("client.projectBrowser.name")}
               onChange={event => setName(event.target.value)} /></label>}
         {name && invalid && <p role="alert">{remoteErrorText(invalid)}</p>}
-        {error && <p role="alert">{remoteErrorText(error)}</p>}
+        {error && <p role="alert">{feedback?.message ?? remoteErrorText(error)}
+          {feedback?.completed && <><br />{t('client.chat.completed')} <strong>{feedback.completed}</strong></>}
+        </p>}
         <div className="pf-dialog-actions">
           <button type="button" disabled={busy} onClick={cancel}>{t("client.accounts.cancel")}</button>
           <button type="submit" className={deleting ? 'pf-danger' : 'pf-save'}

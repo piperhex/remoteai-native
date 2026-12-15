@@ -7,6 +7,9 @@ export interface HistoryRemovalPage { entries: Record<string, number>; next?: st
 export interface HistoryRemovalStore {
   load(): Promise<Record<string, number>>;
   apply(entries: Record<string, number>): Promise<void>;
+  /** Atomically record identities of failed writes that are absent from the stored timeline. */
+  clearGroup?(through: number, failedKeys: readonly string[]): Promise<void>;
+  subscribe?(refresh: () => void): () => void;
 }
 export interface HistoryRemovalAccess {
   page(after?: string): HistoryRemovalPage;
@@ -74,13 +77,33 @@ export class LoungeHistoryRemovals implements HistoryRemovalAccess {
     const entries = parseHistoryRemovals(await this.options.store?.removals?.load() ?? {});
     if (current()) this.entries = entries;
   }
+  async refresh(current: () => boolean) {
+    const entries = parseHistoryRemovals(await this.options.store?.removals?.load() ?? {});
+    if (current()) this.merge(entries);
+  }
+  private merge(incoming: Record<string, number>) {
+    const changed = Object.fromEntries(Object.entries(incoming)
+      .filter(([key, time]) => time > (this.entries[key] ?? 0)));
+    if (!Object.keys(changed).length) return;
+    this.entries = { ...this.entries, ...changed };
+    this.options.removed(changed);
+  }
   page = (after = ''): HistoryRemovalPage => {
     const keys = Object.keys(this.entries).sort().filter(key => key > after);
     const selected = keys.slice(0, HISTORY_REMOVAL_PAGE_SIZE);
     return { entries: Object.fromEntries(selected.map(key => [key, this.entries[key]])),
       ...(keys.length > selected.length ? { next: selected.at(-1) } : {}) };
   };
-  apply = (value: Record<string, number>) => {
+  clearGroup(through: number, failedKeys: readonly string[]) {
+    const entries = { [conversationRemovalKey('')]: through };
+    const clear = this.options.store?.removals?.clearGroup;
+    if (clear) return this.persist(entries, () => clear(through, failedKeys));
+    // Older stores already support individual deletion markers.
+    for (const key of failedKeys) entries[messageRemovalKey(key)] = through;
+    return this.apply(entries);
+  }
+  apply = (value: Record<string, number>) => this.persist(value);
+  private persist(value: Record<string, number>, clearGroup?: () => Promise<void>) {
     const incoming = parseHistoryRemovals(value), lifecycle = this.options.lifecycle();
     const operation = this.pending.then(async () => {
       const changed = Object.fromEntries(Object.entries(incoming)
@@ -89,12 +112,12 @@ export class LoungeHistoryRemovals implements HistoryRemovalAccess {
       if (this.options.store && !this.options.store.removals) throw new Error('client.lounge.historyDeleteFailed');
       await this.options.flush();
       if (lifecycle !== this.options.lifecycle()) throw new Error('client.lounge.historyDeleteFailed');
-      await this.options.store?.removals?.apply(changed);
+      if (clearGroup) await clearGroup();
+      else await this.options.store?.removals?.apply(changed);
       if (lifecycle !== this.options.lifecycle()) return;
-      this.entries = { ...this.entries, ...changed };
-      this.options.removed(changed);
+      this.merge(changed);
     });
     this.pending = operation.catch(() => { /* Callers receive the failure; subsequent deletion attempts can retry. */ });
     return operation;
-  };
+  }
 }

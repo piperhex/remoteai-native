@@ -23,6 +23,7 @@ import { notificationSettingsUpdate, notificationUnread } from './notificationSe
 import { LoungeAttachmentManager } from './attachmentManager';
 import { ImageGrantRenewal } from './imageGrantRenewal';
 import { LoungeGroupSender } from './groupAttempts';
+import { LoungeGroupHistory } from './groupHistory';
 import { ReconnectBackoff } from '../realtime/reconnectBackoff';
 import { parseClientVersion } from './clientVersion';
 import { LoungeGroupReadViewport, type GroupReadViewing, type GroupReadVisibility } from './groupReadViewport';
@@ -56,8 +57,10 @@ export class LoungeController {
   private heartbeat?: ReturnType<typeof setInterval>;
   private readonly submissions = new LoungeSubmissions();
   private unsubscribe?: () => void;
+  private unsubscribeRemovals?: () => void;
   private lifecycle = 0;
   private writes: Promise<void> = Promise.resolve();
+  private groupHistory?: LoungeGroupHistory;
   private historyFailures = 0;
   private imageReceipts = false;
   private recent: LoungeMessage[] = [];
@@ -183,6 +186,8 @@ export class LoungeController {
     if (this.running || !this.session) return;
     this.running = true;
     this.lifecycle++;
+    if (this.session.history) this.groupHistory = new LoungeGroupHistory(this.session.history,
+      commit => this.archiveGroup(commit));
     this.unsubscribe = this.runtime.subscribe(this.wake);
     this.heartbeat = setInterval(this.tick, HEARTBEAT_MS);
     void this.restoreLocalState();
@@ -194,6 +199,10 @@ export class LoungeController {
     const current = () => this.running && lifecycle === this.lifecycle;
     try {
       await this.deletions.restore(current);
+      if (!current()) return;
+      this.unsubscribeRemovals ??= this.session?.history?.removals?.subscribe?.(() => {
+        if (current()) this.queueWrite(() => this.historyRemovals.refresh(current));
+      });
       await this.historyRemovals.restore(current);
       if (!current()) return;
       this.localReady = true;
@@ -208,6 +217,7 @@ export class LoungeController {
     this.deviceSync.stop();
     this.delivery.stop();
     this.running = false;
+    this.groupHistory = undefined;
     this.localReady = false; this.restoringLocal = false;
     this.lifecycle++;
     this.generation++;
@@ -216,6 +226,8 @@ export class LoungeController {
     clearInterval(this.heartbeat);
     this.unsubscribe?.();
     this.unsubscribe = undefined;
+    this.unsubscribeRemovals?.();
+    this.unsubscribeRemovals = undefined;
     this.disconnect();
     this.recent = [];
     this.unreadDirect?.clear();
@@ -225,7 +237,8 @@ export class LoungeController {
     this.groupViewport.clear();
     this.profiles.clear();
     this.update({ messages: [], unread: 0, user: undefined, policy: { moderator: false, mutedUntil: null },
-      status: this.session ? 'connecting' : 'signed-out', historyError: false, contactsSyncError: false,
+      status: this.session ? 'connecting' : 'signed-out', historyError: false, historyRetrying: false,
+      contactsSyncError: false,
       deviceSyncError: false,
       groupReadsAvailable: false,
       onlineCount: undefined,
@@ -418,7 +431,9 @@ export class LoungeController {
         conversation: messageConversation(message, this.state.user?.id ?? '') });
       return;
     }
-    if (frame.groupRetry === true && !message.recipient && message.sender.id !== this.state.user?.id) {
+    // Batch stores distinguish a peer tab's copy of this very broadcast from an earlier delivery.
+    if (frame.groupRetry === true && !message.recipient && message.sender.id !== this.state.user?.id
+      && !this.session?.history?.saveGroup) {
       const lifecycle = this.lifecycle;
       void this.findMessage(historyKey(message)).then(saved => {
         if (!saved && this.lifecycle === lifecycle) this.append(message);
@@ -435,13 +450,30 @@ export class LoungeController {
     if (!this.isCurrentMessage(message)) return;
     if (own) this.attachments.published(message);
     if (own) this.submissions.finish(message.id);
-    if (this.recent.some(item => item.id === message.id && item.sender.id === message.sender.id)) return;
-    this.recent = recentMessages([...this.recent, message]);
-    const previous = this.state.messages.map(item => item.sender.id === message.sender.id
-      ? { ...item, sender: message.sender } : item);
-    const messages = conversation === this.state.conversation ? recentMessages([...previous, message]) : previous;
+    const duplicate = (item: LoungeMessage) => item.id === message.id && item.sender.id === message.sender.id;
+    if (this.recent.some(duplicate)) return;
+    // The server confirms a send independently, but ordinary broadcasts have no replay on reconnect.
+    if (!archived && !message.recipient && !message.groupReceipt && this.groupHistory) {
+      if (this.state.messages.some(duplicate)) return;
+      this.groupHistory.add(message);
+      return;
+    }
+    this.publishMessages([message]);
+    if (!archived) this.archive(message);
+  }
+  private publishMessages(incoming: LoungeMessage[], committed = false) {
+    this.recent = recentMessages([...this.recent, ...incoming]);
+    const senders = new Map(incoming.map(message => [message.sender.id, message.sender]));
+    const visible = incoming.filter(message => (message.conversation ?? '') === this.state.conversation);
+    const messages = recentMessages([...this.state.messages, ...visible]).map(message => {
+      const sender = senders.get(message.sender.id);
+      return sender && sender !== message.sender ? { ...message, sender } : message;
+    });
     const unreadByConversation = { ...this.state.unreadByConversation };
-    if (!own && (!this.canRead() || conversation !== this.state.conversation)) {
+    const canRead = this.canRead();
+    for (const message of incoming) {
+      const conversation = message.conversation ?? '';
+      if (message.sender.id === this.state.user?.id || (canRead && conversation === this.state.conversation)) continue;
       unreadByConversation[conversation] = (unreadByConversation[conversation] ?? 0) + 1;
       if (message.recipient && conversation && !this.state.mutedConversations?.includes(conversation)
         && message.delivery?.status !== 'read') {
@@ -449,32 +481,54 @@ export class LoungeController {
         this.directNotifications.forEach(notify => notify());
       }
     }
-    this.update({ messages, unreadByConversation,
+    this.update({ messages, unreadByConversation, ...(committed && { historyRevision: this.state.historyRevision + 1 }),
       unread: Object.values(unreadByConversation).reduce((sum, n) => sum + n, 0) });
-    const user = own ? message.recipient : message.sender;
-    if (user) this.contactSync.remember({ user, direct: !!message.recipient,
-      ...(message.recipient ? { lastMessageAt: Date.parse(message.sentAt) } : {}) });
-    if (!archived) this.archive(message);
+    for (const message of incoming) {
+      const user = message.sender.id === this.state.user?.id ? message.recipient : message.sender;
+      if (user) this.contactSync.remember({ user, direct: !!message.recipient,
+        ...(message.recipient ? { lastMessageAt: Date.parse(message.sentAt) } : {}) });
+    }
+  }
+  private archiveGroup(commit: () => Promise<LoungeMessage[]>) {
+    const lifecycle = this.lifecycle;
+    this.queueWrite(async () => {
+      const saved = await commit();
+      if (!this.running || lifecycle !== this.lifecycle) return;
+      // A concurrent restore may have read this very batch. It displays rows without counting live unread.
+      const known = new Set(this.recent.map(historyKey));
+      const messages = saved.filter(message => !known.has(historyKey(message)) && this.isCurrentMessage(message)
+        && !this.state.blocked.includes(message.sender.id));
+      if (!messages.length) return;
+      for (const message of messages) this.deviceSync.changed(message);
+      this.publishMessages(messages, true);
+    });
   }
   private archive(message: LoungeMessage) {
     const store = this.session?.history;
     if (!store) return;
     const lifecycle = this.lifecycle;
-    const write = this.writes.then(() => store.save(message)).then(() => {
+    return this.queueWrite(async () => {
+      await store.save(message);
       if (this.running && lifecycle === this.lifecycle) {
         this.deviceSync.changed(message);
         this.update({ historyRevision: this.state.historyRevision + 1 });
       }
     });
+  }
+  private queueWrite(operation: () => Promise<void>) {
+    const lifecycle = this.lifecycle;
+    const write = this.writes.then(operation);
     this.writes = write.catch(() => {
+      if (!this.running || lifecycle !== this.lifecycle) return;
       this.historyFailures++;
-      if (this.running && lifecycle === this.lifecycle) this.update({ historyError: true });
+      if (!this.state.historyError) this.update({ historyError: true });
     });
     return write;
   }
   private async findMessage(key: string) {
     await this.writes;
-    const memory = [...this.state.messages, ...this.recent].find(message => historyKey(message) === key);
+    const memory = [...this.state.messages, ...this.recent].find(message => historyKey(message) === key)
+      ?? this.groupHistory?.failedMessage(key);
     const message = await this.session?.history?.get?.(key) ?? memory;
     return message && this.isCurrentMessage(message) ? message : undefined;
   }
@@ -567,18 +621,36 @@ export class LoungeController {
   async lookupMessage(reference: Pick<LoungeReply, 'id' | 'senderId'>, conversation = this.state.conversation) {
     const key = JSON.stringify([reference.senderId, reference.id]);
     const message = [...this.state.messages, ...this.recent].find(item => historyKey(item) === key)
+      ?? this.groupHistory?.failedMessage(key)
       ?? await this.session?.history?.get?.(key);
     return message && this.isCurrentMessage(message) && (message.conversation ?? '') === conversation
       ? this.profiles.message(message) : undefined;
   }
   async retryHistory() {
-    if (!this.localReady) { await this.restoreLocalState(); return; }
-    await this.writes;
+    if (!this.running || this.state.historyRetrying) return;
     const lifecycle = this.lifecycle;
+    this.update({ historyRetrying: true });
+    try {
+      if (!this.localReady) { await this.restoreLocalState(); return; }
+      await this.retryWrites(lifecycle);
+    } finally {
+      if (this.running && this.lifecycle === lifecycle) this.update({ historyRetrying: false });
+    }
+  }
+  private async retryWrites(lifecycle: number) {
+    await this.writes;
+    if (this.lifecycle !== lifecycle) return;
     const failures = this.historyFailures;
-    for (const message of recentMessages([...this.recent, ...this.state.messages])) this.archive(message);
+    if (this.session?.history?.removals?.subscribe) {
+      this.queueWrite(() => this.historyRemovals.refresh(() => this.lifecycle === lifecycle));
+    }
+    this.groupHistory?.retry(this.retainsHistory);
+    for (const message of recentMessages([...this.recent, ...this.state.messages])) {
+      if (message.recipient || message.groupReceipt) this.archive(message);
+    }
     for (const contact of this.state.contacts) this.persistContact(contact);
     await this.writes;
+    if (this.lifecycle !== lifecycle) return;
     const restored = await this.restoreHistory();
     if (restored && this.running && lifecycle === this.lifecycle && failures === this.historyFailures) {
       this.update({ historyError: false });
@@ -669,9 +741,11 @@ export class LoungeController {
   }
   private historyRemovalHost() {
     return { removals: this.historyRemovals, search: (query: HistoryQuery) => this.searchHistory(query),
-      find: (key: string) => this.findMessage(key) };
+      find: (key: string) => this.findMessage(key),
+      failedGroupPositions: () => this.groupHistory?.failedPositions() ?? [] };
   }
   private historyRemoved(entries: Record<string, number>) {
+    this.groupHistory?.discardRemoved(this.retainsHistory);
     const result = historyRemovalSnapshot({ state: this.state, recent: this.recent,
       accepts: this.retainsHistory, entries, removedUnread: this.unreadDirect?.removeHistory(entries) });
     this.recent = result.recent;
@@ -712,13 +786,8 @@ export class LoungeController {
   }
   retryContacts() { this.contactSync.retry(); }
   private persistContact(stored: LoungeContact) {
-    const lifecycle = this.lifecycle;
-    if (this.session?.history?.saveContact) this.writes = this.writes
-      .then(() => this.session!.history!.saveContact!(stored))
-      .catch(() => {
-        this.historyFailures++;
-        if (this.running && lifecycle === this.lifecycle) this.update({ historyError: true });
-      });
+    const store = this.session?.history;
+    if (store?.saveContact) this.queueWrite(() => store.saveContact!(stored));
   }
   private async restoreContacts() {
     if (!this.session?.history?.contacts) return;

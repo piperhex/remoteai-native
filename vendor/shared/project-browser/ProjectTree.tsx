@@ -56,8 +56,9 @@ export function ProjectTree({ client, cwd, connected, selected, choose, t, host,
     previousRevision.current = options?.revision;
     void tree.reload(); search.refresh();
   }, [options?.revision, tree.reload, search.refresh]);
-  useEffect(() => documents.subscribeEntries(({ request, path }) => {
+  useEffect(() => documents.subscribeEntries(({ request, path, failed }) => {
     search.refresh();
+    if (failed) return tree.reload();
     const change = ['rename', 'move', 'delete'].includes(request.action)
       ? { from: request.path, to: path, deleted: request.action === 'delete' } : undefined;
     return tree.reload(request.action === 'createFolder' ? request.path : parentPath(path), change);

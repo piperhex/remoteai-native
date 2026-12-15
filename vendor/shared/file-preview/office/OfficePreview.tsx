@@ -1,49 +1,67 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from 'lucide-react';
 import { displayText as t } from '../../localization/messages';
 import type { ProjectPreviewProps } from '../../project-browser/preview';
 import { usePreviewFile } from '../usePreviewFile';
+import { useFrameStartup } from '../useFrameStartup';
 import type { PreviewLoader } from '../kinds';
 import type { OfficeFormat } from './format';
+import '../browserFilePreview.css';
 import './office.css';
 
 export type OfficeFrameLoader = (format: OfficeFormat) => Promise<string>;
-const FRAME_START_TIMEOUT = 20_000;
 
-function OfficeReader({ file, html, name, slides }: { file: Blob; html: string; name: string; slides: boolean }) {
+function StartupError({ retry }: { retry(): void }) {
+  return <div className="file-preview-feedback" role="alert">
+    <button type="button" className="office-retry" onClick={retry}>
+      {t('client.chat.couldNotLoadSelectToRetry')}
+    </button>
+  </div>;
+}
+
+function useOfficeReader(file: Blob) {
   const port = useRef<MessagePort>();
-  const startup = useRef<number>();
+  const { phase, ready, waitForReply, retry } = useFrameStartup();
   const [page, setPage] = useState(1);
   const [count, setCount] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => () => {
-    window.clearTimeout(startup.current);
+  const [error, setError] = useState('');
+  const failed = phase === 'failed' || !!error;
+  // Disconnect the old frame before a retry can attach a new port.
+  useLayoutEffect(() => () => {
     port.current?.close(); port.current = undefined;
-  }, []);
+  }, [failed]);
   const connect = async (frame: HTMLIFrameElement) => {
     if (port.current) return;
     const channel = new MessageChannel();
     port.current = channel.port1;
     channel.port1.onmessage = ({ data }) => {
-      window.clearTimeout(startup.current);
-      if (data.opening) return;
-      if (data.failed) { setFailed(true); return; }
+      if (!frame.isConnected || channel.port1 !== port.current) return;
+      if (data.opening) { ready(); return; }
+      if (data.failed) { setError('client.downloads.cannotPreviewTheFileCheckThatItIsReadableAnd'); return; }
       setCount(data.count); setPage(data.page); setBusy(false);
     };
     try {
       const bytes = await file.arrayBuffer();
-      if (!frame.isConnected) return;
-      startup.current = window.setTimeout(() => setFailed(true), FRAME_START_TIMEOUT);
+      if (!frame.isConnected || port.current !== channel.port1) return;
+      waitForReply();
       frame.contentWindow?.postMessage({ type: 'office-file', bytes }, '*', [bytes, channel.port2]);
-    } catch { setFailed(true); }
+    } catch {
+      if (port.current === channel.port1) setError('client.filePreview.unavailable');
+    }
   };
   const change = (nextPage: number, nextZoom: number) => {
     setBusy(true); setZoom(nextZoom);
     port.current?.postMessage({ page: nextPage, zoom: nextZoom });
   };
-  if (failed) return <p className="file-preview-feedback" role="alert">{t('client.filePreview.unavailable')}</p>;
+  return { page, count, zoom, busy, error, failed, retry, connect, change };
+}
+
+function OfficeReader({ file, html, name, slides }: { file: Blob; html: string; name: string; slides: boolean }) {
+  const { page, count, zoom, busy, error, failed, retry, connect, change } = useOfficeReader(file);
+  if (error) return <p className="file-preview-feedback" role="alert">{t(error)}</p>;
+  if (failed) return <StartupError retry={retry} />;
   return <div className="office-preview">
     <div className="office-tools">
       {slides && <>
@@ -73,15 +91,16 @@ export default function OfficePreview(props: ProjectPreviewProps & {
   const result = usePreviewFile({ load, document, connected, enabled: active });
   const [html, setHtml] = useState('');
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let current = true;
     setHtml(''); setFailed(false);
     if (active) void loadFrame(format).then(value => { if (current) setHtml(value); })
       .catch(() => { if (current) setFailed(true); });
     return () => { current = false; };
-  }, [loadFrame, format, active]);
-  if (result.error || failed) return <p className="file-preview-feedback" role="alert">
-    {t(result.error || 'client.filePreview.unavailable')}</p>;
+  }, [loadFrame, format, active, attempt]);
+  if (result.error) return <p className="file-preview-feedback" role="alert">{t(result.error)}</p>;
+  if (failed) return <StartupError retry={() => setAttempt(value => value + 1)} />;
   if (!result.file || !html) return <p className="file-preview-feedback" role="status">
     {t('client.projectBrowser.loading')}</p>;
   return <OfficeReader key={document.revision} file={result.file} html={html} name={document.path.split(/[\\/]/).at(-1)!}

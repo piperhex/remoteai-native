@@ -38,6 +38,35 @@ it('completes native group sending on server acceptance without a full message e
   } finally { controller.stop(); }
 });
 
+it('waits for a native history write before displaying a group message and retries it only once', async () => {
+  vi.stubGlobal('WebSocket', Socket);
+  let finish!: () => void;
+  const pending = new Promise<void>(resolve => { finish = resolve; });
+  const save = vi.fn(() => pending).mockRejectedValueOnce(new Error('storage unavailable'));
+  const history = { save, page: async () => ({ messages: [] }) };
+  const controller = new LoungeController({ baseUrl: 'https://chat.test', history,
+    authorize: async () => ({ ticket: 'test' }) },
+    { isVisible: () => true, randomId: () => 'group-retry', subscribe: () => () => {} });
+  controller.start();
+  try {
+    await vi.waitFor(() => expect(Socket.instances).toHaveLength(1));
+    const socket = Socket.instances[0];
+    socket.frame({ type: 'ready', user: { id: 'me', account: 'me@test' } });
+    socket.frame({ type: 'message', id: 'first', text: 'group', images: [],
+      sender: { id: 'peer', account: 'peer@test' }, sentAt: new Date().toISOString() });
+    await vi.waitFor(() => expect(controller.snapshot().historyError).toBe(true));
+    const retry = controller.retryHistory();
+    await controller.retryHistory();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(controller.snapshot()).toMatchObject({ historyRetrying: true, messages: [], unread: 0 });
+    finish();
+    await retry;
+    expect(controller.snapshot()).toMatchObject({ historyRetrying: false, historyError: false,
+      messages: [{ id: 'first' }], unread: 1 });
+    expect(save).toHaveBeenCalledTimes(2);
+  } finally { finish(); controller.stop(); }
+});
+
 it('runs without a DOM, reconnects on foreground, and clears only visible messages and session data', async () => {
   vi.useFakeTimers(); vi.stubGlobal('WebSocket', Socket);
   expect(typeof document).toBe('undefined');
