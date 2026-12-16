@@ -4,8 +4,15 @@ import Storage from 'expo-sqlite/kv-store';
 import { randomUUID } from 'expo-crypto';
 import { NoteLibrary } from '../../vendor/shared/notes/library';
 import { directoryPath, type NoteOptions, type NoteRecord, type NoteStore } from '../../vendor/shared/notes/model';
+import { notePreferences } from '../../vendor/shared/notes/preferences';
 import { adminRequest } from '../api/client';
 import type { AuthSession } from '../types';
+
+const preferences = notePreferences({
+  getItem: key => Storage.getItemSync(key),
+  setItem: (key, value) => Storage.setItemSync(key, value),
+  removeItem: key => Storage.removeItemSync(key),
+});
 
 function localNotes(scope: string): NoteStore {
   const prefix = 'remoteai.notes.v1:' + scope + ':';
@@ -36,7 +43,7 @@ export function useNativeNotes(session: AuthSession | null, peers: NoteOptions['
       }
       return adminRequest<unknown>(user, path, init);
     }
-    return new NoteLibrary({ scope, peers, store: localNotes(scope), newId: randomUUID,
+    return new NoteLibrary({ scope, peers, preferences, store: localNotes(scope), newId: randomUUID,
       directory: {
         list: () => request(directoryPath),
         put: (id, change) => request(directoryPath + '/' + id, { method: 'PUT', body: JSON.stringify(change) }),

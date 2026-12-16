@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, BackHandler, useWindowDimensions } from 'react-native';
 import { Asset } from 'expo-asset';
 import { readAsStringAsync } from 'expo-file-system';
 import { randomUUID } from 'expo-crypto';
@@ -23,10 +23,20 @@ export function NativeEditor({ view }: { view: NotesView }) {
   const key = useRef(library.editorKey).current;
   const [html, setHtml] = useState('');
   const [ready, setReady] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const dark = useThemeMode() === 'dark';
   const color = useThemeColor();
   const { fontScale } = useWindowDimensions();
   const source = useMemo(() => ({ html }), [html]);
+
+  useEffect(() => {
+    if (!view.active || !shortcutsOpen) return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      editor.current?.injectJavaScript('document.querySelector(".note-shortcuts[open]")?.close();true;');
+      return true;
+    });
+    return () => back.remove();
+  }, [view.active, shortcutsOpen]);
 
   useEffect(() => {
     let stopped = false;
@@ -38,6 +48,7 @@ export function NativeEditor({ view }: { view: NotesView }) {
   useEffect(() => {
     if (!ready || !library.selected || library.editorKey !== key) return;
     const settings = { ...editorSettings(language, dark, 16 * fontScale), mobile: true,
+      mode: library.options.preferences.mode(), shortcuts: library.options.preferences.shortcuts(),
       markdown: currentCopy(library.selected)?.markdown, palette: {
         paper: color('#fff', 'surface'), ink: color('#181818', 'ink'), muted: color('#718078', 'muted'),
         accent: color('#078762', 'accent'), line: color('#e2e8e6', 'border'),
@@ -59,6 +70,9 @@ export function NativeEditor({ view }: { view: NotesView }) {
       if (data?.type === 'ready') setReady(true);
       if (data?.type === 'failed') library.notify('invalid');
       if (data?.type === 'save') void library.refresh();
+      if (data?.type === 'mode') library.options.preferences.saveMode(data.mode);
+      if (data?.type === 'shortcuts') library.options.preferences.saveShortcuts(data.shortcuts);
+      if (data?.type === 'shortcutDialog') setShortcutsOpen(data.open);
       if (data?.type === 'input') library.edit({ markdown: data.markdown });
     }} />;
 }

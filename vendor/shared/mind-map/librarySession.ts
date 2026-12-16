@@ -1,30 +1,32 @@
 import type { MapController } from './controller';
 import type { MapLibrary } from './library';
+import { MapFileSession, type FileHost } from './fileSession';
 import { coverOutline } from './mapCovers';
 import { editorLabels } from './model';
 
 export interface LibraryHost {
+  files?: FileHost;
   send(value: unknown): void;
   back(): void;
   appearance(): { dark: boolean; size: number; text: (key: string) => string };
 }
 
 function card(file: MapController, library: MapLibrary) {
-  const { id, modified, name, dirty, active, stored } = file.file;
+  const { id, modified, dirty, active, stored } = file.file;
+  const name = library.displayName(file);
   const { conflict, status } = file.state;
   const preview = coverOutline(file);
   if (!stored) {
-    const remote = library.remoteName(id!) || '';
-    return { id, name: remote, preview: { ...preview, text: remote }, loading: true,
+    return { id, name, preview: { ...preview, text: name }, loading: true,
       issue: status === 'pending' ? 'fileError' : '' };
   }
-  const fallback = file.coverSheet?.name || (preview.text !== file.options.root && preview.text);
   const pending = dirty && !!file.options.exchange;
   const issue = status === 'tooLarge' ? status : pending && 'pending';
-  return { id, name: name || fallback || '', preview, modified, active, issue: conflict ? 'fileConflict' : issue };
+  return { id, name, preview, modified, active, issue: conflict ? 'fileConflict' : issue };
 }
 
 export function librarySession(library: MapLibrary, host: LibraryHost) {
+  let files: MapFileSession | undefined;
   let closed = false;
   let queued = false;
   let request = 0;
@@ -33,6 +35,7 @@ export function librarySession(library: MapLibrary, host: LibraryHost) {
     if (!visible()) return;
     const { dark, size, text } = host.appearance();
     host.send({ type: 'library', dark, size, labels: editorLabels(text), lastFile: library.lastFile,
+      fileExchange: files?.settings,
       files: library.entries.map(file => card(file, library)), status: library.status,
       cloud: !!library.options.exchange });
   }
@@ -59,6 +62,7 @@ export function librarySession(library: MapLibrary, host: LibraryHost) {
   }
   function receive(data: unknown) {
     if (!visible() || !data || typeof data !== 'object' || !('type' in data)) return;
+    if (files?.receive(data)) return;
     const action = data as Record<string, unknown>;
     const id = typeof action.id === 'string' ? action.id : '';
     const name = typeof action.name === 'string' ? action.name : '';
@@ -80,10 +84,11 @@ export function librarySession(library: MapLibrary, host: LibraryHost) {
   }
   function open() {
     closed = false;
+    files = host.files && new MapFileSession(host.files);
     const unsubscribe = library.subscribe(schedule);
     void library.refresh();
     render();
-    return () => { closed = true; unsubscribe(); };
+    return () => { closed = true; unsubscribe(); files?.close(); };
   }
   return { open, render, receive };
 }

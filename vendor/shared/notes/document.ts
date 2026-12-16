@@ -1,5 +1,7 @@
 import { localeForLanguage, type Language } from '../localization/language';
 import { displayText } from '../localization/messages';
+import { isEditorMode } from './preferences';
+import { isNoteShortcuts, shortcutOptions } from './shortcuts';
 
 interface EditorDocument {
   nonce: string;
@@ -23,13 +25,31 @@ export function editorSettings(language: Language, dark: boolean, size: number) 
   return {
     locale: localeForLanguage(language).replace('-', '_'), dark, size,
     label: displayText('client.notes.editor'), placeholder: displayText('client.notes.bodyHint'),
+    shortcutOptions,
+    shortcutLabels: {
+      title: displayText('client.notes.shortcuts'), hint: displayText('client.notes.shortcutHint'),
+      toggle: displayText('client.notes.toggleMode'), pair: displayText('client.notes.modePair'),
+      save: displayText('client.notes.saveNote'), modifiers: displayText('client.notes.shortcutModifiers'),
+      key: displayText('client.notes.shortcutKey'), conflict: displayText('client.notes.shortcutConflict'),
+      invalid: displayText('client.notes.shortcutInvalid'), reset: displayText('client.notes.shortcutReset'),
+      cancel: displayText('client.notes.cancel'), apply: displayText('client.notes.shortcutSave'),
+    },
   };
 }
 
 export function editorMessage(data: unknown) {
   if (!data || typeof data !== 'object' || !('type' in data)) return;
-  if (data.type === 'ready' || data.type === 'failed' || data.type === 'save') return { type: data.type };
+  if (data.type === 'ready' || data.type === 'failed' || data.type === 'save') return { type: data.type } as const;
+  if (data.type === 'mode' && 'mode' in data && isEditorMode(data.mode)) {
+    return { type: data.type, mode: data.mode } as const;
+  }
+  if (data.type === 'shortcuts' && 'shortcuts' in data && isNoteShortcuts(data.shortcuts)) {
+    return { type: data.type, shortcuts: data.shortcuts } as const;
+  }
+  if (data.type === 'shortcutDialog' && 'open' in data && typeof data.open === 'boolean') {
+    return { type: data.type, open: data.open } as const;
+  }
   if (data.type === 'input' && 'markdown' in data && typeof data.markdown === 'string') {
-    return { type: data.type, markdown: data.markdown };
+    return { type: data.type, markdown: data.markdown } as const;
   }
 }

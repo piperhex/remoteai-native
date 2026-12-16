@@ -1,5 +1,6 @@
 import { noteAttachmentPattern } from '../lounge/attachments';
 import type { LoungeAttachmentManager } from '../lounge/attachmentManager';
+import type { NotePreferences } from './preferences';
 
 export const directoryPath = '/api/v1/notes';
 export const titleLimit = 128;
@@ -51,6 +52,7 @@ export interface NoteStore {
 
 export interface NoteOptions {
   scope: string;
+  preferences: NotePreferences;
   store: NoteStore;
   peers: Pick<LoungeAttachmentManager, 'openReader' | 'bindNoteSource'>;
   directory?: NoteDirectory;

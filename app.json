@@ -104,6 +104,7 @@
       "./plugins/withAppUpdate.cjs",
       "./plugins/withDownloads.cjs",
       "./plugins/withIncomingShare.cjs",
+      "./plugins/withNoteDrop.cjs",
       "./plugins/withSharedBundleInputs.cjs",
       "./plugins/withFontScaleRefresh.cjs",
       [

@@ -1,0 +1,46 @@
+import { portableFilename } from '../downloads/portableFilename';
+import { decodeChatUtf8 } from '../remote-chat/utf8';
+import { cleanTitle, maxNoteBytes } from './model';
+import { noteTitle } from './reconcile';
+
+export interface MarkdownFile {
+  name: string;
+  size: number;
+  read(): Promise<Uint8Array>;
+}
+
+export type NoteDocument = { title: string; markdown: string };
+export type NoteFileIssue = 'fileType' | 'importLimit' | 'importFailed' | 'exportFailed';
+export class NoteFileError extends Error {
+  constructor(readonly issue: NoteFileIssue) { super('client.notes.' + issue); }
+}
+
+const extension = /\.(?:md|markdown)$/i;
+export const isMarkdownFile = (name: string) => extension.test(name);
+export const markdownMime = 'text/markdown';
+
+export function markdownFilename(title: string) {
+  const base = cleanTitle(title).trim().replace(extension, '').replace(/[\\/]/g, '_').replace(/[. ]+$/, '');
+  return portableFilename(noteTitle(base) + '.md');
+}
+
+/** Validate the whole selection before creating any notes. Keep whitespace and line endings intact. */
+export async function readMarkdown(files: MarkdownFile[], signal: AbortSignal): Promise<NoteDocument[]> {
+  if (files.some(file => !isMarkdownFile(file.name))) throw new NoteFileError('fileType');
+  const size = files.reduce((sum, file) => sum + file.size, 0);
+  if (size > maxNoteBytes) throw new NoteFileError('importLimit');
+  const documents: NoteDocument[] = [];
+  let bytes = 0;
+  for (const file of files) {
+    if (signal.aborted) return [];
+    const data = await file.read();
+    bytes += data.length;
+    if (bytes > maxNoteBytes) throw new NoteFileError('importLimit');
+    if (data.length !== file.size || data.includes(0)) throw new NoteFileError('importFailed');
+    const title = cleanTitle(file.name.split(/[\\/]/).pop()!.replace(extension, '')).trim();
+    try {
+      documents.push({ title, markdown: decodeChatUtf8(data).replace(/^\ufeff/, '') });
+    } catch { throw new NoteFileError('importFailed'); }
+  }
+  return documents;
+}

@@ -82,6 +82,7 @@ async function workbookAction(controller: MapController, data: Message, actions:
   const id = typeof data.id === 'string' ? data.id : '';
   switch (data.type) {
     case 'activate': controller.activate(id); break;
+    case 'inventory': await controller.inventory(); break;
     case 'record': await actions.voice.start(id); break;
     case 'stop': actions.voice.stop(); break;
     case 'cancelAudio': actions.voice.cancel(); break;

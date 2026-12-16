@@ -28,6 +28,6 @@ export function buildNoteEditor(root) {
     'window.noteLocales = {}', languages,
     `document.getElementById("note-styles").textContent = ${JSON.stringify(styles)}`,
     `document.getElementById("note-dark").textContent = ${JSON.stringify(dark)}`,
-    shared('../notes/editor.js'),
+    shared('../notes/editorShortcuts.js'), shared('../notes/editor.js'),
   ].join('\n;\n');
 }

@@ -1,16 +1,21 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, BackHandler, Pressable, Text, TextInput, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Feather, Ionicons } from '@expo/vector-icons';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as Clipboard from 'expo-clipboard';
 import { IndicatorScrollView } from '../components/IndicatorScrollView';
+import { ContextPressable } from '../components/ContextPressable';
 import { t } from '../i18n';
 import { useThemeColor } from '../theme/store';
 import type { NoteLibrary } from '../../vendor/shared/notes/library';
 import { useNotes, type NotesView } from '../../vendor/shared/notes/useNotes';
 import { NativeEditor } from './NativeEditor';
 import { useNotesStyles } from './notesStyles';
+import { nativeNoteFiles } from './noteFiles';
+import { NoteMenu, type NoteAnchor } from './NoteMenu';
+import { NoteDrop } from './NoteDrop';
 
-type IconName = React.ComponentProps<typeof Ionicons>['name'];
+type IconName = React.ComponentProps<typeof Ionicons>['name'] | 'upload';
 type ActionProps = { label: string; icon: IconName; onPress(): void; disabled?: boolean };
 
 function Action({ label, icon, onPress, disabled }: ActionProps) {
@@ -19,7 +24,10 @@ function Action({ label, icon, onPress, disabled }: ActionProps) {
   const add = icon === 'add';
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled}
     style={({ pressed }) => [styles.action, add && styles.add, (pressed || disabled) && styles.pressed]}>
-    <Ionicons name={icon} size={add ? 22 : 20} color={add ? color('#078762', 'accent') : color('#181818', 'ink')} />
+    {icon === 'upload' || icon === 'download'
+      ? <Feather name={icon} size={18} color={color('#181818', 'ink')} />
+      : <Ionicons name={icon} size={add ? 22 : 20}
+        color={add ? color('#078762', 'accent') : color('#181818', 'ink')} />}
   </Pressable>;
 }
 
@@ -59,7 +67,33 @@ function Welcome({ view }: { view: NotesView }) {
   </View>;
 }
 
-function NoteList({ view }: { view: NotesView }) {
+function useNoteMenu(view: NotesView) {
+  const [anchor, setAnchor] = useState<NoteAnchor>();
+  const menuOpen = useRef(false);
+  const backAction = useRef(view.back);
+  backAction.current = view.back;
+  const close = () => { menuOpen.current = false; setAnchor(undefined); };
+  useEffect(() => {
+    if (!view.active || view.row) close();
+  }, [view.active, view.row?.id]);
+  useEffect(() => {
+    if (!view.active) return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (menuOpen.current) close();
+      else backAction.current();
+      return true;
+    });
+    return () => back.remove();
+  }, [view.active]);
+  return {
+    anchor, close,
+    open(point: NoteAnchor) { menuOpen.current = true; setAnchor(point); },
+    // Releasing an Android secondary click can also trigger the underlying Pressable.
+    select(id: string) { if (!menuOpen.current) void view.library.open(id); },
+  };
+}
+
+function NoteList({ view, menu }: { view: NotesView; menu: ReturnType<typeof useNoteMenu> }) {
   const { entries, library } = view;
   const styles = useNotesStyles();
   const color = useThemeColor();
@@ -75,8 +109,10 @@ function NoteList({ view }: { view: NotesView }) {
       {!library.loaded && !library.storageError && <ActivityIndicator />}
       {library.loaded && !entries.length && (view.search.trim()
         ? <Text style={styles.caption}>{t('client.notes.noResults')}</Text> : <Welcome view={view} />)}
-      {entries.map(item => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.title}
-        onPress={() => void library.open(item.id)} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+      {entries.map(item => <ContextPressable key={item.id} title={item.title}
+        select={() => menu.select(item.id)}
+        openMenu={point => menu.open({ ...point, id: item.id, title: item.title })}
+        style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
         <View style={styles.rowIcon}><Ionicons name={item.local ? 'document-text-outline' : 'download-outline'}
           size={19} color={color('#078762', 'accent')} /></View>
         <View style={styles.flexible}>
@@ -85,7 +121,7 @@ function NoteList({ view }: { view: NotesView }) {
             <Text style={styles.status}>{item.status}</Text><Text style={styles.status}>{item.date}</Text>
           </View>
         </View>
-      </Pressable>)}
+      </ContextPressable>)}
     </IndicatorScrollView>
     {entries.length > 0 && <View style={styles.footer}>
       <View style={styles.rowIcon}><Ionicons name="lock-closed-outline" size={14} color={muted} /></View>
@@ -109,20 +145,17 @@ function NoteEditor({ view }: { view: NotesView }) {
 }
 
 export function NotesPage({ library, onBack }: { library: NoteLibrary; onBack(): void }) {
-  const view = useNotes(library, onBack);
+  const view = useNotes(library, onBack, nativeNoteFiles);
+  const menu = useNoteMenu(view);
   const { row } = view;
   const styles = useNotesStyles();
-  useEffect(() => {
-    const back = BackHandler.addEventListener('hardwareBackPress', () => { view.back(); return true; });
-    return () => back.remove();
-  }, [view.back]);
   const remove = () => Alert.alert(t('client.notes.delete'), view.deleteMessage, [
     { text: t('client.notes.cancel'), style: 'cancel' },
     { text: t('client.notes.delete'), style: 'destructive', onPress: () => {
       if (library.active === row?.id) library.remove();
     } },
   ]);
-  return <View style={styles.page}>
+  return <NoteDrop view={view}>
     <View style={styles.header}>
       <Action label={t(row ? 'client.notes.back' : 'client.discovery.back')}
         icon={row ? 'arrow-back' : 'chevron-back'} onPress={view.back} />
@@ -131,11 +164,20 @@ export function NotesPage({ library, onBack }: { library: NoteLibrary; onBack():
       <Action icon="refresh" label={t('client.notes.refresh')} disabled={library.syncing}
         onPress={() => void view.retry()} />
       {row ? <>
+        <Action icon="download" label={t('client.notes.export')} disabled={!view.copy || view.files.busy}
+          onPress={() => void view.files.exportNote(row.id)} />
         <Action icon={library.notice === 'copied' ? 'checkmark' : 'clipboard-outline'} label={t('client.notes.copyText')}
           disabled={!view.copy} onPress={() => void view.copyText(Clipboard.setStringAsync)} />
         <Action icon="trash-outline" label={t('client.notes.delete')} onPress={remove} />
-      </> : <Action icon="add" label={t('client.notes.create')} disabled={!library.loaded} onPress={view.create} />}
+      </> : <>
+        <Action icon="upload" label={t('client.notes.import')} disabled={!library.loaded || view.files.busy}
+          onPress={view.files.pick} />
+        <Action icon="add" label={t('client.notes.create')} disabled={!library.loaded} onPress={view.create} />
+      </>}
     </View>
-    {row ? <NoteEditor view={view} /> : <NoteList view={view} />}
-  </View>;
+    {row ? <NoteEditor view={view} /> : <GestureHandlerRootView style={styles.page}>
+      <NoteList view={view} menu={menu} />
+    </GestureHandlerRootView>}
+    {menu.anchor && <NoteMenu anchor={menu.anchor} files={view.files} close={menu.close} />}
+  </NoteDrop>;
 }

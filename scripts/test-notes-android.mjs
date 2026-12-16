@@ -21,14 +21,17 @@ const adb = async (...args) => {
   return (await run('adb', ['-s', serial, ...args], options)).stdout.trim();
 };
 
-async function foreground() {
+async function hasFocus(expected) {
   const windows = await adb('shell', 'dumpsys', 'window');
-  assert.ok(windows.split('\n').some(line => line.includes('mCurrentFocus=') && line.includes(app)),
-    'Stop interacting when the dedicated fixture loses focus.');
+  return windows.split('\n').some(line => line.includes('mCurrentFocus=') && line.includes(expected + '/'));
 }
 
-async function screen() {
-  await foreground();
+async function foreground(expected = app) {
+  assert.ok(await hasFocus(expected), 'Stop interacting when the expected screen loses focus.');
+}
+
+async function screen(expected = app) {
+  await foreground(expected);
   let xml;
   try { xml = await hierarchy(adb); }
   catch (error) {
@@ -40,7 +43,7 @@ async function screen() {
     const node = Object.fromEntries([...match[1].matchAll(/([\w-]+)="([^"]*)"/g)].map(a => [a[1], a[2]]));
     return { text: node.text, label: node['content-desc'], package: node.package,
       type: node.class, bounds: node.bounds.match(/-?\d+/g).map(Number) };
-  }).filter(node => node.package === app);
+  }).filter(node => node.package === expected);
 }
 
 async function find(name, partial = false) {
@@ -62,8 +65,8 @@ async function input(...args) {
   await delay(420);
 }
 
-async function tap(name) {
-  const [l, t, r, b] = (await find(name)).bounds;
+async function tap(name, partial = false) {
+  const [l, t, r, b] = (await find(name, partial)).bounds;
   await input('tap', (l + r) >> 1, (t + b) >> 1);
 }
 
@@ -93,6 +96,152 @@ async function launch(theme, scale) {
   await find(title);
 }
 
+async function dismissKeyboard() {
+  if ((await adb('shell', 'dumpsys', 'input_method')).includes('mInputShown=true')) await input('keyevent', '4');
+}
+
+async function applyFormats() {
+  // Work backwards so a formatted word never changes the offset of the next selection.
+  for (const [word, button] of [['雨伞', '删除线'], ['相机', '斜体'], ['南门', '粗体']]) {
+    const index = marker.indexOf(word);
+    assert.ok(index > 0);
+    await input('keyevent', 'KEYCODE_MOVE_HOME', ...Array(index).fill('KEYCODE_DPAD_RIGHT'));
+    for (let i = 0; i < word.length; i++) await input('keycombination', 'KEYCODE_SHIFT_LEFT', 'KEYCODE_DPAD_RIGHT');
+    if (button !== '粗体') await tap('更多', true);
+    await tap(button, true);
+  }
+  await input('keyevent', 'KEYCODE_MOVE_HOME');
+  await dismissKeyboard();
+  await capture('light-1.0-inline');
+}
+
+const source = '**南门**出发，带上*相机*和~~雨伞~~';
+const toggleView = () => input('keycombination', 'KEYCODE_CTRL_LEFT', 'KEYCODE_SLASH');
+const customView = () => input('keycombination', 'KEYCODE_CTRL_LEFT', 'KEYCODE_SHIFT_LEFT', 'KEYCODE_M');
+
+async function shortcuts() {
+  await tap('切换编辑模式', true);
+  await tap(label('shortcuts'));
+  await find(label('shortcutReset'));
+  await dismissKeyboard();
+}
+
+async function checkShortcuts() {
+  await toggleView();
+  await dismissKeyboard();
+  await find(source, true);
+  await capture('light-1.0-source');
+  await toggleView();
+  await dismissKeyboard();
+  await find('Weekend', true);
+  assert.ok(!(await screen()).some(item => item.text?.includes(source)));
+  await capture('light-1.0-shortcut-rich');
+  await shortcuts();
+  await capture('light-1.0-shortcut-defaults');
+  await customView();
+  await find('Ctrl+Shift+M', true);
+  await capture('light-1.0-shortcut-custom');
+  await tap(label('shortcutSave'));
+  await tap('Weekend', true);
+  await customView();
+  await dismissKeyboard();
+  await find(source, true);
+}
+
+async function resumeEditor() {
+  await applyFormats();
+  await checkShortcuts();
+  await tap(zh['client.discovery.title']);
+  await tap(label('title'));
+  await find(source, true);
+  await capture('light-1.0-after-tab');
+  await launch('dark', '1.3');
+  await find(source, true);
+  await find('Weekend', true);
+  await capture('dark-1.3-restored-source');
+  await shortcuts();
+  await find('Ctrl+Shift+M', true);
+  await capture('dark-1.3-shortcut-restored');
+  await input('keyevent', '4');
+  await find(source, true);
+  await tap('切换编辑模式', true);
+  await find('即时渲染', true);
+  await capture('dark-1.3-mode-menu');
+  await tap('即时渲染', true);
+  await dismissKeyboard();
+  await find('Weekend', true);
+  await capture('dark-1.3-instant');
+}
+
+async function chooseNoteAction(action) {
+  const [l, t, r, b] = (await find(title)).bounds;
+  const x = (l + r) >> 1, y = (t + b) >> 1;
+  await input('swipe', x, y, x, y, 850);
+  const download = await find(label('export'));
+  const [left, top, right, bottom] = download.bounds;
+  // The header has the same import label. Select the menu item directly above Export.
+  const upload = (await screen()).find(row => [row.label, row.text].includes(label('import'))
+    && row.bounds[0] >= left && row.bounds[2] <= right && row.bounds[3] <= top + 1
+    && top - row.bounds[3] < bottom - top);
+  assert.ok(upload, 'Missing import action in the note menu.');
+  await capture('dark-1.3-file-menu');
+  const [x1, y1, x2, y2] = (action === 'export' ? download : upload).bounds;
+  await input('tap', (x1 + x2) >> 1, (y1 + y2) >> 1);
+}
+
+async function chooseExport(name) {
+  const picker = 'com.android.documentsui';
+  for (let i = 0; i < 20 && !await hasFocus(picker); i++) await delay(200);
+  await delay(500);
+  // Only select the exact file just created by this test. Never log other picker entries.
+  const item = (await screen(picker)).find(row => row.text === name || row.label === name);
+  assert.ok(item, 'The exported test file is not in the system picker.');
+  const [l, t, r, b] = item.bounds;
+  await foreground(picker);
+  await adb('shell', 'input', 'tap', (l + r) >> 1, (t + b) >> 1);
+  await delay(1100);
+  await find('Weekend', true);
+  await capture('dark-1.3-imported');
+}
+
+async function removeTestDownload(uri) {
+  assert.match(uri, /^content:\/\/media\/external\/downloads\/\d+$/);
+  // MediaStore requires a package identity. On a rooted test device drop to the regular ADB shell UID.
+  if (await adb('shell', 'id', '-u') === '0') {
+    assert.equal(await adb('shell', 'su', '2000', '-c', "'id -u'"), '2000');
+    await adb('shell', 'su', '2000', '-c', "'content delete --uri " + uri + "'");
+  } else await adb('shell', 'content', 'delete', '--uri', uri);
+}
+
+async function testMarkdownFiles() {
+  assert.match(title, /^[\p{L}\p{N}]+$/u);
+  const name = title + '.md';
+  const downloads = 'content://media/external/downloads';
+  const query = () => adb('shell', 'content', 'query', '--uri', downloads, '--projection',
+    '_id:owner_package_name', '--where', '"_display_name=\'' + name + '\'"');
+  assert.equal(await query(), 'No result found.');
+  await chooseNoteAction('export');
+  await find(label('exported'));
+  await capture('dark-1.3-exported');
+  const record = await query();
+  const id = record.match(/_id=(\d+),/)?.[1];
+  assert.ok(id && record.endsWith('owner_package_name=' + app), 'No download owned by the isolated test app.');
+  const uri = downloads + '/' + id;
+  try {
+    const text = await adb('shell', 'content', 'read', '--uri', uri);
+    assert.ok(text.includes('**南门**出发，带上*相机*和~~雨伞~~') && text.includes('Weekend'));
+    await chooseNoteAction('import');
+    await chooseExport(name);
+    await tap(label('back'));
+    await find(label('search'));
+    assert.equal((await screen()).filter(row => row.label === title).length, 2);
+    await capture('dark-1.3-copies');
+  } finally {
+    if (await query() === record) await removeTestDownload(uri);
+    assert.equal(await query(), 'No result found.');
+  }
+}
+
 async function exercise() {
   await launch('light', '1.0');
   await capture('light-1.0-remote');
@@ -107,11 +256,12 @@ async function exercise() {
   await input('keyevent', 'KEYCODE_MOVE_END');
   await input('text', 'Weekend');
   await find('Weekend', true);
-  if ((await adb('shell', 'dumpsys', 'input_method')).includes('mInputShown=true')) await input('keyevent', '4');
+  await dismissKeyboard();
   await capture('light-1.0-offline');
+  await resumeEditor();
   await input('keyevent', '4');
   await find(label('search'));
-  await capture('light-1.0-list');
+  await capture('dark-1.3-back-to-list');
   await input('keyevent', '4');
   await find(zh['client.discovery.ssh']);
   await launch('dark', '1.3');
@@ -121,6 +271,7 @@ async function exercise() {
   await find('Weekend', true);
   await capture('dark-1.3-restored');
   await tap(label('back'));
+  await testMarkdownFiles();
   await state('seed');
   await tap(label('refresh'));
   await find('阅读记录 1');

@@ -88,6 +88,7 @@ import { DiscoveryBackButton, DiscoveryPage } from './src/discovery/DiscoveryPag
 import { MailboxPage } from './src/mailbox/MailboxPage';
 import { NotesPage } from './src/notes/NotesPage';
 import { useNativeNotes } from './src/notes/useNativeNotes';
+import { RetainedView } from './vendor/shared/RetainedView';
 import { MindMapPage } from './src/discovery/MindMapPage';
 import { useNativeMap } from './src/discovery/nativeMindMap';
 import { LoungePage } from './src/lounge/LoungePage';
@@ -1245,7 +1246,11 @@ function AppContent() {
     (activePage === 'settings' || activePage === 'about' || activePage === 'downloads') && styles.settingsCanvas]}>
     <ThemeStatusBar />
     <IncomingShareProvider lounge={lounge} openAgent={() => setActivePage('chat')}>
-    <PrimaryPagePager page={activePage} onChange={setActivePage} pageStyles={{
+    <PrimaryPagePager page={activePage} onChange={setActivePage} retained={
+      notes && <RetainedView active={activePage === 'notes'} key={notes.options.scope}>
+        <NotesPage library={notes} onBack={() => setActivePage('discover')} />
+      </RetainedView>
+    } pageStyles={{
       chat: activePage === 'files' || activePage === 'token-summary' ? styles.app : styles.chatCanvas,
       accounts: accountStyles.page, discover: styles.discoveryCanvas, settings: styles.settingsCanvas,
     }} pages={{
@@ -1283,8 +1288,6 @@ function AppContent() {
       setActivePage(downloadsBack); setDownloadsBack('discover');
     }} />}
     {activePage === 'ssh' && directSsh && <SshPage client={directSsh} onBack={() => setActivePage('discover')} />}
-    {activePage === 'notes' && notes && <NotesPage key={notes.options.scope} library={notes}
-      onBack={() => setActivePage('discover')} />}
     {activePage === 'mind-map' && mindMap && <MindMapPage key={mindMap.options.scope} library={mindMap}
       onBack={() => setActivePage('discover')} />}
     {mailbox && (activePage === 'mailbox' || (activePage === 'browser' && browserFromMail)) &&

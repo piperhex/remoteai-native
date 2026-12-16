@@ -17,6 +17,7 @@
   let baseline;
   let mode;
   let composing = false;
+  let toggleShortcut;
 
   function changed(markdown) {
     if (composing || baseline === undefined || baseline === markdown) return;
@@ -30,12 +31,77 @@
     // Switching modes is a read operation and must not create or fork a version.
     mode = editor.getCurrentMode();
     baseline = editor.getValue();
+    send({ type: 'mode', mode });
   }
 
   function flush() {
     if (!editor || composing || baseline === undefined) return;
     observeMode();
     changed(editor.getValue());
+  }
+
+  function toggleMode() {
+    if (composing) return;
+    flush();
+    const target = editor.getCurrentMode() === 'sv' ? 'wysiwyg' : 'sv';
+    const button = host.querySelector('.vditor-toolbar button[data-mode="' + target + '"]');
+    button.dispatchEvent(new CustomEvent(/iPhone/.test(navigator.userAgent) ? 'touchstart' : 'click'));
+    observeMode();
+  }
+
+  function renderSelection(marker) {
+    if (composing || editor.getCurrentMode() !== 'ir') return;
+    const selection = window.getSelection();
+    if (!selection?.rangeCount || selection.isCollapsed) return;
+    const { startContainer, startOffset } = selection.getRangeAt(0);
+    const input = startContainer.parentElement?.closest('.vditor-ir [contenteditable="true"]');
+    if (!input || startContainer.nodeType !== Node.TEXT_NODE ||
+      startContainer.parentElement.closest('.vditor-ir__marker') ||
+      !startContainer.data.slice(0, startOffset).endsWith(marker)) return;
+
+    // In the middle of a word, Vditor's leading selection bookmark prevents Markdown parsing.
+    // Reparse just the current block with a single trailing caret, then restore the selection.
+    const text = selection.toString();
+    selection.collapseToEnd();
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    const { focusNode: end, focusOffset: offset } = selection;
+    if (end?.nodeType !== Node.TEXT_NODE || offset < text.length ||
+      end.data.slice(offset - text.length, offset) !== text) return;
+    selection.setBaseAndExtent(end, offset - text.length, end, offset);
+    end.parentElement.closest('.vditor-ir__node')?.classList.remove('vditor-ir__node--expand');
+  }
+
+  function bindFormatting() {
+    const markers = { bold: '**', italic: '*', strike: '~~' };
+    for (const [action, marker] of Object.entries(markers)) {
+      const button = host.querySelector('.vditor-toolbar [data-type="' + action + '"]');
+      // Vditor dispatches shortcuts directly on the button and uses touchstart on iPhone.
+      button.addEventListener('click', () => renderSelection(marker));
+      button.addEventListener('touchstart', () => renderSelection(marker));
+    }
+  }
+
+  function bindDrop(label) {
+    // File drags directly over a sandboxed editor do not bubble to the surrounding Notes page.
+    // Keep text drags in Vditor. Desktop and native hosts receive their own platform file events.
+    function handle(event) {
+      const data = event.dataTransfer;
+      if (!data || !Array.from(data.types).includes('Files')) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!label) return;
+      if (event.type === 'drop') {
+        delete host.dataset.drop;
+        send({ type: 'drop', files: Array.from(data.files) });
+      } else {
+        data.dropEffect = 'copy';
+        host.dataset.drop = label;
+      }
+    }
+    for (const name of ['dragenter', 'dragover', 'drop']) window.addEventListener(name, handle, true);
+    window.addEventListener('dragleave', event => {
+      if (!event.relatedTarget) delete host.dataset.drop;
+    }, true);
   }
 
   function appearance(settings) {
@@ -57,6 +123,7 @@
   function initialize(settings) {
     appearance(settings);
     if (editor || settings.markdown === undefined) return;
+    bindDrop(settings.dropLabel);
     const mobile = settings.mobile;
     const toolbar = mobile
       ? ['headings', 'bold', 'list', 'check', 'code', 'undo', 'edit-mode',
@@ -65,16 +132,26 @@
         'line', 'code', 'inline-code', 'table', '|', 'undo', 'redo', 'edit-mode'];
     editor = new window.Vditor(host, {
       i18n: window.noteLocales[settings.locale] || window.noteLocales.en_US,
-      mode: 'ir', toolbar, value: settings.markdown, placeholder: settings.placeholder,
+      mode: settings.mode, toolbar, value: settings.markdown, placeholder: settings.placeholder,
       cache: { enable: false }, height: '100%', width: '100%', undoDelay: 90, cdn,
       link: { isOpen: false }, image: { isPreview: false },
       theme: settings.dark ? 'dark' : 'classic',
-      preview: { theme: { current: '' }, actions: [], maxWidth: 840, render: { media: { enable: false } },
-        markdown: { sanitize: true, toc: false }, mode: mobile ? 'editor' : 'both' },
+      preview: { theme: { current: '' }, actions: [], render: { media: { enable: false } },
+        markdown: { sanitize: true, toc: false }, mode: 'both' },
       input: changed,
       after: () => {
         mode = editor.getCurrentMode();
         baseline = editor.getValue();
+        bindFormatting();
+        toggleShortcut = bindNoteShortcuts({
+          host, settings, toggle: toggleMode, send, composing: () => composing,
+          save: () => { flush(); send({ type: 'save' }); },
+        });
+        // Menu actions and keyboard shortcuts also update the selection in unfocused WebViews.
+        const selection = new MutationObserver(observeMode);
+        for (const button of host.querySelectorAll('.vditor-toolbar [data-mode]')) {
+          selection.observe(button, { attributeFilter: ['class'] });
+        }
         for (const input of host.querySelectorAll('[contenteditable="true"], textarea')) {
           input.setAttribute('aria-label', settings.label);
           input.setAttribute('role', 'textbox');
@@ -90,22 +167,21 @@
   host.addEventListener('input', () => queueMicrotask(flush));
   host.addEventListener('focusin', observeMode);
   host.addEventListener('focusout', flush);
+  // Keep the selection in the document so Vditor's delayed undo snapshot cannot refocus it and close a menu.
+  host.addEventListener('mousedown', event => {
+    if (event.button === 0 && event.target.closest('.vditor-toolbar button')) event.preventDefault();
+  });
   host.addEventListener('click', event => {
     if (event.target.closest('a')) event.preventDefault();
-  }, true);
-  window.addEventListener('keydown', event => {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
-      event.preventDefault();
-      flush();
-      send({ type: 'save' });
-    }
   }, true);
   window.addEventListener('pagehide', flush);
   window.receiveNote = settings => {
     try { initialize(settings); } catch { send({ type: 'failed' }); }
   };
   if (!native) window.addEventListener('message', event => {
-    if (event.source === window.parent && event.data?.type === 'render') window.receiveNote(event.data);
+    if (event.source !== window.parent) return;
+    if (event.data?.type === 'render') window.receiveNote(event.data);
+    if (event.data?.type === 'toggle') toggleShortcut?.();
   });
   send({ type: 'ready' });
 })();

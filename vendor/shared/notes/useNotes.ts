@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useViewActive } from '../RetainedView';
 import { getInterfaceLanguage, subscribeInterfaceLanguage } from '../localization/interfaceLanguage';
 import { localeForLanguage } from '../localization/language';
 import { displayText as t } from '../localization/messages';
@@ -6,6 +7,7 @@ import { NoteLibrary } from './library';
 import { currentCopy, currentNote, maxSyncMiB, type NoteRecord } from './model';
 import { noteTitle } from './reconcile';
 import { fitsTransfer } from './transfer';
+import { useNoteFiles, type NoteFiles } from './useNoteFiles';
 
 const refreshPeriod = 30_000;
 const feedbackDuration = 2400;
@@ -27,6 +29,7 @@ function present(row: NoteRecord, library: NoteLibrary, formatter: Intl.DateTime
 
 function notice(library: NoteLibrary, row?: NoteRecord) {
   if (library.storageError) return t('client.notes.storage');
+  if (library.notice === 'importLimit') return t('client.notes.importLimit', { size: maxSyncMiB });
   if (library.notice) return t('client.notes.' + library.notice);
   if (library.fetching) return t('client.notes.fetching');
   if (row?.draft && library.signedIn && !fitsTransfer(row.draft)) {
@@ -36,21 +39,24 @@ function notice(library: NoteLibrary, row?: NoteRecord) {
   return '';
 }
 
-export function useNotes(library: NoteLibrary, onBack: () => void) {
+export function useNotes(library: NoteLibrary, onBack: () => void, platform: NoteFiles) {
+  const active = useViewActive();
   const language = useSyncExternalStore(subscribeInterfaceLanguage, getInterfaceLanguage);
   useSyncExternalStore(library.subscribe, library.snapshot);
   const [search, setSearch] = useState('');
+  const files = useNoteFiles(library, active, platform, () => setSearch(''));
   const [deleting, setDeleting] = useState<string>();
   useEffect(() => {
+    if (!active) return;
     void library.refresh();
     const timer = setInterval(() => {
       if (library.signedIn && !library.syncing && !library.fetching) void library.refresh();
     }, refreshPeriod);
-    return () => { clearInterval(timer); library.leave(); };
-  }, [library]);
+    return () => clearInterval(timer);
+  }, [library, active]);
   const message = library.notice;
   useEffect(() => {
-    if (message !== 'copied' && message !== 'copyFailed') return;
+    if (message !== 'copied' && message !== 'copyFailed' && message !== 'exported') return;
     const timer = setTimeout(() => library.notify(), feedbackDuration);
     return () => clearTimeout(timer);
   }, [library, message]);
@@ -81,11 +87,12 @@ export function useNotes(library: NoteLibrary, onBack: () => void) {
     if (selected && (!currentCopy(selected) || (message === 'missing' && newer))) await library.latest();
   };
   return {
-    language, entries, search, setSearch, row, copy, newer, status, privacy, back, copyText, retry, library, onBack,
+    active, language, entries, search, setSearch, row, copy, newer, status, privacy, back, copyText,
+    retry, library, onBack, files,
     notice: notice(library, row),
-    canRetry: library.storageError || library.offline || message === 'missing' || message === 'invalid',
+    canRetry: library.storageError || (!message && library.offline) || message === 'missing' || message === 'invalid',
     dismissible: !!message && !library.storageError,
-    deleting: !!deleting && deleting === row?.id,
+    deleting: active && !!deleting && deleting === row?.id,
     askDelete: () => setDeleting(row?.id),
     cancel: () => setDeleting(undefined),
     remove: () => { if (row && row.id === deleting) library.remove(); setDeleting(undefined); },

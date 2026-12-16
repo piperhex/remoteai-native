@@ -9,11 +9,11 @@ import { createPageAnimation } from './pageAnimation';
 
 interface Props {
   page: string; onChange: (page: PrimaryPage) => void;
-  pages: Record<PrimaryPage, ReactNode>; children?: ReactNode;
+  pages: Record<PrimaryPage, ReactNode>; children?: ReactNode; retained?: ReactNode;
   pageStyles: Record<PrimaryPage, StyleProp<ViewStyle>>;
 }
 
-export function PrimaryPagePager({ page, onChange, pages, pageStyles, children }: Props) {
+export function PrimaryPagePager({ page, onChange, pages, pageStyles, children, retained }: Props) {
   const [width, setWidth] = useState(0);
   const offset = useRef(new Animated.Value(0)).current;
   const animation = useMemo(() => createPageAnimation(offset), [offset]);
@@ -44,7 +44,10 @@ export function PrimaryPagePager({ page, onChange, pages, pageStyles, children }
             </SafeAreaView>;
           })}
         </Animated.View>
-        {!primary && <SafeAreaView edges={['top']} style={styles.track}>{children}</SafeAreaView>}
+        <SafeAreaView edges={['top']} style={[styles.track, primary && styles.hidden]}>
+          {retained}
+          {!primary && children}
+        </SafeAreaView>
       </View>
     </PagePreviewContext.Provider>
   </PageSwipeContext.Provider>;

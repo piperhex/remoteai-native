@@ -1,5 +1,5 @@
 import { MapController, legacyFile, workbookKey, type MapOptions } from './controller';
-import type { MapUpdate } from './model';
+import type { MapTopic, MapUpdate } from './model';
 import { MapCovers } from './mapCovers';
 import { MapDownloads } from './mapDownloads';
 
@@ -128,6 +128,14 @@ export class MapLibrary {
 
   remoteName(id: string) { return this.remote.get(id)?.name; }
 
+  displayName(controller: MapController) {
+    const { stored, name, id } = controller.file;
+    if (!stored) return this.remoteName(id!) || '';
+    const sheet = controller.coverSheet;
+    const title = (sheet?.root ?? controller.tree).topic.slice(0, 60);
+    return name || sheet?.name || (title !== controller.options.root ? title : '');
+  }
+
   // Only visible cards need their remote documents. A click takes priority over queued previews.
   async prepare(id: string, opening = false) {
     const file = this.files.get(id);
@@ -211,13 +219,29 @@ export class MapLibrary {
     if (this.active || !validMapName(name)) throw invalid();
     const source = from ? this.files.get(from) : undefined;
     if (from && !source?.file.stored) throw invalid();
+    this.createAndOpen(name, source?.tree, source?.file.active);
+  }
+
+  importFile(name: string, tree: MapTopic, active: string, previous?: MapController) {
+    if (this.active !== previous || !validMapName(name)) throw invalid();
+    if (previous?.state.status === 'saveError') throw new Error('client.mindMap.unsavedMap');
+    this.createAndOpen(name, tree, active);
+  }
+
+  private createAndOpen(name: string, tree?: MapTopic, active?: string) {
     const original = this.files.get(legacyFile);
     const legacy = this.mode === 'legacy' && !original?.file.stored && !this.storageError;
     const id = legacy ? legacyFile : this.options.newId();
     if (!legacy && (!uuid.test(id) || this.files.has(id))) throw invalid();
     const file = this.record(id);
-    file.createFile(name, source?.tree, !legacy || !!source);
-    if (source?.file.active) file.activate(source.file.active);
+    try {
+      file.createFile(name, tree, !legacy || !!tree, active);
+    } catch (error) {
+      if (!legacy && !file.file.stored) this.files.delete(id);
+      throw error;
+    }
+    // Switch only after the new file, including its active sheet, reached persistent storage.
+    this.active = undefined;
     this.open(id);
   }
 

@@ -2,9 +2,11 @@ import { cleanTitle, currentCopy, currentNote, parseDirectory, parseReply,
   type NoteCopy, type NoteEntry, type NoteOptions, type NoteRecord } from './model';
 import { bindNotes, fitsTransfer, receiveNote } from './transfer';
 import { matchesEntry, noteTitle, publishedFields, reconcile, reconcileTab } from './reconcile';
+import type { NoteDocument, NoteFileIssue } from './markdownFiles';
 
 const publishDelay = 950;
-export type NoteNotice = 'conflict' | 'changed' | 'missing' | 'invalid' | 'copied' | 'copyFailed';
+export type NoteNotice = 'conflict' | 'changed' | 'missing' | 'invalid' | 'copied' | 'copyFailed'
+  | 'exported' | NoteFileIssue;
 
 export class NoteLibrary {
   private readonly rows = new Map<string, NoteRecord>();
@@ -23,7 +25,7 @@ export class NoteLibrary {
   offline = false;
   storageError = false;
   notice?: NoteNotice;
-  active?: string;
+  private activeId?: string;
   // Increment only for a different document, never when acknowledging an edit.
   editorKey = 0;
 
@@ -35,6 +37,7 @@ export class NoteLibrary {
   get signedIn() { return !!this.options.directory; }
   get syncing() { return !!this.flight; }
   get fetching() { return !!this.transfer; }
+  get active() { return this.activeId; }
   get selected() { return this.active ? this.rows.get(this.active) : undefined; }
   get saving() { return this.unsaved.size > 0; }
 
@@ -65,6 +68,12 @@ export class NoteLibrary {
     if (!this.loading) {
       this.loading = this.options.store.list().then(rows => {
         for (const row of rows) this.rows.set(row.id, row);
+        const { preferences, scope } = this.options;
+        const id = preferences.openNote(scope);
+        const row = id && this.rows.get(id);
+        // Only resume an available local copy. A missing replica still needs an explicit download.
+        if (row && currentCopy(row) && !currentNote(row)?.deleted) this.activeId = row.id;
+        else if (id) preferences.saveOpenNote(scope, undefined);
         this.loaded = true;
         this.storageError = false;
         this.emit();
@@ -106,7 +115,7 @@ export class NoteLibrary {
     this.rows.set(disk.id, disk);
     this.unsaved.delete(disk.id);
     if (this.active === disk.id) {
-      if (notice === 'conflict' && (row.draft || row.outgoing)) this.active = rows[0].id;
+      if (notice === 'conflict' && (row.draft || row.outgoing)) this.remember(rows[0].id);
       else if (currentNote(disk)?.deleted) this.leave();
       else if (currentCopy(row)?.salt !== currentCopy(disk)?.salt) this.editorKey++;
     }
@@ -122,15 +131,27 @@ export class NoteLibrary {
     this.scheduled = setTimeout(() => void this.refresh(), publishDelay);
   }
 
-  create() {
-    if (!this.loaded) return;
-    this.leave();
+  create(documents: NoteDocument[] = [{ title: '', markdown: '' }]) {
+    if (!this.loaded || !documents.length) return;
     const { newId } = this.options;
-    const id = newId();
-    const draft = { title: '', markdown: '', salt: newId(), modified: Date.now(), revision: 0, deleted: false };
-    this.active = id;
-    void this.save([{ id, draft }]);
+    const now = Date.now();
+    const records = documents.map(({ title, markdown }, index) => ({
+      id: newId(),
+      draft: { title: cleanTitle(title), markdown, salt: newId(), modified: now - index, revision: 0, deleted: false },
+    }));
+    this.select(records[0].id);
+    void this.save(records);
     this.schedule();
+  }
+
+  async copyForExport(id: string, signal: AbortSignal) {
+    const row = this.rows.get(id);
+    if (!row || currentNote(row)?.deleted || signal.aborted) return;
+    const copy = currentCopy(row);
+    if (copy || !row.remote) return copy;
+    // Exporting another row must not replace the editor or change the saved selection.
+    const result = await receiveNote(row.remote, this.options, signal);
+    if (!signal.aborted && this.rows.get(id) === row) return result;
   }
 
   edit(change: Partial<Pick<NoteCopy, 'title' | 'markdown'>>) {
@@ -160,20 +181,28 @@ export class NoteLibrary {
     void this.refresh();
   }
 
-  leave() {
+  private remember(id?: string) {
+    this.activeId = id;
+    this.options.preferences.saveOpenNote(this.options.scope, id);
+  }
+
+  private select(id?: string) {
     this.transfer?.abort();
     this.transfer = undefined;
-    this.active = undefined;
+    this.remember(id);
     this.notice = undefined;
     this.editorKey++;
+  }
+
+  leave() {
+    this.select();
     this.emit();
   }
 
   async open(id: string) {
     const row = this.rows.get(id);
     if (!row || currentNote(row)?.deleted) return;
-    this.leave();
-    this.active = id;
+    this.select(id);
     this.emit();
     if (!row.remote || row.draft || row.outgoing || row.copy?.revision === row.remote.revision) return;
     await this.latest();
@@ -206,7 +235,7 @@ export class NoteLibrary {
     if (!rows.length) return;
     if (notice) this.notice = notice;
     if (this.active === entry.id) {
-      if (notice === 'conflict') this.active = rows[0].id;
+      if (notice === 'conflict') this.remember(rows[0].id);
       else if (entry.deleted) this.leave();
     }
     if (batch) batch.push(...rows);

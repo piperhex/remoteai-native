@@ -30,6 +30,8 @@ export function encodeBook(input: unknown, active?: string): MapTopic {
   if (!input || typeof input !== 'object' || !('sheets' in input)) throw invalid();
   const sheets = sheetRecords(input.sheets);
   const roots = sheets.map(sheet => cleanTree(sheet.root as MapTopic));
+  // A plain sheet must never be interpreted as an encoded workbook when it is reopened.
+  if (roots.some(root => root.id === bookId && root.topic === header)) throw invalid();
   if (active != null && !roots.some(root => root.id === active)) throw invalid();
   const options = sheets.map((sheet, i) => settings(sheet, roots[i]));
   const first = options[0];

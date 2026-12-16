@@ -119,9 +119,9 @@ export class MapController {
   edit(tree: MapTopic) {
     this.save(cleanTree(tree), this.saved.active);
   }
-  createFile(name: string, tree = this.tree, publish = true) {
+  createFile(name: string, tree = this.tree, publish = true, active?: string) {
     if (this.stored) throw new Error('client.mindMap.invalid');
-    this.persist({ ...this.saved, name, modified: Date.now(), tree, dirty: publish && !!this.options.exchange });
+    this.persist({ ...this.saved, name, modified: Date.now(), tree, active, dirty: publish && !!this.options.exchange });
   }
   changeFile(name?: string) {
     if (!this.stored || this.saved.deleted || this.conflict) throw new Error('client.mindMap.invalid');
