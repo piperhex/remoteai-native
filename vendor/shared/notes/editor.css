@@ -142,6 +142,20 @@ html, body { height: 100%; overflow: hidden; margin: 0; background: var(--paper)
 .note-shortcuts footer button:first-child { margin-inline-end: auto; color: var(--accent); }
 .note-shortcuts footer button:last-child { background: var(--accent); color: var(--paper); font-weight: 600; }
 .note-shortcuts footer button:disabled { opacity: .45; cursor: default; }
+dialog[data-native-scroll] { scrollbar-width: none; }
+dialog[data-native-scroll]::-webkit-scrollbar { display: none; }
+dialog[data-native-scroll]::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  right: 2px;
+  top: var(--thumb-top, 0);
+  width: 4px;
+  height: var(--thumb-height, 0);
+  border-radius: 2px;
+  background: var(--muted);
+  opacity: .35;
+}
 .mobile .note-shortcuts button, .mobile #editor .vditor-hint button { min-height: 42px; }
 @media (max-width: 560px) {
   #editor .vditor-toolbar { padding: 3px 8px !important; }

@@ -148,8 +148,92 @@ async function checkShortcuts() {
   await find(source, true);
 }
 
+async function secondHeader() {
+  const { type, bounds: [l, t, r, b], text } = await find('col2', true);
+  if (type !== 'android.widget.EditText') return { x: (l + r) >> 1, y: (t + b) >> 1 };
+  // Android WebView can expose the entire editable document as a single accessibility node.
+  // Use the toolbar height to convert CSS pixels, accounting for Vditor's initial blank paragraph.
+  const [, top, , bottom] = (await find('更多', true)).bounds;
+  const density = (bottom - top) / 40;
+  const font = 16 * Number(await adb('shell', 'settings', 'get', 'system', 'font_scale'));
+  const blank = text.split('col1')[0].includes('&#10;') ? font * 1.8 + 16 : 0;
+  const x = Math.round(l + density * (16 + 1.5 * (2 * font + 26)));
+  const y = Math.round(t + density * (16 + blank + font * .9 + 6));
+  assert.ok(x < r && y < b);
+  return { x, y };
+}
+
+async function tableMenu(name) {
+  const { x, y } = await secondHeader();
+  await input('swipe', x, y, x, y, 850);
+  await find(label('tableAbove'), true);
+  await find(label('tableAfter'), true);
+  await find(label('tableLeft'), true);
+  await capture('table-' + name + '-long-press');
+}
+
+async function reopenTablePicker(name) {
+  await input('keyevent', '4');
+  await dismissKeyboard();
+  await tap('更多', true);
+  await tap('Ctrl+T', true);
+  await find(label('tableInsert'));
+  await capture('table-' + name);
+  await input('keyevent', '4');
+  await dismissKeyboard();
+}
+
+async function tableBodyMenu(name) {
+  const { x, y } = await secondHeader();
+  const [, top, , bottom] = (await find('更多', true)).bounds;
+  const bodyY = y + bottom - top;
+  await input('swipe', x, bodyY, x, bodyY, 850);
+  await find(label('tableDeleteRow'), true);
+  await capture('table-' + name + '-body');
+  await reopenTablePicker(name + '-reopened');
+  await input('swipe', x, bodyY, x, bodyY, 850);
+  const first = await find(label('tableAbove'), true);
+  const remove = await find(label('tableDeleteRow'), true);
+  const middle = (remove.bounds[0] + remove.bounds[2]) >> 1;
+  await input('swipe', middle, remove.bounds[1], middle, first.bounds[3], 350);
+  await find(label('tableDelete'), true);
+  await capture('table-' + name + '-end');
+  await reopenTablePicker(name + '-after-scroll');
+}
+
+async function checkTables(name) {
+  await tap('Weekend', true);
+  await input('keycombination', 'KEYCODE_CTRL_LEFT', 'KEYCODE_MOVE_HOME');
+  await dismissKeyboard();
+  await input('keycombination', 'KEYCODE_CTRL_LEFT', 'KEYCODE_T');
+  await find(label('tableInsert'));
+  await capture('table-' + name + '-shortcut');
+  await input('keyevent', '4');
+  await find('Weekend', true);
+  await tap('更多', true);
+  await tap('Ctrl+T', true);
+  await find(label('tableRows'), true);
+  await capture('table-' + name + '-picker');
+  await tap('4 × 3');
+  await dismissKeyboard();
+  await find('col3', true);
+  await capture('table-' + name + '-inserted');
+  await tableMenu(name);
+  await tap(label('tableAfter'), true);
+  await dismissKeyboard();
+  await find('col3', true);
+  await capture('table-' + name + '-column');
+  await tableBodyMenu(name);
+  await tap('撤销', true);
+  await tap('撤销', true);
+  await dismissKeyboard();
+  await find('Weekend', true);
+  assert.ok(!(await screen()).some(item => item.text?.includes('col3')));
+}
+
 async function resumeEditor() {
   await applyFormats();
+  await checkTables('light-1.0');
   await checkShortcuts();
   await tap(zh['client.discovery.title']);
   await tap(label('title'));
@@ -171,6 +255,7 @@ async function resumeEditor() {
   await dismissKeyboard();
   await find('Weekend', true);
   await capture('dark-1.3-instant');
+  await checkTables('dark-1.3');
 }
 
 async function chooseNoteAction(action) {

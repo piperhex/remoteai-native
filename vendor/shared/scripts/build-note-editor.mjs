@@ -18,7 +18,8 @@ export function buildNoteEditor(root) {
   });
   const highlight = read('js/highlight.js/styles/github.min.css');
   const dark = read('js/highlight.js/styles/github-dark.min.css');
-  const styles = [read('index.css'), math, highlight, shared('../notes/editor.css')].join('\n');
+  const styles = [read('index.css'), math, highlight, shared('../notes/editor.css'),
+    shared('../notes/tablePopup.css')].join('\n');
   const languages = locales.map(locale => read('js/i18n/' + locale + '.js') +
     `\n;window.noteLocales["${locale}"] = window.VditorI18n;`).join('\n');
   const scripts = ['js/lute/lute.min.js', 'index.min.js', 'js/icons/ant.js', 'js/highlight.js/highlight.min.js',
@@ -28,6 +29,7 @@ export function buildNoteEditor(root) {
     'window.noteLocales = {}', languages,
     `document.getElementById("note-styles").textContent = ${JSON.stringify(styles)}`,
     `document.getElementById("note-dark").textContent = ${JSON.stringify(dark)}`,
-    shared('../notes/editorShortcuts.js'), shared('../notes/editor.js'),
+    shared('../notes/editorShortcuts.js'), shared('../notes/tableMarkdown.js'), shared('../notes/editorTables.js'),
+    shared('../notes/tablePopup.js'), shared('../notes/editor.js'),
   ].join('\n;\n');
 }

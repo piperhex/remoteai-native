@@ -75,9 +75,9 @@ export function useNotes(library: NoteLibrary, onBack: () => void, platform: Not
     else if (library.active) library.leave();
     else onBack();
   };
-  const copyText = async (write: (markdown: string) => Promise<unknown>) => {
-    if (!copy) return;
-    try { await write(copy.markdown); library.notify('copied'); }
+  const copyText = async (write: (markdown: string) => Promise<unknown>, markdown = copy?.markdown) => {
+    if (markdown === undefined || !active || deleting) return;
+    try { await write(markdown); library.notify('copied'); }
     catch { library.notify('copyFailed'); }
   };
   const retry = async () => {

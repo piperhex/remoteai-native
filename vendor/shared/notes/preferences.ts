@@ -36,7 +36,11 @@ export function notePreferences(storage: {
     shortcuts(): NoteShortcuts {
       try {
         const saved: unknown = JSON.parse(read(shortcutsKey) ?? 'null');
-        if (isNoteShortcuts(saved)) return saved;
+        // Older installations saved the five original commands before table insertion was configurable.
+        if (saved && typeof saved === 'object') {
+          const bindings = { table: defaultShortcuts.table, ...saved };
+          if (isNoteShortcuts(bindings)) return bindings;
+        }
       } catch { /* An interrupted preference write must not block opening a note. */ }
       return { ...defaultShortcuts };
     },

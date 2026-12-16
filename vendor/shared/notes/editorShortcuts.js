@@ -30,11 +30,12 @@ function noteShortcutMenu({ button, labels, toggle, open }) {
   option(labels.title, open);
   return shortcuts => {
     binding.textContent = shortcuts.toggle;
-    for (const action of ['bold', 'italic', 'strike']) {
+    for (const action of ['bold', 'italic', 'strike', 'table']) {
       const target = button(action);
       const title = labels[action] + ' <' + shortcuts[action] + '>';
       if (!target.querySelector('svg')) target.textContent = title;
       target.setAttribute('aria-label', title);
+      target.setAttribute('aria-keyshortcuts', shortcuts[action].replace('Ctrl', 'Control').replace('Cmd', 'Meta'));
     }
   };
 }
@@ -112,10 +113,10 @@ function noteShortcutDialog({ labels, options, send, save }) {
     select('toggle');
     ui.dialog.showModal();
     ui.dialog.scrollTop = 0;
-    if (window.ReactNativeWebView) send({ type: 'shortcutDialog', open: true });
+    if (window.ReactNativeWebView) send({ type: 'editorDialog', open: true });
   }
   ui.dialog.onclose = () => {
-    if (window.ReactNativeWebView) send({ type: 'shortcutDialog', open: false });
+    if (window.ReactNativeWebView) send({ type: 'editorDialog', open: false });
   };
   ui.reset.onclick = () => { draft = { ...defaults }; select(selected); };
   ui.apply.onclick = () => { save(draft); ui.dialog.close(); };
@@ -131,7 +132,7 @@ function noteShortcutAction(shortcuts, defaults, value) {
   if (original) return shortcuts[original] === defaults[original] ? original : 'disabled';
 }
 
-function bindNoteShortcuts({ host, settings, toggle, save, send, composing }) {
+function bindNoteShortcuts({ host, settings, toggle, save, send, composing, table }) {
   const { shortcutOptions: options } = settings;
   const labels = { ...window.VditorI18n, ...settings.shortcutLabels };
   const button = action => host.querySelector('.vditor-toolbar [data-type="' + action + '"]');
@@ -158,16 +159,21 @@ function bindNoteShortcuts({ host, settings, toggle, save, send, composing }) {
       if (!event.repeat) dialog.assign(modifier, code);
       return;
     }
-    if (!modifier) return;
+    if (!modifier || document.querySelector('.note-table-popup[open]')) return;
     const action = noteShortcutAction(shortcuts, options.defaults, modifier + '+' + code);
     if (!action) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     if (event.repeat || action === 'disabled') return;
     if (action === 'toggle') toggle();
+    else if (action === 'table') table();
     else if (action === 'save') save();
     else button(action).dispatchEvent(new CustomEvent(/iPhone/.test(navigator.userAgent) ? 'touchstart' : 'click'));
   }
   window.addEventListener('keydown', handleKey, true);
-  return () => { if (!dialog.visible()) toggle(); };
+  return action => {
+    if (document.querySelector('dialog[open]')) return;
+    if (action === 'table') table();
+    else if (action === 'toggle') toggle();
+  };
 }

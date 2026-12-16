@@ -17,12 +17,20 @@
   let baseline;
   let mode;
   let composing = false;
-  let toggleShortcut;
+  let pageShortcut;
+  let markdownSource;
+  let previewSource;
+
+  function persist(markdown) {
+    if (markdownSource === markdown) return;
+    markdownSource = markdown;
+    send({ type: 'input', markdown });
+  }
 
   function changed(markdown) {
     if (composing || baseline === undefined || baseline === markdown) return;
     baseline = markdown;
-    send({ type: 'input', markdown });
+    persist(markdown);
   }
 
   function observeMode() {
@@ -120,33 +128,67 @@
     editor?.setTheme(settings.dark ? 'dark' : 'classic');
   }
 
+  function noteToolbar(mobile) {
+    // Suppress Vditor's fixed 3×3 insertion and its built-in Ctrl+M shortcut.
+    const table = { name: 'table', prefix: '', hotkey: '' };
+    return mobile
+      ? ['headings', 'bold', 'list', 'check', 'code', 'undo', 'edit-mode',
+        { name: 'more', toolbar: ['italic', 'strike', 'quote', 'ordered-list', 'link', table, 'redo'] }]
+      : ['headings', 'bold', 'italic', 'strike', 'link', '|', 'list', 'ordered-list', 'check', 'quote',
+        'line', 'code', 'inline-code', table, '|', 'undo', 'redo', 'edit-mode'];
+  }
+
+  // Native WebViews can't wrap an HTML dialog in the React Native indicator scroll view.
+  function nativeIndicator(dialog) {
+    function update() {
+      if (!dialog.open) return;
+      const viewport = dialog.clientHeight;
+      const overflow = dialog.scrollHeight - viewport;
+      const track = viewport - 4;
+      const height = Math.min(track, Math.max(36, track * viewport / dialog.scrollHeight));
+      const top = overflow > 0 ? (track - height) * dialog.scrollTop / overflow : 0;
+      dialog.style.setProperty('--thumb-height', (overflow > 0 ? height : 0) + 'px');
+      dialog.style.setProperty('--thumb-top', (dialog.scrollTop + top + 2) + 'px');
+    }
+    dialog.dataset.nativeScroll = '';
+    dialog.addEventListener('scroll', update, { passive: true });
+    new ResizeObserver(() => {
+      // Do not include the previous thumb in scrollHeight after a large menu becomes a small picker.
+      dialog.style.removeProperty('--thumb-height');
+      dialog.style.removeProperty('--thumb-top');
+      update();
+    }).observe(dialog);
+  }
+
   function initialize(settings) {
     appearance(settings);
     if (editor || settings.markdown === undefined) return;
     bindDrop(settings.dropLabel);
-    const mobile = settings.mobile;
-    const toolbar = mobile
-      ? ['headings', 'bold', 'list', 'check', 'code', 'undo', 'edit-mode',
-        { name: 'more', toolbar: ['italic', 'strike', 'quote', 'ordered-list', 'link', 'table', 'redo'] }]
-      : ['headings', 'bold', 'italic', 'strike', 'link', '|', 'list', 'ordered-list', 'check', 'quote',
-        'line', 'code', 'inline-code', 'table', '|', 'undo', 'redo', 'edit-mode'];
+    markdownSource = settings.markdown;
     editor = new window.Vditor(host, {
       i18n: window.noteLocales[settings.locale] || window.noteLocales.en_US,
-      mode: settings.mode, toolbar, value: settings.markdown, placeholder: settings.placeholder,
+      mode: settings.mode, toolbar: noteToolbar(settings.mobile), value: settings.markdown,
+      placeholder: settings.placeholder,
       cache: { enable: false }, height: '100%', width: '100%', undoDelay: 90, cdn,
       link: { isOpen: false }, image: { isPreview: false },
       theme: settings.dark ? 'dark' : 'classic',
       preview: { theme: { current: '' }, actions: [], render: { media: { enable: false } },
-        markdown: { sanitize: true, toc: false }, mode: 'both' },
+        markdown: { sanitize: true, toc: false }, mode: 'both',
+        parse: () => { previewSource = editor.vditor.sv.element.value; } },
       input: changed,
       after: () => {
         mode = editor.getCurrentMode();
         baseline = editor.getValue();
         bindFormatting();
-        toggleShortcut = bindNoteShortcuts({
-          host, settings, toggle: toggleMode, send, composing: () => composing,
+        const table = bindNoteTables({
+          editor, host, settings, send, composing: () => composing, flush, persist, saved: () => markdownSource,
+          previewCurrent: () => previewSource === editor.vditor.sv.element.value,
+        });
+        pageShortcut = bindNoteShortcuts({
+          host, settings, table, toggle: toggleMode, send, composing: () => composing,
           save: () => { flush(); send({ type: 'save' }); },
         });
+        if (native) document.querySelectorAll('dialog').forEach(nativeIndicator);
         // Menu actions and keyboard shortcuts also update the selection in unfocused WebViews.
         const selection = new MutationObserver(observeMode);
         for (const button of host.querySelectorAll('.vditor-toolbar [data-mode]')) {
@@ -181,7 +223,7 @@
   if (!native) window.addEventListener('message', event => {
     if (event.source !== window.parent) return;
     if (event.data?.type === 'render') window.receiveNote(event.data);
-    if (event.data?.type === 'toggle') toggleShortcut?.();
+    if (event.data?.type === 'toggle' || event.data?.type === 'table') pageShortcut?.(event.data.type);
   });
   send({ type: 'ready' });
 })();

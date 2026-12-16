@@ -21,14 +21,34 @@ script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data: blob:; fon
 </head><body><div id="editor"></div><script nonce="${nonce}" ${executable}>${code}</script></body></html>`;
 }
 
+const tableCellLimit = 10_000;
+
+function tableLabels() {
+  return {
+    title: displayText('client.notes.insertTable'), menu: displayText('client.notes.tableMenu'),
+    rows: displayText('client.notes.tableRows'), columns: displayText('client.notes.tableColumns'),
+    insert: displayText('client.notes.tableInsert'), cancel: displayText('client.notes.cancel'),
+    limit: displayText('client.notes.tableLimit', { limit: tableCellLimit }),
+    above: displayText('client.notes.tableAbove'), below: displayText('client.notes.tableBelow'),
+    before: displayText('client.notes.tableBefore'), after: displayText('client.notes.tableAfter'),
+    up: displayText('client.notes.tableUp'), down: displayText('client.notes.tableDown'),
+    left: displayText('client.notes.tableLeft'), right: displayText('client.notes.tableRight'),
+    deleteRow: displayText('client.notes.tableDeleteRow'), deleteColumn: displayText('client.notes.tableDeleteColumn'),
+    copy: displayText('client.notes.tableCopy'), format: displayText('client.notes.tableFormat'),
+    formatted: displayText('client.notes.tableFormatted'), remove: displayText('client.notes.tableDelete'),
+    unavailable: displayText('client.notes.tableUnavailable'),
+  };
+}
+
 export function editorSettings(language: Language, dark: boolean, size: number) {
   return {
     locale: localeForLanguage(language).replace('-', '_'), dark, size,
     label: displayText('client.notes.editor'), placeholder: displayText('client.notes.bodyHint'),
-    shortcutOptions,
+    shortcutOptions, tableLabels: tableLabels(), tableCellLimit,
     shortcutLabels: {
       title: displayText('client.notes.shortcuts'), hint: displayText('client.notes.shortcutHint'),
       toggle: displayText('client.notes.toggleMode'), pair: displayText('client.notes.modePair'),
+      table: displayText('client.notes.insertTable'),
       save: displayText('client.notes.saveNote'), modifiers: displayText('client.notes.shortcutModifiers'),
       key: displayText('client.notes.shortcutKey'), conflict: displayText('client.notes.shortcutConflict'),
       invalid: displayText('client.notes.shortcutInvalid'), reset: displayText('client.notes.shortcutReset'),
@@ -46,10 +66,17 @@ export function editorMessage(data: unknown) {
   if (data.type === 'shortcuts' && 'shortcuts' in data && isNoteShortcuts(data.shortcuts)) {
     return { type: data.type, shortcuts: data.shortcuts } as const;
   }
-  if (data.type === 'shortcutDialog' && 'open' in data && typeof data.open === 'boolean') {
+  if (data.type === 'editorDialog' && 'open' in data && typeof data.open === 'boolean') {
     return { type: data.type, open: data.open } as const;
   }
-  if (data.type === 'input' && 'markdown' in data && typeof data.markdown === 'string') {
+  if (!('markdown' in data) || typeof data.markdown !== 'string') return;
+  if (data.type === 'copyTable') {
+    const [header, separator] = data.markdown.split('\n', 2);
+    if (!separator?.includes('-') || /[^-:\s|]/.test(separator)) return;
+    if (!header.includes('|') && !separator.includes('|')) return;
+    return { type: data.type, markdown: data.markdown } as const;
+  }
+  if (data.type === 'input') {
     return { type: data.type, markdown: data.markdown } as const;
   }
 }

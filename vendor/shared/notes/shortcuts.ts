@@ -1,5 +1,5 @@
 export const defaultShortcuts = {
-  toggle: 'Ctrl+/', bold: 'Ctrl+B', italic: 'Ctrl+I', strike: 'Ctrl+D', save: 'Ctrl+S',
+  toggle: 'Ctrl+/', bold: 'Ctrl+B', italic: 'Ctrl+I', strike: 'Ctrl+D', table: 'Ctrl+T', save: 'Ctrl+S',
 };
 
 export type NoteShortcuts = typeof defaultShortcuts;
@@ -16,7 +16,7 @@ const modifiers = ['Ctrl', 'Ctrl+Shift', 'Ctrl+Alt', 'Ctrl+Alt+Shift', 'Alt', 'A
 
 // Keep editing, navigation and Vditor's heading and direct mode commands available.
 const reserved = ['Ctrl', 'Cmd'].flatMap(mod => [
-  ...Array.from('ACGHJKLMNORTUVWXYZ;-=0123456789', key => mod + '+' + key),
+  ...Array.from('ACGHJKLMNORUVWXYZ;-=0123456789', key => mod + '+' + key),
   ...Array.from('HVZ', key => mod + '+Shift+' + key),
   ...Array.from('123456789', key => mod + '+Alt+' + key),
 ]);

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, useWindowDimensions } from 'react-native';
 import { Asset } from 'expo-asset';
+import { setStringAsync } from 'expo-clipboard';
 import { readAsStringAsync } from 'expo-file-system';
 import { randomUUID } from 'expo-crypto';
 import { WebView } from 'react-native-webview';
@@ -23,20 +24,20 @@ export function NativeEditor({ view }: { view: NotesView }) {
   const key = useRef(library.editorKey).current;
   const [html, setHtml] = useState('');
   const [ready, setReady] = useState(false);
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
   const dark = useThemeMode() === 'dark';
   const color = useThemeColor();
   const { fontScale } = useWindowDimensions();
   const source = useMemo(() => ({ html }), [html]);
 
   useEffect(() => {
-    if (!view.active || !shortcutsOpen) return;
+    if (!view.active || !dialogOpen) return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      editor.current?.injectJavaScript('document.querySelector(".note-shortcuts[open]")?.close();true;');
+      editor.current?.injectJavaScript('document.querySelector("dialog[open]")?.close();true;');
       return true;
     });
     return () => back.remove();
-  }, [view.active, shortcutsOpen]);
+  }, [view.active, dialogOpen]);
 
   useEffect(() => {
     let stopped = false;
@@ -72,7 +73,8 @@ export function NativeEditor({ view }: { view: NotesView }) {
       if (data?.type === 'save') void library.refresh();
       if (data?.type === 'mode') library.options.preferences.saveMode(data.mode);
       if (data?.type === 'shortcuts') library.options.preferences.saveShortcuts(data.shortcuts);
-      if (data?.type === 'shortcutDialog') setShortcutsOpen(data.open);
+      if (data?.type === 'editorDialog') setDialogOpen(data.open);
+      if (data?.type === 'copyTable') void view.copyText(setStringAsync, data.markdown);
       if (data?.type === 'input') library.edit({ markdown: data.markdown });
     }} />;
 }
