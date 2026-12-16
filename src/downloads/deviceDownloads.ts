@@ -1,7 +1,8 @@
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import Storage from 'expo-sqlite/kv-store';
 import { randomUUID } from 'expo-crypto';
-import { isNoteExport, mapExportId } from '../../vendor/shared/downloads/exportSource';
+import { isNoteExport, mapExportId, workbookExportId } from '../../vendor/shared/downloads/exportSource';
+import { maxWorkbookBytes, workbookMime } from '../../vendor/shared/workbooks/model';
 import { portableFilename } from '../../vendor/shared/downloads/portableFilename';
 import { transferFileChunks, validateFileInfo } from '../../vendor/shared/remote-chat/fileDownload';
 import type { DownloadClient } from '../../vendor/shared/remote-chat/downloads';
@@ -110,9 +111,11 @@ export class DeviceDownloads {
     await this.initialize();
     const note = isNoteExport(source) && mimeType === 'text/markdown';
     const map = source.deviceId === mapExportId && /\.(rmind|xmind|md|png)$/.test(source.path);
-    const failure = note ? 'client.notes.exportFailed' : 'client.mindMap.fileError';
+    const workbook = source.deviceId === workbookExportId && source.path.endsWith('.xlsx')
+      && mimeType === workbookMime && size <= maxWorkbookBytes;
+    const failure = workbook ? 'client.workbooks.exportFailed' : note ? 'client.notes.exportFailed' : 'client.mindMap.fileError';
     if (!/^[a-f\d-]{36}$/i.test(token) || !source.owner || source.scope !== 'computer' || source.preview
-      || (!note && !map) || portableFilename(source.path) !== source.path
+      || (!note && !map && !workbook) || portableFilename(source.path) !== source.path
       || !Number.isSafeInteger(size) || size < (note ? 0 : 1)) throw new Error(failure);
     const partial = `${fs.dirs.CacheDir}/managed-export-${token}`;
     if (Number((await fs.stat(partial)).size) !== size) throw new Error(failure);

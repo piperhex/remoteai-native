@@ -43,7 +43,7 @@ internal class DownloadTask(val data: JSONObject) {
   companion object {
     fun fromExport(source: JSONObject, size: Int): DownloadTask {
       val origin = source.getString("deviceId")
-      require(origin in setOf("notes", "mind-map") && source.getString("scope") == "computer")
+      require(origin in setOf("notes", "mind-map", "workbooks") && source.getString("scope") == "computer")
       val task = create(source)
       val name = task.data.getString("name")
       require(name == source.getString("path") && name.toByteArray().size <= 255 && name.none { it.isISOControl() })
@@ -52,9 +52,13 @@ internal class DownloadTask(val data: JSONObject) {
         "xmind" -> "application/vnd.xmind.workbook"
         "md" -> "text/markdown"
         "png" -> "image/png"
+        "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         else -> throw IllegalArgumentException("Unsupported export")
       }
-      if (origin == "notes") {
+      require((origin == "workbooks") == name.endsWith(".xlsx"))
+      if (origin == "workbooks") {
+        require(size in 1..50 * 1024 * 1024)
+      } else if (origin == "notes") {
         // An empty Markdown file is valid, and local notes may exceed the sync limit.
         require(mime == "text/markdown" && size >= 0)
       } else {

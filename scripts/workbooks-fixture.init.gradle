@@ -1,0 +1,20 @@
+// Exercise the production router and offline editor without touching a user's installation.
+gradle.afterProject { project ->
+    if (project.path != ':app') return
+    project.layout.buildDirectory.set(new File(project.projectDir, 'build-workbooks'))
+    project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.workbookstest'
+    project.android.buildTypes.debug.debuggable = false
+    def react = project.extensions.getByName('react')
+    def root = project.rootDir.parentFile
+    react.entryFile = new File(root, 'e2e/WorkbooksFixture.ts')
+    react.debuggableVariants = []
+    project.tasks.matching { it.name.startsWith('createBundle') }.configureEach {
+        inputs.file(new File(root, 'vendor/source-lock.json'))
+        inputs.file(new File(root, 'package-lock.json'))
+        inputs.file(new File(root, 'App.tsx'))
+        inputs.file(new File(root, 'e2e/WorkbooksFixture.ts'))
+        inputs.files(project.fileTree(new File(root, 'src/workbooks')))
+        inputs.files(project.fileTree(new File(root, 'src/downloads')))
+        inputs.file(new File(root, 'src/discovery/DiscoveryPage.tsx'))
+    }
+}

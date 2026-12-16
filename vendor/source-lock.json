@@ -1,11 +1,30 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "63af8924db6a7d9261ed9b3395dd6d8a2767ad2d",
+  "revision": "ede8f22646f11c61c5b87e4e33fa44743ae63e14",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "c0fea37da36a4c80382703a1610349762f3136d0"
+    "revision": "0fd6ea6851dec25a86afa8e66df5b15793044167"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.118/remoteai-i18n-0.1.118.tgz",
+  "workbookEditor": {
+    "repository": "https://github.com/ChristopherVR/ooxml",
+    "revision": "5c3f4679af5e9db3f513748c191b3885b686f2c5",
+    "versions": {
+      "ooxml-core": "2.20.0",
+      "ooxml-ui": "2.18.0",
+      "xlsx-bindings": "0.1.0",
+      "@christophervr/xlsx-core": "2.1.0",
+      "@christophervr/xlsx-react-viewer": "2.3.1",
+      "xlsx-web-component": "0.1.0",
+      "xlsx-angular-viewer": "2.3.1",
+      "xlsx-solid-viewer": "2.3.1",
+      "xlsx-svelte-viewer": "2.3.1",
+      "xlsx-vanilla-viewer": "2.3.1",
+      "xlsx-vue-viewer": "2.3.1"
+    },
+    "files": 3564,
+    "sha256": "47fb596ce2e19517c705a220f2742038db312610771a253d1f3232da5c18b828"
+  },
   "files": {
     "shared/browser/references/page.js": "bcff76ce70490d53ce6a6feb0b85762692659af1e252a43981ceeb24d2aaaeca",
     "shared/browser/references/keyboard.js": "4ab56ee06494f0f14eed2e19ad42ed6de75fdecf1bd774207735dc2617041b45",
@@ -37,7 +56,7 @@
     "shared/remote-chat/modelTarget.ts": "20cf3494ce5eb209df308a46361b0a404b2ce25751249d3ae6270b10a4bee856",
     "shared/RetainedView.tsx": "d473e46c1719410de2ee6ca0514659e2e7c1a88b2b76c9d20ef9592b45228ce9",
     "shared/mailbox/useInboxUnread.ts": "e58aee5be147454dce80305287f258a2187cce7dfa73efe345a78542116418e4",
-    "shared/navigation/discovery.ts": "afb268994bb64d9f513e8322cc2782fa7b6a1cae941565ed2ad75b9e6aa605f9",
+    "shared/navigation/discovery.ts": "48acce7dcc5516e3f7634a7df66396a21d0affe029d5df2fda57aa81729692c1",
     "shared/notifications/useUnreadBadge.ts": "df658dbc75dfe5b761b2b3a200918ebfe4512d7fc131044a72940ce7824f2975",
     "shared/chat/DownloadedFileContext.tsx": "3bd3cab8a0cbebb578bf3f88d11d8d7a7af4a64cedd1db3841695aa66ac1a157",
     "shared/legal/useAgreementConsent.ts": "27e80e0c8b705249e25bc04a3c0a9280b7ab44cbf01f566d46769f9fe65eefd1",
@@ -468,7 +487,8 @@
     "shared/remote-chat/bulkLimits.ts": "86f65fa97bab6864cf48f732be7817504fedcb6a01b4f92d5f3418d1305d366e",
     "shared/remote-chat/bulkProtocol.ts": "16a0b0e980eebbd34acebe8c4f99aa0b86d375cd0858c5023351b942e9b54a16",
     "shared/downloads/completion.ts": "c03036cb7b980d50d699ab4187f27ac3646161cc2ad9d9d1a0550995c04354b3",
-    "shared/downloads/exportSource.ts": "9fe0405e71f36126e13b3430548527a44a9e5abf4b10b7fedb7b21ba5914d7f9",
+    "shared/downloads/exportSource.ts": "042fa14297fde77c47de28ca80e02240ebb3ad716dd057ed85ff410dd53d2192",
+    "shared/workbooks/model.ts": "32b94c887a60728577242fd8a4d6007e24dcc436e27c8870eedbd221910a7d52",
     "shared/downloads/portableFilename.ts": "f5c64906a652789af43e527052ffa50b8596bd43daeba703ce69e61df99a9290",
     "shared/remote-chat/downloadRetry.ts": "a780cffc7d46c9c0b9ba7f0c3dd3bc3047bcd40d88fae272740d0b81fc3229f7",
     "shared/mailbox/attachments.ts": "6dad28fed922b393cfcb20b8a4925fb556e8da50e3cd8bcfd406c62bca06a88e",
@@ -570,6 +590,11 @@
     "shared/app-update/idleDownload.ts": "9065fa32e8c8e1bd50fdd35084499862329760bee7330f3863acbe0ea11d98e9",
     "shared/app-update/useStartupUpdate.ts": "7e04973cf95f390273239a32b3e8d7e91c70a16c820447481f5ae67baa47ea92",
     "shared/accounts/expiration.ts": "9e641a55cd646e49e958f883dc3db280cfc13737873b46613000b13a2e0b0619",
+    "shared/workbooks/document.ts": "660d9e25723fb4c4d668958c1d261eed2bed49602af471b8db8301125ae79144",
+    "shared/workbooks/editorMessages.ts": "a910891c429ed226912e87755b051a8c72ecbdd7164bcaaf7bcc69425fdb76ae",
+    "shared/workbooks/protocol.ts": "12276fa4b99b85dd1de38a6c4c6f741b8bfacb91b0723ac53927634030e86ff9",
+    "shared/workbooks/useWorkbooks.ts": "9220cbf289f91a4fb7362cdfd8953d40699508efd468dc74cc4ff9ed834894df",
+    "shared/workbooks/library.ts": "a376a18b375a635d1fcf48266c01f6bc77c6059485ad8d78c6992c6b0d8a6723",
     "shared/browser/references/page.d.ts": "ae05b1d15f4d934e84ad69120429b0d1e540ce7be5456e0c355e469825be0e0f",
     "shared/browser/references/keyboard.d.ts": "e2f25d3ddce6049f96fd079ace0c0a2cea1346c396ec81882c7985131ff5d7e6",
     "shared/project-browser/ProjectBrowser.tsx": "8a452a98576eb935fc8670d7fc146190e8d85cb7de58b9cf6a3721603d5dff50",
@@ -847,6 +872,7 @@
     "shared/token-usage/entry.ts": "aec29c454d1a111c82d485c365bc051157ce0c39f9a28186bfe5dc3114d92306",
     "shared/appearance/themeColor.ts": "41d9cbcc78bc95d97e4322e2836e526235481ba5dcec63e8bd11cc095887496b",
     "shared/token-usage/dashboardLoader.ts": "501bd69bf7d174f3fe39d6d7809fb89bbc58693040a8e2fd65e4fdb2a590cef3",
+    "shared/workbooks/session.ts": "85555c3bfb9018585a214c85454b78f6a7dcaa045ec5ce146b000eeefe5d75ba",
     "shared/project-browser/ProjectTree.tsx": "c271a59bd1844748e48158b1d64140ee18e3ad3823057e77279fa293ceb4c14e",
     "shared/project-browser/ProjectEditorWorkspace.tsx": "9f317dd121425e7437e37c62786d189cff0619c5a37f2ea8813f7b371bf1316a",
     "shared/project-browser/AutoSaveSettings.tsx": "ceccb6a9e2858e97b85ca58c54be2ad7c080df80f29f4f1c933fcaf98e86d075",
@@ -1407,6 +1433,7 @@
     "crates/ssh-mobile/src/lib.rs": "17e41d1ba07ad204175c31db75f63a328bb93a8791f004f846e98fb10a41ffda",
     "crates/ssh-mobile/src/service.rs": "fb39b12cc67b9c71e1994da9497b603044d7e344cd189039a87b00fcf6fed9e6",
     "crates/ssh-mobile/src/tests.rs": "26ffe1fde91d27c4fa01c51c762713523f14154cfd319e81dd31ecf035820864",
-    "LICENSE": "f567c60d6664328550ea6a212cd3c95473cbf93f973efdf443626de529fef6ce"
+    "LICENSE": "f567c60d6664328550ea6a212cd3c95473cbf93f973efdf443626de529fef6ce",
+    "packages/xlsx-viewer/editor.txt": "075c0f06154d71300c18fb11b63f3253afe543c9990ec59d8aa747dcacd1c0ee"
   }
 }
