@@ -28,6 +28,7 @@ const entries = [
   ['lounge', 'client.lounge.title'], ['mailbox', 'client.mail.title'], ['notes', 'client.notes.title'],
   ['mind-map', 'client.mindMap.title'],
   ['port-mappings', 'client.portForwarding.portMapping'],
+  ['ports', 'client.portManager.title'],
   ['devices', 'client.app.devices'], ['files', 'client.projectBrowser.browseFiles'], ['ssh', 'client.discovery.ssh'],
   ['totp', 'client.discovery.twoFactor'], ['downloads', 'client.downloads.downloads'],
   ['token-summary', 'client.chat.tokenSummary'],

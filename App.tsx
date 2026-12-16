@@ -603,7 +603,7 @@ function DeviceManagementPage({
 }
 
 type AppPage = 'port-mappings' | 'accounts' | 'devices' | 'chat' | 'discover' | 'totp' | 'admin' | 'settings' | 'about'
-  | 'token-summary' | 'downloads' | 'lounge' | 'mailbox' | 'ssh' | 'browser' | 'files' | 'mind-map' | 'notes';
+  | 'token-summary' | 'downloads' | 'lounge' | 'mailbox' | 'ssh' | 'browser' | 'files' | 'ports' | 'mind-map' | 'notes';
 const DEFAULT_APP_PAGE: AppPage = 'chat';
 
 function DeviceSwitchDrawer({ account, devices, switching, onClose, onSwitch }: {
@@ -968,7 +968,8 @@ function AppContent() {
   useEffect(() => {
     // Android's system Back action also covers the edge-swipe gesture. Keep
     // top-level tabs in the app before allowing the Activity to finish.
-    const ownBack = [DEFAULT_APP_PAGE, 'admin', 'downloads', 'browser', 'files', 'mailbox', 'mind-map', 'notes'];
+    const ownBack = [DEFAULT_APP_PAGE, 'admin', 'downloads', 'browser', 'files', 'ports',
+      'mailbox', 'mind-map', 'notes'];
     if (!session || ownBack.includes(activePage)) {
       return undefined;
     }
@@ -1254,7 +1255,7 @@ function AppContent() {
           } }} />
       </RetainedView>
     } pageStyles={{
-      chat: activePage === 'files' || activePage === 'token-summary' ? styles.app : styles.chatCanvas,
+      chat: ['files', 'ports', 'token-summary'].includes(activePage) ? styles.app : styles.chatCanvas,
       accounts: accountStyles.page, discover: styles.discoveryCanvas, settings: styles.settingsCanvas,
     }} pages={{
     chat: <ChatPage session={session} devices={devices} reportChatUnread={unreadBadge.reportChatUnread}
@@ -1263,7 +1264,8 @@ function AppContent() {
       acceptBrowserAnnotation={activePage === 'browser'}
       acceptDownload={activePage === 'downloads' || activePage === 'files'}
       onFilesReferenced={() => setActivePage('chat')}
-      active={activePage === 'chat' || activePage === 'token-summary' || activePage === 'files'}
+      active={['chat', 'token-summary', 'files', 'ports'].includes(activePage)}
+      portsBack={activePage === 'ports' ? () => setActivePage('discover') : undefined}
       filesBack={activePage === 'files' ? () => setActivePage('discover') : undefined}
       openAccounts={openAccounts}
       devicesLoaded={devicesLoaded}
@@ -1301,7 +1303,8 @@ function AppContent() {
       <MailboxPage key={JSON.stringify([session.baseUrl, session.profile?.id, session.email, mailOpenCount])} client={mailbox}
         active={activePage === 'mailbox'} session={session} onBack={() => setActivePage('discover')} />}
     {isDiscoveryPage(activePage)
-      && !['files', 'downloads', 'token-summary', 'lounge', 'mailbox', 'mind-map', 'notes', 'port-mappings', 'totp', 'devices', 'ssh', 'browser']
+      && !['files', 'ports', 'downloads', 'token-summary', 'lounge', 'mailbox', 'mind-map', 'notes',
+        'port-mappings', 'totp', 'devices', 'ssh', 'browser']
         .includes(activePage)
       && <DiscoveryBackButton onBack={() => setActivePage('discover')} />}
     {activePage === 'port-mappings'

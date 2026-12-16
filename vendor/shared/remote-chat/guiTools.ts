@@ -4,6 +4,7 @@ import type { SshProfileStore } from '../terminal/sshProfiles';
 import { createProjectBrowserClient } from '../project-browser/protocol';
 import { projectDownloads } from '../project-browser/downloads';
 import { createGuiFilesClient } from './files';
+import { END_PORT_PROCESS, LIST_PORTS, remotePortClient } from '../port-manager/protocol';
 import type { TerminalLinkRequest, TerminalLinkReply } from '../terminal/links';
 import { desktopClient } from '../remote-desktop/protocol';
 import { createReviewClient } from './taskReview';
@@ -32,6 +33,7 @@ export interface RemoteCliStatus {
 }
 export const GUI_TOOL_OPERATIONS = new Set([
   ...GUI_SETTINGS_OPERATIONS,
+  LIST_PORTS, END_PORT_PROCESS,
   CODEX_STATUS_OPERATION,
   'guiBrowser',
   PROJECT_LIST_OPERATION, PROJECT_SELECT_OPERATION,
@@ -76,6 +78,7 @@ export function createGuiToolsClient(request: <T>(body: object) => Promise<T>,
   };
   return {
     settings: createGuiSettingsClient(request),
+    ports: remotePortClient(request),
     serviceStatus: () => request<CodexServiceStatus>({ operation: CODEX_STATUS_OPERATION }),
     browser: (input: import('../browser/automation').BrowserRequest) =>
       request<import('../browser/automation').BrowserReply>({ operation: 'guiBrowser', request: input }),

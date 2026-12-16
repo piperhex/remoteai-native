@@ -13,6 +13,8 @@ import { ChatFileReferencesProvider } from '../../vendor/shared/chat/ChatFileRef
 import { ChatThreads } from './ChatThreads';
 import { ChatProfileMenu } from './ChatProfileMenu';
 import { FilesPage } from '../discovery/FilesPage';
+import { PortsPage } from '../discovery/PortsPage';
+import { remotePortSource } from '../../vendor/shared/port-manager/protocol';
 import { TokenSummaryPage } from '../tokenSummary/TokenSummaryPage';
 import { ChatSearch } from './ChatSearch';
 import { ChatDrawer, type ChatDrawerMethods } from './ChatDrawer';
@@ -44,6 +46,7 @@ interface Props {
   notification: ChatNotificationTarget | null; notificationError: string;
   notificationHandled: (id: string) => void;
   filesBack?: () => void;
+  portsBack?: () => void;
   onFilesReferenced?: () => void;
   tokenSummary: boolean; closeTokenSummary: () => void;
   openAccounts?: () => void;
@@ -95,18 +98,20 @@ function ConnectedChat(props: ConnectedProps) {
   useReportChatUnread({ deviceId: props.device?.deviceId ?? '', sidebar: chat.state.sidebar,
     report: props.reportChatUnread });
   return <CliGuiProvider transport={chat.controller.cliGui} createMessageId={randomUUID}
-    enabled={chat.state.ready && props.active && chat.foreground && !props.tokenSummary && !props.filesBack}>
+    enabled={chat.state.ready && props.active && chat.foreground && !props.tokenSummary && !props.filesBack
+      && !props.portsBack}>
     <ConnectedChatContent {...props} chat={chat} />
   </CliGuiProvider>;
 }
 
 function ConnectedChatContent({ session, device, devices, selected, active: pageActive, acceptDownload, acceptBrowserAnnotation, chooseDevice, notification,
-  notificationHandled, filesBack, onFilesReferenced, tokenSummary, closeTokenSummary, openAccounts, deviceDesktop, chat }: ConnectedProps & {
+  notificationHandled, filesBack, portsBack, onFilesReferenced, tokenSummary, closeTokenSummary, openAccounts,
+  deviceDesktop, chat }: ConnectedProps & {
   chat: ReturnType<typeof useChat>;
 }) {
   const styles = useStyles();
   useLanguage();
-  const active = pageActive && !tokenSummary && !filesBack;
+  const active = pageActive && !tokenSummary && !filesBack && !portsBack;
   const insets = useSafeAreaInsets();
   const { state, controller, foreground } = chat;
   const cli = useCliGui()!;
@@ -181,6 +186,8 @@ function ConnectedChatContent({ session, device, devices, selected, active: page
   }, [active, drawer, drawerMoving, pickingDevice, state.selected?.id, state.sending, controller,
     hub.id, cli.state.busy, cli.controller]);
   return <>
+  {portsBack && pageActive && <PortsPage device={device} devices={devices} chooseDevice={chooseDevice}
+    source={remotePortSource(device, state, controller.guiTools.ports)} onBack={portsBack} />}
   <RetainedView active={pageActive && !!filesBack}>
     <FilesPage device={device} devices={devices} chooseDevice={chooseDevice}
       client={controller.guiTools.projectBrowser} onReferenced={() => (onFilesReferenced ?? filesBack)?.()}
@@ -189,7 +196,7 @@ function ConnectedChatContent({ session, device, devices, selected, active: page
   {tokenSummary && pageActive && <TokenSummaryPage read={controller.readTokenSummary} ready={ready}
     scope={JSON.stringify([session.baseUrl, session.email, device?.deviceId ?? ''])}
     foreground={foreground} deviceName={device?.name} onBack={closeTokenSummary} />}
-  <View style={[styles.fill, (tokenSummary || !!filesBack) && styles.hidden]}>
+  <View style={[styles.fill, (tokenSummary || !!filesBack || !!portsBack) && styles.hidden]}>
   <ChatFileReferencesProvider enabled={active && !hub.archived}>
   <ChatQuotesProvider active={active} scope={hub.draftScope ?? hub.id}
     enabled={(active || !!acceptBrowserAnnotation && selected) && !hub.archived}>

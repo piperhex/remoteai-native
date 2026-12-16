@@ -607,8 +607,12 @@ export class ChatController {
       const approvals = chatApprovals(response);
       this.directory.enabled = !!response && typeof response === 'object'
         && 'directorySyncV1' in response && response.directorySyncV1 === true;
-      this.update({ taskRecoverySupported: !!response && typeof response === 'object'
-        && 'taskRecoveryV1' in response && response.taskRecoveryV1 === true });
+      this.update({
+        taskRecoverySupported: !!response && typeof response === 'object'
+          && 'taskRecoveryV1' in response && response.taskRecoveryV1 === true,
+        portManagerSupported: !!response && typeof response === 'object'
+          && 'portManagerV1' in response && response.portManagerV1 === true,
+      });
       this.conversationViewsSupported = !!response && typeof response === 'object'
         && 'conversationViewsV1' in response && response.conversationViewsV1 === true;
       await this.syncConversationView();

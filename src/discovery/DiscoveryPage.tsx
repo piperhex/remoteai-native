@@ -18,6 +18,7 @@ const entryIcons = {
   devices: 'server-outline',
   ssh: 'terminal-outline',
   'port-mappings': 'swap-horizontal-outline',
+  ports: 'hardware-chip-outline',
   totp: 'shield-checkmark-outline',
   downloads: 'download-outline',
   'token-summary': 'bar-chart-outline',

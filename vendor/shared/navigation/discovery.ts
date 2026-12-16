@@ -5,6 +5,7 @@ export const discoveryEntries = [
   { page: 'mind-map', label: 'client.mindMap.title' },
   { page: 'browser', label: 'client.configLabels.browser' },
   { page: 'port-mappings', label: 'client.portForwarding.portMapping' },
+  { page: 'ports', label: 'client.portManager.title' },
   { page: 'devices', label: 'client.app.devices' },
   { page: 'files', label: 'client.projectBrowser.browseFiles' },
   { page: 'ssh', label: 'client.discovery.ssh' },

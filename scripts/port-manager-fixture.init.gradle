@@ -1,0 +1,17 @@
+// Bundle the production Discover and port screens without touching an installed Remote AI account.
+gradle.afterProject { project ->
+    if (project.path == ':app') {
+        def sourceRoot = new File(project.rootDir, '..')
+        project.layout.buildDirectory.set(new File(project.projectDir, 'build-port-manager'))
+        project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.portmanagertest'
+        project.android.buildTypes.debug.debuggable = false
+        def react = project.extensions.getByName('react')
+        react.root.set(sourceRoot)
+        react.entryFile = new File(sourceRoot, 'e2e/PortManagerFixture.tsx')
+        react.debuggableVariants = []
+        project.tasks.matching { it.name == 'createBundleDebugJsAndAssets' }.configureEach {
+            inputs.file(new File(sourceRoot, 'package-lock.json'))
+            inputs.file(new File(sourceRoot, 'vendor/source-lock.json'))
+        }
+    }
+}
