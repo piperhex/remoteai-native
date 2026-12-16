@@ -3,7 +3,7 @@
   "revision": "ede8f22646f11c61c5b87e4e33fa44743ae63e14",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "0fd6ea6851dec25a86afa8e66df5b15793044167"
+    "revision": "637be1a5e3bd8ae7fbd64878546b2f9e30f029a5"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.118/remoteai-i18n-0.1.118.tgz",
   "workbookEditor": {
@@ -615,7 +615,7 @@
     "apps/desktop/e2e/project-browser-mutations.ts": "89b2583244b0f8c7aebcbd2c9bfeba49577b0d6b13e8206eeafd6dc3504c8512",
     "shared/crypto/randomUUID.ts": "fa4aefa1bdc654f97cb47d0c609cf7f9dadae62e23d50615ecaabd27cd4b3ccc",
     "shared/browser/data/channel.ts": "50d2a16d076b8b97ba068d518aa670f7d7ca4b71582fd3144ee0139e5a58d64a",
-    "shared/browser/data/store.ts": "39c841c88f51ccbecd2d3dde45eee71bc4fc9b39e931a1549d22850e15b752ff",
+    "shared/browser/data/store.ts": "04de61d64d318e5c7782309dcb563197666a1af1ed76ea2be4fb809c5a66a97d",
     "shared/browser/data/browserVaultKeyStorage.ts": "63c69bb61b6b41f63b5ea44b231298be8f6ae86b4d9c7183ab8cf3717d4881c1",
     "apps/desktop/e2e/android/HierarchyDump.java": "95f0dc07f51f7d4b30af9d8d562679780158c37f521ca5f5f551d7538e891c42",
     "apps/desktop/e2e/android/ImageGestureTest.java": "ea5e640a37b48aed47d47068273fdd4035f0739c17bcb8d930aca855697a127c",

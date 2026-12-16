@@ -2,6 +2,10 @@ import { isBrowserRecord, MAX_DATA_BYTES, MAX_PASSWORDS, mergeBrowserData, readB
   type BrowserDocument, type BrowserEdits, type BrowserRecord, type Visit } from './model';
 import type { BrowserDataChannel } from './channel';
 import { syncableRecord, withLocalHistory } from './retention';
+
+const RETRY_MS = 5_000;
+const MAX_VISIT_RETRY_MS = 5 * 60_000;
+
 export type BrowserStorage = Pick<Storage, 'getItem' | 'setItem'>;
 export type DataStatus = 'local' | 'syncing' | 'synced' | 'offline' | 'storage-error' | 'conflict' | 'capacity';
 interface Snapshot { entries: BrowserRecord[]; status: DataStatus; hydrated: boolean }
@@ -18,6 +22,7 @@ export class BrowserDataStore {
   private again = false;
   private generation = 0;
   private timer?: ReturnType<typeof setTimeout>;
+  private visitRetryMs = RETRY_MS;
   private key: string;
   constructor(scope: string, private storage?: BrowserStorage, private channel?: BrowserDataChannel) {
     this.key = `remoteai:browser-data:${scope}`;
@@ -42,8 +47,10 @@ export class BrowserDataStore {
     this.running = true;
     const generation = ++this.generation;
     const stop = this.channel?.subscribe(document => {
-      if (document) this.accept(document);
-      else this.state = { ...this.state, hydrated: false };
+      // A peer's save already carries the full document. Keep our own retry schedule so
+      // two devices waiting for the server clock cannot trigger uploads on each other.
+      if (document) { this.accept(document); return; }
+      this.state = { ...this.state, hydrated: false };
       this.refresh();
     });
     this.refresh();
@@ -99,6 +106,7 @@ export class BrowserDataStore {
   private async synchronize() {
     const channel = this.channel!, generation = this.generation;
     const current = () => this.running && generation === this.generation && this.state.status !== 'conflict';
+    let filteredVisits = false;
     this.busy = true; this.again = false; this.status('syncing');
     try {
       if (!this.state.hydrated) {
@@ -113,21 +121,35 @@ export class BrowserDataStore {
         const sent = this.pending;
         const reply = await channel.exchange(document);
         if (!current()) return;
-        if (reply.accepted) {
-          const remaining = { ...this.pending };
-          Object.entries(sent).forEach(([id, entry]) => { if (remaining[id] === entry) delete remaining[id]; });
-          this.pending = remaining;
-        } else this.again = true;
+        if (reply.accepted) filteredVisits = this.acknowledge(sent, document, reply.document);
+        else this.again = true;
         this.accept(reply.document);
       }
       if (current()) this.status(Object.keys(this.pending).length ? 'syncing' : 'synced');
     } catch { if (current()) this.status('offline'); }
     finally {
       this.busy = false;
+      const delay = filteredVisits ? this.visitRetryMs : RETRY_MS;
+      this.visitRetryMs = filteredVisits ? Math.min(delay * 2, MAX_VISIT_RETRY_MS) : RETRY_MS;
       if (current() && (this.again || Object.keys(this.pending).length || this.state.status === 'offline')) {
-        this.timer = setTimeout(this.refresh, this.again ? 0 : 5000);
+        this.timer = setTimeout(this.refresh, this.again ? 0 : delay);
       }
     }
+  }
+  private acknowledge(sent: BrowserEdits, submitted: BrowserDocument, saved: BrowserDocument) {
+    // A server clock just behind ours can filter a new visit even when it accepts the revision.
+    // Only retry submitted additions. Older local history, evicted entries and deletions stay out.
+    const missing = new Set(submitted.entries.filter(entry => entry.kind === 'visit').map(entry => entry.id));
+    for (const entry of saved.entries) missing.delete(entry.id);
+    const remaining = { ...this.pending };
+    let filtered = false;
+    for (const [id, entry] of Object.entries(sent)) {
+      if (remaining[id] !== entry) continue;
+      if (missing.has(id)) filtered = true;
+      else delete remaining[id];
+    }
+    this.pending = remaining;
+    return filtered;
   }
   private pendingDocument(): BrowserDocument | undefined {
     if (!Object.keys(this.pending).length) return;
