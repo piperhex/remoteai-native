@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { BackHandler, Linking, Platform, useWindowDimensions } from 'react-native';
+import { BackHandler, Linking, Platform, requireNativeComponent, useWindowDimensions,
+  type NativeSyntheticEvent, type ViewProps } from 'react-native';
 import { WebView } from 'react-native-webview';
 import * as Clipboard from 'expo-clipboard';
 import * as Files from 'expo-file-system';
@@ -10,7 +11,8 @@ import { mindMapHTML } from '@remoteai/mind-elixir/document.js';
 import type { MapController } from '../../vendor/shared/mind-map/controller';
 import type { MapLibrary } from '../../vendor/shared/mind-map/library';
 import { librarySession } from '../../vendor/shared/mind-map/librarySession';
-import { checkPickedSize, loadPickedFile, pickerTypes, type ExportFile,
+import { checkMapFile, maxRmindBytes } from '../../vendor/shared/mind-map/rmind';
+import { checkPickedSize, exchangeFileLimit, loadPickedFile, pickerTypes, type ExportFile,
   type PickKind } from '../../vendor/shared/mind-map/editorFiles';
 import { editorSession } from '../../vendor/shared/mind-map/editorSession';
 import { useMapImageViewer } from '../../vendor/shared/mind-map/useMapImageViewer';
@@ -24,9 +26,13 @@ import { saveImage } from '../chat/saveImage';
 import { displayText, useLanguage } from '../i18n';
 import { useThemeMode } from '../theme/store';
 import { nativeMapPath } from './nativeMindMap';
+import { mapFileDrop, type MapDrop } from './mapFileDrop';
 
 const source = { html: mindMapHTML };
 const chunkSize = 192 * 1024;
+const DropArea = Platform.OS === 'android' && requireNativeComponent<ViewProps & {
+  rmindLimit: number; xmindLimit: number; onMapFileDrop(event: NativeSyntheticEvent<MapDrop>): void;
+}>('MapFileDrop');
 
 async function download({ name, mime, bytes }: ExportFile) {
   const target = await nativeDownloadTarget({ id: name, name, mimeType: mime, size: bytes.length });
@@ -50,14 +56,27 @@ async function openAttachment(scope: string, file: MapFile) {
   }
 }
 
-async function pickFile(kind: PickKind, controller: MapController) {
+async function readBytes(uri: string, size: number) {
+  const bytes = new Uint8Array(size);
+  for (let position = 0; position < size; position += chunkSize) {
+    const length = Math.min(chunkSize, size - position);
+    const data = await Files.readAsStringAsync(uri, { encoding: Files.EncodingType.Base64, position, length });
+    const chunk = toByteArray(data);
+    if (chunk.length !== length) throw new Error('client.mindMap.fileError');
+    bytes.set(chunk, position);
+  }
+  return bytes;
+}
+
+async function pickFile(kind: PickKind = 'file', controller?: MapController) {
   const type = pickerTypes[kind];
   const result = await Picker.getDocumentAsync({ type, copyToCacheDirectory: true, multiple: false });
   if (result.canceled) return;
   const file = result.assets[0], info = await Files.getInfoAsync(file.uri);
   if (!info.exists || info.isDirectory) throw new Error('client.mindMap.invalid');
-  checkPickedSize(kind, info.size, controller.fileLimit);
-  const bytes = toByteArray(await Files.readAsStringAsync(file.uri, { encoding: Files.EncodingType.Base64 }));
+  if (controller) checkPickedSize(kind, info.size, controller.fileLimit);
+  else checkMapFile(file.name, info.size);
+  const bytes = await readBytes(file.uri, info.size);
   return { name: file.name, mime: file.mimeType || '', bytes };
 }
 
@@ -75,15 +94,21 @@ function MapView({ controller, library, onBack }: Props & { controller?: MapCont
   const dark = useThemeMode() === 'dark', language = useLanguage();
   const prefs = useRef({ dark, fontScale, onBack });
   prefs.current = { dark, fontScale, onBack };
-  const editor = useMemo(() => {
+  const { editor, drop } = useMemo(() => {
     function send(data: unknown) {
       webview.current?.injectJavaScript('window.renderMindMap?.(' + JSON.stringify(data) + ');true;');
     }
     const appearance = () => ({ dark: prefs.current.dark, size: 14 * prefs.current.fontScale, text: displayText });
-    if (!controller) return librarySession(library, { send, appearance, back: () => prefs.current.onBack() });
+    const drop = DropArea ? mapFileDrop(send, readBytes, uri => {
+      void Files.deleteAsync(uri, { idempotent: true }).catch(() => {});
+    }) : undefined;
+    const files = { library, controller, send, text: displayText, download, pick: () => pickFile(),
+      nativeDrop: !!drop, readDrop: drop?.readDrop };
+    if (!controller) return { drop, editor: librarySession(library, { send, files, appearance,
+      back: () => prefs.current.onBack() }) };
     const { scope } = controller.options;
     const voice = new MapVoice(controller, startNativeRecording, state => send({ type: 'audio', state }));
-    return editorSession(controller, {
+    const editor = editorSession(controller, {
       send, voice, download, back: cover => library.back(cover),
       link: url => Linking.openURL(url), copy: text => Clipboard.setStringAsync(text),
       thumbnail: file => controller.images.thumbnail(file), viewImage: open,
@@ -92,7 +117,8 @@ function MapView({ controller, library, onBack }: Props & { controller?: MapCont
         const file = await pickFile(request.kind, controller);
         if (file && webview.current) await loadPickedFile(controller, request, file, send);
       },
-    }, appearance);
+    }, appearance, files);
+    return { editor, drop };
   }, [controller, library, open]);
   useEffect(() => {
     const handler = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -102,16 +128,19 @@ function MapView({ controller, library, onBack }: Props & { controller?: MapCont
     return () => handler.remove();
   }, []);
   useEffect(() => editor.open(), [editor]);
+  useEffect(() => drop?.close, [drop]);
   useEffect(() => editor.render(), [editor, dark, language, fontScale]);
+  const view = <WebView ref={webview} source={source} originWhitelist={['*']} textZoom={100}
+    onShouldStartLoadWithRequest={request => request.url === 'about:blank'}
+    allowFileAccess={false} allowUniversalAccessFromFileURLs={false} setSupportMultipleWindows={false}
+    onMessage={event => {
+      let message: unknown;
+      try { message = JSON.parse(event.nativeEvent.data); } catch { return; }
+      editor.receive(message);
+    }} />;
   return <>
-    <WebView ref={webview} source={source} originWhitelist={['*']} textZoom={100}
-      onShouldStartLoadWithRequest={request => request.url === 'about:blank'}
-      allowFileAccess={false} allowUniversalAccessFromFileURLs={false} setSupportMultipleWindows={false}
-      onMessage={event => {
-        let message: unknown;
-        try { message = JSON.parse(event.nativeEvent.data); } catch { return; }
-        editor.receive(message);
-      }} />
+    {DropArea && drop ? <DropArea style={{ flex: 1 }} rmindLimit={maxRmindBytes} xmindLimit={exchangeFileLimit}
+      onMapFileDrop={({ nativeEvent }) => drop.receive(nativeEvent)}>{view}</DropArea> : view}
     {controller && current && <ImageViewer key={current.file.hash} {...current.props} autoLoadOriginal
       save={uri => saveImage(uri, previewMime(current.file))} load={async options => {
         await controller.images.original(current.file, options);

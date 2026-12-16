@@ -94,6 +94,7 @@
       "./plugins/withComposerShortcut.cjs",
       "./plugins/withChatTextSelection.cjs",
       "./plugins/withChatScroll.cjs",
+      "./plugins/withMapFileDrop.cjs",
       "./plugins/withDesktopWindow.cjs",
       "./plugins/withBrowserGestures.cjs",
       "./plugins/withBrowserData.cjs",

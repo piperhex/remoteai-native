@@ -8,13 +8,15 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import zh from '@remoteai/i18n/catalogs/client/zh';
 import { checkFiles, serveMaps } from './mind-map-files-android.mjs';
+import { checkExchange } from './mind-map-exchange-android.mjs';
 import { checkBranchDrag } from './mind-map-drag-android.mjs';
 import { hierarchy, prepareHierarchy } from '../vendor/apps/desktop/e2e/android-hierarchy.mjs';
 
 // Install the APK built with scripts/mind-map-fixture.init.gradle. No production account or service is used.
 const imagePort = Number(process.env.MIND_MAP_IMAGE_PORT || 0);
 assert.ok(Number.isInteger(imagePort) && imagePort >= 0 && imagePort <= 65535);
-const fileTest = process.env.MIND_MAP_FILES_ONLY === '1';
+const exchangeTest = process.env.MIND_MAP_EXCHANGE_ONLY === '1';
+const fileTest = process.env.MIND_MAP_FILES_ONLY === '1' || exchangeTest;
 const dragTest = process.env.MIND_MAP_DRAG_ONLY === '1';
 assert.ok(!dragTest || (!imagePort && !fileTest), 'Run the drag fixture separately');
 const imageApp = imagePort ? 'com.codexswitch.mobile.mindmapimagetest' : 'com.codexswitch.mobile.mindmaptest';
@@ -60,9 +62,9 @@ const server = createServer(async (req, res) => {
   res.end(JSON.stringify(routes[path] ?? {}));
 });
 
-async function foreground() {
+async function foreground(expected = app) {
   const windows = await adb('shell', 'dumpsys', 'window');
-  assert.ok(windows.split('\n').some(line => line.includes('mCurrentFocus=') && line.includes(app)),
+  assert.ok(windows.split('\n').some(line => line.includes('mCurrentFocus=') && line.includes(expected)),
     'The dedicated fixture has lost focus. Stop before interacting with other apps.');
 }
 
@@ -77,15 +79,15 @@ async function readHierarchy() {
   }
 }
 
-async function screen() {
-  await foreground();
+async function screen(expected = app) {
+  await foreground(expected);
   const xml = await readHierarchy();
   const rows = [...xml.matchAll(/<node\b([^>]*)>/g)].map(match => {
     const item = Object.fromEntries([...match[1].matchAll(/([\w-]+)="([^"]*)"/g)].map(a => [a[1], a[2]]));
     return { text: item.text || item['content-desc'], id: item['resource-id'], enabled: item.enabled === 'true',
       package: item.package, bounds: item.bounds.match(/-?\d+/g).map(Number) };
   });
-  return rows.filter(item => item.package === app && (item.text || item.id));
+  return rows.filter(item => item.package === expected && (item.text || item.id));
 }
 
 async function find(name, retries = 8) {
@@ -302,6 +304,7 @@ async function exercise(scale) {
   assert.equal(Number(await adb('shell', 'settings', 'get', 'system', 'font_scale')), Number(scale));
   if (fileTest || dragTest) {
     const controls = { adb, capture, find, foreground, label, launch, screen, tap };
+    if (exchangeTest) return checkExchange({ ...controls, app }, name);
     if (dragTest) return checkBranchDrag({ ...controls, readPixels }, name);
     return checkFiles(controls, name, theme === 'dark');
   }
