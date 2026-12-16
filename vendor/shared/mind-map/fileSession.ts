@@ -3,6 +3,7 @@ import { fromByteArray } from 'base64-js';
 import { MIND_MAP_FIELDS } from '../chat/mindMapLimits';
 import type { MapController } from './controller';
 import { fileBytes, type ExportFile, type SendEditor } from './editorFiles';
+import { exportErrorKey, type MapDownloadReader } from './exportDownloads';
 import { validMapName, type MapLibrary } from './library';
 import { mapFiles, topics } from './model';
 import { bookForFile, checkMapFile, exportRmind, importRmind, mapFileLimit, mapFilePattern, maxRmindBytes,
@@ -113,10 +114,11 @@ export class MapFileSession {
     this.host.send({ type: 'appendSheets', sheets, active: archive.active });
   }
 
-  private async load(message: Message) {
+  private async load(message: Message, read?: MapDownloadReader) {
     const { controller, library } = this.host;
     if (controller?.state.status === 'saveError') throw new Error('client.mindMap.unsavedMap');
-    const file = message.type === 'dropMap' ? await this.readDrop(message) : await this.host.pick();
+    const file = read ? await read(this.abort.signal)
+      : message.type === 'dropMap' ? await this.readDrop(message) : await this.host.pick();
     if (!file || !this.current) return;
     const archive = await this.decode(file);
     if (!this.current) return;
@@ -144,21 +146,26 @@ export class MapFileSession {
     this.hint('exported');
   }
 
-  private async run(message: Message) {
+  private async run(message: Message, read?: MapDownloadReader) {
     const exporting = message.type === 'exportRmind';
     this.busy = true;
     try {
       if (exporting) await this.save(message.id);
-      else await this.load(message);
+      else await this.load(message, read);
     } catch (error) {
       const key = errors.find(name => error instanceof Error && error.message === 'client.mindMap.' + name);
-      this.hint(key ?? (exporting ? 'fileError' : 'importFailed'));
+      this.hint(key ?? (exporting ? exportErrorKey(error) : 'importFailed'));
     } finally { this.busy = false; }
   }
 
   receive(data: unknown) {
     if (!data || typeof data !== 'object' || !('type' in data) || !this.current) return false;
     const message = data as Message;
+    if (message.type === 'ready') {
+      const read = this.host.library.takeDownload();
+      if (read) void this.run({ type: 'importMap' }, read);
+      return false;
+    }
     if (message.type === 'mapFileReply') {
       if (this.pending && this.pending.token === message.token) this.pending.reply(message);
       return true;

@@ -6,12 +6,13 @@ import * as Clipboard from 'expo-clipboard';
 import * as Files from 'expo-file-system';
 import * as Picker from 'expo-document-picker';
 import BlobUtil from 'react-native-blob-util';
-import { fromByteArray, toByteArray } from 'base64-js';
+import { fromByteArray } from 'base64-js';
 import { mindMapHTML } from '@remoteai/mind-elixir/document.js';
 import type { MapController } from '../../vendor/shared/mind-map/controller';
 import type { MapLibrary } from '../../vendor/shared/mind-map/library';
 import { librarySession } from '../../vendor/shared/mind-map/librarySession';
 import { checkMapFile, maxRmindBytes } from '../../vendor/shared/mind-map/rmind';
+import { mapExportSource } from '../../vendor/shared/mind-map/exportDownloads';
 import { checkPickedSize, exchangeFileLimit, loadPickedFile, pickerTypes, type ExportFile,
   type PickKind } from '../../vendor/shared/mind-map/editorFiles';
 import { editorSession } from '../../vendor/shared/mind-map/editorSession';
@@ -20,7 +21,9 @@ import { previewMime } from '../../vendor/shared/mind-map/thumbnail';
 import type { MapFile } from '../../vendor/shared/mind-map/model';
 import { MapVoice } from '../../vendor/shared/mind-map/voice';
 import { startNativeRecording } from '../chat/dictation/recording';
-import { nativeDownloadTarget } from '../chat/fileDownloadTarget';
+import { mapExportTarget } from '../chat/fileDownloadTarget';
+import { downloadManager } from '../downloads/manager';
+import { chunkSize, readBytes } from './readMapFile';
 import { ImageViewer } from '../chat/ImageViewer';
 import { saveImage } from '../chat/saveImage';
 import { displayText, useLanguage } from '../i18n';
@@ -29,13 +32,13 @@ import { nativeMapPath } from './nativeMindMap';
 import { mapFileDrop, type MapDrop } from './mapFileDrop';
 
 const source = { html: mindMapHTML };
-const chunkSize = 192 * 1024;
 const DropArea = Platform.OS === 'android' && requireNativeComponent<ViewProps & {
   rmindLimit: number; xmindLimit: number; onMapFileDrop(event: NativeSyntheticEvent<MapDrop>): void;
 }>('MapFileDrop');
 
-async function download({ name, mime, bytes }: ExportFile) {
-  const target = await nativeDownloadTarget({ id: name, name, mimeType: mime, size: bytes.length });
+async function exportMap(owner: string, { name, mime, bytes }: ExportFile) {
+  const source = mapExportSource(owner, name, displayText);
+  const target = await mapExportTarget(token => downloadManager.addMapExport(source, token, bytes.length, mime));
   try {
     for (let offset = 0; offset < bytes.length; offset += chunkSize) {
       await target.write(fromByteArray(bytes.subarray(offset, offset + chunkSize)));
@@ -56,18 +59,6 @@ async function openAttachment(scope: string, file: MapFile) {
   }
 }
 
-async function readBytes(uri: string, size: number) {
-  const bytes = new Uint8Array(size);
-  for (let position = 0; position < size; position += chunkSize) {
-    const length = Math.min(chunkSize, size - position);
-    const data = await Files.readAsStringAsync(uri, { encoding: Files.EncodingType.Base64, position, length });
-    const chunk = toByteArray(data);
-    if (chunk.length !== length) throw new Error('client.mindMap.fileError');
-    bytes.set(chunk, position);
-  }
-  return bytes;
-}
-
 async function pickFile(kind: PickKind = 'file', controller?: MapController) {
   const type = pickerTypes[kind];
   const result = await Picker.getDocumentAsync({ type, copyToCacheDirectory: true, multiple: false });
@@ -80,14 +71,14 @@ async function pickFile(kind: PickKind = 'file', controller?: MapController) {
   return { name: file.name, mime: file.mimeType || '', bytes };
 }
 
-interface Props { library: MapLibrary; onBack(): void }
+interface Props { library: MapLibrary; downloadOwner: string; onBack(): void }
 
 export function MindMapPage(props: Props) {
   const controller = useSyncExternalStore(props.library.subscribe, props.library.current);
   return <MapView key={controller?.file.id || 'library'} {...props} controller={controller} />;
 }
 
-function MapView({ controller, library, onBack }: Props & { controller?: MapController }) {
+function MapView({ controller, library, onBack, downloadOwner }: Props & { controller?: MapController }) {
   const { current, open } = useMapImageViewer(controller);
   const webview = useRef<WebView>(null);
   const { fontScale } = useWindowDimensions();
@@ -102,6 +93,7 @@ function MapView({ controller, library, onBack }: Props & { controller?: MapCont
     const drop = DropArea ? mapFileDrop(send, readBytes, uri => {
       void Files.deleteAsync(uri, { idempotent: true }).catch(() => {});
     }) : undefined;
+    const download = (file: ExportFile) => exportMap(downloadOwner, file);
     const files = { library, controller, send, text: displayText, download, pick: () => pickFile(),
       nativeDrop: !!drop, readDrop: drop?.readDrop };
     if (!controller) return { drop, editor: librarySession(library, { send, files, appearance,
@@ -119,7 +111,7 @@ function MapView({ controller, library, onBack }: Props & { controller?: MapCont
       },
     }, appearance, files);
     return { editor, drop };
-  }, [controller, library, open]);
+  }, [controller, library, open, downloadOwner]);
   useEffect(() => {
     const handler = BackHandler.addEventListener('hardwareBackPress', () => {
       webview.current?.injectJavaScript('window.renderMindMap?.({type:"hardwareBack"});true;');

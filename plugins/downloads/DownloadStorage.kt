@@ -6,6 +6,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.system.Os
+import android.system.OsConstants
 // Use the bundled implementation: some HyperOS builds abort in the framework's native atomic commit.
 import androidx.core.util.AtomicFile
 import org.json.JSONArray
@@ -29,6 +31,18 @@ internal class DownloadStorage(private val context: Context) {
   fun previewFile(task: DownloadTask): File {
     require(task.isPreview && task.status == "completed")
     return part(task).also { require(it.isFile && it.length() == task.size) }
+  }
+
+  /** Only adopt a complete file written by the app's export stream, never a caller-supplied path. */
+  fun adoptMapExport(task: DownloadTask, token: String) {
+    require(UUID.fromString(token).toString() == token)
+    val file = File(context.cacheDir, "map-export-$token")
+    // Android may alias the app data directory. Check the file itself without following symlinks.
+    val info = Os.lstat(file.absolutePath)
+    require(OsConstants.S_ISREG(info.st_mode))
+    require(info.st_size == task.size)
+    check(file.renameTo(part(task)))
+    dirty.add(task.id)
   }
 
   fun exportImage(task: DownloadTask) = DownloadImages(context).publish(part(task), task)

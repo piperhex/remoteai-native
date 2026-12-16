@@ -7,6 +7,7 @@ const KIB = 1024;
 const MIB = KIB * KIB;
 const GIB = MIB * KIB;
 export function formatBytes(bytes: number) {
+  if (bytes < KIB) return `${bytes} B`;
   if (bytes >= GIB) return `${(bytes / GIB).toFixed(1)} GB`;
   if (bytes >= MIB) return `${(bytes / MIB).toFixed(1)} MB`;
   return `${Math.round(bytes / KIB)} KB`;

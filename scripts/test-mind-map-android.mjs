@@ -28,8 +28,18 @@ const output = process.env.MIND_MAP_OUTPUT || fileURLToPath(new URL('../.codex-t
 const run = promisify(execFile);
 const adbOptions = { timeout: 30000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 };
 const adb = async (...args) => {
+  const probe = args[0] === 'exec-out' || args[0] === 'shell' &&
+    ['dumpsys', 'uiautomator', 'getprop', 'wm', 'id'].includes(args[1]) ||
+    args[0] === 'shell' && ['settings get', 'pm path', 'content query'].includes(args.slice(1, 3).join(' '));
   if (args[0] === 'shell') args.splice(1, 0, '-n');
-  return (await run('adb', ['-s', serial, ...args], adbOptions)).stdout.trim();
+  const execute = () => run('adb', ['-s', serial, ...args], adbOptions);
+  // Never replay an input gesture or file operation if the local adb server briefly stops responding.
+  const response = await execute().catch(async error => {
+    if (!probe || !error.stderr?.includes('cannot connect to daemon')) throw error;
+    await delay(800);
+    return execute();
+  });
+  return response.stdout.trim();
 };
 const label = key => zh['client.mindMap.' + key];
 

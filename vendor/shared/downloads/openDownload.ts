@@ -24,6 +24,10 @@ export async function verifiedDownloadContent(task: DownloadTask) {
   return blob;
 }
 
+export async function readBrowserMapExport(task: DownloadTask) {
+  return new Uint8Array(await (await verifiedDownloadContent(task)).arrayBuffer());
+}
+
 export async function openBrowserDownload(task: DownloadTask) {
   const type = previewType(task);
   // Reserve the tab in the click stack before IndexedDB or verification consumes user activation.

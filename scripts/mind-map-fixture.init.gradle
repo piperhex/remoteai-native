@@ -19,6 +19,7 @@ gradle.afterProject { project ->
             inputs.file(new File(sourceRoot, 'vendor/source-lock.json'))
             inputs.file(new File(sourceRoot, 'App.tsx'))
             inputs.files(project.fileTree(new File(sourceRoot, 'src/discovery')))
+            inputs.files(project.fileTree(new File(sourceRoot, 'src/downloads')))
         }
     }
 }

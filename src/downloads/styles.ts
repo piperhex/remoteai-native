@@ -90,7 +90,7 @@ export const useStyles = createThemedStyles((color) => ({
   openMenu: { position: 'absolute', flexGrow: 0, borderRadius: 12, borderWidth: 1,
     borderColor: color(colors.border, 'border'), backgroundColor: color(colors.surface, 'surface'),
     elevation: 8, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
-  openMenuContent: { gap: 2, padding: 4 },
+  openMenuContent: { gap: 2, paddingHorizontal: 4 },
   menuItem: { minHeight: 44, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8,
     flexDirection: 'row', alignItems: 'center', gap: 8 },
   menuText: { ...textMetrics(13, 20), flexShrink: 1, color: color(colors.ink, 'ink') },

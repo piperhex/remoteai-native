@@ -104,6 +104,27 @@ export class DeviceDownloads {
     return openBrowserExport({ task, size: metadata.size, directory: `${BROWSER_DIRECTORY}/${id}`,
       publish: task => this.add(task) });
   }
+  async addMapExport(source: DownloadSource, token: string, size: number, mimeType: string) {
+    await this.initialize();
+    if (!/^[a-f\d-]{36}$/i.test(token) || !source.owner || source.deviceId !== 'mind-map'
+      || !/^[^/\\]+\.(rmind|xmind|md|png)$/.test(source.path)) throw new Error('client.mindMap.fileError');
+    const partial = `${fs.dirs.CacheDir}/map-export-${token}`;
+    if (!(size > 0) || Number((await fs.stat(partial)).size) !== size) throw new Error('client.mindMap.fileError');
+    const id = randomUUID(), directory = `${DIRECTORY}/${id}`, destination = `${directory}/${source.path}`;
+    const createdAt = Date.now();
+    await fs.mkdir(directory);
+    try {
+      await fs.mv(partial, destination);
+      if (this.tasks.length >= MAX_TASKS) throw new Error('client.downloads.browser.limit');
+      await this.add({ id, source, name: source.path, status: 'completed', size, received: size, mimeType,
+        createdAt, completedAt: Date.now(), message: '',
+        uri: 'file://' + encodeURI(destination).replace(/#/g, '%23') });
+    } catch (error) {
+      await fs.unlink(directory);
+      throw error;
+    }
+    return destination;
+  }
   private async add(task: DownloadTask) {
     this.pending.add(task.id);
     this.tasks.push(task);

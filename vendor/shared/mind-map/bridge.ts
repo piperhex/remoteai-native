@@ -3,6 +3,7 @@ import type { MapController } from './controller';
 import { exportedFile, pastedImage, type ExportFile, type PickRequest, type SendEditor } from './editorFiles';
 import type { MapVoice } from './voice';
 import { previewMime } from './thumbnail';
+import { exportErrorKey } from './exportDownloads';
 
 export interface EditorActions {
   ready(): void;
@@ -67,8 +68,8 @@ async function transfer(message: Message, actions: EditorActions) {
       await actions.copy(message.text);
       actions.send({ type: 'hint', key: 'copied' });
     }
-  } catch {
-    actions.send({ type: 'hint', key: message.type === 'copyOutline' ? 'copyFailed' : 'fileError' });
+  } catch (error) {
+    actions.send({ type: 'hint', key: message.type === 'copyOutline' ? 'copyFailed' : exportErrorKey(error) });
   }
 }
 

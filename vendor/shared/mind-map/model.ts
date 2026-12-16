@@ -81,6 +81,7 @@ const prefix = 'client.mindMap.';
 export const labelKeys = Object.keys(resources.zh).filter(key => key.startsWith(prefix));
 export function editorLabels(t: (value: string) => string, limits = DEFAULT_MAP_LIMITS) {
   return { ...Object.fromEntries(labelKeys.map(key => [key.slice(prefix.length), t(key)])),
+    exported: t('client.downloads.addedToDownloads'), downloadsFull: t('client.downloads.browser.limit'),
     limit: interpolate(t('client.mindMap.limit'), { size: limits.mindMapAttachmentMaxMiB }),
     attachmentLimit: interpolate(t('client.mindMap.attachmentLimit'), { count: limits.mindMapAttachmentLimit }),
     viewImage: t('client.shared.viewImage'), removeImage: t('client.lounge.removeImage'),

@@ -8,7 +8,8 @@ import { canRetryDownload, DownloadRetry } from '../remote-chat/downloadRetry';
 import { saveDownload } from './saveDownload';
 import { openBrowserDownload, type DownloadOpener } from './openDownload';
 import { shareBrowserDownload } from './shareDownload';
-import { deleteDownload, listDownloads, storeDownload } from './storage';
+import { deleteDownload, listDownloads, storeChunk, storeDownload } from './storage';
+import { portableFilename } from './portableFilename';
 import { transferDownload } from './transfer';
 import { monitorDownloadSpeed } from './monitorDownloadSpeed';
 import type { DownloadConnection, DownloadSource, DownloadTask } from './types';
@@ -44,6 +45,7 @@ export class WebDownloadManager {
   private refreshFlight?: Promise<void>;
   private hostActive = new Set<string>();
   private readonly claimedTasks = new Set<string>();
+  private readonly pendingExports = new Set<string>();
   snapshot = () => this.tasks;
   connection = () => this.current;
   connectionForFile = (files: DownloadConnection['files']) => this.connections.get(files);
@@ -99,6 +101,7 @@ export class WebDownloadManager {
     if (!backend?.refresh) return;
     await this.initialize();
     const before = new Map(this.tasks.map(task => [task.id, task]));
+    const writing = new Set(this.pendingExports);
     const claims = [...this.claimedTasks];
     const snapshot = await backend.refresh(claims);
     const active = new Set(snapshot.activeIds);
@@ -110,7 +113,10 @@ export class WebDownloadManager {
       else if (snapshot.pauseIds.includes(id)) await this.pause(id);
       else { this.claimedTasks.delete(id); this.localTasks.delete(id); }
     }
-    this.tasks = reconcileDownloads({ current: this.tasks, before, snapshot,
+    // A native staging file is private until the final write succeeds, including if a refresh
+    // finishes after a failed write has already removed the file.
+    const tasks = snapshot.tasks.filter(task => !writing.has(task.id) && !this.pendingExports.has(task.id));
+    this.tasks = reconcileDownloads({ current: this.tasks, before, snapshot: { ...snapshot, tasks },
       protectedIds: new Set([...this.flights.keys(), ...this.localTasks]) });
     this.failure = ''; this.emit();
   }
@@ -147,13 +153,41 @@ export class WebDownloadManager {
     return this.connectionForSource(task.source)?.ready;
   }
   taskConnected = (task: DownloadTask) => this.hostActive.has(task.id) || !!this.connected(task);
+  /** Generated files already have all their bytes. Publish a new snapshot without a remote transfer. */
+  async addExport(source: DownloadSource, file: Blob) {
+    await this.initialize();
+    if (this.failure) throw new Error(this.failure);
+    if (!source.owner || !file.size || portableFilename(source.path) !== source.path) {
+      throw new Error('client.downloads.downloadFailed');
+    }
+    if (this.full()) throw new Error('client.downloads.browser.limit');
+    const id = randomUUID();
+    this.pendingExports.add(id);
+    const backend = downloadBackend();
+    const task: DownloadTask = { id, source, name: source.path, size: file.size, mimeType: file.type,
+      status: 'preparing', received: 0, createdAt: Date.now(), message: '' };
+    try {
+      // Browser storage commits the Blob and its record together. The native writer first needs a
+      // staging file, then finalizes the record after it has checked coverage of every byte.
+      await backend?.reset(task);
+      const done: DownloadTask = { ...task, status: 'completed', received: file.size, completedAt: Date.now() };
+      await storeChunk(done, 0, file);
+      this.tasks = [...this.tasks, done];
+    } catch (error) {
+      await backend?.remove(id).catch(() => this.storageFailed());
+      throw error;
+    } finally { this.pendingExports.delete(id); }
+    this.emit();
+    return id;
+  }
+  private full() { return this.tasks.length + this.pendingExports.size >= MAX_DOWNLOAD_RECORDS; }
   /** Browser engines own their transfer; snapshots must never enter the file-transfer scheduler. */
   async updateBrowser(task: DownloadTask) {
     await this.initialize();
     if (this.failure) throw new Error(this.failure);
     if (!task.browser) return;
     const exists = this.tasks.some(current => current.id === task.id);
-    if (!exists && this.tasks.length >= MAX_DOWNLOAD_RECORDS) throw new Error('client.downloads.browser.limit');
+    if (!exists && this.full()) throw new Error('client.downloads.browser.limit');
     await storeDownload(task);
     if (exists) this.update(task);
     else { this.tasks = [...this.tasks, task]; this.emit(); }
@@ -164,7 +198,7 @@ export class WebDownloadManager {
   async enqueueManaged(task: DownloadTask) {
     await this.initialize();
     if (this.failure) throw new Error(this.failure);
-    if (!managedDownloadHandler(task) || this.tasks.length >= MAX_DOWNLOAD_RECORDS) {
+    if (!managedDownloadHandler(task) || this.full()) {
       throw new Error('CONVERSATION_SYNC_FAILED');
     }
     await this.storeQueued(task);
@@ -186,7 +220,7 @@ export class WebDownloadManager {
       && task.source.attachment?.id === source.attachment?.id
       && ['queued', 'preparing', 'downloading', 'verifying', 'saving', 'paused'].includes(task.status));
     if (existing) { await this.resume(existing.id); return existing.id; }
-    if (this.tasks.length >= MAX_DOWNLOAD_RECORDS) throw new Error('下载记录已满，请删除不再需要的记录后重试。');
+    if (this.full()) throw new Error('client.downloads.browser.limit');
     const task: DownloadTask = { id: randomUUID(), source,
       name: source.path.split(/[\\/]/).pop() || 'download', status: 'queued',
       received: 0, size: 0, createdAt: Date.now(), message: '' };

@@ -8,6 +8,10 @@ const task: DownloadTask = { id: 'archive', name: 'dist', source: { owner: 'owne
     phase: 'compressing', processedBytes: 25, totalBytes: 100, completedFiles: 2, totalFiles: 8,
   } };
 
+it('shows the byte count for small exported maps', () => {
+  expect(downloadDetail({ ...task, status: 'completed', size: 410, received: 410 })).toBe('410 B / 410 B');
+});
+
 it('shows real compression progress before the archive size is known', () => {
   expect(downloadPercent(task)).toBe(25);
   expect(downloadStatusLabel(task)).toBe('正在压缩');

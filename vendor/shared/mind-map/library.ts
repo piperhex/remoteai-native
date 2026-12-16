@@ -2,6 +2,7 @@ import { MapController, legacyFile, workbookKey, type MapOptions } from './contr
 import type { MapTopic, MapUpdate } from './model';
 import { MapCovers } from './mapCovers';
 import { MapDownloads } from './mapDownloads';
+import type { MapDownloadReader } from './exportDownloads';
 
 interface StorageOptions extends MapOptions {
   keys(): string[];
@@ -37,6 +38,7 @@ export class MapLibrary {
   private remote = new Map<string, RemoteFile>();
   private downloads = new MapDownloads();
   private active?: MapController;
+  private pendingDownload?: MapDownloadReader;
   private listeners = new Set<() => void>();
   private flight?: Promise<void>;
   private checking?: Promise<Map<string, RemoteFile>>;
@@ -50,6 +52,14 @@ export class MapLibrary {
   constructor(readonly options: StorageOptions) {}
 
   current = () => this.active;
+  // The editor must be ready before it can decode an Xmind archive. Only this account's next
+  // editor session may consume the requested file, and only once, even if the frame reloads.
+  openDownload(read: MapDownloadReader) { this.pendingDownload = read; }
+  takeDownload() {
+    const read = this.pendingDownload;
+    this.pendingDownload = undefined;
+    return read;
+  }
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   private emit = () => this.listeners.forEach(fn => fn());
 

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useState, type ComponentProps, type RefObject } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { IndicatorScrollView } from '../components/IndicatorScrollView';
 import { t } from '../i18n';
 import { useThemeColor } from '../theme/store';
 import { colors, useStyles } from './styles';
@@ -21,7 +22,7 @@ function menuTop(anchor: Anchor, height: number, viewportHeight: number) {
 
 export function DownloadOpenMenu({ placement, actions, close }: {
   placement: { anchor: View; page: RefObject<View | null>; viewport: DownloadMenuViewport };
-  actions: { open: () => void; preview?: () => void; reference?: () => void };
+  actions: { open: () => void; map?: () => void; preview?: () => void; reference?: () => void };
   close: () => void;
 }) {
   const styles = useStyles();
@@ -50,6 +51,7 @@ export function DownloadOpenMenu({ placement, actions, close }: {
   const items: Array<{ label: string; icon: ComponentProps<typeof Ionicons>['name']; run: () => void }> = [
     { label: t('client.composer.defaultApp'), icon: 'open-outline', run: actions.open },
   ];
+  if (actions.map) items.unshift({ label: t('client.mindMap.title'), icon: 'git-network-outline', run: actions.map });
   if (actions.preview) items.push({ label: t('client.filePreview.openInBuiltInBrowser'), icon: 'globe-outline',
     run: actions.preview });
   if (actions.reference) items.push({ label: t('client.projectBrowser.referenceFile'), icon: 'attach-outline',
@@ -58,14 +60,18 @@ export function DownloadOpenMenu({ placement, actions, close }: {
   return <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
     <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel={t('client.git.closeMenu')}
       onPress={close} />
-    <ScrollView style={[styles.openMenu, { left, top, width, maxHeight, opacity: height ? 1 : 0 }]}
-      contentContainerStyle={styles.openMenuContent} keyboardShouldPersistTaps="handled"
+    <View style={[styles.openMenu, { left, top, width, maxHeight, opacity: height ? 1 : 0 }]}
       onLayout={event => setHeight(event.nativeEvent.layout.height)}>
-      {items.map(({ label, icon, run }) => <Pressable key={icon} accessibilityRole="menuitem" accessibilityLabel={label}
-        onPress={() => { close(); run(); }} style={({ pressed }) => [styles.menuItem, pressed && styles.pressed]}>
-        <Ionicons name={icon} size={17} color={color(colors.green, 'accent')} />
-        <Text style={styles.menuText}>{label}</Text>
-      </Pressable>)}
-    </ScrollView>
+      <IndicatorScrollView label={t('client.portForwarding.open')} thumbColor={styles.caption.color}>
+        <View style={styles.openMenuContent}>
+          {items.map(({ label, icon, run }) =>
+            <Pressable key={icon} accessibilityRole="menuitem" accessibilityLabel={label}
+              onPress={() => { close(); run(); }} style={({ pressed }) => [styles.menuItem, pressed && styles.pressed]}>
+              <Ionicons name={icon} size={17} color={color(colors.green, 'accent')} />
+              <Text style={styles.menuText}>{label}</Text>
+            </Pressable>)}
+        </View>
+      </IndicatorScrollView>
+    </View>
   </View>;
 }

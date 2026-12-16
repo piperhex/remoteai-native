@@ -1284,11 +1284,13 @@ function AppContent() {
       onLogout={handleLogout} totpManager={totpManager} />,
     }}>
     {activePage === 'downloads' && <DownloadManagerPage session={session} fromBrowser={downloadsBack === 'browser'}
+      onOpenMap={mindMap && (read => { mindMap.openDownload(read); setActivePage('mind-map'); })}
       onReference={() => { setActivePage('chat'); setDownloadsBack('discover'); }} onBack={() => {
       setActivePage(downloadsBack); setDownloadsBack('discover');
     }} />}
     {activePage === 'ssh' && directSsh && <SshPage client={directSsh} onBack={() => setActivePage('discover')} />}
     {activePage === 'mind-map' && mindMap && <MindMapPage key={mindMap.options.scope} library={mindMap}
+      downloadOwner={downloadOwner(session)}
       onBack={() => setActivePage('discover')} />}
     {mailbox && (activePage === 'mailbox' || (activePage === 'browser' && browserFromMail)) &&
       <MailboxPage key={JSON.stringify([session.baseUrl, session.profile?.id, session.email, mailOpenCount])} client={mailbox}

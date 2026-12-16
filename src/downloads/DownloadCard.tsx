@@ -9,6 +9,7 @@ import { downloadDetail, downloadPercent, downloadStatusLabel, formatBytes } fro
 import { colors, useStyles } from './styles';
 import { downloadCompletionDetails } from '../../vendor/shared/downloads/completion';
 import { formatMailAttachmentSize } from '../../vendor/shared/mailbox/attachments';
+import { isMapDownload, isMapExport } from '../../vendor/shared/mind-map/exportDownloads';
 
 export function DownloadCard({ task, connected, busy, action, share, remove, selected = false, toggleSelection,
   menuOpen, openMenu }: {
@@ -37,10 +38,15 @@ export function DownloadCard({ task, connected, busy, action, share, remove, sel
   return <Pressable accessible={false} disabled={busy} onPress={toggleSelection}
     style={[styles.card, selected && styles.selectedCard]}>
     <View style={styles.cardHeader}>
-      <View style={styles.fileIcon}><Ionicons name="document-text-outline" size={23} color={color(colors.green, 'accent')} /></View>
+      <View style={styles.fileIcon}>
+        <Ionicons name={isMapDownload(task) ? 'git-network-outline' : 'document-text-outline'}
+          size={23} color={color(colors.green, 'accent')} />
+      </View>
       <View style={styles.fileCopy}>
         <Text style={styles.title} numberOfLines={2}>{task.name}</Text>
-        <Text style={styles.caption} numberOfLines={1}>{task.source.deviceName}</Text>
+        <Text style={styles.caption} numberOfLines={1}>
+          {isMapExport(task) ? t('client.mindMap.title') : task.source.deviceName}
+        </Text>
       </View>
       {toggleSelection && <Pressable accessibilityRole="checkbox"
         accessibilityLabel={t('client.downloads.selectTask', { name: task.name })}

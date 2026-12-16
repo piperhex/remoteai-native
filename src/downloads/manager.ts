@@ -161,6 +161,17 @@ export const downloadManager = {
   async beginBrowserExport(owner: string, metadata: BrowserExportMetadata) {
     return (await initializeDeviceDownloads()).beginBrowserExport(owner, metadata);
   },
+  async addMapExport(source: DownloadSource, token: string, size: number, mimeType: string) {
+    if (Platform.OS === 'ios') {
+      const file = await (await initializeDeviceDownloads()).addMapExport(source, token, size, mimeType);
+      ReactNativeBlobUtil.ios.previewDocument(file);
+      return;
+    }
+    await this.initialize();
+    if (!initializedRemote) throw new Error('client.mindMap.fileError');
+    if (remoteTasks.length >= 500) throw new Error('client.downloads.browser.limit');
+    await requireNative().addMapExport(token, JSON.stringify(source), size);
+  },
   pause: (id: string) => onDevice(id) ? device!.pause(id) : requireNative().pause(id),
   resume: (id: string) => onDevice(id) ? device!.resume(id) : requireNative().resume(id),
   delete: (id: string) => onDevice(id) ? device!.remove(id) : requireNative().delete(id),

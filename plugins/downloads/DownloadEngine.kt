@@ -130,6 +130,20 @@ internal class DownloadEngine(
     return task.id
   }
 
+  fun addMapExport(token: String, source: JSONObject, size: Int): String {
+    require(jobs().size < 500)
+    val task = DownloadTask.mapExport(source, size)
+    storage.adoptMapExport(task, token)
+    jobs()[task.id] = task
+    try { checkpoint() } catch (error: Exception) {
+      jobs().remove(task.id)
+      storage.removePart(task)
+      throw error
+    }
+    pump()
+    return task.id
+  }
+
   private fun key(source: JSONObject) = source.getString("owner") + "\n" + source.getString("deviceId")
 
   fun connection(owner: String, deviceId: String, window: Int) {
@@ -157,7 +171,7 @@ internal class DownloadEngine(
     val task = requireNotNull(jobs()[id])
     if (task.status in listOf("completed", "queued", "preparing", "downloading", "verifying", "saving")) return
     retries.clear(id)
-    if (task.data.optBoolean("readyToSave") && storage.part(task).length() == task.size) {
+    if (readyToPublish(task)) {
       if (saving.containsKey(id)) { task.status = "queued"; changed(); return }
       complete(task); return
     }
@@ -177,13 +191,18 @@ internal class DownloadEngine(
     finally { changed(); pump() }
   }
 
+  private fun readyToPublish(task: DownloadTask) =
+    task.data.optBoolean("readyToSave") && storage.part(task).length() == task.size
+
   private fun pump() {
     if (shuttingDown) return
     val active = jobs().values.count { it.status in listOf("preparing", "downloading", "verifying", "saving") }
-    jobs().values.filter { it.status == "queued" && windows.containsKey(key(it.source)) }
+    jobs().values.filter { it.status == "queued" && (windows.containsKey(key(it.source)) || readyToPublish(it)) }
       .filter { !saving.containsKey(it.id) && !retries.waiting(it.id) }
-      .take(MAX_ACTIVE - active).forEach {
-        if (it.data.optBoolean("readyToSave") && storage.part(it).length() == it.size) complete(it)
+      .take((MAX_ACTIVE - active).coerceAtLeast(0)).forEach {
+        // Publishing an earlier ready file may have already scheduled this task.
+        if (it.status != "queued") return@forEach
+        if (readyToPublish(it)) complete(it)
         else { it.status = "preparing"; it.data.remove("preparation"); request(it, "open") }
       }
     changed()

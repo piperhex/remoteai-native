@@ -41,6 +41,25 @@ internal class DownloadTask(val data: JSONObject) {
   }
 
   companion object {
+    fun mapExport(source: JSONObject, size: Int): DownloadTask {
+      require(source.getString("deviceId") == "mind-map" && source.getString("scope") == "computer")
+      val task = create(source)
+      val name = task.data.getString("name")
+      require(name == source.getString("path") && name.toByteArray().size <= 255 && name.none { it.isISOControl() })
+      val mime = when (name.substringAfterLast('.', "")) {
+        "rmind" -> "application/vnd.remoteai.rmind"
+        "xmind" -> "application/vnd.xmind.workbook"
+        "md" -> "text/markdown"
+        "png" -> "image/png"
+        else -> throw IllegalArgumentException("Unsupported export")
+      }
+      val limit = if (name.endsWith(".rmind")) 128 else 16
+      require(size in 1..limit * 1024 * 1024)
+      task.data.put("mimeType", mime).put("size", size).put("received", size)
+        .put("readyToSave", true).put("completedAt", System.currentTimeMillis())
+      return task
+    }
+
     fun create(source: JSONObject): DownloadTask {
       require(source.getString("owner").length in 1..1024)
       require(source.getString("deviceId").length in 1..256)

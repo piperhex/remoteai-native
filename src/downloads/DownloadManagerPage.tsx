@@ -1,8 +1,9 @@
 import { displayError } from '../i18n/index';
 import { t, useLanguage } from '../i18n';
-import { useEffect, useRef, useState } from 'react';
-import { BackHandler, FlatList, Platform, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, BackHandler, Platform, Text, View, type FlatListProps } from 'react-native';
 import { BottomSheet } from '../components/BottomSheet';
+import { ScrollIndicatorThumb } from '../components/ScrollIndicatorThumb';
 import type { AuthSession } from '../types';
 import { DownloadBrowser } from './DownloadBrowser';
 import { DownloadCard } from './DownloadCard';
@@ -11,6 +12,7 @@ import { DownloadPageHeader } from './DownloadPageHeader';
 import { DownloadRetrySettings } from './DownloadRetrySettings';
 import { DownloadSources } from './DownloadSources';
 import { useDownloadTasks } from './useDownloadTasks';
+import type { DownloadTask } from './types';
 import { useStyles } from './styles';
 import { useDownloadSelection } from '../../vendor/shared/downloads/useDownloadSelection';
 import { DownloadTaskHeading } from './DownloadTaskHeading';
@@ -18,9 +20,12 @@ import { downloadManager } from './manager';
 import { canPreviewCompletedDownload } from '../../vendor/shared/downloads/previewCompletedDownload';
 import { useDownloadedFileActions } from './DownloadedFileActions';
 import { DownloadOpenMenu, type DownloadMenuViewport } from './DownloadOpenMenu';
+import { isMapDownload, mapDownloadReader, type OpenMapDownload } from '../../vendor/shared/mind-map/exportDownloads';
+import { readMapDownload } from '../discovery/readMapFile';
 
-export function DownloadManagerPage({ session, onBack, fromBrowser, onReference }: {
+export function DownloadManagerPage({ session, onBack, fromBrowser, onReference, onOpenMap }: {
   session: AuthSession; onBack: () => void; fromBrowser?: boolean; onReference?: () => void;
+  onOpenMap?: OpenMapDownload;
 }) {
   const styles = useStyles();
   useLanguage();
@@ -53,9 +58,7 @@ export function DownloadManagerPage({ session, onBack, fromBrowser, onReference 
     <View style={styles.pageContent} importantForAccessibility={menuTask ? 'no-hide-descendants' : 'auto'}>
       <DownloadPageHeader title={t('client.downloads.downloads')} back={onBack} action={<DownloadRetrySettings />}
         backLabel={t(fromBrowser ? 'client.mobile.back' : 'client.discovery.back')} />
-      <FlatList data={tasks} keyExtractor={task => task.id} style={styles.list}
-        onScroll={menuTask ? closeMenu : undefined} scrollEventThrottle={16}
-        contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}
+      <DownloadTaskList data={tasks} onScrollBeginDrag={menuTask ? closeMenu : undefined}
         ListHeaderComponent={<>
           {Platform.OS === 'android' && <DownloadSources connection={connection} browse={setView} />}
           {!!error && <Text accessibilityRole="alert" style={styles.error}>{displayError(error)}</Text>}
@@ -73,6 +76,10 @@ export function DownloadManagerPage({ session, onBack, fromBrowser, onReference 
     </View>
     {menu && menuTask && viewport && <DownloadOpenMenu key={menu.id}
       placement={{ page, anchor: menu.anchor, viewport }} close={closeMenu} actions={{
+        map: onOpenMap && menuTask.uri && isMapDownload(menuTask) ? () => {
+          void run(menuTask, async () => onOpenMap(mapDownloadReader(menuTask,
+            signal => readMapDownload(menuTask, signal))));
+        } : undefined,
         open: () => { void run(menuTask, 'action'); },
         preview: preview && menuTask.uri && canPreviewCompletedDownload(menuTask)
           ? () => { void run(menuTask, async () => { preview(menuTask); }); } : undefined,
@@ -88,5 +95,23 @@ export function DownloadManagerPage({ session, onBack, fromBrowser, onReference 
       <Text style={styles.text}>{t("client.mobile.deletesThePhoneSFileAndDownloadRecordTheOriginal")}</Text>
       {!!error && <Text style={styles.error}>{displayError(error)}</Text>}
     </BottomSheet>
+  </View>;
+}
+
+type TaskListProps = Pick<FlatListProps<DownloadTask>,
+  'data' | 'onScrollBeginDrag' | 'ListHeaderComponent' | 'renderItem' | 'ListEmptyComponent'>;
+
+function DownloadTaskList(props: TaskListProps) {
+  const styles = useStyles();
+  const offset = useRef(new Animated.Value(0)).current;
+  const [viewport, setViewport] = useState(0);
+  const [content, setContent] = useState(0);
+  const scroll = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { y: offset } } }],
+    { useNativeDriver: true }), [offset]);
+  return <View style={styles.list} onLayout={event => setViewport(event.nativeEvent.layout.height)}>
+    <Animated.FlatList {...props} keyExtractor={task => task.id} style={styles.list}
+      onScroll={scroll} scrollEventThrottle={16} onContentSizeChange={(_, height) => setContent(height)}
+      contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false} />
+    <ScrollIndicatorThumb viewport={viewport} content={content} offset={offset} color={styles.caption.color} />
   </View>;
 }

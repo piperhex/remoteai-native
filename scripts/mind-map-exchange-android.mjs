@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
+import zh from '@remoteai/i18n/catalogs/client/zh';
 import { seedMap } from './mind-map-files-android.mjs';
 
 // Exercise the Android file picker using only files just exported by the isolated test application.
@@ -66,12 +67,66 @@ async function removeDownload(adb, id) {
   } else await adb('shell', 'content', 'delete', '--uri', uri);
 }
 
+async function scrollUntil({ adb, foreground, screen }, name, back = false) {
+  const size = await adb('shell', 'wm', 'size');
+  const [width, height] = size.match(/(\d+)x(\d+)/g).at(-1).split('x').map(Number);
+  const x = String(Math.round(width / 2));
+  const low = String(Math.round(height * .76)), high = String(Math.round(height * .32));
+  for (let i = 0; i < 5; i++) {
+    if ((await screen()).some(row => row.text === name && row.bounds[3] - row.bounds[1] > 30)) break;
+    await foreground();
+    await adb('shell', 'input', 'swipe', x, back ? high : low, x, back ? low : high, '410');
+    await delay(500);
+  }
+}
+
+async function showDownloads(controls, name) {
+  const { tap, find } = controls;
+  await tap(zh['client.discovery.back']);
+  const downloads = zh['client.downloads.downloads'];
+  await scrollUntil(controls, downloads);
+  await tap(downloads);
+  await find(name);
+  await find(zh['client.chat.completed']);
+}
+
+async function manageDownload(controls, name, expected, label) {
+  const { launch, tap, find, capture, label: t, screen } = controls;
+  await launch();
+  await showDownloads(controls, name);
+  await find(t('title'));
+  await capture(label + '-downloads');
+  await tap(zh['client.portForwarding.open']);
+  await find(zh['client.composer.defaultApp']);
+  await capture(label + '-downloads-menu');
+  await tap(t('title'));
+  await find(expected);
+  await find('春季发布');
+  await find('正式上线');
+  await find(t('synced'));
+  await capture(label + '-downloads-opened');
+  await tap(t('backToFiles'));
+  await showDownloads(controls, name);
+  assert.equal((await screen()).filter(row => row.text === name).length, 1);
+  await tap(zh['client.projectBrowser.deleted']);
+  await find(zh['client.downloads.keep']);
+  await tap(zh['client.projectBrowser.deleted']);
+  await find(zh['client.mobile.noDownloadsYet']);
+  await tap(zh['client.discovery.back']);
+  await tap(t('title'));
+  await find(expected);
+}
+
+function lookup(adb, name) {
+  assert.match(name, /^Map[0-9a-f]+\.(rmind|xmind|png|md)$/);
+  return adb('shell', 'content', 'query', '--uri', downloads, '--projection',
+    '_id:owner_package_name', '--where', '"_display_name=\'' + name + '\'"');
+}
+
 async function roundTrip(controls, title, format, label) {
   const { app, adb, capture, find, tap, label: t } = controls;
   const name = title + '.' + format;
-  assert.match(name, /^Map[0-9a-f]+\.(rmind|xmind)$/);
-  const query = () => adb('shell', 'content', 'query', '--uri', downloads, '--projection',
-    '_id:owner_package_name', '--where', '"_display_name=\'' + name + '\'"');
+  const query = () => lookup(adb, name);
   assert.equal(await query(), 'No result found.');
   await tap(title);
   await find('春季发布');
@@ -80,7 +135,8 @@ async function roundTrip(controls, title, format, label) {
   await find(t('exportRmind'));
   if (format === 'rmind') await capture(label + '-export');
   await tap(t(format === 'rmind' ? 'exportRmind' : 'exportXmind'));
-  await find(t('exported'));
+  await capture(label + '-' + format + '-hint');
+  await find(zh['client.downloads.addedToDownloads']);
   const record = await query();
   const id = record.match(/_id=(\d+),/)?.[1];
   assert.ok(id && record.endsWith('owner_package_name=' + app), 'No download owned by the isolated app');
@@ -88,7 +144,8 @@ async function roundTrip(controls, title, format, label) {
     await tap(t('backToFiles'));
     await tap(t('importMap'));
     await chooseFile(controls, name);
-    const copy = t('sheetNumber').replace('{name}', title).replace('{n}', format === 'rmind' ? '2' : '3');
+    const numbered = n => t('sheetNumber').replace('{name}', title).replace('{n}', String(n));
+    const copy = numbered(format === 'rmind' ? 2 : 4);
     await find(copy);
     await find('春季发布');
     await find('正式上线');
@@ -98,9 +155,52 @@ async function roundTrip(controls, title, format, label) {
     await tap(t('backToFiles'));
     await find(copy);
     await find(title);
+    await manageDownload(controls, name, numbered(format === 'rmind' ? 3 : 5), label + '-' + format);
+    assert.equal(await query(), 'No result found.');
   } finally {
     if (await query() === record) await removeDownload(adb, id);
     assert.equal(await query(), 'No result found.');
+  }
+}
+
+async function checkDownloadList(controls, title, label) {
+  const { adb, app, tap, find, capture, label: t } = controls;
+  const formats = ['Rmind', 'Xmind', 'Md', 'Png'];
+  const names = formats.map(extension => title + '.' + extension.toLowerCase());
+  for (const name of names) assert.equal(await lookup(adb, name), 'No result found.');
+  try {
+    await tap(title);
+    await find('春季发布');
+    for (const format of formats) {
+      await tap(t('newSheet'));
+      await tap(t('export'));
+      await tap(t('export' + format));
+      await find(zh['client.downloads.addedToDownloads']);
+    }
+    await tap(t('backToFiles'));
+    await showDownloads(controls, names.at(-1));
+    await find(zh['client.downloads.tasks'].replace('{count}', '4'));
+    for (const name of names) assert.ok((await lookup(adb, name)).endsWith('owner_package_name=' + app));
+    await capture(label + '-downloads-top');
+    await scrollUntil(controls, names[0]);
+    await find(names[0]);
+    await capture(label + '-downloads-bottom');
+    await scrollUntil(controls, zh['client.downloads.selectAll'], true);
+    await tap(zh['client.downloads.selectAll']);
+    await tap(zh['client.downloads.deleteSelectedCount'].replace('{count}', '4'));
+    await find(zh['client.downloads.keep']);
+    await tap(zh['client.projectBrowser.deleted']);
+    await find(zh['client.mobile.noDownloadsYet']);
+    await tap(zh['client.discovery.back']);
+    await tap(t('title'));
+    await find(title);
+    for (const name of names) assert.equal(await lookup(adb, name), 'No result found.');
+  } finally {
+    for (const name of names) {
+      const record = await lookup(adb, name);
+      const id = record.match(/_id=(\d+),/)?.[1];
+      if (id && record.endsWith('owner_package_name=' + app)) await removeDownload(adb, id);
+    }
   }
 }
 
@@ -112,6 +212,7 @@ export async function checkExchange(controls, label) {
   await find(title);
   await find(t('importMap'));
   await capture(label + '-library');
+  await checkDownloadList(controls, title, label);
   await roundTrip(controls, title, 'rmind', label);
   await roundTrip(controls, title, 'xmind', label);
   await tap(title, true);

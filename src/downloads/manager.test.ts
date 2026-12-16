@@ -8,7 +8,7 @@ import type { ChatLink } from '../../vendor/shared/remote-chat/link';
 const mocks = vi.hoisted(() => ({
   events: new Map<string, (value: string) => void>(),
   bridge: { list: vi.fn(), enqueue: vi.fn(), pause: vi.fn(), resume: vi.fn(), delete: vi.fn(), share: vi.fn(),
-    connection: vi.fn(), accept: vi.fn(), invalidateBulk: vi.fn() },
+    connection: vi.fn(), accept: vi.fn(), invalidateBulk: vi.fn(), addMapExport: vi.fn() },
 }));
 vi.mock('react-native', () => ({ NativeModules: { FileDownloads: mocks.bridge },
   Platform: { OS: 'android', Version: 35 }, PermissionsAndroid: {},
@@ -31,6 +31,19 @@ beforeEach(() => {
   mocks.bridge.connection.mockResolvedValue(undefined);
   mocks.bridge.accept.mockResolvedValue(true);
   mocks.bridge.invalidateBulk.mockResolvedValue(undefined);
+});
+
+it('publishes a generated map on Android using a cache token without connecting to a computer', async () => {
+  const { downloadManager } = await import('./manager');
+  const source = { owner: 'owner', deviceId: 'mind-map', deviceName: 'Map', scope: 'computer' as const,
+    path: '工作计划.rmind' };
+  await downloadManager.addMapExport(source, 'token', 34, 'application/vnd.remoteai.rmind');
+  expect(mocks.bridge.addMapExport).toHaveBeenCalledExactlyOnceWith('token', JSON.stringify(source), 34);
+  expect(mocks.bridge.connection).not.toHaveBeenCalled();
+  expect(mocks.bridge.enqueue).not.toHaveBeenCalled();
+  const saved = { source, id: 'map', name: source.path, size: 34, received: 34, status: 'completed' };
+  mocks.events.get('downloadTasksChanged')!(JSON.stringify([saved]));
+  expect(downloadManager.snapshot()).toEqual([saved]);
 });
 
 it('shares a completed local file offline by task ID and ignores unfinished files', async () => {

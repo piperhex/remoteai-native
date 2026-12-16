@@ -31,6 +31,16 @@ async function publishFile(path: string, info: FileInfo) {
 export async function nativeDownloadTarget(info: FileInfo): Promise<DownloadTarget> {
   await prepareStorage();
   const path = `${fs.dirs.CacheDir}/download-${randomUUID()}`;
+  return stagedDownload(path, () => publishFile(path, info));
+}
+
+export async function mapExportTarget(publish: (token: string) => Promise<void>): Promise<DownloadTarget> {
+  await prepareStorage();
+  const token = randomUUID();
+  return stagedDownload(`${fs.dirs.CacheDir}/map-export-${token}`, () => publish(token));
+}
+
+async function stagedDownload(path: string, publish: () => Promise<void>): Promise<DownloadTarget> {
   let closed = false;
   const stream = await fs.writeStream(path, 'base64', false).catch(async (error: unknown) => {
     if (await fs.exists(path)) await fs.unlink(path);
@@ -39,7 +49,7 @@ export async function nativeDownloadTarget(info: FileInfo): Promise<DownloadTarg
   const close = async () => { if (!closed) { closed = true; await stream.close(); } };
   return {
     write: async (data) => { await stream.write(data); },
-    finish: async () => { await close(); await publishFile(path, info); },
+    finish: async () => { await close(); await publish(); },
     dispose: async () => {
       try { await close(); }
       finally { if (await fs.exists(path)) await fs.unlink(path); }
