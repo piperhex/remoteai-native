@@ -3,7 +3,7 @@
   "revision": "c34617d4df54d5f1a11f81535a343671410e1a0e",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "b214c9aca30f41e5e447153fc8bb94c3d386eef0"
+    "revision": "ba70307b5760377ebdb64408f32d632b6c84dc01"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.119/remoteai-i18n-0.1.119.tgz",
   "workbookEditor": {
@@ -533,7 +533,7 @@
     "shared/lounge/historyRemovals.ts": "e076461812cc9f25b7cf2666062dc8dcfc54109cb1e8a78c0ec9c6b64458becb",
     "shared/lounge/groupAttempts.ts": "dad00c48532d83e4e4c22934b18d96a70f2a8a890a940592b4c4aac5519fc2fd",
     "shared/lounge/conversationActions.ts": "e730e10ea51f961c3a629f6c04432e6f9d992a462691e1faff8d6e221cc435b8",
-    "shared/lounge/useMobileLounge.ts": "8fc66ec816865d928be06d4a07c54d8fbae01a6b4315892f6f2080a84c4dc122",
+    "shared/lounge/useMobileLounge.ts": "d3233c4fcdd0b9d05b539dbb2ccf8d88573a3603169dc5fcfa97e479b10ee225",
     "shared/lounge/clientVersion.ts": "2d4ee008f33107e4bb296bd71330d69739eb14bd10dc33abff2bb21dccdba587",
     "shared/lounge/useLoungeAttachmentLimit.ts": "9fd15f402fdfe19d486410999cae852489f2723746a8ec62ac81fa354a2f9e95",
     "shared/lounge/reply.ts": "ac5d367eb0d062ec8334e804b351ae31a0ffd4a073aef8ddc6241c66a6856663",
@@ -549,6 +549,7 @@
     "shared/lounge/historyTimelineRows.ts": "d0a1423c5557baaf502e81dbb6ff8623ba813347b61e07f5c68e455d0d2dc738",
     "shared/lounge/useLoungeNavigation.ts": "9378ac004636c42c2f795d41fb2cffb3f30e645057da5a2c25e0ab3abc58c881",
     "shared/lounge/useLoungeImageEditor.ts": "fac7a7a50e97e55d993d1c3d5c6f53fbfb15bbe4781bf322cfdfb05af520ee68",
+    "shared/lounge/messageLinks.ts": "cadf30dff0296c0b27037792e47662a9275a610a56d30341692e00eff44ad575",
     "shared/lounge/messageMenuLayout.ts": "ffeac43ca07a0734e6a2b6232249aeb04ac8ccc12e7afefaeffcc96d8447852d",
     "shared/lounge/messageMenuActions.ts": "c671f4bd591515ce972c140489f5f6c9dd91ead5e81ae7010f52b82ca3bf4365",
     "shared/lounge/useLoungeNameEditor.ts": "04335ffed0caef6c2cfaa56bdcfb95c8f6e527dcbfca92c3668ac64867acc442",

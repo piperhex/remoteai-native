@@ -1,7 +1,9 @@
 import { LoungeAttachment } from './LoungeAttachment';
 import { accountName } from '../../vendor/shared/lounge/names';
 import { Image, Pressable, Text, View, useWindowDimensions } from 'react-native';
-import { useRef, useState, type ReactNode } from 'react';
+import { useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { NativeBrowserContext } from '../browser/context';
+import { loungeTextParts } from '../../vendor/shared/lounge/messageLinks';
 import { initials, type LoungeAccount, type LoungeMessage as Message } from '../../vendor/shared/lounge/types';
 import { getLocale, t } from '../i18n';
 import { UNREAD_BADGE_FONT_SIZE, UNREAD_BADGE_HORIZONTAL_PADDING, useLoungeStyles } from './styles';
@@ -73,8 +75,11 @@ export function LoungeMessage({ message, own, manage, preview, onImageLoad, repl
   const bubble = useRef<View>(null);
   const [availableWidth, setAvailableWidth] = useState(0);
   const { fontScale } = useWindowDimensions();
+  const browser = useContext(NativeBrowserContext);
+  const parts = useMemo(() => loungeTextParts(message.text), [message.text]);
+  const displayText = browser ? parts.map(part => part.text).join('') : message.text;
   const minWidth = Math.min(availableWidth,
-    messageMinimumWidth(message.text, fontScale, history ? HISTORY_MESSAGE_FONT_SIZE : undefined));
+    messageMinimumWidth(displayText, fontScale, history ? HISTORY_MESSAGE_FONT_SIZE : undefined));
   const timestamp = new Date(message.sentAt).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' });
   const openMenu = reply ? () => bubble.current?.measureInWindow((x, y, width, height) => {
     if (width && height) setMenu({ x, y, width, height });
@@ -93,7 +98,12 @@ export function LoungeMessage({ message, own, manage, preview, onImageLoad, repl
         {message.reply && <LoungeReplyPreview reply={message.reply} controller={controller}
           locate={locate} onLongPress={openMenu} />}
         {!!message.text && <Text selectable={!reply} onLongPress={openMenu}
-          style={[styles.messageText, history && historyStyles.messageText]}>{message.text}</Text>}
+          style={[styles.messageText, history && historyStyles.messageText]}>
+          {browser ? parts.map(({ text, url }, index) => url
+            ? <Text key={index} style={styles.messageLink} accessibilityRole="link" onLongPress={openMenu}
+              onPress={() => browser.openTab(url)}>{text}</Text>
+            : text) : message.text}
+        </Text>}
         {message.attachments?.map(file => <LoungeAttachment key={file.id} file={file} message={message}
           controller={controller} preview={preview} onLoad={onImageLoad} onLongPress={openMenu} />)}
         {message.images.map((uri, index) => <LoungeImage key={index} uri={uri} preview={preview}

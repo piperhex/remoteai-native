@@ -11,7 +11,7 @@ const READ_RECEIPT_BOTTOM_DISTANCE = 48;
 export const LOUNGE_SCROLL_EDGE_TOLERANCE = 1;
 
 /** Page-local navigation and drafts shared by native and mobile web. */
-export function useMobileLounge(controller: LoungeController) {
+export function useMobileLounge(controller: LoungeController, active = true) {
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot);
   const notifications = useLoungeNotificationSettings(controller);
   const navigation = useLoungeNavigation(controller, state);
@@ -92,6 +92,7 @@ export function useMobileLounge(controller: LoungeController) {
   const latest = () => { navigation.clear(); setAtBottom(true); setFollowing(true); setShowLatest(false); };
   const cancelReply = () => change({ ...draft, reply: undefined });
   useEffect(() => {
+    if (!active) return;
     controller.setGroupViewing({ thread: !chats && !sheet && !history && !avatar && !preview
       && !moderating && !blocking && !profile && !deleting && !composerOverlay,
     history: history && !preview && !profile });
@@ -99,7 +100,7 @@ export function useMobileLounge(controller: LoungeController) {
       && !moderating && !blocking && !profile && !deleting && !composerOverlay && !navigation.focus);
     return () => { controller.setViewing(false); controller.setGroupViewing({ thread: false, history: false }); };
   }, [controller, atBottom, chats, sheet, history, avatar, preview, moderating, blocking,
-    profile, deleting, composerOverlay, conversation, navigation.focus]);
+    profile, deleting, composerOverlay, conversation, navigation.focus, active]);
   useEffect(() => {
     if (!muted) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);

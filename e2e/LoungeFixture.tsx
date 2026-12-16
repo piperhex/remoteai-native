@@ -30,6 +30,7 @@ function LoungeFixture() {
   const color = useThemeColor();
   const [fonts] = useFonts({ ...Ionicons.font, ...Feather.font });
   const [page, setPage] = useState('discover');
+  const [browserOpen, setBrowserOpen] = useState(false);
   const [signedIn, setSignedIn] = useState(true);
   const [sessionReady, setSessionReady] = useState(false);
   useEffect(() => { void activateSession(session, sessionEpoch()).then(() => setSessionReady(true)); }, []);
@@ -38,7 +39,9 @@ function LoungeFixture() {
     const listener = BackHandler.addEventListener('hardwareBackPress', () => { setPage('discover'); return true; });
     return () => listener.remove();
   }, []);
-  return <SafeAreaProvider><NativeBrowserProvider scope="LoungeFixture"><SafeAreaView style={{ flex: 1, backgroundColor: color('#f5f7f8', 'canvas') }}>
+  return <SafeAreaProvider><NativeBrowserProvider scope="LoungeFixture" active={browserOpen}
+    onActiveChange={setBrowserOpen} returnAtStart={page === 'lounge'}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: color('#f5f7f8', 'canvas') }}>
     {fonts && signedIn && <>
       {page === 'lounge' ? <LoungePage controller={lounge.controller} onBack={() => setPage('discover')} />
         : page === 'settings' ? <SettingsPage session={session} profile={null} globalRefreshMinutes={30}

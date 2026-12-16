@@ -692,8 +692,8 @@ function AppContent() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [activePage, setActivePage] = useState<AppPage>(DEFAULT_APP_PAGE);
   const [editingWorkbook, setEditingWorkbook] = useState(false);
-  const [browserFromMail, setBrowserFromMail] = useState(false);
-  useEffect(() => { if (activePage !== 'browser') setBrowserFromMail(false); }, [activePage]);
+  const [browserReturnPage, setBrowserReturnPage] = useState<'mailbox' | 'lounge'>();
+  useEffect(() => { if (activePage !== 'browser') setBrowserReturnPage(undefined); }, [activePage]);
   const [desktopDeviceId, setDesktopDeviceId] = useState<string>();
   useEffect(() => { setDesktopDeviceId(undefined); }, [activePage, session?.baseUrl, session?.email]);
   const [downloadsBack, setDownloadsBack] = useState<'discover' | 'browser' | 'notes'>('discover');
@@ -1225,10 +1225,10 @@ function AppContent() {
   const directSsh = useDirectSsh(session);
   const handleBrowserActiveChange = useCallback((active: boolean) => {
     if (active) {
-      if (activePage === 'mailbox') setBrowserFromMail(true);
+      if (activePage === 'mailbox' || activePage === 'lounge') setBrowserReturnPage(activePage);
       setActivePage('browser');
-    } else if (activePage === 'browser') setActivePage(browserFromMail ? 'mailbox' : 'discover');
-  }, [activePage, browserFromMail]);
+    } else if (activePage === 'browser') setActivePage(browserReturnPage ?? 'discover');
+  }, [activePage, browserReturnPage]);
   const workbookFullscreen = activePage === 'workbooks' && editingWorkbook;
   const showBottomNavigation = showsBottomNavigation(activePage) && !workbookFullscreen;
   if (initializing) return <View style={styles.boot}><ThemeStatusBar /><ActivityIndicator size="large" color={color(COLORS.green, 'accent')} /><Text style={styles.bootText}>Remote AI</Text></View>;
@@ -1240,7 +1240,7 @@ function AppContent() {
     <NativeBrowserProvider baseUrl={session.baseUrl} session={session} scope={JSON.stringify([session.baseUrl, session.email])}
       channel={lounge.controller.bookmarks} devices={devices}
       onReferenced={() => setActivePage('chat')}
-      active={activePage === 'browser'} onActiveChange={handleBrowserActiveChange} returnAtStart={browserFromMail}
+      active={activePage === 'browser'} onActiveChange={handleBrowserActiveChange} returnAtStart={!!browserReturnPage}
       openDownloads={() => { setDownloadsBack('browser'); setActivePage('downloads'); }}
       footer={!workbookFullscreen && <BrowserBottomNavigation activePage={activePage} owner={downloadOwner(session)}
         loungeUnread={lounge.state.unread} mailUnread={mailUnread} onChange={setActivePage} />}>
@@ -1313,7 +1313,7 @@ function AppContent() {
     {activePage === 'mind-map' && mindMap && <MindMapPage key={mindMap.options.scope} library={mindMap}
       downloadOwner={downloadOwner(session)}
       onBack={() => setActivePage('discover')} />}
-    {mailbox && (activePage === 'mailbox' || (activePage === 'browser' && browserFromMail)) &&
+    {mailbox && (activePage === 'mailbox' || (activePage === 'browser' && browserReturnPage === 'mailbox')) &&
       <MailboxPage key={JSON.stringify([session.baseUrl, session.profile?.id, session.email, mailOpenCount])} client={mailbox}
         active={activePage === 'mailbox'} session={session} onBack={() => setActivePage('discover')} />}
     {isDiscoveryPage(activePage)
@@ -1323,7 +1323,8 @@ function AppContent() {
       && <DiscoveryBackButton onBack={() => setActivePage('discover')} />}
     {activePage === 'port-mappings'
       && <PortMappingPage devices={devices} onBack={() => setActivePage('discover')} />}
-    {activePage === 'lounge' && <LoungePage controller={lounge.controller} onBack={() => setActivePage('discover')} />}
+    {(activePage === 'lounge' || (activePage === 'browser' && browserReturnPage === 'lounge')) &&
+      <LoungePage controller={lounge.controller} onBack={() => setActivePage('discover')} />}
     {activePage === 'devices'
         ? <DeviceManagementPage session={session} accounts={accounts} providers={providers} devices={devices}
           onOpenDesktop={setDesktopDeviceId}

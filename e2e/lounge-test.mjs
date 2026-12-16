@@ -33,6 +33,7 @@ import { verifyNativeClientVersions } from './lounge-client-version-check.mjs';
 import { verifyNativeModeratorOpening } from './lounge-moderator-opening-check.mjs';
 import { verifyNativeGroupReads } from './lounge-group-reads-check.mjs';
 import { verifyImageDelivery } from '../scripts/verify-lounge-image-delivery.mjs';
+import { verifyLoungeLinks } from '../scripts/verify-lounge-links-android.mjs';
 
 const exec = promisify(execFile);
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -83,7 +84,16 @@ const syncSource = syncMode ? await loadHistorySource(root) : undefined;
 let savedContacts = [];
 const reportedVersions = [];
 const namesEnabled = process.env.LOUNGE_NAMES_ONLY === '1' || process.env.LOUNGE_VERSIONS_ONLY === '1';
+const linksOnly = process.env.LOUNGE_LINKS_ONLY === '1';
+const linkRequests = [];
 const server = createServer((request, response) => {
+  if (linksOnly && request.url?.startsWith('/ChristopherVR/')) {
+    linkRequests.push(request.url);
+    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    response.end('<meta name="viewport" content="width=device-width">'
+      + '<title>OOXML</title><h1>OOXML</h1><p>ChristopherVR / ooxml</p>');
+    return;
+  }
   response.writeHead(online ? 200 : 503, { 'content-type': 'application/json' });
   response.end(JSON.stringify({ ticket: 'fixture-ticket' }));
 });
@@ -114,7 +124,7 @@ const notifications = { muted: new Set(), fail: false, update(conversation, mute
 const names = createNamesFixture(broadcast);
 sockets.on('connection', socket => socket.on('message', raw => {
   const frame = JSON.parse(String(raw));
-  if (imageReceiptsMode && ['image-pending', 'receipt'].includes(frame.type)) deliveryFrames.push(frame);
+  if ((imageReceiptsMode || linksOnly) && ['image-pending', 'receipt'].includes(frame.type)) deliveryFrames.push(frame);
   if (namesEnabled) names.handle(socket, frame);
   if (frame.type === 'authenticate') {
     if (typeof frame.clientVersion === 'string') reportedVersions.push(frame.clientVersion);
@@ -215,11 +225,13 @@ async function nodes() {
   const xml = await adb('shell', 'cat', '/sdcard/lounge-layout.xml');
   return [...xml.matchAll(/<node\b([^>]*)>/g)].map(match => Object.fromEntries(
     [...match[1].matchAll(/([\w-]+)="([^"]*)"/g)].map(attribute => [attribute[1], attribute[2]
-      .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))])));
+      .replace(/&(?:#(\d+)|amp);/g, (_, code) => code ? String.fromCodePoint(Number(code)) : '&')])));
 }
 async function find(label) {
+  // A wrapped URL has a text container and a smaller accessibility node over the actual link.
+  const priority = node => Number(node.clickable === 'true') * 2 + Number(node['content-desc'] === label);
   for (let attempt = 0; attempt < 8; attempt++) {
-    const node = (await nodes()).sort((a, b) => Number(b.clickable === 'true') - Number(a.clickable === 'true')).find(value => {
+    const node = (await nodes()).sort((a, b) => priority(b) - priority(a)).find(value => {
       if (value.text !== label && value['content-desc'] !== label) return false;
       const [left, top, right, bottom] = [...value.bounds.matchAll(/\d+/g)].map(number => Number(number[0]));
       return right > left && bottom > top;
@@ -313,6 +325,11 @@ try {
       continue;
     }
     await tap('在线交流'); await find('搜索聊天');
+    if (linksOnly) {
+      await verifyLoungeLinks({ adb, tap, find, screenshot, broadcast, scale, longPress, incoming,
+        hideKeyboard, assertEventually, linkRequests, deliveryFrames });
+      continue;
+    }
     if (imageReceiptsMode) {
       await verifyImageDelivery({ broadcast, incoming, deliveryFrames, scale, tap, find, screenshot, assertEventually });
       continue;
@@ -578,7 +595,7 @@ try {
   syncSockets.close();
   sockets.close(); server.close();
   const packages = await adb('shell', 'pm', 'list', 'packages', 'com.codexswitch.mobile');
-  if (packages.split(/\r?\n/).includes('package:com.codexswitch.mobile')) {
+  if (!linksOnly && packages.split(/\r?\n/).includes('package:com.codexswitch.mobile')) {
     await adb('shell', 'am', 'start', '-W', '-n', 'com.codexswitch.mobile/com.codexswitch.mobile.MainActivity');
   }
 }

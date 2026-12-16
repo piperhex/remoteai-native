@@ -18,11 +18,11 @@ import { useLoungeReadViewability } from './useLoungeReadViewability';
 import { useLoungeHistoryActions, type LoungeHistoryActions } from '../../vendor/shared/lounge/useLoungeHistoryActions';
 import { HistoryActions, HistoryConfirmation, SelectableHistoryRow } from './HistoryActions';
 
-export function LoungeHistory({ controller, close, reply, direct, profile, mention, locate, navigationError }: {
+export function LoungeHistory({ controller, close, reply, direct, profile, mention, locate, navigationError, active }: {
   controller: LoungeController; close: () => void; reply: (message: Message) => void;
   direct: (user: LoungeAccount) => void; profile: (user: LoungeAccount) => void;
   mention: (user: LoungeAccount) => void; locate: (reference: LoungeReply) => void;
-  navigationError?: LoungeNavigationError;
+  navigationError?: LoungeNavigationError; active: boolean;
 }) {
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot);
   const styles = useHistoryStyles();
@@ -32,12 +32,12 @@ export function LoungeHistory({ controller, close, reply, direct, profile, menti
   const rows = useMemo(() => historyTimelineRows(history.messages, locale), [history.messages, locale]);
   const [preview, setPreview] = useState<string>();
   const readViewability = useLoungeReadViewability<(typeof rows)[number]>({ controller,
-    message: item => item.message, scope: history.key, history: true, suspended: !!preview });
+    message: item => item.message, scope: history.key, history: true, suspended: !active || !!preview });
   const nearLatest = useRef(true);
   useEffect(() => {
     if (nearLatest.current && history.hasNewer && !history.loading) history.newer();
   }, [history.hasNewer, history.loading, history.newer]);
-  return <Modal animationType="slide" onRequestClose={close}><SafeAreaView style={styles.page}>
+  return <Modal visible={active} animationType="slide" onRequestClose={close}><SafeAreaView style={styles.page}>
     <HistoryHeader history={history} actions={actions} close={close} />
     {navigationError && <Text accessibilityRole="alert" style={styles.statusText}>{t(navigationError)}</Text>}
     {history.error && rows.length > 0 && <HistoryStatus history={history} />}

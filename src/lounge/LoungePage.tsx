@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { BackHandler, FlatList, KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { LoungeController } from '../../vendor/shared/lounge/controller';
@@ -25,18 +25,20 @@ import { useLoungeListFocus } from './useLoungeListFocus';
 import { useLoungeListScroll } from './useLoungeListScroll';
 import type { LoungeComposerHandle } from '../../vendor/shared/lounge/mention';
 import { useLoungeReadViewability } from './useLoungeReadViewability';
+import { NativeBrowserContext } from '../browser/context';
 
 export function LoungePage({ controller, onBack }: { controller: LoungeController; onBack: () => void }) {
   useLanguage();
   const styles = useLoungeStyles();
   const color = useLoungeColor();
-  const model = useMobileLounge(controller);
+  const active = !useContext(NativeBrowserContext)?.visible;
+  const model = useMobileLounge(controller, active);
   const { state, contact } = model;
   const list = useRef<FlatList<Message>>(null);
   const composer = useRef<LoungeComposerHandle>(null);
   const messages = [...model.navigation.messages].reverse();
   const readViewability = useLoungeReadViewability<Message>({ controller, message: item => item,
-    scope: `${state.conversation}:${model.chats}` });
+    scope: `${state.conversation}:${model.chats}`, suspended: !active });
   const focus = useLoungeListFocus({ list, messages, focus: model.navigation.focus });
   const scroll = useLoungeListScroll({ list, model, reveal: focus.reveal });
   const [viewportHeight, setViewportHeight] = useState(0);
@@ -45,9 +47,10 @@ export function LoungePage({ controller, onBack }: { controller: LoungeControlle
     else model.setChats(true);
   };
   useEffect(() => {
+    if (!active) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => { back(); return true; });
     return () => subscription.remove();
-  }, [model.chats, onBack]);
+  }, [model.chats, onBack, active]);
   return <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     onLayout={event => setViewportHeight(event.nativeEvent.layout.height)}>
     {model.chats ? <LoungeChats model={model} controller={controller} onBack={onBack} /> : <>
@@ -120,7 +123,7 @@ export function LoungePage({ controller, onBack }: { controller: LoungeControlle
     {model.sheet === 'new-chat' && <LoungeNewChat controller={controller} state={state}
       select={model.select} close={() => model.setSheet(undefined)} />}
     {model.sheet === 'about' && <LoungeAbout direct={!!contact} close={() => model.setSheet(undefined)} />}
-    {model.history && <LoungeHistory controller={controller} close={() => model.setHistory(false)}
+    {model.history && <LoungeHistory active={active} controller={controller} close={() => model.setHistory(false)}
       mention={user => { model.setHistory(false); composer.current?.mention(user); }}
       reply={model.quote} direct={model.select} profile={model.setProfile} locate={model.locate}
       navigationError={model.navigation.error} />}
