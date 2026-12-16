@@ -234,6 +234,9 @@ async function checkTables(name) {
 async function resumeEditor() {
   await applyFormats();
   await checkTables('light-1.0');
+  await testMarkdownFiles(true);
+  // Returning from Downloads restores the note without summoning the soft keyboard.
+  await tap('Weekend', true);
   await checkShortcuts();
   await tap(zh['client.discovery.title']);
   await tap(label('title'));
@@ -298,31 +301,99 @@ async function removeTestDownload(uri) {
   } else await adb('shell', 'content', 'delete', '--uri', uri);
 }
 
-async function testMarkdownFiles() {
+async function checkManagedCopy(name, screenshot) {
+  await find(zh['client.downloads.downloads']);
+  await find(name, true);
+  await find(zh['client.chat.completed']);
+  await find(label('title'));
+  await capture('managed-note-' + screenshot);
+}
+
+async function deleteManagedCopy() {
+  const remove = zh['client.projectBrowser.deleted'];
+  await tap(remove);
+  await find(zh['client.downloads.deleteSelectedTitle'].replace('{count}', '1'));
+  await tap(remove);
+  await find(zh['client.mobile.noDownloadsYet']);
+}
+
+async function openDownloadHistory() {
+  const downloads = zh['client.downloads.downloads'];
+  const [, width, height] = [...(await adb('shell', 'wm', 'size')).matchAll(/(\d+)x(\d+)/g)].at(-1);
+  for (let i = 0; i < 3; i++) {
+    const visible = (await screen()).some(row => row.text === downloads && row.bounds[3] - row.bounds[1] > 30);
+    if (visible) break;
+    await input('swipe', width >> 1, Math.round(height * .74), width >> 1, Math.round(height * .38), 400);
+  }
+  await tap(downloads);
+}
+
+async function reimportAndCheckHistory(name, theme) {
+  await find(zh['client.mobile.back']);
+  await tap(zh['client.portForwarding.open']);
+  const preview = zh['client.filePreview.openInBuiltInBrowser'];
+  await find(preview);
+  await capture('managed-note-' + theme + '-open');
+  await tap(preview);
+  await find('Weekend', true);
+  await capture('managed-note-' + theme + '-preview');
+  await tap(zh['client.discovery.title']);
+  await openDownloadHistory();
+  await find(name);
+  // Re-entering from Discovery after a preview must forget the previous Notes return target.
+  await tap(zh['client.discovery.back']);
+  await tap(label('title'));
+  await find(label('search'));
+  await chooseNoteAction('import');
+  await chooseExport(name);
+  await tap(label('back'));
+  await find(label('search'));
+  assert.equal((await screen()).filter(row => row.label === title).length, 2);
+  await capture(theme + '-copies');
+  await launch('dark', '1.3');
+  await tap(zh['client.discovery.back']);
+  await openDownloadHistory();
+  await checkManagedCopy(name, theme + '-restored');
+  await deleteManagedCopy();
+  await tap(zh['client.discovery.back']);
+  await tap(label('title'));
+  await find(label('search'));
+  assert.equal((await screen()).filter(row => row.label === title).length, 2);
+}
+
+async function testMarkdownFiles(editor = false) {
   assert.match(title, /^[\p{L}\p{N}]+$/u);
+  const theme = editor ? 'light-1.0' : 'dark-1.3';
   const name = title + '.md';
   const downloads = 'content://media/external/downloads';
   const query = () => adb('shell', 'content', 'query', '--uri', downloads, '--projection',
     '_id:owner_package_name', '--where', '"_display_name=\'' + name + '\'"');
   assert.equal(await query(), 'No result found.');
-  await chooseNoteAction('export');
-  await find(label('exported'));
-  await capture('dark-1.3-exported');
-  const record = await query();
-  const id = record.match(/_id=(\d+),/)?.[1];
-  assert.ok(id && record.endsWith('owner_package_name=' + app), 'No download owned by the isolated test app.');
-  const uri = downloads + '/' + id;
+  const testUri = record => {
+    const id = record.match(/_id=(\d+),/)?.[1];
+    if (id && !record.includes('\n') && record.endsWith('owner_package_name=' + app)) return downloads + '/' + id;
+  };
   try {
+    if (editor) await tap(label('export'));
+    else await chooseNoteAction('export');
+    await find(zh['client.downloads.addedToDownloads']);
+    await capture('managed-note-' + theme + '-notice');
+    await tap(zh['client.mobile.view.db8db0']);
+    await checkManagedCopy(name, theme + '-downloads');
+    const uri = testUri(await query());
+    assert.ok(uri, 'No download owned by the isolated test app.');
     const text = await adb('shell', 'content', 'read', '--uri', uri);
-    assert.ok(text.includes('**南门**出发，带上*相机*和~~雨伞~~') && text.includes('Weekend'));
-    await chooseNoteAction('import');
-    await chooseExport(name);
-    await tap(label('back'));
-    await find(label('search'));
-    assert.equal((await screen()).filter(row => row.label === title).length, 2);
-    await capture('dark-1.3-copies');
+    assert.ok(text.includes(source) && text.includes('Weekend'));
+    if (editor) {
+      await deleteManagedCopy();
+      await input('keyevent', '4');
+      await find('Weekend', true);
+    } else await reimportAndCheckHistory(name, theme);
+    assert.equal(await query(), 'No result found.');
+    await capture('managed-note-' + theme + '-back');
   } finally {
-    if (await query() === record) await removeTestDownload(uri);
+    const uri = testUri(await query());
+    if (uri) await removeTestDownload(uri);
     assert.equal(await query(), 'No result found.');
   }
 }

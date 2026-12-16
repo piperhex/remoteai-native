@@ -1,13 +1,11 @@
 import { utf8ToBytes } from '@noble/hashes/utils';
-import { fromByteArray, toByteArray } from 'base64-js';
+import { toByteArray } from 'base64-js';
 import * as Picker from 'expo-document-picker';
 import * as Files from 'expo-file-system';
 import { markdownMime, NoteFileError, type MarkdownFile } from '../../vendor/shared/notes/markdownFiles';
 import type { NoteFiles } from '../../vendor/shared/notes/useNoteFiles';
 import { DownloadCancelled } from '../../vendor/shared/remote-chat/fileDownload';
-import { nativeDownloadTarget } from '../chat/fileDownloadTarget';
-
-const chunkSize = 192 * 1024;
+import { saveExport } from '../downloads/saveExport';
 
 async function pickedFile({ name, uri }: Picker.DocumentPickerAsset): Promise<MarkdownFile> {
   const info = await Files.getInfoAsync(uri);
@@ -22,20 +20,13 @@ export const nativeNoteFiles: NoteFiles = {
     const result = await Picker.getDocumentAsync({ type: '*/*', multiple: true, copyToCacheDirectory: true });
     return result.canceled ? [] : Promise.all(result.assets.map(pickedFile));
   },
-  async save(name, markdown) {
-    const bytes = utf8ToBytes(markdown);
-    const info = { id: name, name, size: bytes.length, mimeType: markdownMime };
-    const target = await nativeDownloadTarget(info).catch(error => {
-      if (error instanceof DownloadCancelled) return;
-      throw error;
-    });
-    if (!target) return 'cancelled';
+  async save(source, markdown) {
     try {
-      for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-        await target.write(fromByteArray(bytes.subarray(offset, offset + chunkSize)));
-      }
-      await target.finish();
+      await saveExport(source, utf8ToBytes(markdown), markdownMime);
       return 'saved';
-    } finally { await target.dispose(); }
+    } catch (error) {
+      if (error instanceof DownloadCancelled) return 'cancelled';
+      throw error;
+    }
   },
 };

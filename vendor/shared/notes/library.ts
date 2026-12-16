@@ -6,7 +6,7 @@ import type { NoteDocument, NoteFileIssue } from './markdownFiles';
 
 const publishDelay = 950;
 export type NoteNotice = 'conflict' | 'changed' | 'missing' | 'invalid' | 'copied' | 'copyFailed'
-  | 'exported' | NoteFileIssue;
+  | 'exported' | 'downloadsFull' | NoteFileIssue;
 
 export class NoteLibrary {
   private readonly rows = new Map<string, NoteRecord>();

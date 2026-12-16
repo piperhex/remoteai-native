@@ -11,6 +11,9 @@ gradle.afterProject { project ->
                 inputs.file(new File(root, 'vendor/source-lock.json'))
                 inputs.file(new File(root, 'package-lock.json'))
                 inputs.files(project.fileTree(new File(root, 'src/notes')))
+                inputs.files(project.fileTree(new File(root, 'src/downloads')))
+                inputs.file(new File(root, 'src/chat/fileDownloadTarget.ts'))
+                inputs.file(new File(root, 'App.tsx'))
                 inputs.file(new File(root, 'src/components/IndicatorScrollView.tsx'))
                 inputs.file(new File(root, 'src/discovery/DiscoveryPage.tsx'))
             }

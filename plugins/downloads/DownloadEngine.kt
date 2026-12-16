@@ -130,10 +130,10 @@ internal class DownloadEngine(
     return task.id
   }
 
-  fun addMapExport(token: String, source: JSONObject, size: Int): String {
+  fun addExport(token: String, source: JSONObject, size: Int): String {
     require(jobs().size < 500)
-    val task = DownloadTask.mapExport(source, size)
-    storage.adoptMapExport(task, token)
+    val task = DownloadTask.fromExport(source, size)
+    storage.adoptExport(task, token)
     jobs()[task.id] = task
     try { checkpoint() } catch (error: Exception) {
       jobs().remove(task.id)
@@ -192,7 +192,7 @@ internal class DownloadEngine(
   }
 
   private fun readyToPublish(task: DownloadTask) =
-    task.data.optBoolean("readyToSave") && storage.part(task).length() == task.size
+    task.data.optBoolean("readyToSave") && storage.part(task).let { it.isFile && it.length() == task.size }
 
   private fun pump() {
     if (shuttingDown) return

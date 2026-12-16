@@ -1,6 +1,8 @@
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import Storage from 'expo-sqlite/kv-store';
 import { randomUUID } from 'expo-crypto';
+import { isNoteExport, mapExportId } from '../../vendor/shared/downloads/exportSource';
+import { portableFilename } from '../../vendor/shared/downloads/portableFilename';
 import { transferFileChunks, validateFileInfo } from '../../vendor/shared/remote-chat/fileDownload';
 import type { DownloadClient } from '../../vendor/shared/remote-chat/downloads';
 import type { DownloadSource, DownloadTask } from './types';
@@ -104,12 +106,16 @@ export class DeviceDownloads {
     return openBrowserExport({ task, size: metadata.size, directory: `${BROWSER_DIRECTORY}/${id}`,
       publish: task => this.add(task) });
   }
-  async addMapExport(source: DownloadSource, token: string, size: number, mimeType: string) {
+  async addExport(source: DownloadSource, token: string, size: number, mimeType: string) {
     await this.initialize();
-    if (!/^[a-f\d-]{36}$/i.test(token) || !source.owner || source.deviceId !== 'mind-map'
-      || !/^[^/\\]+\.(rmind|xmind|md|png)$/.test(source.path)) throw new Error('client.mindMap.fileError');
-    const partial = `${fs.dirs.CacheDir}/map-export-${token}`;
-    if (!(size > 0) || Number((await fs.stat(partial)).size) !== size) throw new Error('client.mindMap.fileError');
+    const note = isNoteExport(source) && mimeType === 'text/markdown';
+    const map = source.deviceId === mapExportId && /\.(rmind|xmind|md|png)$/.test(source.path);
+    const failure = note ? 'client.notes.exportFailed' : 'client.mindMap.fileError';
+    if (!/^[a-f\d-]{36}$/i.test(token) || !source.owner || source.scope !== 'computer' || source.preview
+      || (!note && !map) || portableFilename(source.path) !== source.path
+      || !Number.isSafeInteger(size) || size < (note ? 0 : 1)) throw new Error(failure);
+    const partial = `${fs.dirs.CacheDir}/managed-export-${token}`;
+    if (Number((await fs.stat(partial)).size) !== size) throw new Error(failure);
     const id = randomUUID(), directory = `${DIRECTORY}/${id}`, destination = `${directory}/${source.path}`;
     const createdAt = Date.now();
     await fs.mkdir(directory);

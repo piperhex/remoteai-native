@@ -1,4 +1,6 @@
+import { noteExportId } from '../downloads/exportSource';
 import { portableFilename } from '../downloads/portableFilename';
+import { displayText } from '../localization/messages';
 import { decodeChatUtf8 } from '../remote-chat/utf8';
 import { cleanTitle, maxNoteBytes } from './model';
 import { noteTitle } from './reconcile';
@@ -22,6 +24,11 @@ export const markdownMime = 'text/markdown';
 export function markdownFilename(title: string) {
   const base = cleanTitle(title).trim().replace(extension, '').replace(/[\\/]/g, '_').replace(/[. ]+$/, '');
   return portableFilename(noteTitle(base) + '.md');
+}
+
+export function noteDownloadSource(owner: string, title: string) {
+  return { owner, deviceId: noteExportId, deviceName: displayText('client.notes.title'),
+    scope: 'computer' as const, path: markdownFilename(title) };
 }
 
 /** Validate the whole selection before creating any notes. Keep whitespace and line endings intact. */

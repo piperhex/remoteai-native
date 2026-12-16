@@ -96,21 +96,51 @@ it('retries interrupted website transfers at the configured interval and cancels
   } finally { vi.useRealTimers(); }
 });
 
+it('keeps empty and populated Markdown exports separate across an iOS restart', async () => {
+  const note = { owner: 'alice', deviceId: 'notes', scope: 'computer' as const, deviceName: 'Notes',
+    path: '行程 #1.md' };
+  const mime = 'text/markdown';
+  const token = '10000000-0000-4000-8000-000000000099';
+  const staged = '/cache/managed-export-' + token;
+  const bytes = Buffer.from('# 清晨\r\n\r\n相机 📷  \r\n');
+  let tasks: DownloadTask[] = [];
+  const downloads = new DeviceDownloads(value => { tasks = value; });
+  mock.files.set(staged, Buffer.alloc(0));
+  for (const path of ['empty.rmind', '../empty.md', 'folder\\empty.md', '.hidden.md']) {
+    await expect(downloads.addExport({ ...note, path }, token, 0, mime)).rejects.toThrow();
+  }
+  await expect(downloads.addExport(note, token, 1, mime)).rejects.toThrow();
+  await expect(downloads.addExport(note, token, 0, 'image/png')).rejects.toThrow();
+  expect(tasks).toEqual([]);
+  const empty = await downloads.addExport(note, token, 0, mime);
+  mock.files.set(staged, bytes);
+  const full = await downloads.addExport(note, token, bytes.length, mime);
+  const restored = new DeviceDownloads(value => { tasks = value; });
+  await restored.initialize();
+  expect(tasks.map(task => decodeURIComponent(task.uri!.slice(7)))).toEqual([empty, full]);
+  expect(tasks[0]).toMatchObject({ source: note, mimeType: mime, size: 0, received: 0, status: 'completed' });
+  expect(mock.files.get(empty)).toHaveLength(0);
+  await restored.remove(tasks[0].id);
+  expect(mock.files.has(empty)).toBe(false);
+  expect(mock.files.get(full)).toEqual(bytes);
+  expect(mock.index).not.toContain('相机');
+});
+
 it('persists separate iOS map snapshots offline and removes only the selected export', async () => {
   const map = { owner: 'alice', deviceId: 'mind-map', scope: 'computer' as const, deviceName: 'Map',
     path: '工作 计划.rmind' };
   const token = '10000000-0000-4000-8000-000000000099';
-  const staged = '/cache/map-export-' + token;
+  const staged = '/cache/managed-export-' + token;
   const mime = 'application/vnd.remoteai.rmind';
   let tasks: DownloadTask[] = [];
   const downloads = new DeviceDownloads(value => { tasks = value; });
   mock.files.set(staged, Buffer.from('one'));
-  await expect(downloads.addMapExport(map, token, 4, mime)).rejects.toThrow('client.mindMap.fileError');
-  await expect(downloads.addMapExport({ ...map, path: '../file.rmind' }, token, 3, mime)).rejects.toThrow();
+  await expect(downloads.addExport(map, token, 4, mime)).rejects.toThrow('client.mindMap.fileError');
+  await expect(downloads.addExport({ ...map, path: '../file.rmind' }, token, 3, mime)).rejects.toThrow();
   expect(tasks).toEqual([]);
-  const first = await downloads.addMapExport(map, token, 3, mime);
+  const first = await downloads.addExport(map, token, 3, mime);
   mock.files.set(staged, Buffer.from('two'));
-  const second = await downloads.addMapExport(map, token, 3, mime);
+  const second = await downloads.addExport(map, token, 3, mime);
   expect(mock.files.has(staged)).toBe(false);
   const restored = new DeviceDownloads(value => { tasks = value; });
   await restored.initialize();

@@ -64,7 +64,7 @@ export interface DownloadNative {
   invalidateBulk?: (owner: string, deviceId: string) => Promise<void>;
   list: () => Promise<string>;
   enqueue: (source: string) => Promise<string>;
-  addMapExport: (token: string, source: string, size: number) => Promise<string>;
+  addExport: (token: string, source: string, size: number) => Promise<string>;
   previewText: (id: string) => Promise<string>;
   previewUri: (id: string) => Promise<string>;
   discardPreview: (id: string) => Promise<void>;

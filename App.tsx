@@ -692,7 +692,7 @@ function AppContent() {
   useEffect(() => { if (activePage !== 'browser') setBrowserFromMail(false); }, [activePage]);
   const [desktopDeviceId, setDesktopDeviceId] = useState<string>();
   useEffect(() => { setDesktopDeviceId(undefined); }, [activePage, session?.baseUrl, session?.email]);
-  const [downloadsBack, setDownloadsBack] = useState<'discover' | 'browser'>('discover');
+  const [downloadsBack, setDownloadsBack] = useState<'discover' | 'browser' | 'notes'>('discover');
   const openAccounts = useCallback(() => { Keyboard.dismiss(); setActivePage('accounts'); }, []);
   const openChat = useCallback(() => setActivePage('chat'), []);
   const chatNotification = useChatNotificationNavigation(session, openChat);
@@ -1248,7 +1248,10 @@ function AppContent() {
     <IncomingShareProvider lounge={lounge} openAgent={() => setActivePage('chat')}>
     <PrimaryPagePager page={activePage} onChange={setActivePage} retained={
       notes && <RetainedView active={activePage === 'notes'} key={notes.options.scope}>
-        <NotesPage library={notes} onBack={() => setActivePage('discover')} />
+        <NotesPage library={notes} onBack={() => setActivePage('discover')}
+          downloads={{ owner: downloadOwner(session), open: () => {
+            setDownloadsBack('notes'); setActivePage('downloads');
+          } }} />
       </RetainedView>
     } pageStyles={{
       chat: activePage === 'files' || activePage === 'token-summary' ? styles.app : styles.chatCanvas,
@@ -1268,7 +1271,9 @@ function AppContent() {
       notification={chatNotification.target} notificationError={chatNotification.error}
       notificationHandled={chatNotification.handled} />,
     discover: <DiscoveryPage owner={session ? downloadOwner(session) : undefined}
-      loungeUnread={lounge.state.unread} mailUnread={mailUnread} onOpen={setActivePage} />,
+      loungeUnread={lounge.state.unread} mailUnread={mailUnread} onOpen={destination => {
+        setDownloadsBack('discover'); setActivePage(destination);
+      }} />,
     accounts: <Dashboard session={session} accounts={accounts} devices={devices} loading={loading}
         syncingServer={syncingServer} refreshingUsage={refreshingUsage} consumingQuota={consumingQuota}
         refreshingAccountId={refreshingAccountId} switchingAccountId={switchingAccountId}
@@ -1283,7 +1288,7 @@ function AppContent() {
       onOpenAbout={() => setActivePage('about')} onOpenAdmin={() => setActivePage('admin')}
       onLogout={handleLogout} totpManager={totpManager} />,
     }}>
-    {activePage === 'downloads' && <DownloadManagerPage session={session} fromBrowser={downloadsBack === 'browser'}
+    {activePage === 'downloads' && <DownloadManagerPage session={session} fromDiscovery={downloadsBack === 'discover'}
       onOpenMap={mindMap && (read => { mindMap.openDownload(read); setActivePage('mind-map'); })}
       onReference={() => { setActivePage('chat'); setDownloadsBack('discover'); }} onBack={() => {
       setActivePage(downloadsBack); setDownloadsBack('discover');

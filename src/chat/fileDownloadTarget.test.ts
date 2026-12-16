@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { mapExportTarget, nativeDownloadTarget } from './fileDownloadTarget';
+import { managedExportTarget, nativeDownloadTarget } from './fileDownloadTarget';
 import type { FileInfo } from '../../vendor/shared/remote-chat/fileDownload';
 const mocks = vi.hoisted(() => ({
   platform: { OS: 'android', Version: 35 }, permission: vi.fn(),
@@ -55,19 +55,19 @@ it('removes the temporary download even when publishing fails', async () => {
 it('does not create temporary files when storage permission is denied on older Android', async () => {
   mocks.platform.Version = 28; mocks.permission.mockResolvedValue('denied');
   await expect(nativeDownloadTarget(info)).rejects.toThrow();
-  await expect(mapExportTarget(vi.fn())).rejects.toThrow();
+  await expect(managedExportTarget(vi.fn())).rejects.toThrow();
   expect(mocks.fs.writeStream).not.toHaveBeenCalled();
 });
 
 it('hands a closed map to the download manager exactly once without a second MediaStore copy', async () => {
   const publish = vi.fn().mockResolvedValue(undefined);
-  const target = await mapExportTarget(publish);
+  const target = await managedExportTarget(publish);
   await target.write('AP8=');
   expect(publish).not.toHaveBeenCalled();
   await target.finish();
   mocks.fs.exists.mockResolvedValue(false);
   await target.dispose();
-  expect(mocks.fs.writeStream).toHaveBeenCalledWith('/cache/map-export-unique', 'base64', false);
+  expect(mocks.fs.writeStream).toHaveBeenCalledWith('/cache/managed-export-unique', 'base64', false);
   expect(publish).toHaveBeenCalledExactlyOnceWith('unique');
   expect(mocks.stream.close.mock.invocationCallOrder[0]).toBeLessThan(publish.mock.invocationCallOrder[0]);
   expect(mocks.copy).not.toHaveBeenCalled();
@@ -75,10 +75,10 @@ it('hands a closed map to the download manager exactly once without a second Med
 });
 
 it('cleans up staging after a map fails to enter download history', async () => {
-  const target = await mapExportTarget(vi.fn().mockRejectedValue(new Error('disk full')));
+  const target = await managedExportTarget(vi.fn().mockRejectedValue(new Error('disk full')));
   await target.write('AP8=');
   await expect(target.finish()).rejects.toThrow('disk full');
   await target.dispose();
   expect(mocks.stream.close).toHaveBeenCalledOnce();
-  expect(mocks.fs.unlink).toHaveBeenCalledExactlyOnceWith('/cache/map-export-unique');
+  expect(mocks.fs.unlink).toHaveBeenCalledExactlyOnceWith('/cache/managed-export-unique');
 });

@@ -9,7 +9,8 @@ import { downloadDetail, downloadPercent, downloadStatusLabel, formatBytes } fro
 import { colors, useStyles } from './styles';
 import { downloadCompletionDetails } from '../../vendor/shared/downloads/completion';
 import { formatMailAttachmentSize } from '../../vendor/shared/mailbox/attachments';
-import { isMapDownload, isMapExport } from '../../vendor/shared/mind-map/exportDownloads';
+import { isMapDownload } from '../../vendor/shared/mind-map/exportDownloads';
+import { exportTitleKey } from '../../vendor/shared/downloads/exportSource';
 
 export function DownloadCard({ task, connected, busy, action, share, remove, selected = false, toggleSelection,
   menuOpen, openMenu }: {
@@ -23,6 +24,7 @@ export function DownloadCard({ task, connected, busy, action, share, remove, sel
   useLanguage();
   const active = ['downloading', 'queued', 'preparing', 'verifying', 'saving'].includes(task.status);
   const complete = task.status === 'completed';
+  const titleKey = exportTitleKey(task.source);
   const completion = complete ? downloadCompletionDetails(task) : undefined;
   const paused = task.status === 'paused';
   const failed = task.status === 'failed';
@@ -45,7 +47,7 @@ export function DownloadCard({ task, connected, busy, action, share, remove, sel
       <View style={styles.fileCopy}>
         <Text style={styles.title} numberOfLines={2}>{task.name}</Text>
         <Text style={styles.caption} numberOfLines={1}>
-          {isMapExport(task) ? t('client.mindMap.title') : task.source.deviceName}
+          {titleKey ? t(titleKey) : task.source.deviceName}
         </Text>
       </View>
       {toggleSelection && <Pressable accessibilityRole="checkbox"

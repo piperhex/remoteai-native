@@ -1,26 +1,31 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { readMarkdown } from '../../vendor/shared/notes/markdownFiles';
+import { noteDownloadSource, readMarkdown } from '../../vendor/shared/notes/markdownFiles';
 import { maxNoteBytes } from '../../vendor/shared/notes/model';
 import { DownloadCancelled } from '../../vendor/shared/remote-chat/fileDownload';
 import { nativeNoteFiles } from './noteFiles';
 
 const files = vi.hoisted(() => ({
-  pick: vi.fn(), info: vi.fn(), read: vi.fn(), download: vi.fn(),
+  pick: vi.fn(), info: vi.fn(), read: vi.fn(), download: vi.fn(), addExport: vi.fn(),
   target: { write: vi.fn(), finish: vi.fn(), dispose: vi.fn() },
 }));
 vi.mock('expo-document-picker', () => ({ getDocumentAsync: files.pick }));
 vi.mock('expo-file-system', () => ({
   getInfoAsync: files.info, readAsStringAsync: files.read, EncodingType: { Base64: 'base64' },
 }));
-vi.mock('../chat/fileDownloadTarget', () => ({ nativeDownloadTarget: files.download }));
+vi.mock('../chat/fileDownloadTarget', () => ({ managedExportTarget: files.download }));
+vi.mock('../downloads/manager', () => ({ downloadManager: { addExport: files.addExport } }));
 
 const name = '清单.md';
+const source = noteDownloadSource('account', name);
 const uri = 'file:///cache/picked';
 const markdown = '## 装备\r\n\r\n- [ ] 相机 📷  \r\n';
 const signal = new AbortController().signal;
 beforeEach(() => {
   vi.resetAllMocks();
-  files.download.mockResolvedValue(files.target);
+  files.download.mockImplementation(async publish => {
+    files.target.finish.mockImplementation(() => publish('temporary-file'));
+    return files.target;
+  });
   files.pick.mockResolvedValue({ canceled: false, assets: [{ uri, name }] });
 });
 
@@ -47,10 +52,10 @@ it('ignores a cancelled picker and checks the cached file before loading any byt
 
 it('publishes a complete multi-chunk document with the original UTF-8 bytes', async () => {
   const text = markdown.repeat(10000);
-  await expect(nativeNoteFiles.save(name, text)).resolves.toBe('saved');
-  expect(files.download).toHaveBeenCalledWith({
-    id: name, name, mimeType: 'text/markdown', size: Buffer.byteLength(text),
-  });
+  await expect(nativeNoteFiles.save(source, text)).resolves.toBe('saved');
+  expect(files.addExport).toHaveBeenCalledExactlyOnceWith(source, 'temporary-file',
+    Buffer.byteLength(text), 'text/markdown');
+  expect(source).toMatchObject({ path: name, owner: 'account', deviceId: 'notes', scope: 'computer' });
   const chunks = files.target.write.mock.calls.map(([chunk]) => Buffer.from(chunk, 'base64'));
   expect(chunks.length).toBeGreaterThan(1);
   expect(Buffer.concat(chunks).toString('utf8')).toEqual(text);
@@ -58,12 +63,26 @@ it('publishes a complete multi-chunk document with the original UTF-8 bytes', as
   expect(files.target.dispose).toHaveBeenCalledOnce();
 });
 
+it('registers an empty note without inventing any file bytes', async () => {
+  await expect(nativeNoteFiles.save(source, '')).resolves.toBe('saved');
+  expect(files.target.write).not.toHaveBeenCalled();
+  expect(files.addExport).toHaveBeenCalledExactlyOnceWith(source, 'temporary-file', 0, 'text/markdown');
+  expect(files.target.dispose).toHaveBeenCalledOnce();
+});
+
+it('releases the staged file and preserves the download limit error', async () => {
+  files.addExport.mockRejectedValueOnce(new Error('client.downloads.browser.limit'));
+  await expect(nativeNoteFiles.save(source, markdown)).rejects.toThrow('client.downloads.browser.limit');
+  expect(files.target.dispose).toHaveBeenCalledOnce();
+});
+
 it('handles declined storage permission and discards partial exports', async () => {
   files.download.mockRejectedValueOnce(new DownloadCancelled());
-  await expect(nativeNoteFiles.save(name, markdown)).resolves.toBe('cancelled');
+  await expect(nativeNoteFiles.save(source, markdown)).resolves.toBe('cancelled');
   expect(files.target.write).not.toHaveBeenCalled();
   files.target.write.mockRejectedValueOnce(new Error('disk full'));
-  await expect(nativeNoteFiles.save(name, markdown)).rejects.toThrow('disk full');
+  await expect(nativeNoteFiles.save(source, markdown)).rejects.toThrow('disk full');
   expect(files.target.finish).not.toHaveBeenCalled();
+  expect(files.addExport).not.toHaveBeenCalled();
   expect(files.target.dispose).toHaveBeenCalledOnce();
 });

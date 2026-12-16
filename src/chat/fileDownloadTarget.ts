@@ -34,10 +34,10 @@ export async function nativeDownloadTarget(info: FileInfo): Promise<DownloadTarg
   return stagedDownload(path, () => publishFile(path, info));
 }
 
-export async function mapExportTarget(publish: (token: string) => Promise<void>): Promise<DownloadTarget> {
+export async function managedExportTarget(publish: (token: string) => Promise<void>): Promise<DownloadTarget> {
   await prepareStorage();
   const token = randomUUID();
-  return stagedDownload(`${fs.dirs.CacheDir}/map-export-${token}`, () => publish(token));
+  return stagedDownload(`${fs.dirs.CacheDir}/managed-export-${token}`, () => publish(token));
 }
 
 async function stagedDownload(path: string, publish: () => Promise<void>): Promise<DownloadTarget> {

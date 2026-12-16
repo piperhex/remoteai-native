@@ -11,6 +11,8 @@ import { useNoteFiles, type NoteFiles } from './useNoteFiles';
 
 const refreshPeriod = 30_000;
 const feedbackDuration = 2400;
+const downloadFeedbackDuration = 5000;
+export interface NoteDownloads { owner: string; open(): void }
 
 function describe(row: NoteRecord, library: NoteLibrary) {
   const copy = currentCopy(row);
@@ -29,6 +31,8 @@ function present(row: NoteRecord, library: NoteLibrary, formatter: Intl.DateTime
 
 function notice(library: NoteLibrary, row?: NoteRecord) {
   if (library.storageError) return t('client.notes.storage');
+  if (library.notice === 'exported') return t('client.downloads.addedToDownloads');
+  if (library.notice === 'downloadsFull') return t('client.downloads.browser.limit');
   if (library.notice === 'importLimit') return t('client.notes.importLimit', { size: maxSyncMiB });
   if (library.notice) return t('client.notes.' + library.notice);
   if (library.fetching) return t('client.notes.fetching');
@@ -39,12 +43,14 @@ function notice(library: NoteLibrary, row?: NoteRecord) {
   return '';
 }
 
-export function useNotes(library: NoteLibrary, onBack: () => void, platform: NoteFiles) {
+export function useNotes(library: NoteLibrary, onBack: () => void, platform: NoteFiles, downloads: NoteDownloads) {
   const active = useViewActive();
   const language = useSyncExternalStore(subscribeInterfaceLanguage, getInterfaceLanguage);
   useSyncExternalStore(library.subscribe, library.snapshot);
   const [search, setSearch] = useState('');
-  const files = useNoteFiles(library, active, platform, () => setSearch(''));
+  const files = useNoteFiles(library, active, {
+    files: platform, owner: downloads.owner, clearSearch: () => setSearch(''),
+  });
   const [deleting, setDeleting] = useState<string>();
   useEffect(() => {
     if (!active) return;
@@ -57,7 +63,8 @@ export function useNotes(library: NoteLibrary, onBack: () => void, platform: Not
   const message = library.notice;
   useEffect(() => {
     if (message !== 'copied' && message !== 'copyFailed' && message !== 'exported') return;
-    const timer = setTimeout(() => library.notify(), feedbackDuration);
+    const duration = message === 'exported' ? downloadFeedbackDuration : feedbackDuration;
+    const timer = setTimeout(() => library.notify(), duration);
     return () => clearTimeout(timer);
   }, [library, message]);
   const row = library.selected;
@@ -80,6 +87,8 @@ export function useNotes(library: NoteLibrary, onBack: () => void, platform: Not
     try { await write(markdown); library.notify('copied'); }
     catch { library.notify('copyFailed'); }
   };
+  const openDownloads = !library.storageError && (message === 'exported' || message === 'downloadsFull')
+    ? () => { library.notify(); downloads.open(); } : undefined;
   const retry = async () => {
     library.notify();
     await library.refresh();
@@ -88,7 +97,7 @@ export function useNotes(library: NoteLibrary, onBack: () => void, platform: Not
   };
   return {
     active, language, entries, search, setSearch, row, copy, newer, status, privacy, back, copyText,
-    retry, library, onBack, files,
+    retry, library, onBack, files, openDownloads,
     notice: notice(library, row),
     canRetry: library.storageError || (!message && library.offline) || message === 'missing' || message === 'invalid',
     dismissible: !!message && !library.storageError,

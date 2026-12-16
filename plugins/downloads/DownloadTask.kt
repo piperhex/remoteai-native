@@ -41,8 +41,9 @@ internal class DownloadTask(val data: JSONObject) {
   }
 
   companion object {
-    fun mapExport(source: JSONObject, size: Int): DownloadTask {
-      require(source.getString("deviceId") == "mind-map" && source.getString("scope") == "computer")
+    fun fromExport(source: JSONObject, size: Int): DownloadTask {
+      val origin = source.getString("deviceId")
+      require(origin in setOf("notes", "mind-map") && source.getString("scope") == "computer")
       val task = create(source)
       val name = task.data.getString("name")
       require(name == source.getString("path") && name.toByteArray().size <= 255 && name.none { it.isISOControl() })
@@ -53,8 +54,13 @@ internal class DownloadTask(val data: JSONObject) {
         "png" -> "image/png"
         else -> throw IllegalArgumentException("Unsupported export")
       }
-      val limit = if (name.endsWith(".rmind")) 128 else 16
-      require(size in 1..limit * 1024 * 1024)
+      if (origin == "notes") {
+        // An empty Markdown file is valid, and local notes may exceed the sync limit.
+        require(mime == "text/markdown" && size >= 0)
+      } else {
+        val limit = if (name.endsWith(".rmind")) 128 else 16
+        require(size in 1..limit * 1024 * 1024)
+      }
       task.data.put("mimeType", mime).put("size", size).put("received", size)
         .put("readyToSave", true).put("completedAt", System.currentTimeMillis())
       return task

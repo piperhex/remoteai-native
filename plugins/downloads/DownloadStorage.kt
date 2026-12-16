@@ -34,9 +34,9 @@ internal class DownloadStorage(private val context: Context) {
   }
 
   /** Only adopt a complete file written by the app's export stream, never a caller-supplied path. */
-  fun adoptMapExport(task: DownloadTask, token: String) {
+  fun adoptExport(task: DownloadTask, token: String) {
     require(UUID.fromString(token).toString() == token)
-    val file = File(context.cacheDir, "map-export-$token")
+    val file = File(context.cacheDir, "managed-export-$token")
     // Android may alias the app data directory. Check the file itself without following symlinks.
     val info = Os.lstat(file.absolutePath)
     require(OsConstants.S_ISREG(info.st_mode))

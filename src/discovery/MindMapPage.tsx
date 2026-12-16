@@ -6,7 +6,6 @@ import * as Clipboard from 'expo-clipboard';
 import * as Files from 'expo-file-system';
 import * as Picker from 'expo-document-picker';
 import BlobUtil from 'react-native-blob-util';
-import { fromByteArray } from 'base64-js';
 import { mindMapHTML } from '@remoteai/mind-elixir/document.js';
 import type { MapController } from '../../vendor/shared/mind-map/controller';
 import type { MapLibrary } from '../../vendor/shared/mind-map/library';
@@ -21,9 +20,8 @@ import { previewMime } from '../../vendor/shared/mind-map/thumbnail';
 import type { MapFile } from '../../vendor/shared/mind-map/model';
 import { MapVoice } from '../../vendor/shared/mind-map/voice';
 import { startNativeRecording } from '../chat/dictation/recording';
-import { mapExportTarget } from '../chat/fileDownloadTarget';
-import { downloadManager } from '../downloads/manager';
-import { chunkSize, readBytes } from './readMapFile';
+import { saveExport } from '../downloads/saveExport';
+import { readBytes } from './readMapFile';
 import { ImageViewer } from '../chat/ImageViewer';
 import { saveImage } from '../chat/saveImage';
 import { displayText, useLanguage } from '../i18n';
@@ -36,15 +34,8 @@ const DropArea = Platform.OS === 'android' && requireNativeComponent<ViewProps &
   rmindLimit: number; xmindLimit: number; onMapFileDrop(event: NativeSyntheticEvent<MapDrop>): void;
 }>('MapFileDrop');
 
-async function exportMap(owner: string, { name, mime, bytes }: ExportFile) {
-  const source = mapExportSource(owner, name, displayText);
-  const target = await mapExportTarget(token => downloadManager.addMapExport(source, token, bytes.length, mime));
-  try {
-    for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-      await target.write(fromByteArray(bytes.subarray(offset, offset + chunkSize)));
-    }
-    await target.finish();
-  } finally { await target.dispose(); }
+function exportMap(owner: string, { name, mime, bytes }: ExportFile) {
+  return saveExport(mapExportSource(owner, name, displayText), bytes, mime);
 }
 
 async function openAttachment(scope: string, file: MapFile) {

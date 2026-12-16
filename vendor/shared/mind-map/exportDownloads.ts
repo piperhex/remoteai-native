@@ -1,11 +1,10 @@
+import { mapExportId } from '../downloads/exportSource';
 import type { ExportFile } from './editorFiles';
 import { checkMapFile, mapFilePattern } from './rmind';
 
-const sourceId = 'mind-map';
-
 export function mapExportSource(owner: string, name: string, text: (key: string) => string) {
   return {
-    owner, deviceId: sourceId, deviceName: text('client.mindMap.title'), scope: 'computer' as const, path: name,
+    owner, deviceId: mapExportId, deviceName: text('client.mindMap.title'), scope: 'computer' as const, path: name,
   };
 }
 
@@ -17,7 +16,7 @@ interface MapDownload {
 }
 
 export function isMapExport(task: MapDownload) {
-  return task.source.deviceId === sourceId;
+  return task.source.deviceId === mapExportId;
 }
 
 export function isMapDownload(task: MapDownload) {

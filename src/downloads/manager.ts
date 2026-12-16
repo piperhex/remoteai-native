@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { exportTitleKey } from '../../vendor/shared/downloads/exportSource';
 import { DeviceEventEmitter, NativeModules, PermissionsAndroid, Platform } from 'react-native';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import type { AuthSession } from '../types';
@@ -161,16 +162,16 @@ export const downloadManager = {
   async beginBrowserExport(owner: string, metadata: BrowserExportMetadata) {
     return (await initializeDeviceDownloads()).beginBrowserExport(owner, metadata);
   },
-  async addMapExport(source: DownloadSource, token: string, size: number, mimeType: string) {
+  async addExport(source: DownloadSource, token: string, size: number, mimeType: string) {
     if (Platform.OS === 'ios') {
-      const file = await (await initializeDeviceDownloads()).addMapExport(source, token, size, mimeType);
+      const file = await (await initializeDeviceDownloads()).addExport(source, token, size, mimeType);
       ReactNativeBlobUtil.ios.previewDocument(file);
       return;
     }
     await this.initialize();
-    if (!initializedRemote) throw new Error('client.mindMap.fileError');
+    if (!initializedRemote) throw new Error('client.downloads.downloadFailed');
     if (remoteTasks.length >= 500) throw new Error('client.downloads.browser.limit');
-    await requireNative().addMapExport(token, JSON.stringify(source), size);
+    await requireNative().addExport(token, JSON.stringify(source), size);
   },
   pause: (id: string) => onDevice(id) ? device!.pause(id) : requireNative().pause(id),
   resume: (id: string) => onDevice(id) ? device!.resume(id) : requireNative().resume(id),
@@ -211,5 +212,7 @@ export const downloadManager = {
 
 function filePath(task: DownloadTask) {
   const uri = task.uri ?? '';
-  return uri.startsWith('file://') ? (task.website || task.mail ? decodeURIComponent : decodeURI)(uri.slice(7)) : uri;
+  if (!uri.startsWith('file://')) return uri;
+  const decode = task.website || task.mail || exportTitleKey(task.source) ? decodeURIComponent : decodeURI;
+  return decode(uri.slice(7));
 }

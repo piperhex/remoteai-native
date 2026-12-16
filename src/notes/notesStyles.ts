@@ -52,6 +52,8 @@ export const useNotesStyles = createThemedStyles(color => {
     banner: { backgroundColor: wash, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14,
       paddingVertical: 6, gap: 8, flexWrap: 'wrap' },
     message: { ...textMetrics(14, 21), color: ink, flexGrow: 1, flexShrink: 1, flexBasis: 130, maxWidth: 400 },
+    downloadMessage: { flexGrow: 0, flexBasis: 'auto' },
+    viewDownload: { marginEnd: 'auto' },
     link: { ...textMetrics(14, 21), color: accent, fontWeight: '600' },
   };
 });

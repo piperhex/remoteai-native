@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import type { NoteLibrary } from './library';
-import { markdownFilename, NoteFileError, readMarkdown, type MarkdownFile } from './markdownFiles';
+import { noteDownloadSource, NoteFileError, readMarkdown, type MarkdownFile } from './markdownFiles';
 
 export type PickMarkdown = () => Promise<MarkdownFile[]>;
 export interface NoteFiles {
   pick: PickMarkdown;
-  save(name: string, markdown: string): Promise<'saved' | 'started' | 'cancelled'>;
+  save(source: ReturnType<typeof noteDownloadSource>, markdown: string): Promise<'saved' | 'cancelled'>;
 }
 
-export function useNoteFiles(library: NoteLibrary, active: boolean, files: NoteFiles, clearSearch: () => void) {
+interface FileOptions { files: NoteFiles; owner: string; clearSearch(): void }
+
+export function useNoteFiles(library: NoteLibrary, active: boolean, { files, owner, clearSearch }: FileOptions) {
   const pending = useRef<AbortController | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -17,7 +19,7 @@ export function useNoteFiles(library: NoteLibrary, active: boolean, files: NoteF
       pending.current?.abort();
       pending.current = undefined;
     };
-  }, [library, active]);
+  }, [library, active, owner]);
 
   const run = async (operation: (signal: AbortSignal) => Promise<void>, failure: 'importFailed' | 'exportFailed') => {
     if (!active || !library.loaded || pending.current) return;
@@ -26,7 +28,10 @@ export function useNoteFiles(library: NoteLibrary, active: boolean, files: NoteF
     setBusy(true);
     try { await operation(controller.signal); }
     catch (error) {
-      if (!controller.signal.aborted) library.notify(error instanceof NoteFileError ? error.issue : failure);
+      if (controller.signal.aborted) return;
+      if (failure === 'exportFailed' && error instanceof Error && error.message === 'client.downloads.browser.limit') {
+        library.notify('downloadsFull');
+      } else library.notify(error instanceof NoteFileError ? error.issue : failure);
     } finally {
       if (pending.current === controller) { pending.current = undefined; setBusy(false); }
     }
@@ -39,10 +44,11 @@ export function useNoteFiles(library: NoteLibrary, active: boolean, files: NoteF
     library.create(documents);
   }, 'importFailed');
   const exportNote = (id: string) => run(async signal => {
+    if (library.notice === 'exported' || library.notice === 'downloadsFull') library.notify();
     const copy = await library.copyForExport(id, signal);
     if (signal.aborted) return;
-    if (!copy) throw new NoteFileError('exportFailed');
-    const result = await files.save(markdownFilename(copy.title), copy.markdown);
+    if (!copy || !owner) throw new NoteFileError('exportFailed');
+    const result = await files.save(noteDownloadSource(owner, copy.title), copy.markdown);
     if (result === 'saved' && !signal.aborted) library.notify('exported');
   }, 'exportFailed');
   return { busy, importFiles, pick: () => importFiles(files.pick), exportNote };

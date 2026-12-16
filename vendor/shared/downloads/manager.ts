@@ -10,6 +10,7 @@ import { openBrowserDownload, type DownloadOpener } from './openDownload';
 import { shareBrowserDownload } from './shareDownload';
 import { deleteDownload, listDownloads, storeChunk, storeDownload } from './storage';
 import { portableFilename } from './portableFilename';
+import { isNoteExport } from './exportSource';
 import { transferDownload } from './transfer';
 import { monitorDownloadSpeed } from './monitorDownloadSpeed';
 import type { DownloadConnection, DownloadSource, DownloadTask } from './types';
@@ -157,7 +158,9 @@ export class WebDownloadManager {
   async addExport(source: DownloadSource, file: Blob) {
     await this.initialize();
     if (this.failure) throw new Error(this.failure);
-    if (!source.owner || !file.size || portableFilename(source.path) !== source.path) {
+    // Empty notes are valid Markdown. Other export formats must include a payload.
+    const emptyNote = isNoteExport(source) && file.type.split(';')[0] === 'text/markdown';
+    if (!source.owner || (!file.size && !emptyNote) || portableFilename(source.path) !== source.path) {
       throw new Error('client.downloads.downloadFailed');
     }
     if (this.full()) throw new Error('client.downloads.browser.limit');

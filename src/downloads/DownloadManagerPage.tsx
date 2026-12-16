@@ -23,8 +23,8 @@ import { DownloadOpenMenu, type DownloadMenuViewport } from './DownloadOpenMenu'
 import { isMapDownload, mapDownloadReader, type OpenMapDownload } from '../../vendor/shared/mind-map/exportDownloads';
 import { readMapDownload } from '../discovery/readMapFile';
 
-export function DownloadManagerPage({ session, onBack, fromBrowser, onReference, onOpenMap }: {
-  session: AuthSession; onBack: () => void; fromBrowser?: boolean; onReference?: () => void;
+export function DownloadManagerPage({ session, onBack, fromDiscovery = true, onReference, onOpenMap }: {
+  session: AuthSession; onBack: () => void; fromDiscovery?: boolean; onReference?: () => void;
   onOpenMap?: OpenMapDownload;
 }) {
   const styles = useStyles();
@@ -57,7 +57,7 @@ export function DownloadManagerPage({ session, onBack, fromBrowser, onReference,
     onLayout={({ nativeEvent: { layout: { width, height } } }) => setViewport({ width, height })}>
     <View style={styles.pageContent} importantForAccessibility={menuTask ? 'no-hide-descendants' : 'auto'}>
       <DownloadPageHeader title={t('client.downloads.downloads')} back={onBack} action={<DownloadRetrySettings />}
-        backLabel={t(fromBrowser ? 'client.mobile.back' : 'client.discovery.back')} />
+        backLabel={t(fromDiscovery ? 'client.discovery.back' : 'client.mobile.back')} />
       <DownloadTaskList data={tasks} onScrollBeginDrag={menuTask ? closeMenu : undefined}
         ListHeaderComponent={<>
           {Platform.OS === 'android' && <DownloadSources connection={connection} browse={setView} />}

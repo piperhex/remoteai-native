@@ -29,8 +29,8 @@ class DownloadModule(private val context: ReactApplicationContext) : ReactContex
   @ReactMethod fun setRetrySettings(limit: Int, seconds: Int, promise: Promise) =
     run(promise) { engine.setRetrySettings(limit, seconds); null }
   @ReactMethod fun enqueue(source: String, promise: Promise) = run(promise) { engine.enqueue(JSONObject(source)) }
-  @ReactMethod fun addMapExport(token: String, source: String, size: Int, promise: Promise) =
-    run(promise) { engine.addMapExport(token, JSONObject(source), size) }
+  @ReactMethod fun addExport(token: String, source: String, size: Int, promise: Promise) =
+    run(promise) { engine.addExport(token, JSONObject(source), size) }
   @ReactMethod fun previewText(id: String, promise: Promise) = run(promise) { engine.previewText(id) }
   @ReactMethod fun previewUri(id: String, promise: Promise) = run(promise) { engine.previewUri(id) }
   @ReactMethod fun discardPreview(id: String, promise: Promise) = run(promise) { engine.discardPreview(id); null }

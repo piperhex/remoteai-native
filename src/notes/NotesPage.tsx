@@ -8,7 +8,7 @@ import { ContextPressable } from '../components/ContextPressable';
 import { t } from '../i18n';
 import { useThemeColor } from '../theme/store';
 import type { NoteLibrary } from '../../vendor/shared/notes/library';
-import { useNotes, type NotesView } from '../../vendor/shared/notes/useNotes';
+import { useNotes, type NoteDownloads, type NotesView } from '../../vendor/shared/notes/useNotes';
 import { NativeEditor } from './NativeEditor';
 import { useNotesStyles } from './notesStyles';
 import { nativeNoteFiles } from './noteFiles';
@@ -35,7 +35,13 @@ function Notice({ view }: { view: NotesView }) {
   const styles = useNotesStyles();
   return <>
     {!!view.notice && <View style={styles.banner}>
-      <Text accessibilityLiveRegion="polite" style={styles.message}>{view.notice}</Text>
+      <Text accessibilityLiveRegion="polite" style={[styles.message, view.openDownloads && styles.downloadMessage]}>
+        {view.notice}
+      </Text>
+      {view.openDownloads && <Pressable accessibilityRole="button" onPress={view.openDownloads}
+        style={[styles.action, styles.viewDownload]}>
+        <Text style={styles.link}>{t('client.mobile.view.db8db0')}</Text>
+      </Pressable>}
       {view.canRetry && <Pressable accessibilityRole="button" onPress={() => void view.retry()} style={styles.action}>
         <Text style={styles.link}>{t('client.notes.retry')}</Text>
       </Pressable>}
@@ -144,8 +150,10 @@ function NoteEditor({ view }: { view: NotesView }) {
   </>;
 }
 
-export function NotesPage({ library, onBack }: { library: NoteLibrary; onBack(): void }) {
-  const view = useNotes(library, onBack, nativeNoteFiles);
+interface NotesProps { library: NoteLibrary; onBack(): void; downloads: NoteDownloads }
+
+export function NotesPage({ library, onBack, downloads }: NotesProps) {
+  const view = useNotes(library, onBack, nativeNoteFiles, downloads);
   const menu = useNoteMenu(view);
   const { row } = view;
   const styles = useNotesStyles();
