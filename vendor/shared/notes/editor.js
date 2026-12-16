@@ -220,6 +220,8 @@
       if (drag || !event.isPrimary || event.button !== 0 || layout.size <= 0) return;
       // Keep the source selection and software keyboard in place while moving the divider.
       event.preventDefault();
+      // Escape must reach the editor even when a mouse drag starts with focus in the note title.
+      if (event.pointerType === 'mouse' && !document.hasFocus()) divider.focus({ preventScroll: true });
       divider.setPointerCapture(event.pointerId);
       drag = { id: event.pointerId, start: event[coordinate], ratio: layout.ratio, size: layout.size,
         stopFollowing: followSourceEnd(source) };

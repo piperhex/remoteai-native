@@ -7,7 +7,7 @@ import { ChatDevices } from '../chat/ChatDevices';
 import { IndicatorScrollView } from '../components/IndicatorScrollView';
 import { t, useLanguage } from '../i18n';
 import type { RemoteDevice } from '../types';
-import { PortTree } from './PortTree';
+import { ProcessList } from './ProcessList';
 import { usePortStyles } from './portStyles';
 
 interface Props {
@@ -44,7 +44,7 @@ function Header({ manager, device, choose, onBack }: {
         <Text numberOfLines={1} style={styles.primary}>{device}</Text>
         <Ionicons name="chevron-down" size={16} color={ink} />
       </Pressable>
-      <Text style={styles.secondary}>{t('client.portManager.count', { count: manager.groups.length })}</Text>
+      <Text style={styles.secondary}>{t('client.portManager.count', { count: manager.portCount })}</Text>
     </View>
   </>;
 }
@@ -52,7 +52,6 @@ function Header({ manager, device, choose, onBack }: {
 function Toolbar({ manager }: { manager: PortManager }) {
   const styles = usePortStyles();
   const search = t('client.portManager.search');
-  const toggle = t(manager.allOpen ? 'client.portManager.collapse' : 'client.portManager.expand');
   return <>
     <View style={styles.search}>
       <Ionicons name="search-outline" color={styles.meta.color} size={17} />
@@ -73,13 +72,6 @@ function Toolbar({ manager }: { manager: PortManager }) {
           <Text style={styles.control}>{value === 'all' ? t('client.portManager.all') : value}</Text>
         </Pressable>)}
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={toggle}
-        disabled={!manager.groups.length} onPress={manager.toggleAll}
-        style={({ pressed }) => [styles.fold, (!manager.groups.length || pressed) && styles.pressed]}>
-        <Ionicons name={manager.allOpen ? 'contract-outline' : 'expand-outline'}
-          size={16} color={styles.primary.color} />
-        <Text style={styles.control}>{toggle}</Text>
-      </Pressable>
     </View>
   </>;
 }
@@ -146,7 +138,7 @@ export function PortsPage(props: Props) {
         <ActivityIndicator color={styles.tcp.color} /> :
         <Ionicons name="hardware-chip-outline" size={32} color={styles.meta.color} />}
       <Text style={styles.message} accessibilityLiveRegion="polite">{t(manager.status)}</Text>
-    </View> : <PortTree key={JSON.stringify([manager.filter, manager.query])} manager={manager} />}
+    </View> : <ProcessList key={JSON.stringify([manager.filter, manager.query])} manager={manager} />}
     <ConfirmEnd manager={manager} device={device} />
     {choosing && <ChatDevices devices={props.devices} requireOnline onClose={() => setChoosing(false)}
       choose={id => { setChoosing(false); props.chooseDevice(id); }} />}

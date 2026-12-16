@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MessageKey } from '@remoteai/i18n';
 import { validateOwners, type PortClient, type PortOwner, type PortSource } from './protocol';
-import { portTree, type Filter, type PortProcess } from './tree';
+import { portProcesses, type Filter, type PortProcess } from './processes';
 
 function endError(error: unknown) {
   const key = error instanceof Error ? error.message : error;
@@ -35,6 +35,8 @@ function usePortSnapshot(client?: PortClient) {
       try {
         await client.end(process.target);
         if (session.current !== id) return;
+        // Ending a process releases all its bindings. Do not show them while the new list is in flight.
+        setRows(previous => previous.filter(row => row.pid !== process.pid));
         setNotice({ key: 'client.portManager.ended', values: { name: process.name, pid: process.pid } });
       } catch (error) {
         if (session.current !== id) return;
@@ -81,30 +83,19 @@ function usePortSnapshot(client?: PortClient) {
 
 export function usePortManager(source: PortSource) {
   const snapshot = usePortSnapshot(source.client);
-  const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<Filter>('all');
-  const [collapsed, setCollapsed] = useState(new Set<number>());
-  const groups = useMemo(() => portTree(snapshot.rows, filter, query), [snapshot.rows, filter, query]);
-  const expanded = (port: number) => !collapsed.has(port);
-  const allOpen = groups.every(group => expanded(group.port));
-  const toggle = (port: number) => setCollapsed(previous => {
-    const next = new Set(previous);
-    if (next.has(port)) next.delete(port);
-    else next.add(port);
-    return next;
-  });
+  const [query, search] = useState('');
+  const [filter, chooseFilter] = useState<Filter>('all');
+  const { processes, portCount } = useMemo(() => portProcesses(snapshot.rows, filter, query),
+    [snapshot.rows, filter, query]);
   let status: MessageKey | undefined = source.issue;
   if (!status && snapshot.failed) status = 'client.portManager.loadFailed';
-  if (!status && !groups.length) {
+  if (!status && !processes.length) {
     if (snapshot.busy) status = 'client.portManager.loading';
     else status = snapshot.rows.length ? 'client.portManager.noMatches' : 'client.portManager.empty';
   }
   return {
-    ...snapshot, status, groups, query, filter, allOpen, expanded, toggle,
+    ...snapshot, status, processes, portCount, query, filter, search, chooseFilter,
     canRefresh: !!source.client && !snapshot.busy && !snapshot.pending,
-    search: (value: string) => { setQuery(value); setCollapsed(new Set()); },
-    chooseFilter: (value: Filter) => { setFilter(value); setCollapsed(new Set()); },
-    toggleAll: () => setCollapsed(allOpen ? new Set(groups.map(group => group.port)) : new Set()),
   };
 }
 

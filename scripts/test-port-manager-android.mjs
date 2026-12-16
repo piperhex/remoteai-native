@@ -12,7 +12,7 @@ import { hierarchy, prepareHierarchy } from '../vendor/apps/desktop/e2e/android-
 const serial = process.env.ANDROID_SERIAL;
 assert.ok(serial, 'Set ANDROID_SERIAL to an available Android test device');
 const app = 'com.codexswitch.mobile.portmanagertest';
-const output = fileURLToPath(new URL('../.codex-tmp/ports/', import.meta.url));
+const output = fileURLToPath(new URL('../.codex-tmp/port-list/', import.meta.url));
 const run = promisify(execFile);
 const options = { timeout: 30_000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 };
 const adb = async (...args) => (await run('adb', ['-s', serial, ...args], options)).stdout.trim();
@@ -69,7 +69,7 @@ async function back() {
 
 async function verifyScroll() {
   const list = (await nodes()).find(item => item.scrollable === 'true');
-  assert.ok(list, 'The unfiltered tree should scroll');
+  assert.ok(list, 'The unfiltered list should scroll');
   const [left, top, right, bottom] = list.rect;
   const x = String((left + right) >> 1);
   for (let i = 0; i < 6; i++) {
@@ -89,14 +89,12 @@ async function verifyFilters() {
   await tap(label('title'));
   await find(port);
   await find(label('protected'));
-  await shot('tree');
-  await tap(port);
-  await find('node.exe, relay.exe');
-  await shot('collapsed');
-  await tap(port);
-  await tap(label('collapse'));
-  assert.ok(!(await nodes()).some(item => matches(item, end)));
-  await tap(label('expand'));
+  await find(label('owner'));
+  await find(label('portNumber'));
+  const entries = await nodes();
+  assert.equal(entries.filter(node => matches(node, port)).length, 2);
+  assert.ok(!entries.some(node => matches(node, label('collapse'))));
+  await shot('list');
   await verifyScroll();
   await tap('UDP');
   await find('端口数 4');
@@ -113,7 +111,7 @@ async function verifyFilters() {
   return end;
 }
 
-async function verifyTree() {
+async function verifyList() {
   const end = await verifyFilters();
   await tap(end);
   await find(label('confirm'));
@@ -153,7 +151,7 @@ try {
     await adb('shell', 'settings', 'put', 'system', 'font_scale', scale);
     await delay(500);
     await adb('shell', 'am', 'start', '-W', '-n', app + '/com.codexswitch.mobile.MainActivity');
-    await verifyTree();
+    await verifyList();
     console.log('Verified', mode);
   }
 } catch (error) {

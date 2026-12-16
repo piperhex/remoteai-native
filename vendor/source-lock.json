@@ -3,9 +3,9 @@
   "revision": "63af8924db6a7d9261ed9b3395dd6d8a2767ad2d",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "c387d4c9c208217a9f7b04715fcd4063b42fd958"
+    "revision": "c0fea37da36a4c80382703a1610349762f3136d0"
   },
-  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.117/remoteai-i18n-0.1.117.tgz",
+  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.118/remoteai-i18n-0.1.118.tgz",
   "files": {
     "shared/browser/references/page.js": "bcff76ce70490d53ce6a6feb0b85762692659af1e252a43981ceeb24d2aaaeca",
     "shared/browser/references/keyboard.js": "4ab56ee06494f0f14eed2e19ad42ed6de75fdecf1bd774207735dc2617041b45",
@@ -18,7 +18,7 @@
     "shared/file-preview/nativeHtmlPreparation.ts": "258563994ed04b2e4b51877a7c1ed31df704a73bb1bbacd2ddc13a2db6f53501",
     "shared/remote-desktop/ime.ts": "3c8aedce3227e109e94b7ec191c57f1ab71770c3691878db5a38f732a49bcaab",
     "shared/chat/touchTextSelection.ts": "f14b3ab47f9284d6b57cdf27464df24c53f9075dfc1021ccdcb7e3665ae82ac5",
-    "shared/notes/editor.js": "0a4844ae456f926bb77416509c9d4526ff05e0b0af20f5ea5b02d8744dd810e9",
+    "shared/notes/editor.js": "3ec091937364b7e4a4a96b1c023b3772282cd05c667b9d459a4534185ac3ff9c",
     "shared/notes/editor.css": "4a14c39d79ed3d5aaafbcbed31b110186086af63eefaeb959d19ee3d85c6fb69",
     "shared/notes/editorShortcuts.js": "5ce5bd309c5aa371825a4f15d728df6ad10ebc2561768f2819b8ef9be1880bd2",
     "shared/notes/editorFormatting.js": "82e6aa038daba9f111b8e455d258aadf8fff8b1ba2197ceab56645be0dbded20",
@@ -460,8 +460,8 @@
     "shared/lounge/attachmentExchange.ts": "137e024236048c9383ee56b5abac373bf5281d802438fcb03109deeb9f7bebe8",
     "shared/mind-map/transfer.ts": "a4fcef8e4e65ff918a82c0775b38fd09ab6fd27a07e0fc6794f77a575cf2d4f5",
     "shared/lounge/attachmentManager.ts": "362e0939a93c7d4d3dc90a0bbb6be086a1b29efdf644d3435a9eee6fd5891c85",
-    "shared/port-manager/usePortManager.ts": "fcaff27ce673d7082871492e75228b8df90b78ace48b21808a622b49d8a14f57",
-    "shared/port-manager/tree.ts": "b706c2cfdabc2f872750def744934117f34589d1dd842f5faa193305a08e10a3",
+    "shared/port-manager/usePortManager.ts": "4d4900b4d5ff5d36565a8334e64a7369e9565397cdd2bf4c35385792162c5ea0",
+    "shared/port-manager/processes.ts": "6726ea3a3bd9c94b3be59248d662e5339e70933970ab74ce128b65d069a8ccfd",
     "shared/terminal/useSshDiscovery.ts": "e5a5c312fb95d34a19480f4f7b4875a09ad5fa8e6d5b7cac6ffdaa6a681b9d23",
     "shared/remote-chat/bulkControl.ts": "a51f7c663fbebe3a69a86a9a034b333d43b29f7fbe130c911543fdf2ca8ebdf9",
     "shared/remote-chat/downloadManifest.ts": "1e7a19b877a7dde693edb2457a509fcd52c7af684c80d443913b67b702c19ba9",
