@@ -1,0 +1,173 @@
+// Keep toolbar actions atomic even when the last keystroke still awaits Vditor's undo snapshot.
+function editNoteContent(editor, flush, edit) {
+  const state = editor.vditor;
+  const mode = state.currentMode;
+  const input = state[mode].element;
+  const content = mode === 'sv' ? input.value : input.innerHTML;
+  const last = state.undo[mode].lastText.replace('<wbr>', '');
+  if (!state.undo[mode].undoStack.length || content !== last) state.undo.addToUndoStack(state);
+  edit();
+  clearTimeout(state[mode].processTimeoutId);
+  clearTimeout(state[mode].afterRenderTimeoutId);
+  state.undo.addToUndoStack(state);
+  flush();
+}
+
+function noteHighlightTool(tip, click) {
+  const icon = '<svg viewBox="0 0 24 24" aria-hidden="true">'
+    + '<path d="M7 12 17 2l5 5-10 10-5-5z M8 13l-5 5h6l2-2"/>'
+    + '<path d="M3 22h18" stroke="#e8b400" stroke-width="3"/></svg>';
+  return { name: 'highlight', tip, tipPosition: 's', icon, click };
+}
+
+function labelNoteButton(button) {
+  // Android WebView can lose the names of icon-only toggles and menu buttons.
+  const label = noteControl(button, 'span', button.getAttribute('aria-label'));
+  label.className = 'note-control-label';
+}
+
+function noteSourceMark(input) {
+  const { value, selectionStart: start, selectionEnd: end } = input;
+  const left = value.lastIndexOf('\n', start - 1) + 1;
+  const right = value.indexOf('\n', start);
+  const line = value.slice(left, right < 0 ? undefined : right);
+  for (const match of line.matchAll(/==([^\n]*?)==/g)) {
+    const from = left + match.index;
+    const to = from + match[0].length;
+    if (from > start) break;
+    if (value[from - 1] === '\\') continue;
+    const whole = start === from && end === to;
+    if (!whole && (start < from + 2 || end > to - 2)) continue;
+    return { from, to, text: match[1], whole };
+  }
+}
+
+function noteSourceHighlightEdit(input) {
+  const mark = noteSourceMark(input);
+  const { selectionStart: start, selectionEnd: end } = input;
+  const selected = input.value.slice(start, end);
+  if (selected.includes('\n') || selected && !selected.trim()) return;
+  if (!mark) {
+    const text = selected.trim();
+    const from = start + selected.indexOf(text);
+    return { from, to: from + text.length, text: '==' + text + '==', at: from + 2, length: text.length };
+  }
+  if (mark.whole || start === end) {
+    const at = mark.whole ? mark.from : start - 2;
+    return { ...mark, at, length: mark.whole ? mark.text.length : 0 };
+  }
+  const wrap = text => text ? '==' + text + '==' : '';
+  const before = wrap(input.value.slice(mark.from + 2, start));
+  const after = wrap(input.value.slice(end, mark.to - 2));
+  return { ...mark, text: before + selected + after, at: mark.from + before.length, length: selected.length };
+}
+
+function toggleNoteSourceHighlight(editor, input, flush) {
+  const edit = noteSourceHighlightEdit(input);
+  if (!edit) return;
+  editNoteContent(editor, flush, () => {
+    input.setRangeText(edit.text, edit.from, edit.to);
+    input.setSelectionRange(edit.at, edit.at + edit.length);
+    reflowNoteSourceCell(editor, input);
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+  });
+}
+
+function noteHighlightRange(input) {
+  const selection = window.getSelection();
+  if (!selection?.rangeCount) return;
+  const range = selection.getRangeAt(0).cloneRange();
+  if (!input.contains(range.commonAncestorContainer)) return;
+  const closest = (node, selector) =>
+    (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement)?.closest(selector);
+  const block = 'p, li, td, th, h1, h2, h3, h4, h5, h6';
+  if (closest(range.startContainer, block) !== closest(range.endContainer, block)) return;
+  if (closest(range.commonAncestorContainer, 'code, [data-type=code-block], .vditor-ir__marker')) return;
+  if (!range.collapsed && (!closest(range.commonAncestorContainer, block) || !range.toString().trim())) return;
+  return { range, mark: closest(range.commonAncestorContainer, 'mark') };
+}
+
+function noteHighlightElement(content, mode) {
+  const mark = document.createElement('mark');
+  mark.append(content);
+  if (mode === 'ir') {
+    // Match the parser's editable structure. Only its marker spans are hidden outside the selection.
+    const wrapper = document.createElement('span');
+    wrapper.className = 'vditor-ir__node';
+    wrapper.dataset.type = 'mark';
+    mark.dataset.newline = '1';
+    const marker = noteControl(wrapper, 'span', '==');
+    marker.className = 'vditor-ir__marker';
+    wrapper.append(mark, marker.cloneNode(true));
+    return { wrapper, mark };
+  }
+  mark.dataset.marker = '==';
+  return { wrapper: mark, mark };
+}
+
+function wrapNoteHighlight(range, mode) {
+  const empty = range.collapsed;
+  if (!empty && range.startContainer === range.endContainer && range.startContainer.nodeType === Node.TEXT_NODE) {
+    const text = range.toString();
+    range.setStart(range.startContainer, range.startOffset + text.length - text.trimStart().length);
+    range.setEnd(range.endContainer, range.endOffset - text.length + text.trimEnd().length);
+  }
+  const { wrapper, mark } = noteHighlightElement(empty ? '\u200b' : range.extractContents(), mode);
+  range.insertNode(wrapper);
+  range.selectNodeContents(mark);
+  if (empty) range.collapse(false);
+}
+
+function unwrapNoteHighlight(range, mark, mode) {
+  const wrapper = mark.closest('.vditor-ir__node[data-type=mark]') ?? mark;
+  const collapsed = range.collapsed;
+  if (!collapsed) {
+    const after = document.createRange();
+    after.selectNodeContents(mark);
+    after.setStart(range.endContainer, range.endOffset);
+    const before = document.createRange();
+    before.selectNodeContents(mark);
+    before.setEnd(range.startContainer, range.startOffset);
+    if (after.toString()) wrapper.after(noteHighlightElement(after.extractContents(), mode).wrapper);
+    if (before.toString()) wrapper.before(noteHighlightElement(before.extractContents(), mode).wrapper);
+  }
+  const nodes = Array.from(mark.childNodes);
+  wrapper.replaceWith(...nodes);
+  if (!nodes.length) return;
+  range.setStartBefore(nodes[0]);
+  range.setEndAfter(nodes.at(-1));
+  if (collapsed) range.collapse(false);
+}
+
+function toggleNoteHighlight(editor, flush) {
+  const mode = editor.getCurrentMode();
+  const input = editor.vditor[mode].element;
+  input.focus({ preventScroll: true });
+  if (mode === 'sv') return toggleNoteSourceHighlight(editor, input, flush);
+  const selection = noteHighlightRange(input);
+  if (!selection) return;
+  editNoteContent(editor, flush, () => {
+    const { range, mark } = selection;
+    if (mark) unwrapNoteHighlight(range, mark, mode);
+    else wrapNoteHighlight(range, mode);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+  });
+}
+
+function bindNoteHighlight(editor, host) {
+  const button = host.querySelector('.vditor-toolbar [data-type=highlight]');
+  labelNoteButton(button);
+  function update() {
+    const mode = editor.getCurrentMode();
+    const input = editor.vditor[mode].element;
+    const current = document.activeElement === input &&
+      (mode === 'sv' ? noteSourceMark(input) : noteHighlightRange(input)?.mark);
+    button.setAttribute('aria-pressed', String(Boolean(current)));
+  }
+  update();
+  document.addEventListener('selectionchange', update);
+  host.addEventListener('focusin', update);
+  host.addEventListener('focusout', update);
+  host.addEventListener('input', update);
+}

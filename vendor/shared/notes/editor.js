@@ -30,7 +30,7 @@
   function changed(markdown) {
     if (composing || baseline === undefined || baseline === markdown) return;
     baseline = markdown;
-    persist(markdown);
+    persist(editor.getCurrentMode() === 'sv' ? markdown : noteFormattedTables(editor, markdown));
   }
 
   function observeMode() {
@@ -38,6 +38,11 @@
     // Vditor canonicalizes equivalent Markdown differently when the view changes.
     // Switching modes is a read operation and must not create or fork a version.
     mode = editor.getCurrentMode();
+    if (mode === 'sv') {
+      const input = editor.vditor.sv.element;
+      const source = noteFormattedTables(editor, input.value);
+      if (source !== input.value) input.value = source;
+    }
     baseline = editor.getValue();
     send({ type: 'mode', mode });
   }
@@ -128,13 +133,16 @@
     editor?.setTheme(settings.dark ? 'dark' : 'classic');
   }
 
-  function noteToolbar(mobile) {
+  function noteToolbar(settings) {
     // Suppress Vditor's fixed 3×3 insertion and its built-in Ctrl+M shortcut.
     const table = { name: 'table', prefix: '', hotkey: '' };
-    return mobile
-      ? ['headings', 'bold', 'list', 'check', 'code', 'undo', 'edit-mode',
+    const highlight = noteHighlightTool(settings.highlight, () => {
+      if (!composing) toggleNoteHighlight(editor, flush);
+    });
+    return settings.mobile
+      ? ['headings', 'bold', highlight, 'list', 'check', 'code', 'undo', 'edit-mode',
         { name: 'more', toolbar: ['italic', 'strike', 'quote', 'ordered-list', 'link', table, 'redo'] }]
-      : ['headings', 'bold', 'italic', 'strike', 'link', '|', 'list', 'ordered-list', 'check', 'quote',
+      : ['headings', 'bold', 'italic', 'strike', highlight, 'link', '|', 'list', 'ordered-list', 'check', 'quote',
         'line', 'code', 'inline-code', table, '|', 'undo', 'redo', 'edit-mode'];
   }
 
@@ -167,19 +175,20 @@
     markdownSource = settings.markdown;
     editor = new window.Vditor(host, {
       i18n: window.noteLocales[settings.locale] || window.noteLocales.en_US,
-      mode: settings.mode, toolbar: noteToolbar(settings.mobile), value: settings.markdown,
+      mode: settings.mode, toolbar: noteToolbar(settings), value: settings.markdown,
       placeholder: settings.placeholder,
       cache: { enable: false }, height: '100%', width: '100%', undoDelay: 90, cdn,
       link: { isOpen: false }, image: { isPreview: false },
       theme: settings.dark ? 'dark' : 'classic',
       preview: { theme: { current: '' }, actions: [], render: { media: { enable: false } },
-        markdown: { sanitize: true, toc: false }, mode: 'both',
+        markdown: { sanitize: true, toc: false, mark: true }, mode: 'both',
         parse: () => { previewSource = editor.vditor.sv.element.value; } },
       input: changed,
       after: () => {
         mode = editor.getCurrentMode();
         baseline = editor.getValue();
         bindFormatting();
+        bindNoteHighlight(editor, host);
         const table = bindNoteTables({
           editor, host, settings, send, composing: () => composing, flush, persist, saved: () => markdownSource,
           previewCurrent: () => previewSource === editor.vditor.sv.element.value,

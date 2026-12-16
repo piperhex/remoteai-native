@@ -91,7 +91,6 @@
 .note-table-picker aside:not(:empty) { padding: 0 16px 12px; color: var(--ink); }
 .note-table-picker footer { justify-content: flex-end; border-top: 1px solid var(--line); gap: 8px; }
 .note-table-picker footer button { min-width: 4.4em; padding: 6px 12px; }
-.note-table-picker footer button:hover { background: var(--table-wash); }
 .note-table-picker footer button:last-child { background: var(--accent); color: var(--paper); font-weight: 600; }
 
 .note-table-menu { width: max-content; min-width: min(15rem, 100vw - 12px); }
@@ -113,7 +112,14 @@
   font-size: .93em;
 }
 .note-table-menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
-.note-table-menu button:hover:enabled { background: var(--table-wash); }
+.note-table-menu button:active:enabled, .note-table-picker footer button:first-child:active {
+  background: var(--table-wash);
+}
+@media (hover: hover) {
+  .note-table-menu button:hover:enabled, .note-table-picker footer button:first-child:hover {
+    background: var(--table-wash);
+  }
+}
 .mobile .note-table-menu button, .mobile .note-table-picker footer button, .mobile .note-table-picker input {
   min-height: 42px;
 }

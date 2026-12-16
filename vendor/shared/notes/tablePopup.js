@@ -9,9 +9,10 @@ function positionNotePopup(popup, anchor) {
   popup.style.top = Math.max(margin, y) + 'px';
 }
 
-function noteTablePopup(send, button) {
+function noteTablePopup(send) {
   const popup = noteControl(document.body, 'dialog');
   let anchor;
+  let trigger;
   const resize = () => { if (popup.open) positionNotePopup(popup, anchor()); };
   const report = () => {
     if (window.ReactNativeWebView) send({ type: 'editorDialog', open: popup.open });
@@ -24,16 +25,20 @@ function noteTablePopup(send, button) {
   });
   popup.onclose = () => {
     if (popup.open) return;
-    button.setAttribute('aria-expanded', 'false');
+    trigger?.setAttribute('aria-expanded', 'false');
     popup.replaceChildren();
     report();
   };
   window.addEventListener('resize', resize);
   window.visualViewport?.addEventListener('resize', resize);
   window.addEventListener('blur', () => { if (popup.open) popup.close(); });
-  function open(type, title, getAnchor) {
+  function open(type, title, getAnchor, button) {
     anchor = getAnchor;
+    popup.returnValue = '';
+    trigger = button;
+    trigger?.setAttribute('aria-expanded', 'true');
     popup.className = 'note-table-popup note-table-' + type;
+    if (type === 'resize') popup.classList.add('note-table-picker');
     popup.setAttribute('aria-label', title);
     popup.showModal();
     popup.scrollTop = 0;
@@ -43,7 +48,7 @@ function noteTablePopup(send, button) {
   return { popup, open, resize };
 }
 
-function noteTableDimensions(parent, labels) {
+function noteTableDimensions(parent, labels, target) {
   const fields = noteControl(parent, 'section');
   function number(label, name) {
     const field = noteControl(fields, 'label');
@@ -53,31 +58,34 @@ function noteTableDimensions(parent, labels) {
     input.name = name;
     input.inputMode = 'numeric';
     input.min = '1';
-    input.value = '3';
+    input.value = target?.[name] ?? 3;
     input.required = true;
     return input;
   }
+  if (target) return { columns: number(labels.columns, 'columns'), rows: number(labels.rows, 'rows') };
   return { rows: number(labels.rows, 'rows'), columns: number(labels.columns, 'columns') };
 }
 
-function noteTableGrid({ grid, size, insert, preview }) {
+function noteTableGrid({ grid, size, insert, preview, resizing }) {
   const tiles = [];
+  const dimensions = (r, c) => resizing ? c + ' × ' + r : r + ' × ' + c;
   let hovered;
   function paint(rows, columns) {
-    size.textContent = rows && columns ? rows + ' × ' + columns : '';
+    size.textContent = rows && columns ? dimensions(rows, columns) : '';
     for (const tile of tiles) {
       tile.button.classList.toggle('selected', tile.row <= rows && tile.column <= columns);
     }
   }
-  for (let row = 1; row <= 5; row++) {
-    for (let column = 1; column <= 8; column++) {
+  for (let row = 1; row <= (resizing ? 10 : 5); row++) {
+    for (let column = 1; column <= (resizing ? 6 : 8); column++) {
       const button = noteControl(grid, 'button');
       button.type = 'button';
       button.tabIndex = -1;
-      button.setAttribute('aria-label', row + ' × ' + column);
+      button.setAttribute('aria-label', dimensions(row, column));
       // Opening via a shortcut can place a tile beneath an unmoved pointer.
       button.onpointermove = event => {
         if (hovered === button || event.pointerType === 'touch') return;
+        if (resizing && !matchMedia('(any-hover: hover)').matches) return;
         hovered = button;
         preview(row, column);
       };
@@ -91,7 +99,9 @@ function noteTableGrid({ grid, size, insert, preview }) {
 
 function previewTableSize(rows, columns, update) {
   let manual;
+  let locked = false;
   function preview(row, column) {
+    if (locked) return;
     if (row) {
       manual ??= [rows.value, columns.value];
       rows.value = row;
@@ -100,61 +110,88 @@ function previewTableSize(rows, columns, update) {
       [rows.value, columns.value] = manual;
       manual = undefined;
     }
-    update();
+    update(Boolean(row));
   }
   for (const field of [rows, columns]) {
-    field.oninput = () => { manual = undefined; update(); };
+    field.oninput = () => { locked = false; manual = undefined; update(); };
   }
-  return preview;
+  function lock(row, column) {
+    manual = undefined;
+    locked = true;
+    rows.value = row;
+    columns.value = column;
+    update();
+  }
+  return { preview, lock };
 }
 
-function showNoteTablePicker({ panel, settings, button, create }) {
-  const { popup } = panel;
-  const labels = settings.tableLabels;
-  const heading = noteControl(popup, 'h2', labels.title);
+function noteTableSizeControls({ popup, labels, title, target }) {
+  const heading = noteControl(popup, 'h2', title);
   const size = noteControl(heading, 'span');
   const grid = noteControl(popup, 'div');
   grid.className = 'note-table-grid';
   const form = noteControl(popup, 'div');
-  const { rows, columns } = noteTableDimensions(form, labels);
+  const { rows, columns } = noteTableDimensions(form, labels, target);
   const error = noteControl(form, 'aside');
   error.setAttribute('role', 'alert');
   const footer = noteControl(form, 'footer');
   const cancel = noteControl(footer, 'button', labels.cancel);
   cancel.type = 'button';
   cancel.onclick = () => popup.close();
-  const confirm = noteControl(footer, 'button', labels.insert);
-  function insert(r, c) {
+  const confirm = noteControl(footer, 'button');
+  return { rows, columns, heading, form, grid, size, confirm, error };
+}
+
+function showNoteTablePicker({ panel, settings, button, create, target, losesContent }) {
+  const { popup } = panel;
+  const labels = settings.tableLabels;
+  const title = target ? labels.resize : labels.title;
+  const { rows, columns, heading, form, grid, size, confirm, error } =
+    noteTableSizeControls({ popup, labels, title, target });
+  let warningShown = false;
+  function insert(r, c, confirmed = false) {
+    if (r === target?.rows && c === target?.columns) return popup.close();
+    if (!confirmed && losesContent?.(r, c)) {
+      lock(r, c);
+      confirm.focus();
+      return;
+    }
     popup.close('insert');
     create(r, c);
   }
-  function update() {
+  function update(hovering = false) {
     const r = rows.valueAsNumber;
     const c = columns.valueAsNumber;
     confirm.disabled = !rows.validity.valid || !columns.validity.valid || r * c > settings.tableCellLimit;
-    error.textContent = confirm.disabled ? labels.limit : '';
+    // Showing the warning on hover would move the grid out from under the pointer.
+    warningShown = !hovering && !confirm.disabled && Boolean(losesContent?.(r, c));
+    confirm.textContent = target ? labels.apply : labels.insert;
+    if (warningShown) confirm.textContent = labels.shrink;
+    error.textContent = warningShown ? labels.shrinkWarning : '';
+    if (confirm.disabled) error.textContent = labels.limit;
     paint(confirm.disabled ? 0 : r, c);
     panel.resize();
   }
-  const preview = previewTableSize(rows, columns, update);
-  const paint = noteTableGrid({ grid, size, insert, preview });
-  confirm.onclick = () => insert(rows.valueAsNumber, columns.valueAsNumber);
+  const { preview, lock } = previewTableSize(rows, columns, update);
+  const paint = noteTableGrid({ grid, size, insert, preview, resizing: Boolean(target) });
+  confirm.onclick = () => insert(rows.valueAsNumber, columns.valueAsNumber, warningShown);
   form.onkeydown = event => {
     if (event.key !== 'Enter' || event.target.tagName !== 'INPUT' || event.isComposing) return;
     event.preventDefault();
     confirm.click();
   };
   update();
-  (settings.mobile ? confirm : rows).autofocus = true;
-  button.setAttribute('aria-expanded', 'true');
+  const first = target ? columns : rows;
+  if (settings.mobile) heading.tabIndex = -1;
+  (settings.mobile ? heading : first).autofocus = true;
   const anchor = button.closest('.vditor-hint')?.parentElement.querySelector('[data-type=more]') ?? button;
-  panel.open('picker', labels.title, () => anchor.getBoundingClientRect());
-  if (!settings.mobile) rows.select();
+  panel.open(target ? 'resize' : 'picker', title, () => anchor.getBoundingClientRect(), button);
+  if (!settings.mobile) first.select();
 }
 
 const noteTableKeys = { below: 'Ctrl+Enter', up: 'Alt+↑', down: 'Alt+↓', left: 'Alt+←', right: 'Alt+→' };
 
-function showNoteTableMenu({ panel, labels, target, point, run }) {
+function showNoteTableMenu({ panel, labels, target, point, run, button }) {
   const { popup } = panel;
   const menu = noteControl(popup, 'div');
   menu.setAttribute('role', 'menu');
@@ -171,7 +208,7 @@ function showNoteTableMenu({ panel, labels, target, point, run }) {
     noteControl(item, 'span', labels[action]);
     if (noteTableKeys[action]) noteControl(item, 'kbd', noteTableKeys[action]);
     item.onclick = () => {
-      popup.close();
+      popup.close(action);
       run(target, action);
     };
   }
@@ -187,7 +224,7 @@ function showNoteTableMenu({ panel, labels, target, point, run }) {
     event.preventDefault();
     items[(offsets[event.key] + items.length) % items.length].focus();
   };
-  panel.open('menu', labels.menu, () => point);
+  panel.open('menu', labels.menu, () => button?.getBoundingClientRect() ?? point, button);
 }
 
 function bindNoteTableGestures(host, show) {
@@ -258,7 +295,7 @@ function bindNoteTables(options) {
   const { host, editor, settings, send, composing } = options;
   const button = host.querySelector('.vditor-toolbar [data-type=table]');
   const labels = settings.tableLabels;
-  const panel = noteTablePopup(send, button);
+  const panel = noteTablePopup(send);
   const feedback = key => editor.tip(labels[key], 1800);
   const { insert, run } = noteTableCommands({ ...options, feedback });
   button.setAttribute('aria-haspopup', 'dialog');
@@ -269,7 +306,6 @@ function bindNoteTables(options) {
   function picker() {
     if (composing() || document.querySelector('dialog[open]')) return;
     const bookmark = noteTableBookmark(editor);
-    panel.popup.returnValue = '';
     panel.popup.addEventListener('close', () => {
       if (panel.popup.returnValue !== 'insert') bookmark.restore?.();
     }, { once: true });
@@ -293,6 +329,8 @@ function bindNoteTables(options) {
     showNoteTableMenu({ panel, labels, target, point, run });
   }
   bindNoteTableGestures(host, menu);
+  bindNoteSourceCells(editor);
   bindTableKeys(options, menu, run);
+  bindNoteTableToolbar({ ...options, panel, hideTools, run, feedback });
   return picker;
 }

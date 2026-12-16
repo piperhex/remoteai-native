@@ -1,19 +1,3 @@
-// The editor owns selection and undo. Keep a table action atomic even if the previous keystroke
-// is still waiting for Vditor's delayed undo snapshot.
-function noteTableEdit(editor, flush, edit) {
-  const state = editor.vditor;
-  const mode = state.currentMode;
-  const input = state[mode].element;
-  const content = mode === 'sv' ? input.value : input.innerHTML;
-  const last = state.undo[mode].lastText.replace('<wbr>', '');
-  if (!state.undo[mode].undoStack.length || content !== last) state.undo.addToUndoStack(state);
-  edit();
-  clearTimeout(state[mode].processTimeoutId);
-  clearTimeout(state[mode].afterRenderTimeoutId);
-  state.undo.addToUndoStack(state);
-  flush();
-}
-
 function noteTableFocus(element, select = false) {
   const range = document.createRange();
   range.selectNodeContents(element);
@@ -58,7 +42,7 @@ function noteRichTable(grid, mode) {
     fields.forEach((value, column) => {
       const cell = noteControl(row, index ? 'td' : 'th');
       const align = grid.alignment[column];
-      if (align && align !== '---') cell.setAttribute('align', align);
+      if (align) cell.setAttribute('align', align);
       if (Array.isArray(value)) cell.append(...value);
       else cell.textContent = value || ' ';
     });
@@ -135,6 +119,11 @@ function canChangeNoteTable({ row, column, rows, columns }, action) {
 function changeNoteRichTable(target, action) {
   const { input, table, mode } = target;
   input.focus({ preventScroll: true });
+  if (noteColumnActions[action]) {
+    // A format change keeps the caret and any inline selection in place.
+    for (const row of table.rows) row.cells[target.column]?.setAttribute('align', noteColumnActions[action]);
+    return;
+  }
   if (action === 'remove') {
     const paragraph = document.createElement('p');
     paragraph.dataset.block = '0';
@@ -153,15 +142,11 @@ function changeNoteRichTable(target, action) {
   noteTableFocus(updated.rows[position.row].cells[position.column]);
 }
 
-function noteTableReplacement(editor, source, target, action) {
+function noteTableReplacement(source, target, action) {
   if (action === 'remove') return { markdown: '', caret: 0 };
   const grid = noteMarkdownGrid(source);
   const position = changeNoteTable(grid, target, action);
-  let lines = noteMarkdownLines(grid);
-  if (action === 'format') {
-    const formatted = editor.vditor.lute.FormatStr('', source.raw.join('\n')).trimEnd().split('\n');
-    if (formatted.length === lines.length && grid.rows.every(row => row.length === source.columns)) lines = formatted;
-  }
+  const lines = noteMarkdownLines(grid);
   const text = notePrefixedTable(lines, source.prefixes);
   const markdown = source.crlf ? text.replaceAll('\n', '\r\n') : text;
   const caret = noteTableOffset(lines, source.prefixes, position).start;
@@ -171,7 +156,7 @@ function noteTableReplacement(editor, source, target, action) {
 function noteTableCommands({ editor, send, flush, saved, persist, feedback, previewCurrent }) {
   function insert(bookmark, rows, columns) {
     if (editor.getCurrentMode() !== bookmark.mode) return;
-    noteTableEdit(editor, flush, () => insertNoteTable(editor, bookmark, noteNewTable(rows, columns)));
+    editNoteContent(editor, flush, () => insertNoteTable(editor, bookmark, noteNewTable(rows, columns)));
   }
 
   function sourceAction(target, action) {
@@ -181,11 +166,11 @@ function noteTableCommands({ editor, send, flush, saved, persist, feedback, prev
     const section = target.source || noteTableSource(editor, value, { index, count: target.count });
     if (section?.columns !== target.columns || section.raw.length !== target.rows + 1) return feedback('unavailable');
     if (action === 'copy') return send({ type: 'copyTable', markdown: section.raw.join('\n') + '\n' });
-    const { markdown, caret } = noteTableReplacement(editor, section, target, action);
+    const { markdown, caret } = noteTableReplacement(section, target, action);
     const { start, end } = section;
     if (markdown !== value.slice(start, end)) {
       if (mode === 'sv') {
-        noteTableEdit(editor, flush, () => {
+        editNoteContent(editor, flush, () => {
           input.setSelectionRange(start, end);
           editor.updateValue(markdown);
           input.setSelectionRange(start + caret, start + caret);
@@ -207,9 +192,9 @@ function noteTableCommands({ editor, send, flush, saved, persist, feedback, prev
       const lute = editor.vditor.lute;
       const html = target.table.outerHTML;
       const markdown = target.mode === 'ir' ? lute.VditorIRDOM2Md(html) : lute.VditorDOM2Md(html);
-      return send({ type: 'copyTable', markdown });
+      return send({ type: 'copyTable', markdown: noteFormattedTables(editor, markdown) });
     }
-    noteTableEdit(editor, flush, () => changeNoteRichTable(target, action));
+    editNoteContent(editor, flush, () => changeNoteRichTable(target, action));
   }
   return { insert, run };
 }

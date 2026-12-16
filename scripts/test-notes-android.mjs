@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import zh from '@remoteai/i18n/catalogs/client/zh';
 import { hierarchy, prepareHierarchy } from '../vendor/apps/desktop/e2e/android-hierarchy.mjs';
+import { noteTableChecks } from './notes-android-tables.mjs';
 
 // The parent's notes-android Playwright suite supplies a real browser peer and an isolated account.
 const { ANDROID_SERIAL: serial, NOTES_OUTPUT: output, NOTES_PORT: port,
@@ -102,12 +103,13 @@ async function dismissKeyboard() {
 
 async function applyFormats() {
   // Work backwards so a formatted word never changes the offset of the next selection.
-  for (const [word, button] of [['雨伞', '删除线'], ['相机', '斜体'], ['南门', '粗体']]) {
+  const formats = [['雨伞', '删除线'], ['相机', '斜体'], ['南门', '粗体'], ['九点', label('highlight')]];
+  for (const [word, button] of formats) {
     const index = marker.indexOf(word);
     assert.ok(index > 0);
     await input('keyevent', 'KEYCODE_MOVE_HOME', ...Array(index).fill('KEYCODE_DPAD_RIGHT'));
     for (let i = 0; i < word.length; i++) await input('keycombination', 'KEYCODE_SHIFT_LEFT', 'KEYCODE_DPAD_RIGHT');
-    if (button !== '粗体') await tap('更多', true);
+    if (button === '删除线' || button === '斜体') await tap(label('tableMore'), true);
     await tap(button, true);
   }
   await input('keyevent', 'KEYCODE_MOVE_HOME');
@@ -115,7 +117,7 @@ async function applyFormats() {
   await capture('light-1.0-inline');
 }
 
-const source = '**南门**出发，带上*相机*和~~雨伞~~';
+const source = '==九点==从**南门**出发，带上*相机*和~~雨伞~~';
 const toggleView = () => input('keycombination', 'KEYCODE_CTRL_LEFT', 'KEYCODE_SLASH');
 const customView = () => input('keycombination', 'KEYCODE_CTRL_LEFT', 'KEYCODE_SHIFT_LEFT', 'KEYCODE_M');
 
@@ -148,88 +150,7 @@ async function checkShortcuts() {
   await find(source, true);
 }
 
-async function secondHeader() {
-  const { type, bounds: [l, t, r, b], text } = await find('col2', true);
-  if (type !== 'android.widget.EditText') return { x: (l + r) >> 1, y: (t + b) >> 1 };
-  // Android WebView can expose the entire editable document as a single accessibility node.
-  // Use the toolbar height to convert CSS pixels, accounting for Vditor's initial blank paragraph.
-  const [, top, , bottom] = (await find('更多', true)).bounds;
-  const density = (bottom - top) / 40;
-  const font = 16 * Number(await adb('shell', 'settings', 'get', 'system', 'font_scale'));
-  const blank = text.split('col1')[0].includes('&#10;') ? font * 1.8 + 16 : 0;
-  const x = Math.round(l + density * (16 + 1.5 * (2 * font + 26)));
-  const y = Math.round(t + density * (16 + blank + font * .9 + 6));
-  assert.ok(x < r && y < b);
-  return { x, y };
-}
-
-async function tableMenu(name) {
-  const { x, y } = await secondHeader();
-  await input('swipe', x, y, x, y, 850);
-  await find(label('tableAbove'), true);
-  await find(label('tableAfter'), true);
-  await find(label('tableLeft'), true);
-  await capture('table-' + name + '-long-press');
-}
-
-async function reopenTablePicker(name) {
-  await input('keyevent', '4');
-  await dismissKeyboard();
-  await tap('更多', true);
-  await tap('Ctrl+T', true);
-  await find(label('tableInsert'));
-  await capture('table-' + name);
-  await input('keyevent', '4');
-  await dismissKeyboard();
-}
-
-async function tableBodyMenu(name) {
-  const { x, y } = await secondHeader();
-  const [, top, , bottom] = (await find('更多', true)).bounds;
-  const bodyY = y + bottom - top;
-  await input('swipe', x, bodyY, x, bodyY, 850);
-  await find(label('tableDeleteRow'), true);
-  await capture('table-' + name + '-body');
-  await reopenTablePicker(name + '-reopened');
-  await input('swipe', x, bodyY, x, bodyY, 850);
-  const first = await find(label('tableAbove'), true);
-  const remove = await find(label('tableDeleteRow'), true);
-  const middle = (remove.bounds[0] + remove.bounds[2]) >> 1;
-  await input('swipe', middle, remove.bounds[1], middle, first.bounds[3], 350);
-  await find(label('tableDelete'), true);
-  await capture('table-' + name + '-end');
-  await reopenTablePicker(name + '-after-scroll');
-}
-
-async function checkTables(name) {
-  await tap('Weekend', true);
-  await input('keycombination', 'KEYCODE_CTRL_LEFT', 'KEYCODE_MOVE_HOME');
-  await dismissKeyboard();
-  await input('keycombination', 'KEYCODE_CTRL_LEFT', 'KEYCODE_T');
-  await find(label('tableInsert'));
-  await capture('table-' + name + '-shortcut');
-  await input('keyevent', '4');
-  await find('Weekend', true);
-  await tap('更多', true);
-  await tap('Ctrl+T', true);
-  await find(label('tableRows'), true);
-  await capture('table-' + name + '-picker');
-  await tap('4 × 3');
-  await dismissKeyboard();
-  await find('col3', true);
-  await capture('table-' + name + '-inserted');
-  await tableMenu(name);
-  await tap(label('tableAfter'), true);
-  await dismissKeyboard();
-  await find('col3', true);
-  await capture('table-' + name + '-column');
-  await tableBodyMenu(name);
-  await tap('撤销', true);
-  await tap('撤销', true);
-  await dismissKeyboard();
-  await find('Weekend', true);
-  assert.ok(!(await screen()).some(item => item.text?.includes('col3')));
-}
+const checkTables = noteTableChecks({ capture, dismissKeyboard, find, input, label, screen, tap });
 
 async function resumeEditor() {
   await applyFormats();

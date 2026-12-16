@@ -54,7 +54,10 @@ html, body { height: 100%; overflow: hidden; margin: 0; background: var(--paper)
 }
 #editor .vditor-toolbar__item { padding-inline: 3px; }
 #editor .vditor-toolbar__item > button { min-width: 1.9rem; border-radius: 6px; }
-#editor .vditor-toolbar__item > button:hover { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+#editor .vditor-toolbar__item > button:active { background: var(--table-wash); }
+@media (hover: hover) {
+  #editor .vditor-toolbar__item > button:hover { background: var(--table-wash); }
+}
 #editor .vditor-toolbar__item > button > svg { width: 1.06rem; height: 1.06rem; }
 #editor .vditor-reset, #editor .vditor-sv {
   font: inherit;
@@ -85,6 +88,30 @@ html, body { height: 100%; overflow: hidden; margin: 0; background: var(--paper)
 #editor .vditor-reset table tbody tr:nth-child(2n) { background: var(--paper); }
 #editor .vditor-reset td, #editor .vditor-reset th { border: 1px solid var(--line); }
 #editor .vditor-reset a { color: var(--accent); }
+#editor .vditor-reset mark {
+  background: #ffed65;
+  color: #26200a;
+  border-radius: .12em;
+}
+:root[data-theme="dark"] #editor .vditor-reset mark { background: #765c0d; color: #fff7c9; }
+#editor .vditor-toolbar [data-type=highlight] svg {
+  fill: none;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#editor .vditor-toolbar [data-type=highlight][aria-pressed=true] {
+  color: var(--accent);
+  background: var(--table-wash);
+}
+.note-control-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
 #editor .vditor-reset > :is(h1,h2,h3,h4,h5,h6)::before { display: none; }
 #editor .vditor-reset img, #editor .vditor-reset svg { max-width: 100%; }
 #editor .vditor-ir, #editor .vditor-wysiwyg, #editor .vditor-sv, #editor .vditor-preview {
@@ -161,7 +188,7 @@ dialog[data-native-scroll]::after {
   #editor .vditor-toolbar { padding: 3px 8px !important; }
   #editor .vditor-toolbar__item { padding: 0; }
   .mobile #editor .vditor-toolbar { justify-content: space-between; }
-  .mobile #editor .vditor-toolbar__item > button { width: clamp(34px, 10.6vw, 46px); height: 40px; min-width: 0; }
+  .mobile #editor .vditor-toolbar__item > button { width: min(10.5vw, 46px); height: 40px; min-width: 0; }
   #editor .vditor-toolbar__item > button > svg { width: 1rem; height: 1rem; }
   #editor .vditor-reset, #editor .vditor-sv { padding-top: 16px !important; }
 }

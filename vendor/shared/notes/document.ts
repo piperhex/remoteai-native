@@ -26,6 +26,10 @@ const tableCellLimit = 10_000;
 function tableLabels() {
   return {
     title: displayText('client.notes.insertTable'), menu: displayText('client.notes.tableMenu'),
+    resize: displayText('client.notes.tableResize'), apply: displayText('client.notes.tableApply'),
+    shrink: displayText('client.notes.tableShrink'), shrinkWarning: displayText('client.notes.tableShrinkWarning'),
+    alignLeft: displayText('client.notes.tableAlignLeft'), alignCenter: displayText('client.notes.tableAlignCenter'),
+    alignRight: displayText('client.notes.tableAlignRight'), more: displayText('client.notes.tableMore'),
     rows: displayText('client.notes.tableRows'), columns: displayText('client.notes.tableColumns'),
     insert: displayText('client.notes.tableInsert'), cancel: displayText('client.notes.cancel'),
     limit: displayText('client.notes.tableLimit', { limit: tableCellLimit }),
@@ -44,6 +48,7 @@ export function editorSettings(language: Language, dark: boolean, size: number) 
   return {
     locale: localeForLanguage(language).replace('-', '_'), dark, size,
     label: displayText('client.notes.editor'), placeholder: displayText('client.notes.bodyHint'),
+    highlight: displayText('client.notes.highlight'),
     shortcutOptions, tableLabels: tableLabels(), tableCellLimit,
     shortcutLabels: {
       title: displayText('client.notes.shortcuts'), hint: displayText('client.notes.shortcutHint'),
