@@ -128,11 +128,36 @@ async function shortcuts() {
   await dismissKeyboard();
 }
 
+async function splitState() {
+  const { bounds: [left, top, right, bottom] } = await find(source, true);
+  const nodes = await screen();
+  const view = nodes.find(node => node.type.endsWith('WebView') && node.bounds[3] > bottom);
+  assert.ok(view, 'The source and preview should share the editor WebView.');
+  const label = zh['client.projectBrowser.resizeEditorPanes'];
+  const divider = nodes.find(node => [node.text, node.label].some(text => text?.includes(label)));
+  // Some Android WebViews omit ARIA separators from the accessibility hierarchy.
+  const dpi = Number((await adb('shell', 'wm', 'density')).match(/\d+/g).at(-1));
+  const gutter = divider ? divider.bounds[3] - divider.bounds[1] : Math.round(24 * dpi / 160);
+  const size = view.bounds[3] - top - gutter;
+  const ratio = (bottom - top) / size;
+  return { x: (left + right) >> 1, y: bottom + (gutter >> 1), size, ratio };
+}
+
+async function resizeSplit(from, to, name) {
+  const { x, y, size, ratio } = await splitState();
+  assert.ok(Math.abs(ratio - from) < .03, 'Unexpected initial source share ' + ratio);
+  await input('swipe', x, y, x, y + Math.round((to - ratio) * size), 550);
+  const moved = await splitState();
+  assert.ok(Math.abs(moved.ratio - to) < .03, 'Unexpected resized source share ' + moved.ratio);
+  await capture('split-' + name);
+}
+
 async function checkShortcuts() {
   await toggleView();
   await dismissKeyboard();
   await find(source, true);
   await capture('light-1.0-source');
+  await resizeSplit(.5, .34, 'light-preview');
   await toggleView();
   await dismissKeyboard();
   await find('Weekend', true);
@@ -167,6 +192,7 @@ async function resumeEditor() {
   await find(source, true);
   await find('Weekend', true);
   await capture('dark-1.3-restored-source');
+  await resizeSplit(.34, .66, 'dark-source');
   await shortcuts();
   await find('Ctrl+Shift+M', true);
   await capture('dark-1.3-shortcut-restored');

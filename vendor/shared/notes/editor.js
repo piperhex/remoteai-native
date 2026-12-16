@@ -18,6 +18,7 @@
   let mode;
   let composing = false;
   let pageShortcut;
+  let updateSplit;
   let markdownSource;
   let previewSource;
 
@@ -38,6 +39,7 @@
     // Vditor canonicalizes equivalent Markdown differently when the view changes.
     // Switching modes is a read operation and must not create or fork a version.
     mode = editor.getCurrentMode();
+    updateSplit?.();
     if (mode === 'sv') {
       const input = editor.vditor.sv.element;
       const source = noteFormattedTables(editor, input.value);
@@ -146,6 +148,145 @@
         'line', 'code', 'inline-code', table, '|', 'undo', 'redo', 'edit-mode'];
   }
 
+  function splitLayout(divider, source, settings) {
+    const axis = settings.mobile ? 'height' : 'width';
+    const minimumPixels = settings.mobile ? 96 : 160;
+    let preferred = settings.splitRatio;
+    let ratio;
+    let size = 0;
+    let min = settings.minNoteSplit;
+    function show(value = preferred) {
+      const next = Math.max(min, Math.min(1 - min, value));
+      if (ratio === next) return;
+      ratio = next;
+      source.style.setProperty('--note-split', ratio);
+      divider.setAttribute('aria-valuenow', Math.round(ratio * 100));
+      divider.setAttribute('aria-valuetext', Math.round(ratio * 100) + '%');
+    }
+    function measure(cancel) {
+      const available = source.parentElement.getBoundingClientRect()[axis] - divider.getBoundingClientRect()[axis];
+      if (size === available) return;
+      cancel();
+      size = available;
+      if (size <= 0) return;
+      // A small window or an open software keyboard must not overwrite a wider layout's preference.
+      min = Math.min(0.35, Math.max(settings.minNoteSplit, minimumPixels / size));
+      divider.setAttribute('aria-valuemin', Math.round(min * 100));
+      divider.setAttribute('aria-valuemax', Math.round((1 - min) * 100));
+      show();
+    }
+    function commit(value) {
+      show(value);
+      if (preferred === ratio) return;
+      preferred = ratio;
+      send({ type: 'split', ratio });
+    }
+    return { measure, show, commit, get ratio() { return ratio; }, get size() { return size; } };
+  }
+
+  function followSourceEnd(source) {
+    // A narrower textarea wraps more lines. Keep the last visible line in view while editing at the end.
+    if (!source.scrollTop && (document.activeElement !== source || source.selectionStart !== source.textLength)) return;
+    const style = getComputedStyle(source);
+    const bottom = () => source.scrollHeight - source.clientHeight;
+    const gap = bottom() - source.scrollTop;
+    if (gap > parseFloat(style.paddingBottom) + parseFloat(style.lineHeight)) return;
+    const follow = () => { source.scrollTop = bottom() - gap; };
+    const resize = new ResizeObserver(follow);
+    resize.observe(source);
+    return () => {
+      resize.disconnect();
+      follow();
+    };
+  }
+
+  function dragSplit(divider, source, layout, mobile) {
+    const coordinate = mobile ? 'clientY' : 'clientX';
+    const tapTolerance = 4;
+    const doubleTapMs = 350;
+    let drag;
+    let tap;
+    const distance = event => event[coordinate] - drag.start;
+    function finish() {
+      if (!drag) return;
+      const { id, stopFollowing } = drag;
+      drag = undefined;
+      divider.removeAttribute('data-dragging');
+      if (divider.hasPointerCapture(id)) divider.releasePointerCapture(id);
+      layout.show();
+      stopFollowing?.();
+    }
+    divider.onpointerdown = event => {
+      if (drag || !event.isPrimary || event.button !== 0 || layout.size <= 0) return;
+      // Keep the source selection and software keyboard in place while moving the divider.
+      event.preventDefault();
+      divider.setPointerCapture(event.pointerId);
+      drag = { id: event.pointerId, start: event[coordinate], ratio: layout.ratio, size: layout.size,
+        stopFollowing: followSourceEnd(source) };
+      divider.setAttribute('data-dragging', '');
+    };
+    divider.onpointermove = event => {
+      if (drag?.id !== event.pointerId) return;
+      layout.show(drag.ratio + distance(event) / drag.size);
+    };
+    divider.onpointerup = event => {
+      if (drag?.id !== event.pointerId) return;
+      const delta = distance(event);
+      if (event.pointerType === 'touch' && Math.abs(delta) < tapTolerance) {
+        if (tap && event.timeStamp - tap < doubleTapMs) {
+          layout.commit(0.5);
+          tap = undefined;
+        } else tap = event.timeStamp;
+      } else {
+        if (delta) layout.commit(drag.ratio + delta / drag.size);
+        tap = undefined;
+      }
+      finish();
+    };
+    divider.onpointercancel = divider.onlostpointercapture = event => {
+      if (drag?.id === event.pointerId) finish();
+    };
+    window.addEventListener('blur', finish);
+    window.addEventListener('keydown', event => {
+      if (drag && event.key === 'Escape') finish();
+    }, true);
+    return finish;
+  }
+
+  function bindSplit(settings) {
+    const source = editor.vditor.sv.element;
+    const divider = document.createElement('div');
+    divider.className = 'note-splitter';
+    divider.tabIndex = 0;
+    divider.setAttribute('role', 'separator');
+    divider.setAttribute('aria-label', settings.dividerLabel);
+    divider.setAttribute('aria-orientation', settings.mobile ? 'horizontal' : 'vertical');
+    source.id = 'note-source';
+    divider.setAttribute('aria-controls', source.id);
+    source.after(divider);
+    const layout = splitLayout(divider, source, settings);
+    const cancel = dragSplit(divider, source, layout, settings.mobile);
+    divider.ondblclick = () => layout.commit(0.5);
+    divider.onkeydown = event => {
+      if (event.altKey || event.metaKey || event.ctrlKey) return;
+      const [less, more] = settings.mobile ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight'];
+      const step = 0.05;
+      const value = { [less]: layout.ratio - step, [more]: layout.ratio + step, Home: 0, End: 1, Enter: 0.5 };
+      if (!Object.hasOwn(value, event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      layout.commit(value[event.key]);
+    };
+    function update() {
+      divider.hidden = mode !== 'sv';
+      if (divider.hidden) cancel();
+      else layout.measure(cancel);
+    }
+    new ResizeObserver(update).observe(source.parentElement);
+    update();
+    return update;
+  }
+
   // Native WebViews can't wrap an HTML dialog in the React Native indicator scroll view.
   function nativeIndicator(dialog) {
     function update() {
@@ -187,6 +328,7 @@
       after: () => {
         mode = editor.getCurrentMode();
         baseline = editor.getValue();
+        updateSplit = bindSplit(settings);
         bindFormatting();
         bindNoteHighlight(editor, host);
         const table = bindNoteTables({

@@ -120,7 +120,9 @@ function observeNoteTableSelection({ host, preview, popup, bar, schedule, point 
   window.addEventListener('focus', schedule);
   window.addEventListener('resize', schedule);
   host.addEventListener('scroll', schedule, true);
-  new ResizeObserver(schedule).observe(host);
+  const resize = new ResizeObserver(schedule);
+  resize.observe(host);
+  resize.observe(preview);
   new MutationObserver(schedule).observe(preview, { childList: true, subtree: true });
   new MutationObserver(schedule).observe(host, { attributes: true, attributeFilter: ['align'], subtree: true });
 }
@@ -169,7 +171,7 @@ function bindNoteTableToolbar(options) {
     pending ??= requestAnimationFrame(update);
   }
   function point(event) {
-    if (bar.contains(event.target) || popup.open) return;
+    if (bar.contains(event.target) || popup.open || event.target.closest('.note-splitter')) return;
     previewCell = preview.contains(event.target) ? noteTableCell(event.target) : undefined;
     schedule();
   }

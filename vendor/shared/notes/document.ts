@@ -1,6 +1,6 @@
 import { localeForLanguage, type Language } from '../localization/language';
 import { displayText } from '../localization/messages';
-import { isEditorMode } from './preferences';
+import { isEditorMode, isNoteSplit, minNoteSplit } from './preferences';
 import { isNoteShortcuts, shortcutOptions } from './shortcuts';
 
 interface EditorDocument {
@@ -48,6 +48,7 @@ export function editorSettings(language: Language, dark: boolean, size: number) 
   return {
     locale: localeForLanguage(language).replace('-', '_'), dark, size,
     label: displayText('client.notes.editor'), placeholder: displayText('client.notes.bodyHint'),
+    dividerLabel: displayText('client.projectBrowser.resizeEditorPanes'), minNoteSplit,
     highlight: displayText('client.notes.highlight'),
     shortcutOptions, tableLabels: tableLabels(), tableCellLimit,
     shortcutLabels: {
@@ -67,6 +68,9 @@ export function editorMessage(data: unknown) {
   if (data.type === 'ready' || data.type === 'failed' || data.type === 'save') return { type: data.type } as const;
   if (data.type === 'mode' && 'mode' in data && isEditorMode(data.mode)) {
     return { type: data.type, mode: data.mode } as const;
+  }
+  if (data.type === 'split' && 'ratio' in data && isNoteSplit(data.ratio)) {
+    return { type: data.type, ratio: data.ratio } as const;
   }
   if (data.type === 'shortcuts' && 'shortcuts' in data && isNoteShortcuts(data.shortcuts)) {
     return { type: data.type, shortcuts: data.shortcuts } as const;

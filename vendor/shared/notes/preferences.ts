@@ -1,12 +1,19 @@
 import { defaultShortcuts, isNoteShortcuts, type NoteShortcuts } from './shortcuts';
 
 const modeKey = 'remoteai:notes:editor-mode';
+const splitKey = (mobile: boolean) => 'remoteai:notes:source-' + (mobile ? 'height' : 'width');
 const shortcutsKey = 'remoteai:notes:shortcuts';
 const openNoteKey = (scope: string) => 'remoteai:notes:open:' + scope;
 type EditorMode = 'wysiwyg' | 'ir' | 'sv';
 
 export function isEditorMode(value: unknown): value is EditorMode {
   return value === 'wysiwyg' || value === 'ir' || value === 'sv';
+}
+
+export const minNoteSplit = 0.1;
+
+export function isNoteSplit(value: unknown): value is number {
+  return typeof value === 'number' && value >= minNoteSplit && value <= 1 - minNoteSplit;
 }
 
 export function notePreferences(storage: {
@@ -33,6 +40,13 @@ export function notePreferences(storage: {
       return isEditorMode(saved) ? saved : 'ir';
     },
     saveMode: (mode: EditorMode) => write(modeKey, mode),
+    splitRatio(mobile: boolean) {
+      const ratio = Number(read(splitKey(mobile)));
+      return isNoteSplit(ratio) ? ratio : 0.5;
+    },
+    saveSplitRatio(mobile: boolean, ratio: number) {
+      if (isNoteSplit(ratio)) write(splitKey(mobile), String(ratio));
+    },
     shortcuts(): NoteShortcuts {
       try {
         const saved: unknown = JSON.parse(read(shortcutsKey) ?? 'null');

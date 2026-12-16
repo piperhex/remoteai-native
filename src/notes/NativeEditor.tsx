@@ -50,6 +50,7 @@ export function NativeEditor({ view }: { view: NotesView }) {
     if (!ready || !library.selected || library.editorKey !== key) return;
     const settings = { ...editorSettings(language, dark, 16 * fontScale), mobile: true,
       mode: library.options.preferences.mode(), shortcuts: library.options.preferences.shortcuts(),
+      splitRatio: library.options.preferences.splitRatio(true),
       markdown: currentCopy(library.selected)?.markdown, palette: {
         paper: color('#fff', 'surface'), ink: color('#181818', 'ink'), muted: color('#718078', 'muted'),
         accent: color('#078762', 'accent'), line: color('#e2e8e6', 'border'),
@@ -72,6 +73,7 @@ export function NativeEditor({ view }: { view: NotesView }) {
       if (data?.type === 'failed') library.notify('invalid');
       if (data?.type === 'save') void library.refresh();
       if (data?.type === 'mode') library.options.preferences.saveMode(data.mode);
+      if (data?.type === 'split') library.options.preferences.saveSplitRatio(true, data.ratio);
       if (data?.type === 'shortcuts') library.options.preferences.saveShortcuts(data.shortcuts);
       if (data?.type === 'editorDialog') setDialogOpen(data.open);
       if (data?.type === 'copyTable') void view.copyText(setStringAsync, data.markdown);
