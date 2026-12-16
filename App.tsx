@@ -87,7 +87,8 @@ import { PortMappingPage } from './src/portMapping/PortMappingPage';
 import { DiscoveryBackButton, DiscoveryPage } from './src/discovery/DiscoveryPage';
 import { MailboxPage } from './src/mailbox/MailboxPage';
 import { NotesPage } from './src/notes/NotesPage';
-import { useNativeNotes } from './src/notes/useNativeNotes';
+import { BoardsPage } from './src/boards/BoardsPage';
+import { useNativeLibraries } from './src/useNativeLibraries';
 import { RetainedView } from './vendor/shared/RetainedView';
 import { WorkbooksPage } from './src/workbooks/WorkbooksPage';
 import { MindMapPage } from './src/discovery/MindMapPage';
@@ -605,7 +606,7 @@ function DeviceManagementPage({
 
 type AppPage = 'port-mappings' | 'accounts' | 'devices' | 'chat' | 'discover' | 'totp' | 'admin' | 'settings' | 'about'
   | 'token-summary' | 'downloads' | 'lounge' | 'mailbox' | 'ssh' | 'browser' | 'files' | 'ports'
-  | 'mind-map' | 'notes' | 'workbooks';
+  | 'mind-map' | 'notes' | 'boards' | 'workbooks';
 const DEFAULT_APP_PAGE: AppPage = 'chat';
 
 function DeviceSwitchDrawer({ account, devices, switching, onClose, onSwitch }: {
@@ -972,7 +973,7 @@ function AppContent() {
     // Android's system Back action also covers the edge-swipe gesture. Keep
     // top-level tabs in the app before allowing the Activity to finish.
     const ownBack = [DEFAULT_APP_PAGE, 'admin', 'downloads', 'browser', 'files', 'ports',
-      'mailbox', 'mind-map', 'notes', 'workbooks'];
+      'mailbox', 'mind-map', 'notes', 'boards', 'workbooks'];
     if (!session || ownBack.includes(activePage)) {
       return undefined;
     }
@@ -1210,7 +1211,7 @@ function AppContent() {
   }, []);
 
   const lounge = useNativeLounge(session);
-  const notes = useNativeNotes(session, lounge.controller.attachments);
+  const { notes, boards } = useNativeLibraries(session, lounge.controller.attachments);
   const mindMap = useNativeMap(session, lounge.controller.attachments);
   const [mailOpenCount, setMailOpenCount] = useState(0);
   const openMail = useCallback(() => {
@@ -1257,7 +1258,10 @@ function AppContent() {
         <WorkbooksPage scope={notes.options.scope} owner={downloadOwner(session)} onEditingChange={setEditingWorkbook}
           onBack={() => setActivePage('discover')} />
       </RetainedView>
-      <RetainedView active={activePage === 'notes'} key={notes.options.scope}>
+      {boards && <RetainedView active={activePage === 'boards'} key={'boards:' + boards.options.scope}>
+        <BoardsPage library={boards} onBack={() => setActivePage('discover')} />
+      </RetainedView>}
+      <RetainedView active={activePage === 'notes'} key={'notes:' + notes.options.scope}>
         <NotesPage library={notes} onBack={() => setActivePage('discover')}
           downloads={{ owner: downloadOwner(session), open: () => {
             setDownloadsBack('notes'); setActivePage('downloads');
@@ -1314,7 +1318,7 @@ function AppContent() {
         active={activePage === 'mailbox'} session={session} onBack={() => setActivePage('discover')} />}
     {isDiscoveryPage(activePage)
       && !['files', 'ports', 'downloads', 'token-summary', 'lounge', 'mailbox', 'mind-map', 'notes',
-        'workbooks', 'port-mappings', 'totp', 'devices', 'ssh', 'browser']
+        'boards', 'workbooks', 'port-mappings', 'totp', 'devices', 'ssh', 'browser']
         .includes(activePage)
       && <DiscoveryBackButton onBack={() => setActivePage('discover')} />}
     {activePage === 'port-mappings'

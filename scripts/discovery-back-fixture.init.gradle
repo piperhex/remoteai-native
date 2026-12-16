@@ -3,19 +3,22 @@ gradle.afterProject { project ->
     if (project.path == ':app') {
         project.layout.buildDirectory.set(new File(project.projectDir, 'build-discovery-back'))
         project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.discoverybacktest'
-        if (project.hasProperty('notesTest')) {
-            project.layout.buildDirectory.set(new File(project.projectDir, 'build-notes'))
-            project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.notestest'
+        if (project.hasProperty('notesTest') || project.hasProperty('boardsTest')) {
+            def product = project.hasProperty('boardsTest') ? 'boards' : 'notes'
+            project.layout.buildDirectory.set(new File(project.projectDir, 'build-' + product))
+            project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.' + product + 'test'
             project.tasks.matching { it.name.startsWith('createBundle') }.configureEach {
                 def root = project.rootDir.parentFile
                 inputs.file(new File(root, 'vendor/source-lock.json'))
                 inputs.file(new File(root, 'package-lock.json'))
                 inputs.files(project.fileTree(new File(root, 'src/notes')))
+                inputs.files(project.fileTree(new File(root, 'src/boards')))
+                inputs.files(project.fileTree(new File(root, 'src/discovery')))
+                inputs.file(new File(root, 'src/useNativeLibraries.ts'))
                 inputs.files(project.fileTree(new File(root, 'src/downloads')))
                 inputs.file(new File(root, 'src/chat/fileDownloadTarget.ts'))
                 inputs.file(new File(root, 'App.tsx'))
                 inputs.file(new File(root, 'src/components/IndicatorScrollView.tsx'))
-                inputs.file(new File(root, 'src/discovery/DiscoveryPage.tsx'))
             }
         }
         project.android.buildTypes.debug.debuggable = false

@@ -26,7 +26,7 @@ const adb = async (...args) => (await run('adb', ['-s', serial, ...args], {
 })).stdout.trim();
 const entries = [
   ['lounge', 'client.lounge.title'], ['mailbox', 'client.mail.title'], ['notes', 'client.notes.title'],
-  ['mind-map', 'client.mindMap.title'],
+  ['workbooks', 'client.workbooks.title'], ['mind-map', 'client.mindMap.title'], ['boards', 'client.boards.title'],
   ['port-mappings', 'client.portForwarding.portMapping'],
   ['ports', 'client.portManager.title'],
   ['devices', 'client.app.devices'], ['files', 'client.projectBrowser.browseFiles'], ['ssh', 'client.discovery.ssh'],
@@ -180,6 +180,7 @@ const server = createServer((request, response) => {
   const routes = {
     '/fixture/config': { theme }, '/sync/accounts/summary': { accounts: [] },
     '/api/v1/notes': { entries: [] },
+    '/api/v1/boards': { entries: [] },
     '/devices': { devices: [] }, '/devices/providers': { providers: [] },
     '/auth/me': { id: 'discovery', email: 'discovery@example.test', role: 'user' },
     '/sync/ssh-profiles': [], '/sync/totp': { entries: [], tombstones: [], modifiedAt: '2026-01-01T00:00:00Z' },

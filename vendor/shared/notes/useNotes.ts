@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useReplicaRefresh } from '../replicas/useRefresh';
 import { useViewActive } from '../RetainedView';
 import { getInterfaceLanguage, subscribeInterfaceLanguage } from '../localization/interfaceLanguage';
 import { localeForLanguage } from '../localization/language';
@@ -9,7 +10,6 @@ import { noteTitle } from './reconcile';
 import { fitsTransfer } from './transfer';
 import { useNoteFiles, type NoteFiles } from './useNoteFiles';
 
-const refreshPeriod = 30_000;
 const feedbackDuration = 2400;
 const downloadFeedbackDuration = 5000;
 export interface NoteDownloads { owner: string; open(): void }
@@ -52,14 +52,7 @@ export function useNotes(library: NoteLibrary, onBack: () => void, platform: Not
     files: platform, owner: downloads.owner, clearSearch: () => setSearch(''),
   });
   const [deleting, setDeleting] = useState<string>();
-  useEffect(() => {
-    if (!active) return;
-    void library.refresh();
-    const timer = setInterval(() => {
-      if (library.signedIn && !library.syncing && !library.fetching) void library.refresh();
-    }, refreshPeriod);
-    return () => clearInterval(timer);
-  }, [library, active]);
+  useReplicaRefresh(library, active);
   const message = library.notice;
   useEffect(() => {
     if (message !== 'copied' && message !== 'copyFailed' && message !== 'exported') return;

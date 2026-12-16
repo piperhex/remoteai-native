@@ -1,9 +1,10 @@
-export const discoveryEntries = [
+const catalog = [
   { page: 'lounge', label: 'client.lounge.title' },
   { page: 'mailbox', label: 'client.mail.title' },
   { page: 'notes', label: 'client.notes.title' },
   { page: 'workbooks', label: 'client.workbooks.title' },
   { page: 'mind-map', label: 'client.mindMap.title' },
+  { page: 'boards', label: 'client.boards.title' },
   { page: 'browser', label: 'client.configLabels.browser' },
   { page: 'port-mappings', label: 'client.portForwarding.portMapping' },
   { page: 'ports', label: 'client.portManager.title' },
@@ -15,10 +16,20 @@ export const discoveryEntries = [
   { page: 'token-summary', label: 'client.chat.tokenSummary' },
 ] as const;
 
+type Entry = typeof catalog[number];
+
+/** Hosts register supported destinations with their icons. Keep the shared ordering. */
+export function discoveryEntriesFor<Icons extends object>(icons: Icons) {
+  return catalog.filter((entry): entry is Extract<Entry, { page: keyof Icons }> =>
+    Object.prototype.hasOwnProperty.call(icons, entry.page));
+}
+
+// Older Web and Native releases use the fixed list and have no board editor.
+export const discoveryEntries = catalog.filter(entry => entry.page !== 'boards');
 export type DiscoveryPage = typeof discoveryEntries[number]['page'];
 
-export function isDiscoveryPage(page: string): page is DiscoveryPage {
-  return discoveryEntries.some(entry => entry.page === page);
+export function isDiscoveryPage(page: string): page is Entry['page'] {
+  return catalog.some(entry => entry.page === page);
 }
 
 export function primaryNavigationPage(page: string): string {

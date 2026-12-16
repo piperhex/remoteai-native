@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, BackHandler, Pressable, Text, TextInput, View } from 'react-native';
-import { Feather, Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as Clipboard from 'expo-clipboard';
+import { LibraryAction as Action, LibraryWelcome } from '../discovery/LibraryControls';
 import { IndicatorScrollView } from '../components/IndicatorScrollView';
 import { ContextPressable } from '../components/ContextPressable';
 import { t } from '../i18n';
@@ -14,22 +15,6 @@ import { useNotesStyles } from './notesStyles';
 import { nativeNoteFiles } from './noteFiles';
 import { NoteMenu, type NoteAnchor } from './NoteMenu';
 import { NoteDrop } from './NoteDrop';
-
-type IconName = React.ComponentProps<typeof Ionicons>['name'] | 'upload';
-type ActionProps = { label: string; icon: IconName; onPress(): void; disabled?: boolean };
-
-function Action({ label, icon, onPress, disabled }: ActionProps) {
-  const styles = useNotesStyles();
-  const color = useThemeColor();
-  const add = icon === 'add';
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled}
-    style={({ pressed }) => [styles.action, add && styles.add, (pressed || disabled) && styles.pressed]}>
-    {icon === 'upload' || icon === 'download'
-      ? <Feather name={icon} size={18} color={color('#181818', 'ink')} />
-      : <Ionicons name={icon} size={add ? 22 : 20}
-        color={add ? color('#078762', 'accent') : color('#181818', 'ink')} />}
-  </Pressable>;
-}
 
 function Notice({ view }: { view: NotesView }) {
   const styles = useNotesStyles();
@@ -56,21 +41,6 @@ function Notice({ view }: { view: NotesView }) {
       </Pressable>
     </View>}
   </>;
-}
-
-function Welcome({ view }: { view: NotesView }) {
-  const styles = useNotesStyles();
-  const color = useThemeColor();
-  return <View style={styles.welcome}>
-    <View style={styles.emblem}><Ionicons name="create-outline" size={36} color={color('#078762', 'accent')} /></View>
-    <Text style={styles.emptyTitle}>{t('client.notes.empty')}</Text>
-    <Text style={styles.caption}>{view.privacy}</Text>
-    <Pressable accessibilityRole="button" onPress={view.create}
-      style={({ pressed }) => [styles.primary, pressed && styles.pressed]}>
-      <Ionicons name="add" size={17} color={color('#fff', 'canvas')} />
-      <Text style={styles.primaryText}>{t('client.notes.create')}</Text>
-    </Pressable>
-  </View>;
 }
 
 function useNoteMenu(view: NotesView) {
@@ -114,7 +84,8 @@ function NoteList({ view, menu }: { view: NotesView; menu: ReturnType<typeof use
     <IndicatorScrollView fill label={t('client.notes.title')} thumbColor={muted}>
       {!library.loaded && !library.storageError && <ActivityIndicator />}
       {library.loaded && !entries.length && (view.search.trim()
-        ? <Text style={styles.caption}>{t('client.notes.noResults')}</Text> : <Welcome view={view} />)}
+        ? <Text style={styles.caption}>{t('client.notes.noResults')}</Text> : <LibraryWelcome icon="create-outline"
+          title={t('client.notes.empty')} createLabel={t('client.notes.create')} privacy={view.privacy} create={view.create} />)}
       {entries.map(item => <ContextPressable key={item.id} title={item.title}
         select={() => menu.select(item.id)}
         openMenu={point => menu.open({ ...point, id: item.id, title: item.title })}

@@ -6,7 +6,8 @@ import { RelayQuota } from '../remote-chat/relayUsage';
 import { setChatPolicy } from '../remote-chat/policy';
 import { AttachmentExchange } from './attachmentExchange';
 import { InvalidImageGrant } from './imageGrantRenewal';
-import { isMapAttachment, noteAttachmentPattern, type AttachmentSource, type LoungeAttachment } from './attachments';
+import { boardAttachmentPattern, isMapAttachment, noteAttachmentPattern,
+  type AttachmentSource, type LoungeAttachment } from './attachments';
 import type { LoungeSyncTransport } from './syncConnection';
 import { ReconnectBackoff } from '../realtime/reconnectBackoff';
 
@@ -188,5 +189,6 @@ export class AttachmentConnection {
 
 function accountAttachmentRequest(id: string) {
   if (isMapAttachment(id)) return { type: 'mind-map-connect', id };
+  if (boardAttachmentPattern.test(id)) return { type: 'board-connect', id };
   if (noteAttachmentPattern.test(id)) return { type: 'note-connect', id };
 }

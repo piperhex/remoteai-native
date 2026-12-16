@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, Text, View } from 'react-native';
-import { discoveryEntries, type DiscoveryPage as DiscoveryDestination } from '../../vendor/shared/navigation/discovery';
+import { discoveryEntriesFor } from '../../vendor/shared/navigation/discovery';
 import { t, useLanguage } from '../i18n';
 import { useThemeColor } from '../theme/store';
 import { createThemedStyles } from '../theme/styles';
@@ -11,6 +11,7 @@ import { LoungeUnread } from '../lounge/LoungeMessage';
 
 const entryIcons = {
   mailbox: 'mail-outline',
+  boards: 'easel-outline',
   notes: 'document-text-outline',
   workbooks: 'grid-outline',
   'mind-map': 'git-network-outline',
@@ -25,11 +26,14 @@ const entryIcons = {
   'token-summary': 'bar-chart-outline',
 } as const;
 
+const entries = discoveryEntriesFor(entryIcons);
+type DiscoveryDestination = typeof entries[number]['page'];
+
 export function DiscoveryPage({ owner, loungeUnread = 0, mailUnread = 0, onOpen }: {
   owner?: string;
   loungeUnread?: number;
   mailUnread?: number;
-  onOpen: (page: Exclude<DiscoveryDestination, 'browser'>) => void;
+  onOpen: (page: DiscoveryDestination) => void;
 }) {
   useLanguage();
   const styles = useStyles();
@@ -39,8 +43,7 @@ export function DiscoveryPage({ owner, loungeUnread = 0, mailUnread = 0, onOpen 
       <Text accessibilityRole="header" style={styles.title}>{t('client.discovery.title')}</Text>
     </View>
     <IndicatorScrollView fill label={t('client.discovery.title')} thumbColor={color('#718078', 'muted')}>
-      {discoveryEntries.filter(entry => entry.page !== 'browser')
-        .map(entry => <Pressable key={entry.page} accessibilityRole="button"
+      {entries.map(entry => <Pressable key={entry.page} accessibilityRole="button"
         accessibilityLabel={entry.page === 'mailbox' ? t(entry.label) : undefined}
         accessibilityValue={entry.page === 'mailbox' && mailUnread ? { text: String(mailUnread) } : undefined}
         onPress={() => onOpen(entry.page)}
