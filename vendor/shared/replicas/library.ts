@@ -145,8 +145,8 @@ export class ReplicaLibrary<Body extends object, Options extends ReplicaOptions<
   }
 
   async copyForExport(id: string, signal: AbortSignal) {
-    const row = this.rows.get(id);
-    if (!row || currentEntry(row)?.deleted || signal.aborted) return;
+    const row = this.record(id);
+    if (!row || signal.aborted) return;
     const copy = currentCopy(row);
     if (copy || !row.remote) return copy;
     // Exporting another row must not replace the editor or change the saved selection.
@@ -154,8 +154,41 @@ export class ReplicaLibrary<Body extends object, Options extends ReplicaOptions<
     if (!signal.aborted && this.rows.get(id) === row) return result;
   }
 
-  protected update(name?: string, body?: Body) {
-    const row = this.selected;
+  record(id: string) {
+    const row = this.rows.get(id);
+    const entry = row && currentEntry(row);
+    return entry && !entry.deleted ? row : undefined;
+  }
+
+  async renameEntry(id: string, name: string) {
+    const row = this.record(id);
+    const title = cleanTitle(name).trim();
+    if (this.closed || !row || !title || title === this.format.title(currentEntry(row)!.title)) return false;
+    const copy = currentCopy(row);
+    if (copy && (!row.remote || copy.revision >= row.remote.revision)) {
+      this.update(title, undefined, row);
+      return true;
+    }
+    return this.renameRemote(row, title);
+  }
+
+  private async renameRemote({ id, remote }: ReplicaRecord<Body>, title: string) {
+    // A directory-only rename must keep the remote body key, even if an older copy is available locally.
+    const { directory } = this.options;
+    if (!directory || !remote) return false;
+    const generation = this.generation;
+    const { versionKey, revision } = remote;
+    const change = { versionKey, revision, title, deleted: false };
+    const result = await directory.put(id, change);
+    const entry = parseReply(result, id, change);
+    const current = this.record(id);
+    if (!current || generation !== this.generation) return false;
+    this.adopt(current, entry);
+    const latest = this.record(id)?.remote;
+    return !!latest && matchesEntry(change, latest);
+  }
+
+  protected update(name?: string, body?: Body, row = this.selected) {
     if (!row) return;
     const copy = currentCopy(row);
     if (!copy || copy.deleted) return;
@@ -170,12 +203,12 @@ export class ReplicaLibrary<Body extends object, Options extends ReplicaOptions<
     this.schedule();
   }
 
-  remove() {
-    const row = this.selected;
+  remove(id = this.active) {
+    const row = id && this.record(id);
     if (!row) return;
     const revision = currentCopy(row)?.revision ?? row.remote?.revision ?? 0;
-    this.leave();
     if (row.remote && revision < row.remote.revision) { this.notify('changed'); return; }
+    if (this.active === row.id) this.leave();
     const draft = { ...this.format.empty, title: '', salt: '', deleted: true, revision, modified: Date.now() };
     void this.save([{ ...row, draft }]);
     void this.refresh();
@@ -200,8 +233,8 @@ export class ReplicaLibrary<Body extends object, Options extends ReplicaOptions<
   }
 
   async open(id: string) {
-    const row = this.rows.get(id);
-    if (!row || currentEntry(row)?.deleted) return;
+    const row = this.record(id);
+    if (!row) return;
     this.select(id);
     this.emit();
     if (!row.remote || row.draft || row.outgoing || row.copy?.revision === row.remote.revision) return;

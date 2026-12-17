@@ -28,8 +28,19 @@
     send({ type: 'input', markdown });
   }
 
-  function changed(markdown) {
-    if (composing || baseline === undefined || baseline === markdown) return;
+  function editorValue(markdown = editor.getValue()) {
+    // Vditor adds a trailing newline even to a completely empty editor. Keep deliberate blank lines.
+    if (markdown !== '\n') return markdown;
+    const current = editor.getCurrentMode();
+    const input = editor.vditor[current].element;
+    const empty = current === 'sv' ? input.value === '' : input.matches(':empty');
+    return empty ? '' : markdown;
+  }
+
+  function changed(value) {
+    if (composing || baseline === undefined) return;
+    const markdown = editorValue(value);
+    if (baseline === markdown) return;
     baseline = markdown;
     persist(editor.getCurrentMode() === 'sv' ? markdown : noteFormattedTables(editor, markdown));
   }
@@ -42,10 +53,10 @@
     updateSplit?.();
     if (mode === 'sv') {
       const input = editor.vditor.sv.element;
-      const source = noteFormattedTables(editor, input.value);
+      const source = input.value === '\n' && markdownSource === '' ? '' : noteFormattedTables(editor, input.value);
       if (source !== input.value) input.value = source;
     }
-    baseline = editor.getValue();
+    baseline = editorValue();
     send({ type: 'mode', mode });
   }
 
@@ -329,7 +340,7 @@
       input: changed,
       after: () => {
         mode = editor.getCurrentMode();
-        baseline = editor.getValue();
+        baseline = editorValue();
         updateSplit = bindSplit(settings);
         bindFormatting();
         bindNoteHighlight(editor, host);
@@ -358,8 +369,16 @@
 
   host.addEventListener('compositionstart', () => { composing = true; }, true);
   host.addEventListener('compositionend', () => { composing = false; queueMicrotask(flush); }, true);
-  // Do not wait for Vditor's undo debounce before handing an edit to durable storage.
-  host.addEventListener('input', () => queueMicrotask(flush));
+  host.addEventListener('input', event => {
+    const input = event.target;
+    // Deleting a selection across blocks can leave several empty paragraphs. Vditor only clears a single one.
+    if (!composing && event.inputType?.startsWith('delete') && input.isContentEditable &&
+        input.firstElementChild?.matches('p:empty') && !input.querySelector(':not(p:empty)') && !input.textContent) {
+      input.replaceChildren();
+    }
+    // Do not wait for Vditor's undo debounce before handing an edit to durable storage.
+    queueMicrotask(flush);
+  });
   host.addEventListener('focusin', observeMode);
   host.addEventListener('focusout', flush);
   // Keep the selection in the document so Vditor's delayed undo snapshot cannot refocus it and close a menu.

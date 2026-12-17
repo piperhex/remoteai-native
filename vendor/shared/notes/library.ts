@@ -2,7 +2,7 @@ import { ReplicaLibrary, type ReplicaNotice } from '../replicas/library';
 import { noteFormat, type NoteBody, type NoteOptions } from './model';
 import type { NoteFileIssue } from './markdownFiles';
 
-type FileNotice = 'copied' | 'copyFailed' | 'exported' | 'downloadsFull' | NoteFileIssue;
+type FileNotice = 'copied' | 'copyFailed' | 'exported' | 'downloadsFull' | 'renameFailed' | NoteFileIssue;
 export type NoteNotice = ReplicaNotice | FileNotice;
 
 export class NoteLibrary extends ReplicaLibrary<NoteBody, NoteOptions, FileNotice> {

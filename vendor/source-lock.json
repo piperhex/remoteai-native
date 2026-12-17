@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "dfed4b471f0631dd608e80410aadd4c3ead6de67",
+  "revision": "609f42eb2131d2de39d3b769f208e323681a4f1c",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "6ca9dea7363a6964cff4066946d093e0440ba204"
+    "revision": "10fbb179304d68fbe35b0847b3edd7ecb5c1edae"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.119/remoteai-i18n-0.1.119.tgz",
   "workbookEditor": {
@@ -49,8 +49,8 @@
     "shared/file-preview/nativeHtmlPreparation.ts": "258563994ed04b2e4b51877a7c1ed31df704a73bb1bbacd2ddc13a2db6f53501",
     "shared/remote-desktop/ime.ts": "3c8aedce3227e109e94b7ec191c57f1ab71770c3691878db5a38f732a49bcaab",
     "shared/chat/touchTextSelection.ts": "f14b3ab47f9284d6b57cdf27464df24c53f9075dfc1021ccdcb7e3665ae82ac5",
-    "shared/notes/editor.js": "3ec091937364b7e4a4a96b1c023b3772282cd05c667b9d459a4534185ac3ff9c",
-    "shared/notes/editor.css": "4a14c39d79ed3d5aaafbcbed31b110186086af63eefaeb959d19ee3d85c6fb69",
+    "shared/notes/editor.js": "3f554afa230378f42c41c8bdd2ed4338ebdd980af05a6c73b83e8c383e03ad83",
+    "shared/notes/editor.css": "cf730d0fb0400a88317bcbf7013ae34a9b2238f5db094859b2b97b0ea76b3909",
     "shared/notes/editorShortcuts.js": "5ce5bd309c5aa371825a4f15d728df6ad10ebc2561768f2819b8ef9be1880bd2",
     "shared/notes/editorFormatting.js": "82e6aa038daba9f111b8e455d258aadf8fff8b1ba2197ceab56645be0dbded20",
     "shared/notes/tableMarkdown.js": "9be5bf8fe3a9452105ae071944584c2915ce37a166a7c56f151d335045ff7044",
@@ -575,10 +575,10 @@
     "shared/navigation/usePageTransition.ts": "6cb31e3b350c2c95999cccd2cfda3348ab721b8f9a29bd4cbd54908e5c2d67b3",
     "shared/notes/document.ts": "401a268559fbdf1f785b4f417bbbee9f59a4a4df731f0d7aa25411bff771b402",
     "shared/notes/model.ts": "fa3b80421dbf6ce29b62984eb06d6acd30a64ece6f7c6f21e9f79d7c2166df5c",
-    "shared/notes/useNotes.ts": "1f15416700d191a5316b5c94efd59989815f44aa6784a182e676aca7ee95cc71",
+    "shared/notes/useNotes.ts": "31390e02c014d9249cd253facc0453f33fb52a5760673421bf6bddea202e7e8c",
     "shared/notes/markdownFiles.ts": "8d2273f2d62f37080218c7f925e32bd07c01d74ba0e6fb64573533ab7b84c2c2",
     "shared/notes/useNoteFiles.ts": "2e9b0427720aabcceae6abf9bf0cb30c38a5e951686533d4a382fd85c53f27d9",
-    "shared/notes/library.ts": "777afa9d5b0118178bb8249b191cf6a7745a6a30a9fd9794caefe5b92db45648",
+    "shared/notes/library.ts": "dbca64504cf2e20cbd8d084fa24b1bf5b5011a32f1052a7fa4a668debbd772f6",
     "shared/notifications/unreadBadge.test.ts": "79ae934a23e64db8db1c65edeef6f78d7d0e6c6060cb11f6eb9b005e1a6fad67",
     "shared/port-mapping/deviceRuntime.ts": "a88a9904a5746def1a003e4779fdafc3a4bff06b32c17893675d030e02480937",
     "shared/port-mapping/browserRoutes.ts": "2c29eace930914d924ebb290ad75587f54e98cc433eaa7207f766396794889fc",
@@ -735,7 +735,7 @@
     "shared/conversation/continuation.ts": "6ba4f87b80f292bf061118167cd89760637795136123f336d7ff966a6f7bebce",
     "shared/conversation/visibleTurnGroups.ts": "99dc53e390e43f9dd0c8dab4a22ea01a994183ccadac6be723713ee38a34d04b",
     "shared/conversation/turnMessageGroups.ts": "1e592c4fefe1dc137d76b3fc33feb669a338b0a1295c6aa23293fbefddd6ba58",
-    "shared/replicas/library.ts": "f53b8b53e1d12921eb3d5523f4ec59ab1d790a98cf425e9bf6d9f16f0925d6f0",
+    "shared/replicas/library.ts": "47d8178737fd446c55acbcf47479d04a90fead85d0297edfd83de1a73be35015",
     "shared/boards/scene.ts": "b1fde0b56ea0f0a50572670933041c73c882ce0eb12c02d20c6b5bb4d991ac6e",
     "shared/replicas/transfer.ts": "5b04e76ecddf06d449b75660e4c00888c479a686e1f6bea6fb956fb9d532250a",
     "shared/replicas/useRefresh.ts": "49842bfa2e1ba85a3bd6c3fa321f90464bcaa33f00637b15f518b13cf32f5ced",
@@ -891,6 +891,7 @@
     "shared/notes/shortcuts.ts": "d58096aec9b333d34b5eb3f194fe6b3ea400df8446ed8ce34bc73abc6cad8166",
     "shared/notes/reconcile.ts": "043942ded1a2c399147814b2b69816b1d1205ad02c1be023a093f260d41b18f5",
     "shared/notes/transfer.ts": "70385824fdfb6fe2c7aa08e1b60a38a8fb7ee9d05910b91007462bd6b400a056",
+    "shared/notes/useNoteDialog.ts": "0a97c7e562b755b0b9584c544426f11b9c5dba975867412759cbde619467b743",
     "shared/token-usage/dailyUsage.ts": "9f6f1e3a0040b110d4a643780473560e07baf4b8a769752b8ee804e32ec1209d",
     "shared/officialUsage.ts": "368b0b4a1c096c8e324b4618810013c7c4221e272fd3c52ed2e09f6977f06ec8",
     "shared/token-usage/analytics.ts": "129aa7d19faa788fa900d0093ac161809febafa3796b40b812027703b11af0d2",

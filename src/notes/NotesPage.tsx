@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Pressable, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as Clipboard from 'expo-clipboard';
@@ -14,6 +14,7 @@ import { NativeEditor } from './NativeEditor';
 import { useNotesStyles } from './notesStyles';
 import { nativeNoteFiles } from './noteFiles';
 import { NoteMenu, type NoteAnchor } from './NoteMenu';
+import { NoteDialog } from './NoteDialog';
 import { NoteDrop } from './NoteDrop';
 
 function Notice({ view }: { view: NotesView }) {
@@ -128,12 +129,6 @@ export function NotesPage({ library, onBack, downloads }: NotesProps) {
   const menu = useNoteMenu(view);
   const { row } = view;
   const styles = useNotesStyles();
-  const remove = () => Alert.alert(t('client.notes.delete'), view.deleteMessage, [
-    { text: t('client.notes.cancel'), style: 'cancel' },
-    { text: t('client.notes.delete'), style: 'destructive', onPress: () => {
-      if (library.active === row?.id) library.remove();
-    } },
-  ]);
   return <NoteDrop view={view}>
     <View style={styles.header}>
       <Action label={t(row ? 'client.notes.back' : 'client.discovery.back')}
@@ -147,7 +142,7 @@ export function NotesPage({ library, onBack, downloads }: NotesProps) {
           onPress={() => void view.files.exportNote(row.id)} />
         <Action icon={library.notice === 'copied' ? 'checkmark' : 'clipboard-outline'} label={t('client.notes.copyText')}
           disabled={!view.copy} onPress={() => void view.copyText(Clipboard.setStringAsync)} />
-        <Action icon="trash-outline" label={t('client.notes.delete')} onPress={remove} />
+        <Action icon="trash-outline" label={t('client.notes.delete')} onPress={() => view.ask('delete', row.id)} />
       </> : <>
         <Action icon="upload" label={t('client.notes.import')} disabled={!library.loaded || view.files.busy}
           onPress={view.files.pick} />
@@ -157,6 +152,7 @@ export function NotesPage({ library, onBack, downloads }: NotesProps) {
     {row ? <NoteEditor view={view} /> : <GestureHandlerRootView style={styles.page}>
       <NoteList view={view} menu={menu} />
     </GestureHandlerRootView>}
-    {menu.anchor && <NoteMenu anchor={menu.anchor} files={view.files} close={menu.close} />}
+    {menu.anchor && <NoteMenu anchor={menu.anchor} view={view} close={menu.close} />}
+    {view.dialog && <NoteDialog dialog={view.dialog} />}
   </NoteDrop>;
 }

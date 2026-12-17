@@ -8,6 +8,7 @@ import { NoteLibrary } from './library';
 import { currentCopy, currentNote, maxSyncMiB, type NoteRecord } from './model';
 import { noteTitle } from './reconcile';
 import { fitsTransfer } from './transfer';
+import { useNoteDialog } from './useNoteDialog';
 import { useNoteFiles, type NoteFiles } from './useNoteFiles';
 
 const feedbackDuration = 2400;
@@ -31,6 +32,7 @@ function present(row: NoteRecord, library: NoteLibrary, formatter: Intl.DateTime
 
 function notice(library: NoteLibrary, row?: NoteRecord) {
   if (library.storageError) return t('client.notes.storage');
+  if (library.notice === 'renameFailed') return t('client.mobile.couldNotUpdateTryAgainLater');
   if (library.notice === 'exported') return t('client.downloads.addedToDownloads');
   if (library.notice === 'downloadsFull') return t('client.downloads.browser.limit');
   if (library.notice === 'importLimit') return t('client.notes.importLimit', { size: maxSyncMiB });
@@ -51,7 +53,7 @@ export function useNotes(library: NoteLibrary, onBack: () => void, platform: Not
   const files = useNoteFiles(library, active, {
     files: platform, owner: downloads.owner, clearSearch: () => setSearch(''),
   });
-  const [deleting, setDeleting] = useState<string>();
+  const { ask, dialog } = useNoteDialog(library, active);
   useReplicaRefresh(library, active);
   const message = library.notice;
   useEffect(() => {
@@ -71,12 +73,12 @@ export function useNotes(library: NoteLibrary, onBack: () => void, platform: Not
   const status = library.saving ? t('client.notes.saving') : row && describe(row, library);
   const privacy = t(library.signedIn ? 'client.notes.privacy' : 'client.notes.localOnly');
   const back = () => {
-    if (deleting) setDeleting(undefined);
+    if (dialog) dialog.cancel();
     else if (library.active) library.leave();
     else onBack();
   };
   const copyText = async (write: (markdown: string) => Promise<unknown>, markdown = copy?.markdown) => {
-    if (markdown === undefined || !active || deleting) return;
+    if (markdown === undefined || !active || dialog) return;
     try { await write(markdown); library.notify('copied'); }
     catch { library.notify('copyFailed'); }
   };
@@ -94,13 +96,18 @@ export function useNotes(library: NoteLibrary, onBack: () => void, platform: Not
     notice: notice(library, row),
     canRetry: library.storageError || (!message && library.offline) || message === 'missing' || message === 'invalid',
     dismissible: !!message && !library.storageError,
-    deleting: active && !!deleting && deleting === row?.id,
-    askDelete: () => setDeleting(row?.id),
-    cancel: () => setDeleting(undefined),
-    remove: () => { if (row && row.id === deleting) library.remove(); setDeleting(undefined); },
+    ask, dialog,
     create: () => { setSearch(''); library.create(); },
-    deleteMessage: t(library.signedIn ? 'client.notes.confirmDelete' : 'client.notes.deleteLocal'),
   };
 }
 
 export type NotesView = ReturnType<typeof useNotes>;
+
+export function noteActions(view: NotesView, id: string) {
+  return [
+    { key: 'rename', label: t('client.projectExplorer.rename'), run: () => view.ask('rename', id) },
+    { key: 'import', label: t('client.notes.import'), run: view.files.pick },
+    { key: 'export', label: t('client.notes.export'), run: () => view.files.exportNote(id) },
+    { key: 'delete', label: t('client.projectExplorer.delete'), run: () => view.ask('delete', id) },
+  ] as const;
+}

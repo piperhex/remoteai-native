@@ -118,7 +118,15 @@ html, body { height: 100%; overflow: hidden; margin: 0; background: var(--paper)
   --line: currentColor;
   background: var(--table-wash);
 }
-#editor .vditor-reset[contenteditable]:empty::before { color: var(--muted); font: inherit; }
+/* Keep the placeholder out of the editable line so the empty caret uses the same baseline as the first character. */
+#editor .vditor-reset[contenteditable]:empty::before {
+  position: absolute;
+  pointer-events: none;
+  padding-inline-start: .15em;
+  color: var(--muted);
+  font: inherit;
+}
+#editor .vditor-sv::placeholder { text-indent: .15em; }
 #editor .vditor-tip, #editor .vditor-hint { max-width: min(400px, 90vw); overflow-wrap: anywhere; }
 #editor .vditor-reset blockquote { color: var(--muted); border-color: var(--accent); }
 #editor .vditor-reset input[type="checkbox"] { accent-color: var(--accent); }

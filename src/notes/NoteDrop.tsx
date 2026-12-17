@@ -18,7 +18,7 @@ const DropArea = requireNativeComponent<ViewProps & {
 export function NoteDrop({ view, children }: { view: NotesView; children: ReactNode }) {
   const [over, setOver] = useState(false);
   const styles = useNotesStyles();
-  const enabled = view.active && view.library.loaded && !view.files.busy;
+  const enabled = view.active && view.library.loaded && !view.files.busy && !view.dialog;
   useEffect(() => { if (!enabled) setOver(false); }, [enabled]);
   const handle = ({ nativeEvent: event }: NativeSyntheticEvent<Drop>) => {
     setOver(event.state === 'over');
