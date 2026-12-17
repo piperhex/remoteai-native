@@ -1,0 +1,20 @@
+// Keep this package, storage and embedded JS independent from the user's installed app.
+gradle.afterProject { project ->
+    if (project.path == ':app') {
+        project.layout.buildDirectory.set(new File(project.projectDir, 'build-download-preview'))
+        project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.downloadpreviewtest'
+        project.android.buildTypes.debug.debuggable = false
+        def react = project.extensions.getByName('react')
+        react.entryFile = new File(project.rootDir, '../e2e/DownloadPreviewFixture.tsx')
+        react.debuggableVariants = []
+        project.tasks.matching { it.name.startsWith('createBundle') }.configureEach {
+            def root = project.rootDir.parentFile
+            inputs.file(new File(root, 'vendor/source-lock.json'))
+            inputs.file(new File(root, 'assets/lounge-document.html'))
+            inputs.file(new File(root, 'e2e/DownloadPreviewFixture.tsx'))
+            inputs.files(project.fileTree(new File(root, 'src/downloads')))
+            inputs.files(project.fileTree(new File(root, 'src/browser')))
+            inputs.file(new File(root, 'src/components/DocumentPreview.tsx'))
+        }
+    }
+}

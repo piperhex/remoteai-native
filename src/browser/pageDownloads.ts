@@ -77,11 +77,15 @@ export class PageDownloads {
         await file.write(packet.offset, packet.data, bytes);
       } else if (action === 'finish') {
         await file.finish();
+        return !file.previewOnly;
       }
-    }).then(() => {
+    }).then(published => {
       current.pending = undefined;
       if (this.flights.get(id) !== current) return;
-      if (action === 'finish') { this.flights.delete(id); handlers.finished(); }
+      if (action === 'finish') {
+        this.flights.delete(id);
+        if (published) handlers.finished();
+      }
       else current.timeout = setTimeout(() => this.discard(id), IDLE_TIMEOUT_MS);
       acknowledge(id, true);
     }).catch(() => {

@@ -9,6 +9,7 @@ export interface BrowserExportMetadata {
 }
 
 export interface BrowserExport {
+  previewOnly?: boolean;
   write: (offset: number, data: string, bytes: number) => Promise<void>;
   finish: () => Promise<void>;
   discard: () => Promise<void>;
@@ -16,12 +17,18 @@ export interface BrowserExport {
 
 export async function openBrowserExport({ task, size, directory, publish }: {
   task: DownloadTask; size: number; directory: string; publish: (task: DownloadTask) => Promise<unknown>;
-}): Promise<BrowserExport> {
+}): Promise<BrowserExport & { copy: (source: string) => Promise<void> }> {
   const { fs } = ReactNativeBlobUtil;
   const partial = `${fs.dirs.CacheDir}/browser-export-${task.id}.partial`;
   await fs.writeFile(partial, '', 'base64');
   let received = 0;
   return {
+    async copy(source) {
+      if (received) throw new Error('Invalid browser download range');
+      await fs.unlink(partial);
+      await fs.cp(source, partial);
+      received = Number((await fs.stat(partial)).size);
+    },
     async write(offset, data, bytes) {
       if (offset !== received || received + bytes > size) throw new Error('Invalid browser download range');
       await fs.appendFile(partial, data, 'base64');

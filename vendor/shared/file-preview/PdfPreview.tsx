@@ -1,9 +1,10 @@
-import { useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useContext, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { displayText as t } from '../localization/messages';
 import { PdfPage } from './PdfPage';
 import { PdfSidebar } from './PdfSidebar';
 import { PdfToolbar } from './PdfToolbar';
+import { PdfDownloadButton, PdfDownloadContext } from './PdfDownload';
 import { pdfPageLayout } from './pdfLayout';
 import { usePdfDocument, usePdfPageSizes } from './usePdfDocument';
 import { usePdfElementWidth, usePdfViewport } from './usePdfViewport';
@@ -14,7 +15,7 @@ import './pdfPreview.css';
 
 const SIDEBAR_BREAKPOINT = 640;
 
-function PdfReader({ document, name }: { document: PDFDocumentProxy; name: string }) {
+function PdfReader({ document, name, file }: { document: PDFDocumentProxy; name: string; file: Blob }) {
   const host = useRef<HTMLDivElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const sidebarId = useId();
@@ -33,7 +34,7 @@ function PdfReader({ document, name }: { document: PDFDocumentProxy; name: strin
   };
   const feedback = error ? 'client.filePreview.pdfUnavailable' : 'client.projectBrowser.loading';
   return <div ref={host} className="file-pdf-preview" style={style}>
-    <PdfToolbar page={viewport.page} count={document.numPages} jump={viewport.jump} {...zoom}
+    <PdfToolbar file={file} name={name} page={viewport.page} count={document.numPages} jump={viewport.jump} {...zoom}
       navigation={navigation} toggleNavigation={() => setSidebar(!navigation)} sidebarId={sidebarId} />
     <div className="file-pdf-reader">
       <PdfSidebar document={document} sizes={sizes} name={name} id={sidebarId}
@@ -52,7 +53,15 @@ function PdfReader({ document, name }: { document: PDFDocumentProxy; name: strin
 export default function PdfPreview({ file, name }: { file: Blob; name: string }) {
   useSyncExternalStore(subscribeInterfaceLanguage, getInterfaceLanguage, getInterfaceLanguage);
   const { document, error } = usePdfDocument(file);
+  const download = useContext(PdfDownloadContext);
+  const style = usePdfTheme();
+  if (error && download) return <div className="file-pdf-preview" style={style}>
+    <div className="file-pdf-toolbar">
+      <PdfDownloadButton file={file} name={name} />
+    </div>
+    <p role="status" className="file-preview-feedback">{t('client.filePreview.pdfUnavailable')}</p>
+  </div>;
   if (error || !document) return <p role="status" className="file-preview-feedback">
     {t(error ? 'client.filePreview.pdfUnavailable' : 'client.projectBrowser.loading')}</p>;
-  return <PdfReader document={document} name={name} />;
+  return <PdfReader document={document} name={name} file={file} />;
 }

@@ -15,6 +15,19 @@ export function useNativeBrowserTabs(scope: string) {
       return restoreBrowserTabs(Storage.getItemSync(key), fallback);
     } catch { return restoreBrowserTabs(null, ''); }
   });
+  // Renderer eviction can happen while a tab still exists. Keep its cached response until the tab closes.
+  const resources = useRef(new Set<NativeBrowserResource>()).current;
+  useEffect(() => {
+    const live = new Set(state.tabs.flatMap(tab => tab.resource?.release ? [tab.resource] : []));
+    for (const resource of resources) {
+      if (!live.has(resource)) { resources.delete(resource); resource.release?.(); }
+    }
+    live.forEach(resource => resources.add(resource));
+  }, [state.tabs, resources]);
+  useEffect(() => () => {
+    resources.forEach(resource => resource.release?.());
+    resources.clear();
+  }, [resources]);
   const saved = serializeBrowserTabs(state);
   useEffect(() => {
     try { Storage.setItemSync(key, saved); }

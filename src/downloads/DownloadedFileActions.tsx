@@ -4,6 +4,8 @@ import { toByteArray } from 'base64-js';
 import { useReferenceDownloadedFile } from '../../vendor/shared/chat/DownloadedFileContext';
 import { downloadedDocument } from '../../vendor/shared/downloads/previewCompletedDownload';
 import { fileResourceUrl } from '../../vendor/shared/file-preview/resourceAddress';
+import { filePreviewKind } from '../../vendor/shared/file-preview/kinds';
+import { DocumentPreview } from '../components/DocumentPreview';
 import { base64Bytes, checkFileUploadSize } from '../../vendor/shared/remote-chat/policy';
 import { NativeBrowserContext } from '../browser/context';
 import { activeMailboxOwner, onSessionChange } from '../api/sessionStore';
@@ -29,6 +31,9 @@ function DownloadPreview({ task }: { task: DownloadTask }) {
     }).catch(() => { if (current) setFailed(true); });
     return () => { current = false; };
   }, [task, accessible]);
+  if (accessible && bytes && filePreviewKind(task.name) === 'pdf') {
+    return <DocumentPreview file={downloadedDocument(task)} bytes={bytes} download="saved" />;
+  }
   return <View style={styles.preview}>
     {accessible && bytes ? <LoungeFilePreviewContent file={downloadedDocument(task)} bytes={bytes} />
       : <Text style={styles.text} accessibilityRole="alert">

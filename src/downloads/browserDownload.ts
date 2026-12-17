@@ -21,11 +21,15 @@ function dispositionName(value = '') {
   return plain?.[1]?.replace(/\\(.)/g, '$1') ?? plain?.[2]?.trim();
 }
 
+export function suggestedFilename(request: BrowserDownloadRequest) {
+  return (dispositionName(request.contentDisposition) || request.downloadName || '').trim();
+}
+
 export function browserDownloadTask(owner: string, id: string, request: BrowserDownloadRequest): DownloadTask {
   const url = request.downloadUrl.split('#')[0];
   const origin = /^https?:\/\/([^/\s?@\\]+)(?=[/?]|$)/i.exec(url)?.[1];
   if (!origin || /[\s\\]/.test(url)) throw new Error(FAILURE);
-  const candidate = (dispositionName(request.contentDisposition) || request.downloadName || '').trim();
+  const candidate = suggestedFilename(request);
   const safeName = candidate.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_');
   const name = [...safeName].slice(0, 60).join('');
   const path = name && !/^\.+$/.test(name) && name !== '.partial' ? name : 'download';

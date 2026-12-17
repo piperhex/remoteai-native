@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 export interface NativeBrowserResource {
   url: string;
   title: string;
+  release?: () => void;
   render: (options: { active: boolean; close: () => void }) => ReactNode;
 }
 

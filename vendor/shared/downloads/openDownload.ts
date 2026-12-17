@@ -1,6 +1,9 @@
 import { downloadContent } from './storage';
 import { verifySnapshot } from './saveDownload';
 import type { DownloadTask } from './types';
+import { filePreviewKind, previewMimeType } from '../file-preview/kinds';
+import { fileLanguage } from '../file-preview/workspace/fileLanguages';
+import { canPreviewCompletedDownload } from './previewCompletedDownload';
 
 export type DownloadOpener = (task: DownloadTask) => Promise<void>;
 const OPEN_URL_LIFETIME_MS = 60_000;
@@ -11,10 +14,15 @@ export class DownloadOpenError extends Error {}
 
 function previewType(task: DownloadTask) {
   const mime = task.mimeType?.split(';')[0].toLowerCase() ?? '';
+  const kind = filePreviewKind(task.name);
   // Active documents (including HTML/SVG) must never execute in this application's origin.
-  if (mime.startsWith('text/') || TEXT_EXTENSIONS.test(task.name)) return 'text/plain;charset=utf-8';
+  if (mime.startsWith('text/') || TEXT_EXTENSIONS.test(task.name) || kind === 'html' || kind === 'markdown') {
+    return 'text/plain;charset=utf-8';
+  }
   if (/^image\/(png|jpeg|gif|webp|bmp|avif)$/.test(mime)
     || /^(audio|video)\/[a-z0-9.+-]+$/.test(mime) || mime === 'application/pdf') return mime;
+  if (kind === 'pdf' || kind === 'image' || kind === 'video' || kind === 'audio') return previewMimeType(task.name);
+  if (fileLanguage(task.name) || canPreviewCompletedDownload(task, 'direct')) return 'text/plain;charset=utf-8';
   throw new DownloadOpenError('此文件需使用设备上的应用打开，请先保存到设备。');
 }
 

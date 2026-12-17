@@ -99,10 +99,21 @@ export const PAGE_DOWNLOAD_SCRIPT = `
   };
   const handleClick = (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    const anchor = event.target?.closest?.('a[download][href]');
-    if (!anchor || !/^(?:blob:|data:)/i.test(anchor.href) || !window.ReactNativeWebView) return;
+    const anchor = event.target?.closest?.('a[href]');
+    if (!anchor || !window.ReactNativeWebView) return;
+    const local = /^(?:blob:|data:)/i.test(anchor.href);
+    const site = /^https?:/i.test(anchor.href) && anchor.origin === location.origin;
+    if (!local && !site) return;
+    let name = anchor.download;
+    if (!name && site) {
+      try { name = decodeURIComponent(anchor.pathname.split('/').pop()); } catch { return; }
+    }
+    const pdf = /\\.pdf$/i.test(name) || /\\.pdf$/i.test(anchor.pathname)
+      || /^data:application\\/pdf[;,]/i.test(anchor.href) || anchor.type.toLowerCase() === 'application/pdf'
+      || objects.get(anchor.href)?.type === 'application/pdf';
+    if (!pdf && !(local && anchor.hasAttribute('download'))) return;
     event.preventDefault();
-    void start(anchor.href, anchor.download);
+    void start(anchor.href, name, site);
   };
   window.addEventListener('click', handleClick);
   const anchorClick = HTMLAnchorElement.prototype.click;

@@ -25,3 +25,24 @@ it('waits for each write before acknowledging it and cleans up when the tab clos
   downloads.reset();
   await vi.waitFor(() => expect(file.discard).toHaveBeenCalledOnce());
 });
+
+it('acknowledges a PDF preview without announcing a completed download', async () => {
+  const file = { previewOnly: true, write: vi.fn(), finish: vi.fn(), discard: vi.fn() };
+  const handlers = { begin: vi.fn(async () => file), finished: vi.fn(), failed: vi.fn() };
+  const acknowledge = vi.fn();
+  const downloads = new PageDownloads();
+  const packets = [
+    { action: 'start', name: 'Report.pdf', mimeType: 'application/pdf', size: 3 },
+    { action: 'write', offset: 0, data: 'YWJj' },
+    { action: 'finish' },
+  ];
+  for (const packet of packets) {
+    acknowledge.mockClear();
+    downloads.receive(PAGE_DOWNLOAD_PREFIX + JSON.stringify({ id: 'pdf-1', ...packet }),
+      'https://example.test/report', handlers, acknowledge);
+    await vi.waitFor(() => expect(acknowledge).toHaveBeenCalledExactlyOnceWith('pdf-1', true));
+  }
+  expect(file.finish).toHaveBeenCalledOnce();
+  expect(handlers.finished).not.toHaveBeenCalled();
+  expect(handlers.failed).not.toHaveBeenCalled();
+});

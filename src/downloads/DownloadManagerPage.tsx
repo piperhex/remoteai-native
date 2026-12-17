@@ -18,6 +18,7 @@ import { useDownloadSelection } from '../../vendor/shared/downloads/useDownloadS
 import { DownloadTaskHeading } from './DownloadTaskHeading';
 import { downloadManager } from './manager';
 import { canPreviewCompletedDownload } from '../../vendor/shared/downloads/previewCompletedDownload';
+import { filePreviewKind } from '../../vendor/shared/file-preview/kinds';
 import { useDownloadedFileActions } from './DownloadedFileActions';
 import { DownloadOpenMenu, type DownloadMenuViewport } from './DownloadOpenMenu';
 import { isMapDownload, mapDownloadReader, type OpenMapDownload } from '../../vendor/shared/mind-map/exportDownloads';
@@ -40,6 +41,8 @@ export function DownloadManagerPage({ session, onBack, fromDiscovery = true, onR
   const browsing = view !== 'tasks' && !!connection;
   const menuTask = menu && !busy ? tasks.find(task => task.id === menu.id && task.status === 'completed') : undefined;
   const closeMenu = () => setMenu(undefined);
+  const previewAction = (item: DownloadTask) => preview && item.uri && canPreviewCompletedDownload(item, 'direct')
+    ? () => { void run(item, async () => { preview(item); }); } : undefined;
   useEffect(() => {
     if (browsing) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -70,6 +73,7 @@ export function DownloadManagerPage({ session, onBack, fromDiscovery = true, onR
           selected={selected.has(item.id)} toggleSelection={() => toggle(item.id)}
           connected={!!item.website || !!item.mail || !!downloadManager.connectionForSource(item.source)?.ready}
           action={() => { void run(item, 'action'); }} share={() => { void run(item, 'share'); }}
+          openPdf={filePreviewKind(item.name) === 'pdf' ? previewAction(item) : undefined}
           menuOpen={menuTask?.id === item.id} openMenu={anchor => setMenu({ id: item.id, anchor })}
           remove={() => setDeleting([item])} />}
         ListEmptyComponent={<DownloadEmptyState />} />
@@ -81,8 +85,7 @@ export function DownloadManagerPage({ session, onBack, fromDiscovery = true, onR
             signal => readMapDownload(menuTask, signal))));
         } : undefined,
         open: () => { void run(menuTask, 'action'); },
-        preview: preview && menuTask.uri && canPreviewCompletedDownload(menuTask)
-          ? () => { void run(menuTask, async () => { preview(menuTask); }); } : undefined,
+        preview: previewAction(menuTask),
         reference: reference && menuTask.uri ? () => { void run(menuTask, () => reference(menuTask)); } : undefined,
       }} />}
     <BottomSheet visible={!!deleting.length} maxWidth={400} dismissible={!busy}

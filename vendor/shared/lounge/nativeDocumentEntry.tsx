@@ -1,17 +1,31 @@
 import { createRoot } from 'react-dom/client';
 import PdfPreview from '../file-preview/PdfPreview';
+import { PdfDownloadContext } from '../file-preview/PdfDownload';
 import { JsonPreview } from '../file-preview/JsonPreview';
 import { setInterfaceLanguage } from '../localization/interfaceLanguage';
 import type { Language } from '../localization/language';
 import { decodeAttachmentText } from './filePresentation';
 import { themeColor } from '../theme/mode';
 
-interface DocumentInput { name: string; mime: string; language: Language; dark: boolean; base64: string }
+interface DocumentInput {
+  name: string; mime: string; language: Language; dark: boolean; base64: string; download?: 'available' | 'saved';
+}
 declare global { interface Window {
   loungeDocument: (input: DocumentInput) => void;
+  pdfDownloadResult?: (saved: boolean) => void;
   ReactNativeWebView?: { postMessage: (message: string) => void };
 } }
 const root = createRoot(document.getElementById('root')!);
+// The native owner holds the original bytes. The document can only request that exact file.
+function savePdf() {
+  return new Promise<void>((resolve, reject) => {
+    window.pdfDownloadResult = saved => {
+      delete window.pdfDownloadResult;
+      if (saved) resolve(); else reject(new Error('client.downloads.downloadFailed'));
+    };
+    window.ReactNativeWebView?.postMessage('downloadPdf');
+  });
+}
 window.loungeDocument = input => {
   setInterfaceLanguage(input.language);
   document.documentElement.dataset.theme = input.dark ? 'dark' : 'light';
@@ -22,7 +36,9 @@ window.loungeDocument = input => {
   for (const [name, value] of Object.entries(tokens)) document.documentElement.style.setProperty(name, value);
   const bytes = Uint8Array.from(atob(input.base64), value => value.charCodeAt(0));
   root.render(input.name.toLowerCase().endsWith('.pdf')
-    ? <PdfPreview file={new Blob([bytes], { type: input.mime })} name={input.name} />
+    ? <PdfDownloadContext.Provider value={input.download === 'available' ? savePdf : input.download}>
+      <PdfPreview file={new Blob([bytes], { type: input.mime })} name={input.name} />
+    </PdfDownloadContext.Provider>
     : <JsonPreview text={decodeAttachmentText(bytes)} size={bytes.length} />);
 };
 window.ReactNativeWebView?.postMessage('ready');

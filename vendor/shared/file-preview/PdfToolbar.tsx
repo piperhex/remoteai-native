@@ -2,8 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, PanelLeft, ZoomIn, ZoomOut } from 'lucide-react';
 import { displayText as t } from '../localization/messages';
 import { MAX_PDF_ZOOM, MIN_PDF_ZOOM } from './usePdfZoom';
+import { PdfDownloadButton } from './PdfDownload';
 
-export function PdfToolbar({ page, count, jump, zoom, changeZoom, resetZoom, navigation, toggleNavigation, sidebarId }: {
+export function PdfToolbar({ page, count, jump, zoom, changeZoom, resetZoom, navigation, toggleNavigation, sidebarId,
+  file, name }: {
+  file: Blob; name: string;
   page: number; count: number; jump: (page: number) => void; zoom: number;
   changeZoom: (direction: number) => void; resetZoom: () => void;
   navigation: boolean; toggleNavigation: () => void; sidebarId: string;
@@ -45,5 +48,6 @@ export function PdfToolbar({ page, count, jump, zoom, changeZoom, resetZoom, nav
       <button type="button" aria-label={t('client.filePreview.pdfZoomIn')} disabled={zoom >= MAX_PDF_ZOOM}
         onClick={() => changeZoom(1)}><ZoomIn size={16} /></button>
     </div>
+    <PdfDownloadButton file={file} name={name} />
   </div>;
 }

@@ -26,6 +26,7 @@ import { downloadManager } from '../downloads/manager';
 import type { BrowserDownloadRequest } from '../downloads/browserDownload';
 import { t } from '../i18n';
 import type { PageDownloadHandlers } from './pageDownloads';
+import { beginPageFile, openWebsitePdf } from './browserPdf';
 
 const bookmarkStorage = {
   getItem: (key: string) => Storage.getItemSync(key),
@@ -79,13 +80,15 @@ function BrowserProviderContents({ scope, channel, children, devices = [], foote
   const close = useCallback(() => {
     dismissKeyboard(); setVisible(false); setManager(false); setFullscreen(false); onActiveChange?.(false);
   }, [dismissKeyboard, onActiveChange]);
-  const download = (request: BrowserDownloadRequest) => {
-    void downloadManager.enqueueBrowser(scope, request)
-      .then(() => Toast.success(t('client.downloads.addedToDownloads')))
-      .catch(() => Toast.fail(t('client.mobile.downloadFailedTryAgainLater')));
+  const download = async (request: BrowserDownloadRequest) => {
+    try {
+      if (openWebsitePdf(scope, request, context.openResource)) return;
+      await downloadManager.enqueueBrowser(scope, request);
+      Toast.success(t('client.downloads.addedToDownloads'));
+    } catch { Toast.fail(t('client.mobile.downloadFailedTryAgainLater')); }
   };
   const pageDownloads: PageDownloadHandlers = {
-    begin: metadata => downloadManager.beginBrowserExport(scope, metadata),
+    begin: metadata => beginPageFile(scope, metadata, context.openResource),
     finished: () => Toast.success(t('client.downloads.addedToDownloads')),
     failed: () => Toast.fail(t('client.mobile.downloadFailedTryAgainLater')),
   };

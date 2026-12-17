@@ -13,11 +13,11 @@ import { isMapDownload } from '../../vendor/shared/mind-map/exportDownloads';
 import { exportTitleKey } from '../../vendor/shared/downloads/exportSource';
 
 export function DownloadCard({ task, connected, busy, action, share, remove, selected = false, toggleSelection,
-  menuOpen, openMenu }: {
+  menuOpen, openMenu, openPdf }: {
   task: DownloadTask; connected: boolean; busy: boolean;
   action: () => void; share: () => void; remove: () => void;
   selected?: boolean; toggleSelection?: () => void;
-  menuOpen?: boolean; openMenu?: (anchor: View) => void;
+  menuOpen?: boolean; openMenu?: (anchor: View) => void; openPdf?: () => void;
 }) {
   const styles = useStyles();
   const color = useThemeColor();
@@ -99,28 +99,43 @@ export function DownloadCard({ task, connected, busy, action, share, remove, sel
         <Text style={styles.buttonText}>{t("client.downloads.share")}</Text>
       </Pressable>}
       <DownloadAction label={label} icon={icon} disabled={disabled} busy={busy} action={action}
+        direct={complete ? openPdf : undefined}
         expanded={complete ? !!menuOpen : undefined} openMenu={complete ? openMenu : undefined} />
     </View>
   </Pressable>;
 }
 
-function DownloadAction({ label, icon, disabled, busy, expanded, action, openMenu }: {
+function DownloadAction({ label, icon, disabled, busy, expanded, action, openMenu, direct }: {
   label: string; icon: ComponentProps<typeof Ionicons>['name']; disabled: boolean; busy: boolean;
   expanded?: boolean; action: () => void; openMenu?: (anchor: View) => void;
+  direct?: () => void;
 }) {
   const styles = useStyles();
   const color = useThemeColor();
   const anchor = useRef<View>(null);
-  return <Pressable ref={anchor} collapsable={false} accessibilityRole="button" accessibilityLabel={label}
+  const menu = <Pressable ref={anchor} collapsable={false} accessibilityRole="button"
+    accessibilityLabel={direct ? t('client.composer.openWith') : label}
     accessibilityState={{ disabled, busy, expanded }} disabled={disabled}
     onPress={event => {
       event.stopPropagation();
       if (openMenu && anchor.current) openMenu(anchor.current);
       else if (expanded === undefined) action();
     }}
-    style={({ pressed }) => [styles.button, disabled && styles.disabled, pressed && styles.pressed]}>
+    style={({ pressed }) => [styles.button, direct && styles.pdfMenu,
+      disabled && styles.disabled, pressed && styles.pressed]}>
     {busy ? <ActivityIndicator size="small" color={color(colors.green, 'accent')} />
       : <Ionicons name={icon} size={16} color={color(colors.green, 'accent')} />}
-    <Text style={styles.buttonText}>{label}</Text>
+    {!direct && <Text style={styles.buttonText}>{label}</Text>}
   </Pressable>;
+  if (!direct) return menu;
+  return <View style={styles.pdfActions}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label}
+      accessibilityState={{ disabled }} disabled={disabled}
+      onPress={event => { event.stopPropagation(); direct(); }}
+      style={({ pressed }) => [styles.button, styles.pdfOpen, disabled && styles.disabled, pressed && styles.pressed]}>
+      <Ionicons name="globe-outline" size={16} color={color(colors.green, 'accent')} />
+      <Text style={styles.buttonText}>{label}</Text>
+    </Pressable>
+    {menu}
+  </View>;
 }
