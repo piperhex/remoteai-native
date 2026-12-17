@@ -30,9 +30,11 @@ export async function fetchMailResponse(url: string, init: RequestInit) {
   }
 }
 
-export const createNativeMailbox = (session: AuthSession, loadUnread?: Parameters<typeof createMailboxClient>[1]) => createMailboxClient((path, method, body) => {
-  requireSecureMailServer(session.baseUrl);
-  return adminRequest(session, path, { method, body: body && JSON.stringify(body),
-    ...(path === '/api/mailbox/unread' && { timeoutMs: 60_000 }),
-    ...(Array.isArray(body?.attachments) && { timeoutMs: 120_000 }) }, fetchMailResponse);
-}, loadUnread);
+export function createNativeMailbox(session: AuthSession, loadUnread?: Parameters<typeof createMailboxClient>[1]) {
+  return createMailboxClient((path, method, body, signal) => {
+    requireSecureMailServer(session.baseUrl);
+    return adminRequest(session, path, { method, body: body && JSON.stringify(body), signal,
+      ...(path === '/api/mailbox/unread' && { timeoutMs: 60_000 }),
+      ...(Array.isArray(body?.attachments) && { timeoutMs: 120_000 }) }, fetchMailResponse);
+  }, loadUnread);
+}

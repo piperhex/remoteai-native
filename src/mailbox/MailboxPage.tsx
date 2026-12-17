@@ -15,7 +15,7 @@ import { ComposeMail, type Draft } from './MailLetter';
 import { AccountButton, MailAccounts } from './MailAccounts';
 import { MailRefreshSettings } from './MailRefreshSettings';
 import { MailFolderChoice } from './MailFolderChoice';
-import { EmptyMailbox, MailList } from './MailMessages';
+import { EmptyMailbox, MailList, MailListPlaceholder } from './MailMessages';
 import { useMailStyles } from './styles';
 
 export function MailboxPage({ session, client, onBack, active = true }: {
@@ -102,7 +102,8 @@ export function MailboxPage({ session, client, onBack, active = true }: {
       {!!state.accounts.length && <View style={home ? styles.listViewport : styles.hiddenList}
         pointerEvents={home ? 'auto' : 'none'} accessibilityElementsHidden={!home}
         importantForAccessibility={home ? 'auto' : 'no-hide-descendants'}>
-        <MailList state={state} active={home} refreshLoading={refreshLoading}
+        <MailList state={state} active={home && active && !accountsOpen && !settingsOpen && !removing}
+          refreshLoading={refreshLoading}
           navigated={() => setSent(false)} compose={compose} />
       </View>}
       {connecting && <ConnectMail state={state} done={() => setConnecting(false)} />}
@@ -112,7 +113,8 @@ export function MailboxPage({ session, client, onBack, active = true }: {
       {!connecting && !draft && readerLoading && <ActivityIndicator style={styles.listViewport}
         accessibilityRole="progressbar" accessibilityLabel={t('client.projectBrowser.loading')} color={styles.accent.color} />}
       {!connecting && !draft && state.message && <ReadMail item={state.message} source={source} reply={reply} session={session} />}
-      {home && !state.accounts.length && !state.busy && !state.error && <EmptyMailbox add={add} />}
+      {home && !state.accounts.length && !state.error && (state.busy || !state.catalogLoaded
+        ? <MailListPlaceholder /> : <EmptyMailbox add={add} />)}
       {home && !state.accounts.length && !!state.error &&
         <MailButton label={t('client.mail.refresh')} action={state.refresh} />}
     </View>

@@ -3,6 +3,16 @@ gradle.afterProject { project ->
     if (project.path == ':app') {
         project.layout.buildDirectory.set(new File(project.projectDir, 'build-discovery-back'))
         project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.discoverybacktest'
+        if (project.hasProperty('mailboxTest')) {
+            project.layout.buildDirectory.set(new File(project.projectDir, 'build-mailbox'))
+            project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.mailboxtest'
+            project.tasks.matching { it.name.startsWith('createBundle') }.configureEach {
+                def root = project.rootDir.parentFile
+                inputs.file(new File(root, 'vendor/source-lock.json'))
+                inputs.files(project.fileTree(new File(root, 'src/mailbox')))
+                inputs.file(new File(root, 'e2e/DiscoveryBackFixture.tsx'))
+            }
+        }
         if (project.hasProperty('notesTest') || project.hasProperty('boardsTest')) {
             def product = project.hasProperty('boardsTest') ? 'boards' : 'notes'
             project.layout.buildDirectory.set(new File(project.projectDir, 'build-' + product))

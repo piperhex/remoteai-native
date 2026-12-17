@@ -40,3 +40,19 @@ it('uses rotated authentication with the same mailbox client and rejects a stale
   await expect(client.accounts()).rejects.toThrow();
   expect(native.fetch).toHaveBeenCalledTimes(2);
 });
+
+it('cancels the native mailbox task when its preview leaves the viewport', async () => {
+  native.configure.mockReturnValue({ fetch: native.fetch });
+  const cancel = vi.fn();
+  const task = Object.assign(new Promise<never>(() => {}), { cancel });
+  native.fetch.mockReturnValue(task);
+  const session = { email: 'reader@example.test', baseUrl: 'https://api.example.test', accessToken: 'test',
+    refreshToken: 'refresh' };
+  await activateSession(session, sessionEpoch());
+  const controller = new AbortController();
+  const pending = createNativeMailbox(session).preview('a', 'INBOX', '1.1', controller.signal);
+  await vi.waitFor(() => expect(native.fetch).toHaveBeenCalledTimes(1));
+  controller.abort();
+  await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  expect(cancel).toHaveBeenCalledTimes(1);
+});

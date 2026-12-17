@@ -72,20 +72,31 @@ async function verifyPaging(ui) {
 async function verifyRecovery(ui, fixture) {
   fixture.unavailable = mailAccounts[1].id;
   await ui.tap(ui.mail('refresh')); await ui.find(ui.mail('partialInbox'));
-  for (let i = 0; i < 7; i++) await ui.swipe(true);
+  // Cached rows from the unavailable account remain in the combined inbox.
+  for (let i = 0; i < 20 && !(await ui.xml()).includes(first.subject); i++) await ui.swipe(true);
+  await ui.swipe(true);
   await ui.find(first.subject, contains); await ui.snap('partial');
-  assert.ok(!(await ui.xml()).includes(second.subject));
+  const cached = await ui.find(second.subject, contains);
+  assert.ok(cached['content-desc'].includes(mailAccounts[1].email));
   fixture.unavailable = '';
   const healthyCalls = fixture.requests.filter(request => request.id === mailAccounts[0].id).length;
+  const retryAt = fixture.requests.length;
   await ui.tap(ui.mail('retryInboxes')); await ui.find(second.subject, contains);
+  assert.ok(fixture.requests.slice(retryAt).some(request => request.id === mailAccounts[1].id));
+  assert.ok(!(await ui.xml()).includes(ui.mail('partialInbox')));
   assert.equal(fixture.requests.filter(request => request.id === mailAccounts[0].id).length, healthyCalls);
   await checkOrder(ui, [first, second]); await ui.snap('restored');
   fixture.unavailable = 'all';
-  await ui.tap(ui.mail('refresh')); await ui.find(ui.mail('unavailable')); await ui.snap('unavailable');
+  await ui.tap(ui.mail('refresh')); await ui.find(ui.mail('showingCached')); await ui.snap('unavailable');
+  await checkOrder(ui, [first, second]);
   assert.ok(!(await ui.xml()).includes(ui.mail('allInboxesEmpty')));
   fixture.unavailable = '';
   fixture.empty = true;
   await ui.tap(ui.mail('retryInboxes')); await ui.find(ui.mail('allInboxesEmpty')); await ui.snap('empty');
+  fixture.unavailable = 'all';
+  await ui.tap(ui.mail('refresh')); await ui.find(ui.mail('unavailable'));
+  assert.ok(!(await ui.xml()).includes(ui.mail('allInboxesEmpty')));
+  fixture.unavailable = '';
   fixture.empty = false;
   await ui.tap(ui.mail('accounts')); await ui.tap(mailAccounts[1].email);
   await ui.find(second.subject, contains); await ui.snap('switch');

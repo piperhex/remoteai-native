@@ -3,10 +3,12 @@ import type { LocatedMailSummary, MailPage, MailSummary } from './client';
 const MAX_KNOWN_ROWS = 120;
 const UID = /^([1-9]\d{0,9})\.([1-9]\d{0,9})$/;
 
-export function newerThanCachedTail(last?: MailSummary, tail?: MailSummary) {
-  if (!last?.source || last.source !== tail?.source) return false;
-  const current = UID.exec(last.id), previous = UID.exec(tail.id);
-  return current && previous && current[1] === previous[1] && Number(current[2]) > Number(previous[2]);
+export function uidCursor(next?: string | null, last?: MailSummary) {
+  return !!next && next === last?.id && UID.test(next);
+}
+
+export function sameMailbox(row: MailSummary, current: MailSummary) {
+  return row.source === current.source && UID.exec(row.id)?.[1] === UID.exec(current.id)?.[1];
 }
 
 export function knownPage(rows: LocatedMailSummary[], account: string, folder: string, before: string) {

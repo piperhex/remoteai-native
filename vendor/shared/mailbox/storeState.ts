@@ -34,7 +34,7 @@ export function needsDetailRefresh(message: LocatedMailMessage, features: MailFe
 export function initialState() {
   return {
     accounts: [] as MailAccount[], accountId: '', allInboxes: false, providers: [] as MailProvider[],
-    providerMethods: {} as MailProviderMethods, ...emptyView(),
+    catalogLoaded: false, providerMethods: {} as MailProviderMethods, ...emptyView(),
     query: '', features: { search: false, richText: false } as MailFeatures,
     busy: false, loadingMore: false, changingAccount: false, sending: false, openingKey: '',
     error: '' as '' | ReturnType<typeof mailError>, oauthPending: false, authorizationUrl: '',

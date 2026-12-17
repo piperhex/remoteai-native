@@ -1,18 +1,17 @@
 import { Ionicons } from '@expo/vector-icons';
+import { memo, useMemo } from 'react';
 import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
+import { useCommittedCallback } from '../../vendor/shared/chat/useCommittedCallback';
 import { formatMailDate, mailSender } from '../../vendor/shared/mailbox/presentation';
 import type { LocatedMailSummary } from '../../vendor/shared/mailbox/client';
 import { getLocale, t } from '../i18n';
 import { MailButton, MailIcon, MailScroll } from './Controls';
 import { MailAvatar } from './MailAvatar';
 import { MailRows } from './MailRows';
+import type { MailPositions } from './useMailPosition';
 import { MailSearch } from './MailSearch';
 import type { MailState } from './MailForms';
 import { useMailStyles } from './styles';
-
-export function mailDate(raw: string, full = false) {
-  return formatMailDate(raw, getLocale(), full ? 'full' : 'compact');
-}
 
 export function EmptyMailbox({ add }: { add: () => void }) {
   const styles = useMailStyles();
@@ -25,17 +24,31 @@ export function EmptyMailbox({ add }: { add: () => void }) {
   </View></View></MailScroll>;
 }
 
-function MessageRow({ item, source, open, disabled }: {
-  item: LocatedMailSummary; source?: string; open: () => void; disabled: boolean;
+export function MailListPlaceholder() {
+  const styles = useMailStyles();
+  return <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+    style={styles.placeholder}>
+    {Array.from({ length: 6 }, (_, index) => <View style={styles.row} key={index}>
+      <View style={[styles.avatar, styles.placeholderFill]} />
+      <View style={[styles.rowContent, styles.placeholderContent]}>
+        <View style={[styles.placeholderFill, styles.placeholderLine, { width: '36%' }]} />
+        <View style={[styles.placeholderFill, styles.placeholderLine, { width: index % 2 ? '56%' : '72%' }]} />
+      </View>
+    </View>)}
+  </View>;
+}
+
+const MessageRow = memo(function MessageRow({ item, source, open, disabled, locale }: {
+  item: LocatedMailSummary; source?: string; open: (item: LocatedMailSummary) => void; disabled: boolean; locale: string;
 }) {
   const styles = useMailStyles();
   const sender = mailSender(item.from);
   const subject = item.subject || t('client.mail.noSubject');
-  const date = mailDate(item.date);
+  const date = formatMailDate(item.date, locale, 'compact');
   const accountLabel = source && t('client.mail.sourceAccount', { email: source });
   const label = [item.unread && t('client.mail.unread'), sender.name, subject, date, accountLabel]
     .filter(Boolean).join(', ');
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={open}
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={() => open(item)}
     style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
     <MailAvatar initial={sender.initial} tone={sender.tone} />
     <View style={styles.rowContent}>
@@ -50,15 +63,19 @@ function MessageRow({ item, source, open, disabled }: {
       {!!source && <Text style={styles.caption} numberOfLines={1}>{source}</Text>}
     </View>
   </Pressable>;
-}
+});
 
 export function MailList({ state, active, refreshLoading, compose, navigated }: {
   state: MailState; active: boolean; refreshLoading: boolean; compose: () => void; navigated: () => void;
 }) {
   const styles = useMailStyles();
-  const addresses = new Map(state.accounts.map(account => [account.id, account.email]));
+  const addresses = useMemo(() => new Map(state.accounts.map(account => [account.id, account.email])), [state.accounts]);
+  const positions = useMemo<MailPositions>(() => new Map(), [state.more]);
+  const scope = JSON.stringify([state.accountId, state.folderId, state.query]);
+  const locale = getLocale();
+  const open = useCommittedCallback((item: LocatedMailSummary) => { navigated(); void state.openMessage(item); });
+  const waiting = (!state.catalogLoaded || state.busy) && !state.loadingMore && !state.messages.length && !state.error;
   const partial = state.allInboxes && state.partialAccountIds.length > 0;
-  const unavailable = partial && !state.messages.length && state.partialAccountIds.length === state.accounts.length;
   const empty = !state.messages.length && !state.next && !state.busy && !state.error && !partial;
   const emptyLabel = state.query ? 'client.mail.noSearchResults'
     : state.allInboxes ? 'client.mail.allInboxesEmpty' : 'client.mail.empty';
@@ -66,6 +83,7 @@ export function MailList({ state, active, refreshLoading, compose, navigated }: 
     <View style={styles.searchOuter}>
       {state.features.search && <MailSearch key={JSON.stringify([state.accountId, state.folderId])}
         query={state.query} search={state.search} />}
+      {state.syncingInboxes && <Text style={styles.caption}>{t('client.app.syncing')}</Text>}
       {state.total !== null && <Text style={styles.caption}>{t('client.mail.messageCount', { count: state.total })}</Text>}
       <MailIcon label={t('client.mail.refresh')} icon="refresh-outline" loading={refreshLoading}
         disabled={state.busy} action={() => { navigated(); void state.refresh(); }} />
@@ -73,15 +91,15 @@ export function MailList({ state, active, refreshLoading, compose, navigated }: 
     {partial && <View style={styles.notice}>
       <Ionicons name="alert-circle-outline" size={18} color={styles.thumb.color} />
       <Text accessibilityLiveRegion="polite" style={[styles.muted, styles.optionMain]}>
-        {t(state.showingCached ? 'client.mail.showingCached'
-          : unavailable ? 'client.mail.unavailable' : 'client.mail.partialInbox')}</Text>
+        {t(state.inboxNotice)}</Text>
       <MailButton label={t('client.mail.retryInboxes')} quiet action={state.retryInboxes} disabled={state.busy} />
     </View>}
     <View style={styles.listViewport}>
-      <MailRows key={JSON.stringify([state.accountId, state.folderId, state.query])}
+      {waiting ? <MailListPlaceholder /> : <MailRows key={scope} scope={scope} positions={positions}
+        readerKey={state.openingKey || state.message?.key}
         active={active} state={state} renderRow={item => <MessageRow item={item} disabled={!state.canOpenMessage(item)}
             source={state.allInboxes ? addresses.get(item.accountId) : undefined}
-            open={() => { navigated(); void state.openMessage(item); }} />}
+            locale={locale} open={open} />}
         empty={empty ? <View style={styles.emptyFolder}>
             <View style={styles.emptyIcon}>
               <Ionicons name="file-tray-outline" size={26} color={styles.thumb.color} /></View>
@@ -95,7 +113,7 @@ export function MailList({ state, active, refreshLoading, compose, navigated }: 
           {!!state.next && !state.paginationLabel &&
             <MailButton label={t('client.mail.more')} quiet style={styles.moreButton}
               action={state.more} disabled={state.busy} />}
-        </View>} />
+        </View>} />}
       <MailButton label={t('client.mail.compose')} icon="pencil-outline" style={styles.floating}
         action={compose} />
     </View>

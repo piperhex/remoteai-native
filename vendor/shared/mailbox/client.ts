@@ -31,14 +31,19 @@ export interface MailFeatures {
   search: boolean; richText: boolean; attachments?: boolean; templateLayout?: boolean; templateVersion?: number;
   messagePreview?: boolean;
   incrementalList?: boolean;
+  deferredFolderCounts?: boolean;
   markAllRead?: boolean;
   recipientHistory?: boolean;
 }
 interface PageOptions { order?: 'date'; query?: string; known?: MailSummary[] }
 export function locateMail<T extends MailSummary>(item: T, accountId: string, folderId: string): T & MailLocation {
-  return { ...item, accountId, folderId, key: JSON.stringify([accountId, folderId, item.id]) };
+  const key = JSON.stringify([accountId, folderId, item.id]);
+  if ('key' in item && item.key === key && 'accountId' in item && item.accountId === accountId &&
+    'folderId' in item && item.folderId === folderId) return item as T & MailLocation;
+  return { ...item, accountId, folderId, key };
 }
-export type MailRequest = <T>(path: string, method: 'GET' | 'POST' | 'DELETE', body?: Record<string, unknown>) => Promise<T>;
+export type MailRequest = <T>(path: string, method: 'GET' | 'POST' | 'DELETE',
+  body?: Record<string, unknown>, signal?: AbortSignal) => Promise<T>;
 export const replySubject = (subject: string) => /^re:\s*/i.test(subject) ? subject : 'Re: ' + subject;
 export function requireSecureMailServer(baseUrl: string) {
   const url = new URL(baseUrl);
@@ -75,6 +80,7 @@ export function createMailboxClient(request: MailRequest, loadUnread?: Construct
         ...(response.features?.recipientHistory === true && { recipientHistory: true }),
         ...(response.features?.messagePreview === true && { messagePreview: true }),
         ...(response.features?.incrementalList === true && { incrementalList: true }),
+        ...(response.features?.deferredFolderCounts === true && { deferredFolderCounts: true }),
         ...(Number.isSafeInteger(response.features?.templateVersion) && (response.features?.templateVersion ?? 0) > 0 &&
           { templateVersion: response.features?.templateVersion }),
         ...(response.features?.templateLayout === true && { templateLayout: true }),
@@ -95,6 +101,8 @@ export function createMailboxClient(request: MailRequest, loadUnread?: Construct
     finish: (id: string, code: string) => request<MailAccount>(base + '/oauth/finish', 'POST', { id, code }),
     remove: (id: string) => request<void>(account(id), 'DELETE'),
     folders: async (id: string) => (await request<{ folders: MailFolder[] }>(account(id) + '/folders', 'GET')).folders,
+    folderListing: (id: string) => request<{ folders: MailFolder[]; countsPending?: boolean }>(
+      account(id) + '/folders?counts=quick', 'GET'),
     messages: (id: string, folder: string, before: string, options?: 'date' | PageOptions) => {
       const { order, query, known } = typeof options === 'string' ? { order: options } : options ?? {};
       const path = account(id) + '/messages?folder=' + encodeURIComponent(folder)
@@ -106,8 +114,10 @@ export function createMailboxClient(request: MailRequest, loadUnread?: Construct
     },
     message: (id: string, folder: string, uid: string) =>
       request<MailMessage>(detailPath(id, folder, uid), 'GET'),
-    preview: (id: string, folder: string, uid: string) =>
-      request<MailMessage>(detailPath(id, folder, uid, '/preview'), 'GET'),
+    preview: (id: string, folder: string, uid: string, signal?: AbortSignal) => {
+      const path = detailPath(id, folder, uid, '/preview');
+      return signal ? request<MailMessage>(path, 'GET', undefined, signal) : request<MailMessage>(path, 'GET');
+    },
     markAllRead: (id: string, observed?: string) => request<{ source: string; cursor: string }>(
       account(id) + '/read-all', 'POST', { clickedAt: new Date().toISOString(), observed }),
     markRead: (id: string, folder: string, uid: string) =>
@@ -118,4 +128,5 @@ export function createMailboxClient(request: MailRequest, loadUnread?: Construct
         ...(draft.html ? { html: draft.html } : {}), ...(draft.inReplyTo ? { inReplyTo: draft.inReplyTo } : {}) }),
   };
 }
-export type MailboxClient = ReturnType<typeof createMailboxClient>;
+type Client = ReturnType<typeof createMailboxClient>;
+export type MailboxClient = Omit<Client, 'folderListing'> & Partial<Pick<Client, 'folderListing'>>;
