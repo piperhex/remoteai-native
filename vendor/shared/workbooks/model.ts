@@ -1,6 +1,7 @@
 import { portableFilename } from '../downloads/portableFilename';
 import { workbookExportId } from '../downloads/exportSource';
 import { displayText as t } from '../localization/messages';
+import type { ReplicaChange, ReplicaEntry } from '../replicas/model';
 
 export const workbookMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 export const maxWorkbookMiB = 50;
@@ -8,7 +9,16 @@ export const maxWorkbookBytes = maxWorkbookMiB * 1024 * 1024;
 export const maxNameLength = 120;
 
 export type WorkbookIssue = 'loadFailed' | 'importFailed' | 'fileType' | 'tooLarge' | 'saveFailed'
-  | 'exportFailed' | 'blocked' | 'changed' | 'conflict';
+  | 'exportFailed' | 'blocked' | 'changed' | 'conflict' | 'missing' | 'invalid';
+
+/** The local edit counter is independent of the account revision. An acknowledgement
+ * must never invalidate an open editor or make its next snapshot conflict with itself. */
+export interface WorkbookSyncState {
+  remote?: ReplicaEntry;
+  local?: { salt: string; key?: string };
+  pending?: 'save' | 'rename' | 'delete';
+  outgoing?: ReplicaChange;
+}
 
 export interface WorkbookInfo {
   id: string;
@@ -16,6 +26,7 @@ export interface WorkbookInfo {
   updated: number;
   version: number;
   sheet: number;
+  sync?: WorkbookSyncState;
 }
 export interface WorkbookData { info: WorkbookInfo; bytes: Uint8Array }
 export interface WorkbookStore {
@@ -37,8 +48,17 @@ export interface WorkbookFiles {
 }
 
 export function workbookName(input: string) {
-  return input.trim().replace(/\.xlsx$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
-    .slice(0, maxNameLength).replace(/[.\s]+$/, '');
+  const name = input.trim().replace(/\.xlsx$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f\u007f-\u009f]/g, '_');
+  return Array.from(name).slice(0, maxNameLength).join('').replace(/[.\s]+$/, '');
+}
+
+export function copyName(name: string) {
+  const space = maxNameLength - Array.from(t('client.workbooks.copy', { name: '' })).length;
+  return t('client.workbooks.copy', { name: Array.from(name).slice(0, space).join('') });
+}
+
+export function outdated({ sync }: WorkbookInfo) {
+  return !!sync?.local && !!sync.remote && sync.pending !== 'save' && sync.local.key !== sync.remote.versionKey;
 }
 
 export function exportName(name: string) {

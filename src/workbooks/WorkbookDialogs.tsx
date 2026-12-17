@@ -57,7 +57,7 @@ export function WorkbookDialog({ view }: { view: WorkbookView }) {
           {t(deleting ? 'client.workbooks.delete' : 'client.workbooks.rename')}
         </Text>
         {deleting ? <Text style={styles.menuText}>
-          {t('client.workbooks.confirmDelete', { name: dialog.info.name })}
+          {view.deletePrompt}
         </Text> : <TextInput ref={field} selectTextOnFocus maxLength={maxNameLength} value={name}
             onChangeText={view.setName}
             accessibilityLabel={t('client.workbooks.name')} returnKeyType="done"

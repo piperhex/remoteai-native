@@ -1211,7 +1211,7 @@ function AppContent() {
   }, []);
 
   const lounge = useNativeLounge(session);
-  const { notes, boards } = useNativeLibraries(session, lounge.controller.attachments);
+  const { notes, boards, workbooks } = useNativeLibraries(session, lounge.controller.attachments);
   const mindMap = useNativeMap(session, lounge.controller.attachments);
   const [mailOpenCount, setMailOpenCount] = useState(0);
   const openMail = useCallback(() => {
@@ -1254,10 +1254,10 @@ function AppContent() {
     <IncomingShareProvider lounge={lounge} openAgent={() => setActivePage('chat')}>
     <PrimaryPagePager page={activePage} onChange={setActivePage} retained={
       notes && <>
-      <RetainedView active={activePage === 'workbooks'} key={'workbooks:' + notes.options.scope}>
-        <WorkbooksPage scope={notes.options.scope} owner={downloadOwner(session)} onEditingChange={setEditingWorkbook}
+      {workbooks && <RetainedView active={activePage === 'workbooks'} key={'workbooks:' + notes.options.scope}>
+        <WorkbooksPage library={workbooks} onEditingChange={setEditingWorkbook}
           onBack={() => setActivePage('discover')} />
-      </RetainedView>
+      </RetainedView>}
       {boards && <RetainedView active={activePage === 'boards'} key={'boards:' + boards.options.scope}>
         <BoardsPage library={boards} onBack={() => setActivePage('discover')} />
       </RetainedView>}

@@ -13,8 +13,9 @@ gradle.afterProject { project ->
                 inputs.file(new File(root, 'e2e/DiscoveryBackFixture.tsx'))
             }
         }
-        if (project.hasProperty('notesTest') || project.hasProperty('boardsTest')) {
-            def product = project.hasProperty('boardsTest') ? 'boards' : 'notes'
+        def product = ['notes', 'boards', 'workbookSync'].find { project.hasProperty(it + 'Test') }
+        if (product) {
+            product = product.toLowerCase()
             project.layout.buildDirectory.set(new File(project.projectDir, 'build-' + product))
             project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.' + product + 'test'
             project.tasks.matching { it.name.startsWith('createBundle') }.configureEach {
@@ -23,6 +24,7 @@ gradle.afterProject { project ->
                 inputs.file(new File(root, 'package-lock.json'))
                 inputs.files(project.fileTree(new File(root, 'src/notes')))
                 inputs.files(project.fileTree(new File(root, 'src/boards')))
+                inputs.files(project.fileTree(new File(root, 'src/workbooks')))
                 inputs.files(project.fileTree(new File(root, 'src/discovery')))
                 inputs.file(new File(root, 'src/useNativeLibraries.ts'))
                 inputs.files(project.fileTree(new File(root, 'src/downloads')))

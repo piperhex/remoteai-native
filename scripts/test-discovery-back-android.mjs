@@ -181,6 +181,7 @@ const server = createServer((request, response) => {
     '/fixture/config': { theme }, '/sync/accounts/summary': { accounts: [] },
     '/api/v1/notes': { entries: [] },
     '/api/v1/boards': { entries: [] },
+    '/api/v1/workbooks': { entries: [] },
     '/devices': { devices: [] }, '/devices/providers': { providers: [] },
     '/auth/me': { id: 'discovery', email: 'discovery@example.test', role: 'user' },
     '/sync/ssh-profiles': [], '/sync/totp': { entries: [], tombstones: [], modifiedAt: '2026-01-01T00:00:00Z' },

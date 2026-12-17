@@ -4,6 +4,7 @@ export const ATTACHMENT_CHUNK_BYTES = 192 * 1024;
 export const isMapAttachment = (id: string) => /^mind-map-[0-9a-f]{64}$/.test(id);
 export const noteAttachmentPattern = /^note-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})-([0-9a-f]{64})$/;
 export const boardAttachmentPattern = /^board-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})-([0-9a-f]{64})$/;
+export const workbookAttachmentPattern = /^workbook-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})-([0-9a-f]{64})$/;
 export const MAX_ATTACHMENTS = 3;
 export interface LoungeAttachment {
   id: string; device: string; name: string; size: number; mime: string; kind: 'file' | 'image'; grant?: string;

@@ -1,20 +1,18 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Pressable, Text, TextInput, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { randomUUID } from 'expo-crypto';
-import { WorkbookLibrary } from '../../vendor/shared/workbooks/library';
+import type { WorkbookLibrary } from '../../vendor/shared/workbooks/library';
 import { useWorkbooks, type WorkbookView } from '../../vendor/shared/workbooks/useWorkbooks';
 import { IndicatorScrollView } from '../components/IndicatorScrollView';
 import { ContextPressable } from '../components/ContextPressable';
 import { t } from '../i18n';
 import { useNotesStyles } from '../notes/notesStyles';
 import { useThemeColor } from '../theme/store';
-import { nativeWorkbooks, nativeWorkbookFiles } from './storage';
 import { NativeEditor } from './NativeEditor';
 import { type Anchor, WorkbookDialog, WorkbookMenu } from './WorkbookDialogs';
 
-interface Props { scope: string; owner: string; onBack(): void; onEditingChange(editing: boolean): void }
+interface Props { library: WorkbookLibrary; onBack(): void; onEditingChange(editing: boolean): void }
 
 function useFileMenu(view: WorkbookView) {
   const [anchor, setAnchor] = useState<Anchor>();
@@ -40,10 +38,7 @@ function useFileMenu(view: WorkbookView) {
   };
 }
 
-export function WorkbooksPage({ scope, owner, onBack, onEditingChange }: Props) {
-  const library = useMemo(() => new WorkbookLibrary({
-    store: nativeWorkbooks(scope), files: nativeWorkbookFiles(owner), randomId: randomUUID,
-  }), [scope, owner]);
+export function WorkbooksPage({ library, onBack, onEditingChange }: Props) {
   const view = useWorkbooks(library, onBack);
   const menu = useFileMenu(view);
   const styles = useNotesStyles();
@@ -73,6 +68,12 @@ function Header({ view }: { view: WorkbookView }) {
         <Ionicons name="chevron-back" size={22} color={styles.heading.color} />
       </Pressable>
       <Text accessibilityRole="header" style={styles.heading}>{t('client.workbooks.title')}</Text>
+      {view.library.signedIn && <Pressable accessibilityRole="button" accessibilityLabel={t('client.workbooks.refresh')}
+        style={styles.action} disabled={view.library.syncing || view.library.fetching}
+        onPress={() => void view.library.refresh()}>
+        {view.library.syncing ? <ActivityIndicator size="small" color={styles.link.color} />
+          : <Feather name="refresh-cw" size={16} color={styles.heading.color} />}
+      </Pressable>}
       <Pressable accessibilityRole="button" accessibilityLabel={t('client.workbooks.import')} disabled={disabled}
         style={({ pressed }) => [styles.action, (pressed || disabled) && styles.pressed]}
         onPress={() => view.run('import')}>
@@ -96,14 +97,14 @@ function Header({ view }: { view: WorkbookView }) {
 function Notice({ view }: { view: WorkbookView }) {
   const styles = useNotesStyles();
   const { library } = view;
-  const retry = library.issue === 'loadFailed' || library.issue === 'saveFailed';
+  const close = t(library.fetching ? 'client.workbooks.cancel' : 'client.workbooks.dismiss');
   return <View style={styles.banner}>
     <Text accessibilityLiveRegion="polite" style={styles.message}>{view.message}</Text>
-    {retry && <Pressable accessibilityRole="button" style={styles.action}
-      onPress={() => library.loaded ? void library.flush() : void library.refresh()}>
-      <Text style={styles.link}>{t('client.workbooks.retry')}</Text>
+    {view.action && <Pressable accessibilityRole="button" style={styles.action}
+      onPress={view.action}>
+      <Text style={styles.link}>{view.label}</Text>
     </Pressable>}
-    <Pressable accessibilityRole="button" accessibilityLabel={t('client.workbooks.dismiss')} style={styles.action}
+    <Pressable accessibilityRole="button" accessibilityLabel={close} style={styles.action}
       onPress={view.dismiss}><Ionicons name="close" size={20} color={styles.link.color} /></Pressable>
   </View>;
 }
@@ -123,15 +124,15 @@ function List({ view, menu }: { view: WorkbookView; menu: ReturnType<typeof useF
         <View style={styles.flexible}>
           <Text numberOfLines={1} style={styles.rowTitle}>{info.name}</Text>
           <View style={styles.details}>
-            <Text style={styles.status}>{t('client.workbooks.saved')}</Text>
+            <Text style={styles.status}>{view.status(info)}</Text>
             <Text style={styles.status}>{view.date.format(info.updated)}</Text>
           </View>
         </View>
       </ContextPressable>)}
     </IndicatorScrollView>
     {!!library.rows.length && <View style={styles.footer}>
-      <Feather name="lock" size={14} color={styles.status.color} />
-      <Text style={styles.status}>{t('client.workbooks.localOnly')}</Text>
+      <Feather name={library.offline ? 'cloud-off' : 'lock'} size={14} color={styles.status.color} />
+      <Text style={styles.status}>{view.hint}</Text>
     </View>}
   </>;
 }
@@ -141,7 +142,7 @@ function Welcome({ view }: { view: WorkbookView }) {
   return <View style={styles.welcome}>
     <View style={styles.emblem}><Feather name="grid" size={36} color={styles.link.color} /></View>
     <Text style={styles.emptyTitle}>{t('client.workbooks.empty')}</Text>
-    <Text style={styles.caption}>{t('client.workbooks.localOnly')}</Text>
+    <Text style={styles.caption}>{view.hint}</Text>
     <Pressable accessibilityRole="button" onPress={() => view.run('create')} disabled={view.library.locked}
       style={({ pressed }) => [styles.primary, pressed && styles.pressed]}>
       <Ionicons name="add" size={17} color={styles.primaryText.color} />

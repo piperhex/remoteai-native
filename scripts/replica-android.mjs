@@ -8,8 +8,8 @@ import zh from '@remoteai/i18n/catalogs/client/zh';
 import { hierarchy, prepareHierarchy } from '../vendor/apps/desktop/e2e/android-hierarchy.mjs';
 
 export function replicaDriver(kind, { serial, output, port, title }) {
-  assert.ok(['notes', 'boards'].includes(kind) && serial && output && title && /^\d+$/.test(port));
-  const app = 'com.codexswitch.mobile.' + kind + 'test';
+  assert.ok(['notes', 'boards', 'workbooks'].includes(kind) && serial && output && title && /^\d+$/.test(port));
+  const app = 'com.codexswitch.mobile.' + (kind === 'workbooks' ? 'workbooksync' : kind) + 'test';
   const fixture = 'tcp:18427';
   const run = promisify(execFile);
   const options = { timeout: 30000, windowsHide: true, maxBuffer: 16 * 1024 * 1024 };
@@ -70,7 +70,8 @@ export function replicaDriver(kind, { serial, output, port, title }) {
 
   async function capture(name) {
     await foreground();
-    const { stdout } = await run('adb', ['-s', serial, 'exec-out', 'screencap', '-p'], { ...options, encoding: 'buffer' });
+    const args = ['-s', serial, 'exec-out', 'screencap', '-p'];
+    const { stdout } = await run('adb', args, { ...options, encoding: 'buffer' });
     await writeFile(join(output, 'android-' + name + '.png'), stdout);
     console.log('Captured', name);
   }
@@ -90,10 +91,10 @@ export function replicaDriver(kind, { serial, output, port, title }) {
     await tap(zh['client.discovery.title']);
     await find(label('title'));
     // Give any transient startup message time to clear the header before capturing Discover.
-    if (kind === 'boards') await delay(2500);
+    if (kind !== 'notes') await delay(2500);
     await capture(theme + '-' + scale + '-discovery');
     await tap(label('title'));
-    await find(title, kind === 'boards');
+    await find(title, kind !== 'notes');
   }
 
   async function dismissKeyboard() {
@@ -106,9 +107,9 @@ export function replicaDriver(kind, { serial, output, port, title }) {
     assert.notEqual(await adb('shell', 'getprop', 'ro.kernel.qemu'), '1');
     assert.ok(!(await adb('reverse', '--list')).includes(fixture));
     await prepareHierarchy({ adb, output });
-    if (kind === 'boards') {
+    if (kind !== 'notes') {
       const focus = (await adb('shell', 'dumpsys', 'window')).split('\n').find(line => line.includes('mCurrentFocus='));
-      assert.ok(focus && /launcher|boardstest/i.test(focus), 'Device is being used by another app');
+      assert.ok(focus && (/launcher/i.test(focus) || focus.includes(app + '/')), 'Device is being used by another app');
     }
     const originalScale = await adb('shell', 'settings', 'get', 'system', 'font_scale');
     await adb('reverse', fixture, 'tcp:' + port);
@@ -120,12 +121,14 @@ export function replicaDriver(kind, { serial, output, port, title }) {
       throw error;
     } finally {
       await adb('shell', 'am', 'force-stop', app).catch(() => {});
-      const reset = originalScale === 'null' ? ['delete', 'system', 'font_scale'] : ['put', 'system', 'font_scale', originalScale];
+      const reset = originalScale === 'null' ? ['delete', 'system', 'font_scale']
+        : ['put', 'system', 'font_scale', originalScale];
       await adb('shell', 'settings', ...reset);
       await adb('reverse', '--remove', fixture);
       assert.equal(await adb('shell', 'settings', 'get', 'system', 'font_scale'), originalScale);
     }
   }
 
-  return { app, label, adb, hasFocus, foreground, screen, find, input, tap, capture, state, launch, dismissKeyboard, verify };
+  return { app, label, adb, hasFocus, foreground, screen, find, input, tap, capture, state,
+    launch, dismissKeyboard, verify };
 }

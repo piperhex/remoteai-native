@@ -3,11 +3,40 @@ import { useViewActive } from '../RetainedView';
 import { getInterfaceLanguage, subscribeInterfaceLanguage } from '../localization/interfaceLanguage';
 import { localeForLanguage } from '../localization/language';
 import { displayText as t } from '../localization/messages';
-import { maxWorkbookMiB, type WorkbookInfo } from './model';
+import { useReplicaRefresh } from '../replicas/useRefresh';
+import { maxWorkbookMiB, outdated, type WorkbookInfo } from './model';
 import type { WorkbookLibrary } from './library';
 import type { EditorEvent, WorkbookAction } from './protocol';
 
 type Dialog = { type: 'rename' | 'delete'; info: WorkbookInfo };
+
+function fileStatus(library: WorkbookLibrary, row: WorkbookInfo) {
+  if (library.current?.id === row.id && library.saving) return 'saving';
+  if (!library.signedIn) return 'saved';
+  if (!row.sync || row.sync.pending) return 'pending';
+  if (outdated(row)) return 'updateAvailable';
+  return row.sync.local ? 'local' : 'remote';
+}
+
+function useNotice(library: WorkbookLibrary, exported: boolean, clear: () => void) {
+  const [dismissed, setDismissed] = useState<string>();
+  const stale = library.stale;
+  const key = library.session?.key + ':' + stale;
+  const issue = library.fetching ? 'fetching' : library.issue ?? (dismissed !== key ? stale : undefined);
+  const message = issue ? t('client.workbooks.' + issue, { size: maxWorkbookMiB })
+    : exported ? t('client.downloads.addedToDownloads') : '';
+  const dismiss = () => {
+    if (library.fetching) return library.cancelFetch();
+    if (issue === stale) setDismissed(key);
+    clear();
+    library.notify();
+  };
+  const retry = issue && ['saveFailed', 'loadFailed', 'missing', 'invalid'].includes(issue);
+  const action = issue === 'newer' ? () => library.open(library.current!.id, true)
+    : retry ? () => library.retry() : undefined;
+  const label = issue === 'newer' ? t('client.workbooks.latest') : t('client.workbooks.retry');
+  return { message, dismiss, action, label };
+}
 
 export function useWorkbooks(library: WorkbookLibrary, onBack: () => void) {
   const language = useSyncExternalStore(subscribeInterfaceLanguage, getInterfaceLanguage);
@@ -19,6 +48,7 @@ export function useWorkbooks(library: WorkbookLibrary, onBack: () => void) {
   const [exported, setExported] = useState(false);
   const cancel = () => setDialog(undefined);
   const current = library.current;
+  useReplicaRefresh(library, active);
 
   const opening = library.session && !library.session.ready ? library.session.key : undefined;
   useEffect(() => {
@@ -30,8 +60,8 @@ export function useWorkbooks(library: WorkbookLibrary, onBack: () => void) {
   }, [library, opening]);
 
   useEffect(() => {
-    if (active) void library.refresh();
-    else {
+    if (!active) {
+      library.cancelFetch();
       setDialog(undefined);
       void library.flush();
     }
@@ -48,11 +78,16 @@ export function useWorkbooks(library: WorkbookLibrary, onBack: () => void) {
   }), [language]);
   const query = search.trim().toLocaleLowerCase();
   const rows = library.rows.filter(row => row.name.toLocaleLowerCase().includes(query));
-  const message = library.issue ? t('client.workbooks.' + library.issue, { size: maxWorkbookMiB })
-    : exported ? t('client.downloads.addedToDownloads') : '';
-  const dismiss = () => { setExported(false); library.notify(); };
+  const notice = useNotice(library, exported, () => setExported(false));
+  const status = (row: WorkbookInfo) => t('client.workbooks.' + fileStatus(library, row));
+  const privacy = library.signedIn ? t('client.workbooks.privacy') : t('client.workbooks.localOnly');
+  const hint = library.offline ? t('client.workbooks.offline') : privacy;
+  const deletePrompt = dialog?.type === 'delete'
+    ? t(library.signedIn ? 'client.workbooks.confirmSyncedDelete' : 'client.workbooks.confirmDelete',
+      { name: dialog.info.name }) : '';
   const back = () => {
-    if (dialog) cancel();
+    if (library.fetching) library.cancelFetch();
+    else if (dialog) cancel();
     else if (current) void library.leave();
     else onBack();
   };
@@ -84,7 +119,8 @@ export function useWorkbooks(library: WorkbookLibrary, onBack: () => void) {
       if (!dialog) run(event.action);
     } else library.receive(event);
   };
-  return { library, language, active, rows, date, current, search, setSearch, run, receive, message, dismiss,
+  return { library, language, active, rows, date, current, search, setSearch, run, receive, ...notice,
+    hint, status, deletePrompt,
     dialog, cancel, name, setName, confirm, back, onBack };
 }
 

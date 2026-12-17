@@ -1,7 +1,7 @@
 import { AttachmentConnection } from './attachmentConnection';
 import { authorize } from './authorize';
 import { ATTACHMENT_CHUNK_BYTES, MAX_ATTACHMENTS, checkAttachmentSize, isMapAttachment, noteAttachmentPattern,
-  boardAttachmentPattern, parseAttachments,
+  boardAttachmentPattern, workbookAttachmentPattern, parseAttachments,
   type AttachmentSource,
   type AttachmentSink, type LoungeAttachment } from './attachments';
 import type { LoungeDraft, LoungeMessage, LoungeSession } from './types';
@@ -25,7 +25,12 @@ export class LoungeAttachmentManager {
   retryNow() { this.connection?.retryNow(); }
   private mapSource?: (id: string) => Promise<AttachmentSource | undefined>;
   private boardSource?: (id: string) => Promise<AttachmentSource | undefined>;
+  private workbookSource?: (id: string) => Promise<AttachmentSource | undefined>;
   private noteSource?: (id: string) => Promise<AttachmentSource | undefined>;
+  bindWorkbookSource(source: NonNullable<typeof this.workbookSource>) {
+    this.workbookSource = source;
+    return () => { if (this.workbookSource === source) this.workbookSource = undefined; };
+  }
   bindBoardSource(source: NonNullable<typeof this.boardSource>) {
     this.boardSource = source;
     return () => { if (this.boardSource === source) this.boardSource = undefined; };
@@ -39,6 +44,7 @@ export class LoungeAttachmentManager {
     return () => { if (this.mapSource === source) this.mapSource = undefined; };
   }
   private async source(id: string) {
+    if (workbookAttachmentPattern.test(id)) return this.workbookSource?.(id);
     if (boardAttachmentPattern.test(id)) return this.boardSource?.(id);
     if (noteAttachmentPattern.test(id)) return this.noteSource?.(id);
     if (id.startsWith('mind-map-')) return this.mapSource?.(id);

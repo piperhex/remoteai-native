@@ -55,6 +55,9 @@ export class FileSession {
       this.info.sheet = event.sheet;
       if (this.bytes && !this.info.version) {
         this.enqueue({ ...event, type: 'snapshot', bytes: this.bytes, revision: 0 });
+      } else if (this.bytes && this.info.version) {
+        // Opening a verified local package (including one fetched from a peer) needs no new write.
+        this.host.send({ type: 'saved', key: this.key, revision: 0 });
       }
     }
     if (event.type === 'draft') this.editing = event.editing;
@@ -84,7 +87,8 @@ export class FileSession {
     // An untouched import is already serialized. Reuse that exact payload when retrying
     // an initial failed insert, even though the editor has no dirty revision to send.
     const bytes = snapshot.bytes ?? (this.backupRevision === revision ? this.bytes : undefined);
-    if (revision > this.persisted && bytes) {
+    const changed = revision > this.persisted;
+    if (changed && bytes) {
       if (!isPackage(bytes)) throw new Error('invalid');
       this.bytes = bytes;
       this.backupRevision = revision;
@@ -96,7 +100,7 @@ export class FileSession {
     if (this.persisted < revision) throw new Error('missing');
     this.host.send({ type: 'saved', key: this.key, revision });
     this.saving = this.persisted < this.revision;
-    this.host.changed(this.info);
+    if (changed) this.host.changed(this.info);
     if (request !== undefined && this.completion?.id === request && (this.saving || this.editing)) {
       // A final input may have landed during an asynchronous write. Drain it before switching.
       this.host.send({ type: 'flush', key: this.key, request });

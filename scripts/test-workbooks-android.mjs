@@ -93,7 +93,7 @@ async function deleteImportedCopy(name) {
   await find(label('delete'));
   await capture('dark-1.3-menu');
   await tap(label('delete'));
-  await find(label('confirmDelete').replace('{name}', name));
+  await find(label('confirmSyncedDelete').replace('{name}', name));
   await capture('dark-1.3-delete');
   await tap(label('delete'));
   await delay(700);
