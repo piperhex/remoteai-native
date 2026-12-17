@@ -22,6 +22,7 @@ import type { HistoryPage } from '../historyPage';
 import { ThreadScrollPositions, type ThreadReadingPosition } from '../../chat/threadScrollPosition';
 import { HistoryReader, UNSUPPORTED_OPERATION } from './historyReader';
 import { residentHistory, residentPage } from './residentHistory';
+import { readNewerHistory } from './newerHistory';
 import type { HistoryVersionSource } from './historyPreparation';
 import { HistoryCache } from './historyCache';
 import { ImageCache } from './imageCache';
@@ -220,7 +221,7 @@ export class ChatController {
       ...body, ...(this.deferToolDetails ? { deferToolDetails: true } : {}),
       ...(this.pagedTurnReviews ? { pagedTurnReviews: true } : {}),
       ...(this.deferProcessDetails ? { window: {
-        ...('window' in body ? body.window : {}), deferProcesses: true,
+        deferProcesses: true, ...('window' in body ? body.window : {}),
       } } : {}),
     }), versions);
     if (offline) this.offlineWriter = new OfflineWriter(offline, this.cacheFailure);
@@ -903,8 +904,57 @@ export class ChatController {
     await this.refreshSelected(true);
   }
 
+  loadNewer = async () => {
+    this.stream.flush();
+    const { selected, olderView, ready } = this.state;
+    if (!this.historyActive || !selected || !olderView || this.refreshThreadId || (!ready && !this.offline)) return;
+    const generation = ++this.readGeneration;
+    const current = () => generation === this.readGeneration && this.state.olderView === olderView;
+    this.refreshThreadId = selected.id;
+    this.update({ historyLoading: true, historyLoad: undefined });
+    try {
+      if (ready) await this.viewSync;
+      else await this.flushCache();
+      if (!current()) return;
+      const page = this.historyPages.get(selected.id) ?? residentPage(selected, this.state.historyHasMore);
+      const result = await readNewerHistory(olderView.thread, { thread: selected, page }, window => ready
+        ? this.historyReader.read(olderView.thread, window, current) : this.offline!.read(selected.id, window));
+      this.stream.flush();
+      if (!current() || !result || !this.state.selected) return;
+      const recovered = this.recoveredRead('history');
+      if (result.page.hasNewer) {
+        this.update({ olderView: result, ...recovered });
+        return;
+      }
+      const live = this.state.selected;
+      const thread = result.thread === selected ? live : mergeHistory(result.thread, live, selected, !ready);
+      this.expandedHistory = true;
+      this.historyPages.set(selected.id, residentPage(thread, result.page.hasMore));
+      this.update({ olderView: undefined, selected: thread, historyHasMore: result.page.hasMore, ...recovered });
+      this.rememberHistory();
+      this.markViewed();
+    } catch (error) {
+      if (current()) {
+        if (ready) this.failure(error, 'history');
+        else this.cacheFailure();
+      }
+    } finally {
+      if (generation === this.readGeneration) this.finishHistoryRead();
+    }
+  };
+
+  private finishHistoryRead() {
+    this.refreshThreadId = null;
+    const olderQueued = this.olderQueued;
+    this.olderQueued = false;
+    this.update({ historyLoading: false, historyLoadingMore: false });
+    if (olderQueued) void this.loadOlder();
+    else if (this.historyDirty) this.scheduleHistory();
+  }
+
   showLatest = () => {
     this.scrollPositions.forget(this.state.selected?.id);
+    this.expandedHistory = false;
     if (!this.state.olderView && !this.state.historyLoadingMore) return;
     if (!this.state.olderView && this.olderQueued) {
       this.olderQueued = false;
@@ -916,7 +966,6 @@ export class ChatController {
     this.refreshThreadId = null;
     this.olderQueued = false;
     this.olderStartedAt = undefined;
-    this.expandedHistory = false;
     this.update({ olderView: undefined, historyLoad: undefined, historyLoading: false, historyLoadingMore: false });
     this.markViewed();
   };
@@ -963,8 +1012,10 @@ export class ChatController {
         }
         if (result.page) this.historyPages.set(selected.id, result.page);
         const live = this.state.selected;
+        // Records omitted by the wire budget must not reappear after a disjoint live tail in the same turn.
+        const authoritative = this.state.historyOffline || result.page.trimmedOlder;
         this.update({ selected: result.thread === live && !this.state.historyOffline
-          ? live : mergeHistory(result.thread, live, selected, this.state.historyOffline),
+          ? live : mergeHistory(result.thread, live, selected, authoritative),
           ...this.recoveredRead('history'), historyOffline: false,
           historyHasMore: result.page.hasMore,
           ...(older && { historyLoad: historyLoadResult(selected, result.thread, startedAt) }) });
@@ -973,14 +1024,7 @@ export class ChatController {
       }
     } catch (error) { if (generation === this.readGeneration) this.failure(error, 'history'); }
     finally {
-      if (generation === this.readGeneration) {
-        this.refreshThreadId = null;
-        const olderQueued = this.olderQueued;
-        this.olderQueued = false;
-        this.update({ historyLoading: false, historyLoadingMore: false });
-        if (olderQueued) void this.loadOlder();
-        else if (this.historyDirty) this.scheduleHistory();
-      }
+      if (generation === this.readGeneration) this.finishHistoryRead();
     }
   }
 

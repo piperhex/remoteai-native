@@ -9,6 +9,7 @@ export interface ChatMessagesProps {
   hasMore?: boolean;
   historyLoad?: import('./historyLoad').HistoryLoadResult;
   loadOlder?: () => Promise<void>;
+  loadNewer?: () => Promise<void>;
   showLatest?: () => void;
   hasNewer?: boolean;
   scrollPositions?: ThreadScrollPositions;

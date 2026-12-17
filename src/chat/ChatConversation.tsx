@@ -106,7 +106,7 @@ export function ChatConversation({ chat, hub, active, selected, error = '', scop
           <MobileUserMessage item={item} onOpen={onOpen}
           load={hub.toolDetails} submit={controller.messageEditor.submit}
           target={edit?.turnId === turn.id && edit.itemId === item.id ? edit : undefined} />}
-        showLatest={cli.olderView ? hub.controller.showLatest : state.olderView && controller.showLatest}
+        hasNewer={Boolean(hub.loadNewer)} loadNewer={hub.loadNewer} showLatest={hub.showLatest}
         active={active && foreground}
         loading={state.historyLoading || hub.loading && !thread}
         loadingMore={state.historyLoadingMore || hub.loading && !!thread}

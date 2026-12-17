@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useChatScroll } from './useChatScroll';
 
 const hooks = vi.hoisted(() => ({ values: [] as unknown[], slot: 0, effects: [] as (() => void)[],
-  cleanups: [] as (() => void)[], attached: { current: true } }));
+  cleanups: [] as (() => void)[], attached: { current: true }, setFollowing: vi.fn(), finishLoadingOlder: vi.fn() }));
 vi.mock('react', () => ({
   useRef: <T>(current: T) => {
     const slot = hooks.slot++;
@@ -24,7 +24,8 @@ vi.mock('react', () => ({
   }); },
 }));
 vi.mock('./useNativeChatScroll', () => ({ useNativeChatScroll: () => ({
-  available: true, attached: hooks.attached, attach: vi.fn(), setFollowing: vi.fn(), finishLoadingOlder: vi.fn(),
+  available: true, attached: hooks.attached, attach: vi.fn(),
+  setFollowing: hooks.setFollowing, finishLoadingOlder: hooks.finishLoadingOlder,
 }) }));
 
 type Scroll = ReturnType<typeof useChatScroll>;
@@ -39,6 +40,8 @@ let nextFrame = 0;
 beforeEach(() => {
   hooks.values = []; hooks.slot = 0; hooks.effects = []; hooks.cleanups = [];
   hooks.attached.current = true;
+  hooks.setFollowing.mockClear();
+  hooks.finishLoadingOlder.mockClear();
   frames.clear(); nextFrame = 0;
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
     frames.set(++nextFrame, callback); return nextFrame;
@@ -47,8 +50,7 @@ beforeEach(() => {
 });
 afterEach(() => { hooks.cleanups.forEach(cleanup => cleanup()); vi.unstubAllGlobals(); });
 
-function render(options: { latestItemId?: string; loading?: boolean; loadOlder?: () => Promise<void>;
-  hasMore?: boolean; loadingMore?: boolean } = { latestItemId: 'last' }) {
+function render(options: Omit<Parameters<typeof useChatScroll>[0], 'bottomPadding'> = { latestItemId: 'last' }) {
   hooks.slot = 0;
   const scroll = useChatScroll<{ id: string }>({ ...options, bottomPadding: 16 });
   hooks.effects.splice(0).forEach(effect => effect());
@@ -169,6 +171,118 @@ it('loads on a native drag at the top after touch cancellation', () => {
   scroll.onTouchCancel();
   scroll.onScrollEndDrag(scrollEvent(FIRST_CONTENT_HEIGHT, FIRST_CONTENT_HEIGHT - VIEWPORT_HEIGHT));
   expect(loadOlder).toHaveBeenCalledOnce();
+});
+
+it('prefetches newer records on a downward scroll and never follows the end of a partial page', async () => {
+  hooks.attached.current = false;
+  let finish!: () => void;
+  const loadNewer = vi.fn(() => new Promise<void>(done => { finish = done; }));
+  const options = { latestItemId: 'earlier', hasNewer: true, loadNewer, showLatest: vi.fn() };
+  const scroll = render(options);
+  layout(scroll, FIRST_CONTENT_HEIGHT);
+  scroll.onScroll(scrollEvent(FIRST_CONTENT_HEIGHT, 500));
+  expect(loadNewer).not.toHaveBeenCalled();
+  scroll.onScrollBeginDrag();
+  scroll.onScroll(scrollEvent(FIRST_CONTENT_HEIGHT, 360));
+  expect(loadNewer).toHaveBeenCalledOnce();
+  scroll.onScroll(scrollEvent(FIRST_CONTENT_HEIGHT));
+  scroll.onScrollEndDrag(scrollEvent(FIRST_CONTENT_HEIGHT));
+  expect(loadNewer).toHaveBeenCalledOnce();
+  expect(render(options).preservePosition).toBe(true);
+  expect(options.showLatest).not.toHaveBeenCalled();
+  finish();
+  await Promise.resolve();
+  expect(hooks.setFollowing).toHaveBeenCalledWith(false);
+  expect(hooks.finishLoadingOlder).not.toHaveBeenCalled();
+  const live = render({ ...options, hasNewer: false, latestItemId: 'last' });
+  live.onContentSizeChange(393, FINAL_CONTENT_HEIGHT);
+  live.onMomentumScrollEnd(scrollEvent(FIRST_CONTENT_HEIGHT, 30));
+  expect(hooks.setFollowing).not.toHaveBeenCalledWith(true);
+  live.onScrollBeginDrag();
+  live.onScrollEndDrag(scrollEvent(FINAL_CONTENT_HEIGHT));
+  expect(options.showLatest).toHaveBeenCalledOnce();
+  expect(hooks.setFollowing).toHaveBeenLastCalledWith(true);
+});
+
+it('loads newer records after a cancelled touch and throttled final scroll event', () => {
+  const loadNewer = vi.fn(async () => {});
+  const scroll = render({ hasNewer: true, loadNewer });
+  scroll.onScroll(scrollEvent(FIRST_CONTENT_HEIGHT, 500));
+  scroll.onScrollBeginDrag();
+  scroll.onTouchCancel();
+  scroll.onScrollEndDrag(scrollEvent(FIRST_CONTENT_HEIGHT));
+  expect(loadNewer).toHaveBeenCalledOnce();
+});
+
+it('supports an upward swipe at the bottom even when there is no scroll range', () => {
+  const loadNewer = vi.fn(async () => {});
+  const loadOlder = vi.fn(async () => {});
+  const scroll = render({ hasNewer: true, hasMore: true, loadNewer, loadOlder });
+  layout(scroll, VIEWPORT_HEIGHT);
+  scroll.onTouchStart(touch(20, 160));
+  scroll.onTouchMove(touch(20, 70));
+  scroll.onTouchMove(touch(20, 20));
+  scroll.onTouchEnd();
+  expect(loadNewer).toHaveBeenCalledOnce();
+  expect(loadOlder).not.toHaveBeenCalled();
+});
+
+it.each([true, false])('resumes following only if the final page still fits after a swipe (%s)', fits => {
+  const showLatest = vi.fn();
+  const scroll = render({ latestItemId: 'earlier', hasNewer: true, loadNewer: async () => {}, showLatest });
+  layout(scroll, VIEWPORT_HEIGHT / 2);
+  scroll.onTouchStart(touch(20, 160));
+  scroll.onTouchMove(touch(20, 70));
+  scroll.onTouchEnd();
+  expect(hooks.setFollowing).toHaveBeenLastCalledWith(false);
+  const next = render({ latestItemId: 'last', hasNewer: false, showLatest });
+  flushFrames();
+  expect(showLatest).not.toHaveBeenCalled();
+  layout(next, fits ? VIEWPORT_HEIGHT : FIRST_CONTENT_HEIGHT);
+  visibleTail(next);
+  flushFrames();
+  expect(hooks.setFollowing).toHaveBeenLastCalledWith(fits);
+  expect(showLatest).toHaveBeenCalledTimes(fits ? 1 : 0);
+});
+
+it.each([false, true])('allows chained prefetch only while the new page stays folded (%s)', async folded => {
+  const loadNewer = vi.fn(async () => {});
+  const options = { hasNewer: true, loadNewer, latestItemId: 'last', historyEndId: 'old-end' };
+  const scroll = render(options);
+  layout(scroll, FIRST_CONTENT_HEIGHT);
+  scroll.onScrollBeginDrag();
+  scroll.onScrollEndDrag(scrollEvent(FIRST_CONTENT_HEIGHT));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  // The next batch may have the same height and share a folded header. The old offset alone is inconclusive.
+  const next = render({ ...options, historyEndId: 'new-end', latestItemId: folded ? 'last' : 'new' });
+  visibleTail(next);
+  flushFrames();
+  flushFrames();
+  expect(loadNewer).toHaveBeenCalledTimes(folded ? 2 : 1);
+});
+
+it('ignores momentum from the old page until the reading position is restored', async () => {
+  const loadNewer = vi.fn(async () => {});
+  const options = { hasNewer: true, loadNewer, latestItemId: 'reply-49' };
+  const scroll = render(options);
+  layout(scroll, FIRST_CONTENT_HEIGHT);
+  scroll.onScrollBeginDrag();
+  scroll.onScroll(scrollEvent(FIRST_CONTENT_HEIGHT, 280));
+  scroll.onScrollEndDrag(scrollEvent(FIRST_CONTENT_HEIGHT, 120));
+  scroll.onMomentumScrollBegin();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const next = render({ ...options, latestItemId: 'reply-59' });
+  next.onViewableItemsChanged({ viewableItems: [
+    { item: { id: 'reply-59' }, key: 'reply-59', index: 19, isViewable: true },
+  ] });
+  next.onScroll(scrollEvent(FIRST_CONTENT_HEIGHT, 70));
+  flushFrames();
+  flushFrames();
+  next.onMomentumScrollEnd(scrollEvent(FIRST_CONTENT_HEIGHT, 1900));
+  expect(loadNewer).toHaveBeenCalledOnce();
+  next.onScrollBeginDrag();
+  next.onScroll(scrollEvent(FIRST_CONTENT_HEIGHT, 300));
+  expect(loadNewer).toHaveBeenCalledTimes(2);
 });
 
 it.each([{ hasMore: false }, { hasMore: true, loadingMore: true }, { hasMore: true, loading: true }])(

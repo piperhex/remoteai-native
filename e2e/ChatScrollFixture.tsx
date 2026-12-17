@@ -10,6 +10,7 @@ import { ChatMessages } from '../src/chat/ChatMessages';
 import { ChatProcessing } from '../src/chat/ChatProcessing';
 import type { Item, Thread } from '../src/chat/types';
 import { historyLoadResult, type HistoryLoadResult } from '../vendor/shared/remote-chat/client/historyLoad';
+import { readNewerHistory } from '../vendor/shared/remote-chat/client/newerHistory';
 
 const STREAM_STEPS = 160;
 const STREAM_INTERVAL_MS = 100;
@@ -21,7 +22,8 @@ const DIFF = Array.from({ length: 55 }, (_, index) => [
   `diff --git a/src/file-${index}.ts b/src/file-${index}.ts`,
   `--- a/src/file-${index}.ts`, `+++ b/src/file-${index}.ts`, '@@ -1 +1 @@', '-before', '+after',
 ].join('\n')).join('\n');
-const modes = ['long', 'short', 'plain', 'progress', 'history', 'collapsed', 'build-log', 'reflow'] as const;
+const modes = ['long', 'short', 'plain', 'progress', 'history', 'collapsed', 'build-log', 'reflow',
+  'forward', 'edge'] as const;
 type Mode = typeof modes[number];
 
 function history(count: number, prefix: string): Item[] {
@@ -53,6 +55,37 @@ function fixtureItems(mode: Mode, pages: number): Item[] {
     })),
   ];
   return [...history(pages * 25, 'older'), ...history(mode === 'short' ? 1 : 90, 'anchor')];
+}
+
+const progress: Thread = { id: 'rolling', preview: '', cwd: '', updatedAt: 1,
+  turns: Array.from({ length: 80 }, (_, index) => ({
+    id: `turn-${index}`, status: 'completed', items: [{ id: `reply-${index}`, type: 'agentMessage', phase: 'final_answer',
+      text: `### 进度记录 ${index}\n\n已检查项目文件、处理消息和运行结果，继续核对下一组记录。` }],
+  })) };
+
+function progressPage(first: number, count = 20) {
+  return { thread: { ...progress, turns: progress.turns!.slice(first, first + count) },
+    page: { hasMore: first > 0, hasNewer: first + count < 70 } };
+}
+
+function ForwardHistory({ arrived, short }: { arrived: boolean; short: boolean }) {
+  const [page, setPage] = useState(() => short ? progressPage(68, 1) : progressPage(20));
+  const [loading, setLoading] = useState(false);
+  const latest = short ? progressPage(68, 2) : progressPage(50);
+  const loadNewer = async () => {
+    setLoading(true);
+    const next = await readNewerHistory(page.thread, latest, async window => {
+      await new Promise(resolve => setTimeout(resolve, HISTORY_DELAY_MS));
+      return progressPage(progress.turns!.findIndex(turn => turn.id === window.start?.turnId));
+    });
+    if (next) setPage({ thread: { ...next.thread, turns: next.thread.turns! },
+      page: { ...next.page, hasNewer: Boolean(next.page.hasNewer) } });
+    setLoading(false);
+  };
+  const following = short ? progressPage(68, 12) : progressPage(51);
+  const visible = arrived && !page.page.hasNewer ? following : page;
+  return <ChatMessages thread={visible.thread} hasNewer={visible.page.hasNewer} loading={loading}
+    loadNewer={loadNewer} showLatest={() => setPage(latest)} />;
 }
 
 function App() {
@@ -113,7 +146,9 @@ function App() {
     <View style={{ flex: 1 }} onTouchStart={() => {
       if (mode === 'reflow' && ++touches.current === 2) setReturning(true);
     }}>
-      {fonts && <ChatMessages key={mode} thread={thread}
+      {fonts && (mode === 'forward' || mode === 'edge') &&
+        <ForwardHistory key={mode} arrived={Boolean(step)} short={mode === 'edge'} />}
+      {fonts && mode !== 'forward' && mode !== 'edge' && <ChatMessages key={mode} thread={thread}
         hasMore={mode === 'collapsed' ? historyPages < 3 : ['short', 'history'].includes(mode) && !historyPages}
         loadOlder={loadOlder} loadingMore={loadingMore} historyLoad={historyLoad}
         processing={!completed && <ChatProcessing turn={thread.turns![0]} active />} />}

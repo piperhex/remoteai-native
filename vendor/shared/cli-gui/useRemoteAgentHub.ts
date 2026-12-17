@@ -59,5 +59,10 @@ export function useRemoteAgentHub(state: ChatState, controller: ChatController) 
   const workspace = hub.attached ? { cwd: hub.cwd, disabled: true,
     branchDisabled: cli.busy || archived || !!runningTurn || !!hub.session?.permissions.length,
     choose: () => {} } : undefined;
-  return { ...hub, composer, runningTurn, imagePreview, details, archived, draftScope, workspace };
+  const loadNewer = state.olderView ? controller.loadNewer : cli.olderView && hub.controller.loadNewer;
+  const showLatest = useCallback(() => {
+    controller.showLatest();
+    if (hub.attached) hub.controller.showLatest();
+  }, [controller, hub.attached, hub.controller]);
+  return { ...hub, composer, runningTurn, imagePreview, details, archived, draftScope, workspace, loadNewer, showLatest };
 }

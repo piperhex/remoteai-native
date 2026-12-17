@@ -4,6 +4,7 @@ import { memo, useCallback, useMemo, useState, type ReactElement, type ReactNode
 import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useChatScroll } from './useChatScroll';
+import { historyEndId } from '../../vendor/shared/remote-chat/historyPage';
 import { ChatActivityRow, ChatMessage } from './ChatMessage';
 import type { Item, Turn } from './types';
 import { ChatToolDetails } from './ChatToolDetails';
@@ -89,8 +90,8 @@ const TimelineEntry = memo(function TimelineEntry({ entry, open, onInline, proce
     running={entry.turn.status === 'inProgress' && entry.item.status !== 'completed'} />;
 });
 
-export function ChatMessages({ thread, loading, loadingMore, hasMore, loadOlder, showLatest, historyLoad, offline, processing,
-  active = true, renderUserMessage, welcome }: ChatMessagesProps & {
+export function ChatMessages({ thread, loading, loadingMore, hasMore, loadOlder, loadNewer, showLatest, historyLoad,
+  offline, processing, active = true, renderUserMessage, welcome, hasNewer = Boolean(showLatest) }: ChatMessagesProps & {
     processing?: ReactNode; active?: boolean; renderUserMessage?: RenderUserMessage; welcome?: ReactElement;
   }) {
   const styles = useStyles();
@@ -109,7 +110,8 @@ export function ChatMessages({ thread, loading, loadingMore, hasMore, loadOlder,
   const runningSummary = timeline.find(entry => entry.kind === 'summary' && entry.turn.id === runningTurn?.id);
   const { list, more, preservePosition, historyBottomSpace, initializing, onItemLayout, onFooterLayout,
     showScrollToBottom, scrollToBottom, ...scrollHandlers }
-    = useChatScroll<Entry>({ hasMore, loading, loadingMore, loadOlder, historyLoad, threadId: thread?.id,
+    = useChatScroll<Entry>({ hasMore, loading, loadingMore, loadOlder, loadNewer, hasNewer, showLatest, historyLoad,
+      threadId: thread?.id, historyEndId: hasNewer ? historyEndId(turns) : undefined,
       latestItemId: timeline.at(-1)?.id, bottomPadding: styles.messages.padding });
   // Expanded group headers can be replaced when an older page extends the group; anchor a message instead.
   const firstMessageIndex = entries[0]?.kind === 'work' && entries[0].inline ? 1 : 0;
@@ -155,7 +157,7 @@ export function ChatMessages({ thread, loading, loadingMore, hasMore, loadOlder,
     ListEmptyComponent={showWelcome ? welcome ?? <ChatWelcome height={welcomeHeight} /> : null}
     ListFooterComponent={showWelcome ? null : <View style={[styles.messageFooter, { paddingBottom: historyBottomSpace }]}
       onLayout={onFooterLayout}>{runningSummary ? null : processing}</View>} />
-    {(showScrollToBottom || showLatest) && !showInitialLoading && entries.length > 0 && <Pressable
+    {(showScrollToBottom || hasNewer) && !showInitialLoading && entries.length > 0 && <Pressable
       accessibilityRole="button" accessibilityLabel={t("client.chat.scrollToBottom")}
       onPress={() => { showLatest?.(); scrollToBottom(); }}
       style={({ pressed }) => [styles.scrollToBottom, pressed && styles.scrollToBottomPressed]}>

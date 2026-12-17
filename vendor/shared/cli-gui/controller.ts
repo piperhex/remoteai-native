@@ -10,6 +10,7 @@ import { dispatchMessage, type CodexDispatch } from './hubDispatch';
 import type { SendInput } from '../remote-chat/client/types';
 import { CliListDirectory } from './directory';
 import { boundedCliHistory, mergeEntries, refreshCliHistory, sameHistory } from './historyWindow';
+import { advanceCliHistory, nextCliPage } from './newerHistory';
 import { readCliDetail } from './readDetail';
 import type { Item } from '../conversation/types';
 export { mergeEntries } from './historyWindow';
@@ -482,9 +483,39 @@ export class CliController {
       && !!history && sameHistory(request.history, history)
       && request.history.cursor?.seq === history.cursor?.seq;
   }
+  loadNewer = async () => {
+    const history = this.state.olderView;
+    if (!history || this.state.loading) return;
+    const { engine, id } = history.session;
+    const live = sessionHistory(this.state, engine);
+    if (!live) return;
+    const request = { revision: this.revision, generation: this.generation, history };
+    this.older = request;
+    this.patch({ loading: true, error: '' });
+    try {
+      const page = await nextCliPage(history, live, cursor => {
+        if (this.older !== request) throw new Error('client.cliGui.historyFailed');
+        return this.read<CliHistory>({ engine, id, action: 'read', cursor, previews: true });
+      });
+      const latest = sessionHistory(this.state, engine);
+      if (!page || !latest || this.older !== request || !sameHistory(history, latest)) return;
+      this.older = undefined;
+      const next = advanceCliHistory(history, page, latest);
+      if (!next.reached) this.patch({ olderView: next.history, loading: false });
+      else {
+        this.expandedHistory = true;
+        const patch = latest === this.state.history ? { history: next.history } : { companion: next.history };
+        this.patch({ ...patch, olderView: undefined, loading: false });
+      }
+    } catch (error) { if (this.older === request) this.report(error); }
+    finally {
+      if (this.older === request) { this.older = undefined; this.patch({ loading: false }); }
+    }
+  };
   showLatest = () => {
-    this.older = undefined;
     this.expandedHistory = false;
+    if (!this.older && !this.state.olderView) return;
+    this.older = undefined;
     this.patch({ olderView: undefined, loading: false });
   };
   loadToolDetails = (target: NonNullable<Item['detailsRef']>) => {

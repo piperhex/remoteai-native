@@ -26,3 +26,8 @@ export function isNearHistoryStart({ viewportHeight, offset }: Pick<ScrollPositi
   return viewportHeight > 0
     && offset <= Math.max(MIN_HISTORY_PREFETCH_DISTANCE, viewportHeight * HISTORY_PREFETCH_VIEWPORT_RATIO);
 }
+
+/** A bounded page can end before the live conversation does. Prefetch symmetrically at both edges. */
+export function isNearHistoryEnd({ viewportHeight, offset, contentHeight }: ScrollPosition) {
+  return isNearHistoryStart({ viewportHeight, offset: contentHeight - viewportHeight - offset });
+}
