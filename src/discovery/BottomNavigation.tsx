@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { primaryNavigationPage } from '../../vendor/shared/navigation/discovery';
+import type { MobileTab } from '../../vendor/shared/navigation/useMobileTabNavigation';
 import { DownloadCountIcon } from '../downloads/DownloadCountIcon';
 import { t, useLanguage } from '../i18n';
 import { useThemeColor } from '../theme/store';
@@ -10,14 +11,12 @@ import { LoungeUnread } from '../lounge/LoungeMessage';
 
 const NAVIGATION_ICON_SIZE = 25;
 
-export type BottomNavigationPage = 'chat' | 'browser' | 'accounts' | 'discover' | 'settings';
-
 export interface BottomNavigationProps {
   activePage: string;
   owner?: string;
   loungeUnread?: number;
   mailUnread?: number;
-  onChange: (page: BottomNavigationPage) => void;
+  onChange: (page: MobileTab) => void;
 }
 
 export function BottomNavigation({ activePage, owner, loungeUnread = 0, mailUnread = 0, onChange }: BottomNavigationProps) {

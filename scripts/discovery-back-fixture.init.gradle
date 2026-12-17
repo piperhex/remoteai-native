@@ -13,7 +13,9 @@ gradle.afterProject { project ->
                 inputs.file(new File(root, 'e2e/DiscoveryBackFixture.tsx'))
             }
         }
-        def product = ['notes', 'boards', 'workbookSync', 'totp'].find { project.hasProperty(it + 'Test') }
+        def product = ['notes', 'boards', 'workbookSync', 'totp', 'discoveryTabs'].find {
+            project.hasProperty(it + 'Test')
+        }
         if (product) {
             product = product.toLowerCase()
             project.layout.buildDirectory.set(new File(project.projectDir, 'build-' + product))

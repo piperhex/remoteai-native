@@ -1,8 +1,9 @@
+import type { PrimaryPage } from '../../vendor/shared/navigation/pageSwipe';
 import { useNativeBrowser } from '../browser/context';
 import { BottomNavigation, type BottomNavigationProps } from './BottomNavigation';
 
 type Props = Omit<BottomNavigationProps, 'onChange'> & {
-  onChange: (page: 'chat' | 'accounts' | 'discover' | 'settings') => void;
+  onChange: (page: PrimaryPage) => void;
 };
 
 export const showsBottomNavigation = (page: string) => !['token-summary', 'downloads', 'lounge'].includes(page);

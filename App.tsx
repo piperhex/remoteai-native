@@ -100,6 +100,7 @@ import { nativeLoungeRuntime, useNativeLounge } from './src/lounge/useNativeLoun
 import { useMobileMailbox } from './src/mailbox/useMobileMailbox';
 import { useInboxUnread } from './vendor/shared/mailbox/useInboxUnread';
 import { isDiscoveryPage } from './vendor/shared/navigation/discovery';
+import { useMobileTabNavigation } from './vendor/shared/navigation/useMobileTabNavigation';
 import { usePageStyles as useTotpPageStyles } from './src/totp/pageStyles';
 import { ChatPage } from './src/chat/ChatPage';
 import { useUnreadBadge } from './vendor/shared/notifications/useUnreadBadge';
@@ -692,6 +693,9 @@ function AppContent() {
   }, []);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [activePage, setActivePage] = useState<AppPage>(DEFAULT_APP_PAGE);
+  const { selectTab, suspended } = useMobileTabNavigation<AppPage>(
+    activePage, session ? downloadOwner(session) : undefined, setActivePage,
+  );
   const [editingWorkbook, setEditingWorkbook] = useState(false);
   const [browserReturnPage, setBrowserReturnPage] = useState<'mailbox' | 'lounge'>();
   useEffect(() => { if (activePage !== 'browser') setBrowserReturnPage(undefined); }, [activePage]);
@@ -1232,9 +1236,10 @@ function AppContent() {
   const handleBrowserActiveChange = useCallback((active: boolean) => {
     if (active) {
       if (activePage === 'mailbox' || activePage === 'lounge') setBrowserReturnPage(activePage);
-      setActivePage('browser');
+      if (showsBottomNavigation(activePage)) selectTab('browser');
+      else setActivePage('browser');
     } else if (activePage === 'browser') setActivePage(browserReturnPage ?? 'discover');
-  }, [activePage, browserReturnPage]);
+  }, [activePage, browserReturnPage, selectTab]);
   const workbookFullscreen = activePage === 'workbooks' && editingWorkbook;
   const showBottomNavigation = showsBottomNavigation(activePage) && !workbookFullscreen;
   if (initializing) return <View style={styles.boot}><ThemeStatusBar /><ActivityIndicator size="large" color={color(COLORS.green, 'accent')} /><Text style={styles.bootText}>Remote AI</Text></View>;
@@ -1249,7 +1254,7 @@ function AppContent() {
       active={activePage === 'browser'} onActiveChange={handleBrowserActiveChange} returnAtStart={!!browserReturnPage}
       openDownloads={() => { setDownloadsBack('browser'); setActivePage('downloads'); }}
       footer={!workbookFullscreen && <BrowserBottomNavigation activePage={activePage} owner={downloadOwner(session)}
-        loungeUnread={lounge.state.unread} mailUnread={mailUnread} onChange={setActivePage} />}>
+        loungeUnread={lounge.state.unread} mailUnread={mailUnread} onChange={selectTab} />}>
     <SafeAreaView edges={showBottomNavigation ? ['left', 'right'] : ['left', 'right', 'bottom']}
     style={[styles.app, activePage === 'totp' && totpPageStyles.page,
     activePage === 'accounts' && accountStyles.page,
@@ -1258,23 +1263,32 @@ function AppContent() {
     (activePage === 'settings' || activePage === 'about' || activePage === 'downloads') && styles.settingsCanvas]}>
     <ThemeStatusBar />
     <IncomingShareProvider lounge={lounge} openAgent={() => setActivePage('chat')}>
-    <PrimaryPagePager page={activePage} onChange={setActivePage} retained={
-      notes && <>
-      {workbooks && <RetainedView active={activePage === 'workbooks'} key={'workbooks:' + notes.options.scope}>
+    <PrimaryPagePager page={activePage} onChange={selectTab} retained={<>
+      {mindMap && (activePage === 'mind-map' || suspended === 'mind-map') &&
+        <View style={activePage === 'mind-map' ? styles.flex : styles.hidden}>
+          <MindMapPage key={mindMap.options.scope} library={mindMap} active={activePage === 'mind-map'}
+            downloadOwner={downloadOwner(session)} onBack={() => setActivePage('discover')} />
+        </View>}
+      {mailbox && (activePage === 'mailbox' || suspended === 'mailbox' || browserReturnPage === 'mailbox') &&
+        <View style={activePage === 'mailbox' ? styles.flex : styles.hidden}>
+          <MailboxPage key={JSON.stringify([session.baseUrl, session.profile?.id, session.email, mailOpenCount])}
+            client={mailbox} active={activePage === 'mailbox'} session={session}
+            onBack={() => setActivePage('discover')} />
+        </View>}
+      {notes && workbooks && <RetainedView active={activePage === 'workbooks'} key={'workbooks:' + notes.options.scope}>
         <WorkbooksPage library={workbooks} onEditingChange={setEditingWorkbook}
           onBack={() => setActivePage('discover')} />
       </RetainedView>}
       {boards && <RetainedView active={activePage === 'boards'} key={'boards:' + boards.options.scope}>
         <BoardsPage library={boards} onBack={() => setActivePage('discover')} />
       </RetainedView>}
-      <RetainedView active={activePage === 'notes'} key={'notes:' + notes.options.scope}>
+      {notes && <RetainedView active={activePage === 'notes'} key={'notes:' + notes.options.scope}>
         <NotesPage library={notes} onBack={() => setActivePage('discover')}
           downloads={{ owner: downloadOwner(session), open: () => {
             setDownloadsBack('notes'); setActivePage('downloads');
           } }} />
-      </RetainedView>
-      </>
-    } pageStyles={{
+      </RetainedView>}
+    </>} pageStyles={{
       chat: ['files', 'ports', 'token-summary'].includes(activePage) ? styles.app : styles.chatCanvas,
       accounts: accountStyles.page, discover: styles.discoveryCanvas, settings: styles.settingsCanvas,
     }} pages={{
@@ -1314,12 +1328,6 @@ function AppContent() {
       setActivePage(downloadsBack); setDownloadsBack('discover');
     }} />}
     {activePage === 'ssh' && directSsh && <SshPage client={directSsh} onBack={() => setActivePage('discover')} />}
-    {activePage === 'mind-map' && mindMap && <MindMapPage key={mindMap.options.scope} library={mindMap}
-      downloadOwner={downloadOwner(session)}
-      onBack={() => setActivePage('discover')} />}
-    {mailbox && (activePage === 'mailbox' || (activePage === 'browser' && browserReturnPage === 'mailbox')) &&
-      <MailboxPage key={JSON.stringify([session.baseUrl, session.profile?.id, session.email, mailOpenCount])} client={mailbox}
-        active={activePage === 'mailbox'} session={session} onBack={() => setActivePage('discover')} />}
     {isDiscoveryPage(activePage)
       && !['files', 'ports', 'downloads', 'token-summary', 'lounge', 'mailbox', 'mind-map', 'notes',
         'boards', 'workbooks', 'port-mappings', 'totp', 'devices', 'ssh', 'browser']
@@ -1373,6 +1381,7 @@ export default function App() {
 }
 
 const useStyles = createThemedStyles((color) => ({
+  hidden: { display: 'none' },
   discoveryCanvas: { backgroundColor: color('#ededed', 'canvas') },
   settingsCanvas: { backgroundColor: color('#fff', 'surface') },
   chatCanvas: { backgroundColor: color(chatPalette.background, 'canvas') },

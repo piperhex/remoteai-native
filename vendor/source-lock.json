@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "c7233560a2612d48e374a97bdf1ef4878cfed44e",
+  "revision": "d95b7584ea7e6638dc4c06924ff89b4aafc67975",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "0812acd42151143025fce1a2a3f4f2b4797fcaf7"
+    "revision": "6ac86343d755f751863a79e6d4469b530087a7dc"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.124/remoteai-i18n-0.1.124.tgz",
   "workbookEditor": {
@@ -69,6 +69,7 @@
     "shared/RetainedView.tsx": "d473e46c1719410de2ee6ca0514659e2e7c1a88b2b76c9d20ef9592b45228ce9",
     "shared/mailbox/useInboxUnread.ts": "e58aee5be147454dce80305287f258a2187cce7dfa73efe345a78542116418e4",
     "shared/navigation/discovery.ts": "f6588fff62d63fb03d40368747c1c32c7161eb30d8ab49917066c470ed344494",
+    "shared/navigation/useMobileTabNavigation.ts": "2245392b61891bc09f1d4c43775768ec21de040c7272951f3ebf38d999a42933",
     "shared/notifications/useUnreadBadge.ts": "df658dbc75dfe5b761b2b3a200918ebfe4512d7fc131044a72940ce7824f2975",
     "shared/chat/DownloadedFileContext.tsx": "3bd3cab8a0cbebb578bf3f88d11d8d7a7af4a64cedd1db3841695aa66ac1a157",
     "shared/legal/useAgreementConsent.ts": "27e80e0c8b705249e25bc04a3c0a9280b7ab44cbf01f566d46769f9fe65eefd1",

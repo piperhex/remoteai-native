@@ -62,14 +62,14 @@ async function pickFile(kind: PickKind = 'file', controller?: MapController) {
   return { name: file.name, mime: file.mimeType || '', bytes };
 }
 
-interface Props { library: MapLibrary; downloadOwner: string; onBack(): void }
+interface Props { library: MapLibrary; downloadOwner: string; active: boolean; onBack(): void }
 
 export function MindMapPage(props: Props) {
   const controller = useSyncExternalStore(props.library.subscribe, props.library.current);
   return <MapView key={controller?.file.id || 'library'} {...props} controller={controller} />;
 }
 
-function MapView({ controller, library, onBack, downloadOwner }: Props & { controller?: MapController }) {
+function MapView({ controller, library, onBack, downloadOwner, active }: Props & { controller?: MapController }) {
   const { current, open } = useMapImageViewer(controller);
   const webview = useRef<WebView>(null);
   const { fontScale } = useWindowDimensions();
@@ -104,19 +104,21 @@ function MapView({ controller, library, onBack, downloadOwner }: Props & { contr
     return { editor, drop };
   }, [controller, library, open, downloadOwner]);
   useEffect(() => {
+    if (!active) return;
     const handler = BackHandler.addEventListener('hardwareBackPress', () => {
       webview.current?.injectJavaScript('window.renderMindMap?.({type:"hardwareBack"});true;');
       return true;
     });
     return () => handler.remove();
-  }, []);
-  useEffect(() => editor.open(), [editor]);
+  }, [active]);
+  useEffect(() => active ? editor.open() : undefined, [active, editor]);
   useEffect(() => drop?.close, [drop]);
-  useEffect(() => editor.render(), [editor, dark, language, fontScale]);
+  useEffect(() => { if (active) editor.render(); }, [active, editor, dark, language, fontScale]);
   const view = <WebView ref={webview} source={source} originWhitelist={['*']} textZoom={100}
     onShouldStartLoadWithRequest={request => request.url === 'about:blank'}
     allowFileAccess={false} allowUniversalAccessFromFileURLs={false} setSupportMultipleWindows={false}
     onMessage={event => {
+      if (!active) return;
       let message: unknown;
       try { message = JSON.parse(event.nativeEvent.data); } catch { return; }
       editor.receive(message);
@@ -124,7 +126,7 @@ function MapView({ controller, library, onBack, downloadOwner }: Props & { contr
   return <>
     {DropArea && drop ? <DropArea style={{ flex: 1 }} rmindLimit={maxRmindBytes} xmindLimit={exchangeFileLimit}
       onMapFileDrop={({ nativeEvent }) => drop.receive(nativeEvent)}>{view}</DropArea> : view}
-    {controller && current && <ImageViewer key={current.file.hash} {...current.props} autoLoadOriginal
+    {active && controller && current && <ImageViewer key={current.file.hash} {...current.props} autoLoadOriginal
       save={uri => saveImage(uri, previewMime(current.file))} load={async options => {
         await controller.images.original(current.file, options);
         return nativeMapPath(controller.options.scope, current.file.hash);

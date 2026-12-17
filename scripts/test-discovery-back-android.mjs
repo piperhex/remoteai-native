@@ -12,10 +12,12 @@ import { hierarchy, prepareHierarchy } from '../vendor/apps/desktop/e2e/android-
 // Build with scripts/discovery-back-fixture.init.gradle, install its isolated APK, then run on a free device.
 const serial = process.env.ANDROID_SERIAL;
 assert.ok(serial, 'Set ANDROID_SERIAL to an exclusively available physical Android device.');
-const app = 'com.codexswitch.mobile.discoverybacktest';
 const port = 18427;
 const extrasOnly = process.env.DISCOVERY_BACK_EXTRAS === '1';
 const buttonsOnly = process.env.DISCOVERY_BACK_BUTTONS === '1';
+// Build the tab-only fixture with -PdiscoveryTabsTest=true to isolate it from existing local maps.
+const tabsOnly = process.env.DISCOVERY_BACK_TABS === '1';
+const app = tabsOnly ? 'com.codexswitch.mobile.discoverytabstest' : 'com.codexswitch.mobile.discoverybacktest';
 const MIUI_BACK_BUTTON_WIDTH_FRACTION = 0.78;
 const AOSP_BACK_BUTTON_WIDTH_FRACTION = 0.22;
 const AOSP_NAVIGATION_OVERLAY = 'com.android.internal.systemui.navbar.';
@@ -114,15 +116,120 @@ async function systemBarBounds() {
 async function assertDiscovery() {
   await foreground();
   // These independent rows are present together only on Discover, including after Token Usage closes.
-  await find(zh['client.discovery.ssh']);
-  await find(zh['client.discovery.twoFactor']);
-  await find(zh['client.portForwarding.portMapping']);
+  await find(zh['client.mail.title']);
+  await find(zh['client.notes.title']);
+  await find(zh['client.mindMap.title']);
 }
+
+async function openEntry(label) {
+  const rows = await nodes();
+  const row = rows.find(node => matches(node, label) && node.rect[3] > node.rect[1]);
+  if (row) return tapNode(row);
+  const list = rows.find(node => node.scrollable === 'true' && matches(node, zh['client.discovery.title']));
+  assert.ok(list, 'Expected a scrollable Discover list');
+  const [left, top, right, bottom] = list.rect;
+  const x = String((left + right) >> 1), inset = Math.round((bottom - top) / 5);
+  await foreground();
+  await adb('shell', 'input', 'swipe', x, String(bottom - inset), x, String(top + inset), '420');
+  await delay(500);
+  await tap(label);
+}
+
 const passed = [];
+async function swipeFromAccounts() {
+  const size = await adb('shell', 'wm', 'size');
+  const [, width, height] = [...size.matchAll(/(\d+)x(\d+)/g)].at(-1);
+  const y = String(Math.round(Number(height) / 2));
+  await foreground();
+  await adb('shell', 'input', 'swipe', String(Math.round(width * .8)), y, String(Math.round(width * .2)), y, '350');
+}
+
+async function verifyMapDraft(mode) {
+  await tap(zh['client.mindMap.newFrom']);
+  await find(zh['client.mindMap.createFile']);
+  await foreground();
+  await adb('shell', 'input', 'text', 'Weekend');
+  if ((await adb('shell', 'dumpsys', 'input_method')).includes('mInputShown=true')) await systemBack('key');
+  const draft = (await nodes()).find(node => node.class === 'android.widget.EditText' && node.text.includes('Weekend'));
+  assert.ok(draft, 'The map name must be editable before leaving Discover');
+  await tap(zh['client.configLabels.browser']);
+  await tap(zh['client.discovery.title']);
+  await find(draft.text);
+  const otherTabs = ['client.configLabels.browser', 'client.app.settings', 'client.app.chat', 'client.app.accounts'];
+  for (const label of otherTabs) {
+    await tap(zh[label]);
+    assert.equal((await find(zh[label])).selected, 'true');
+  }
+  // The hidden editor must not handle Back on behalf of the active tab.
+  await systemBack('key');
+  assert.equal((await find(zh['client.app.chat'])).selected, 'true');
+  await tap(zh['client.app.accounts']);
+  await swipeFromAccounts();
+  await find(draft.text);
+  await screenshot(`${mode}-map-draft`);
+  await tap(zh['client.mindMap.cancel']);
+}
+
+async function verifyDiscoveryTabs(mode) {
+  const discover = zh['client.discovery.title'];
+  const accounts = zh['client.app.accounts'];
+  const maps = zh['client.mindMap.library'];
+  await tap(zh['client.mindMap.title']);
+  await find(maps);
+  await screenshot(`${mode}-map-open`);
+  await tap(accounts);
+  await find(zh['client.mobile.noAccountsToDisplayYet']);
+  await screenshot(`${mode}-accounts`);
+  await tap(discover);
+  await find(maps);
+  assert.equal((await find(discover)).selected, 'true');
+  await screenshot(`${mode}-map-resumed`);
+  await verifyMapDraft(mode);
+  await find(maps);
+  await tap(discover);
+  await assertDiscovery();
+  await screenshot(`${mode}-map-reselected`);
+  await tap(accounts);
+  await tap(discover);
+  await assertDiscovery();
+  await tap(zh['client.mail.title']);
+  await find(zh['client.mail.emptyTitle']);
+  await tap(zh['client.mail.addAccount']);
+  await find(zh['client.mail.chooseProvider']);
+  await tap(accounts);
+  await tap(discover);
+  await find(zh['client.mail.chooseProvider']);
+  await screenshot(`${mode}-mail-resumed`);
+  await systemBack('key');
+  await find(zh['client.mail.emptyTitle']);
+  await systemBack('key');
+  await assertDiscovery();
+  await tap(accounts);
+  await tap(discover);
+  await assertDiscovery();
+  // These are the remaining tools with a visible tab bar. Fullscreen tools use their own Back controls.
+  for (const { id, label } of entries) {
+    if (['lounge', 'downloads', 'token-summary', 'mind-map', 'mailbox'].includes(id)) continue;
+    await openEntry(label);
+    await find(zh['client.discovery.back']);
+    await tap(accounts);
+    assert.equal((await find(accounts)).selected, 'true');
+    await tap(discover);
+    await find(zh['client.discovery.back']);
+    assert.equal((await find(discover)).selected, 'true');
+    await screenshot(`${mode}-${id}-resumed`);
+    await tap(discover);
+    await assertDiscovery();
+    console.log(`PASS ${mode} resume and reselect ${id}`);
+  }
+  passed.push({ mode, tabs: true });
+  console.log(`PASS ${mode} Discover tab switching, reselect and nested Back`);
+}
+
 async function verifyEntry(entry, methods, mode) {
   for (const method of methods) {
     await assertDiscovery();
-    await tap(entry.label);
+    await openEntry(entry.label);
     // No direct route mutation: all entries are opened from the production Discover list.
     const visible = await nodes();
     assert.ok(!visible.some(node => matches(node, zh['client.discovery.twoFactor']))
@@ -182,6 +289,7 @@ const server = createServer((request, response) => {
     '/api/v1/notes': { entries: [] },
     '/api/v1/boards': { entries: [] },
     '/api/v1/workbooks': { entries: [] },
+    '/api/v1/mind-maps': { files: [] },
     '/devices': { devices: [] }, '/devices/providers': { providers: [] },
     '/auth/me': { id: 'discovery', email: 'discovery@example.test', role: 'user' },
     '/sync/ssh-profiles': [], '/sync/totp': { entries: [], tombstones: [], modifiedAt: '2026-01-01T00:00:00Z' },
@@ -208,18 +316,22 @@ async function launch() {
 try {
   await adb('reverse', `tcp:${port}`, `tcp:${port}`);
   await adb('shell', 'pm', 'grant', app, 'android.permission.POST_NOTIFICATIONS');
-  assert.ok(miui ? originalGestures === '1' : originalOverlay, 'Enable system gesture navigation for this test.');
+  if (!tabsOnly) assert.ok(miui ? originalGestures === '1' : originalOverlay, 'Enable system gesture navigation.');
   const modes = extrasOnly || buttonsOnly ? [] : [{ theme: 'light', scale: '1.0' }, { theme: 'dark', scale: '1.3' }];
   for (const mode of modes) {
     theme = mode.theme;
     await adb('shell', 'settings', 'put', 'system', 'font_scale', mode.scale);
     await launch();
+    if (tabsOnly) {
+      await verifyDiscoveryTabs(`${theme}-${mode.scale}`);
+      continue;
+    }
     for (const entry of entries) await verifyEntry(entry, ['right', 'left', 'key'], `${theme}-${mode.scale}`);
   }
   if (extrasOnly) {
     await launch();
     await verifyPreservedBackBehavior();
-  } else {
+  } else if (!tabsOnly) {
     theme = 'dark';
     await adb('shell', 'settings', 'put', 'system', 'font_scale', '1.3');
     if (miui) await adb('shell', 'settings', 'put', 'global', 'force_fsg_nav_bar', '0');
@@ -230,15 +342,16 @@ try {
     await launch();
     for (const entry of entries) await verifyEntry(entry, ['button'], 'dark-1.3-system-buttons');
   }
-  const result = extrasOnly ? 'extras-result.json' : buttonsOnly ? 'buttons-result.json' : 'result.json';
+  const variant = tabsOnly ? 'tabs-' : extrasOnly ? 'extras-' : buttonsOnly ? 'buttons-' : '';
+  const result = variant + 'result.json';
   await writeFile(path.join(output, result), JSON.stringify({ serial, passed }, null, 2));
 } catch (error) {
   await screenshot('failure');
   throw error;
 } finally {
   await adb('shell', 'settings', 'put', 'system', 'font_scale', originalScale);
-  if (miui) await adb('shell', 'settings', 'put', 'global', 'force_fsg_nav_bar', originalGestures);
-  else if (originalOverlay) await setOverlay(originalOverlay);
+  if (!tabsOnly && miui) await adb('shell', 'settings', 'put', 'global', 'force_fsg_nav_bar', originalGestures);
+  else if (!tabsOnly && originalOverlay) await setOverlay(originalOverlay);
   await adb('shell', 'am', 'force-stop', app);
   await adb('reverse', '--remove', `tcp:${port}`);
   server.close();
