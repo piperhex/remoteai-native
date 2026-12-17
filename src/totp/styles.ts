@@ -1,4 +1,5 @@
 import { createThemedStyles } from '../theme/styles';
+import { textMetrics } from '../theme/text';
 import { StyleSheet } from 'react-native';
 
 export const useTotpStyles = createThemedStyles((color) => ({
@@ -28,8 +29,8 @@ export const useTotpStyles = createThemedStyles((color) => ({
   },
   codeHeader: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   codeIdentity: { flex: 1, minWidth: 0 },
-  issuer: { color: color('#101827', 'ink'), fontSize: 16, fontWeight: '700' },
-  account: { color: color('#9299a6', 'muted'), fontSize: 13, marginTop: 3 },
+  issuer: { color: color('#101827', 'ink'), ...textMetrics(16, 22), fontWeight: '700' },
+  account: { color: color('#9299a6', 'muted'), ...textMetrics(13, 18), marginTop: 3 },
   moreButton: { minWidth: 32, minHeight: 44, alignItems: 'center', justifyContent: 'center', marginRight: -8 },
   codeBody: { flexDirection: 'row', alignItems: 'center', gap: 22, marginTop: 13 },
   compactCodeBody: { gap: 12 },
@@ -46,7 +47,16 @@ export const useTotpStyles = createThemedStyles((color) => ({
   copyText: { color: color('#008956', 'accent'), fontSize: 15, fontWeight: '700' },
   compactCopyButton: { minWidth: 44, paddingHorizontal: 8 },
   pressed: { opacity: 0.65 },
-  fieldLabel: { color: color('#13231c', 'ink'), fontSize: 13, fontWeight: '700', marginBottom: 7, marginTop: 13 },
+  fieldLabel: { color: color('#13231c', 'ink'), ...textMetrics(13, 18), fontWeight: '700', marginBottom: 7,
+    marginTop: 13 },
+  serviceRow: { borderWidth: 1, borderColor: color('#cbdcd0', 'border'), borderRadius: 10,
+    backgroundColor: color('#fbfdfb', 'surface'), flexDirection: 'row', alignItems: 'center' },
+  serviceInput: { borderWidth: 0, flex: 1, minWidth: 0, backgroundColor: 'transparent' },
+  preset: { flexDirection: 'row', alignItems: 'center', maxWidth: '64%', minHeight: 44, gap: 5,
+    paddingHorizontal: 10, paddingVertical: 4 },
+  presetText: { color: color('#008956', 'accent'), flexShrink: 1, ...textMetrics(13, 18), fontWeight: '600' },
+  bindingHint: { color: color('#6f8177', 'muted'), ...textMetrics(12, 18), marginTop: 6, maxWidth: 400 },
+  bindingBadge: { color: color('#008956', 'accent'), ...textMetrics(12, 18), fontWeight: '600', marginTop: 3 },
   input: {
     minHeight: 46,
     borderWidth: 1,
@@ -60,8 +70,8 @@ export const useTotpStyles = createThemedStyles((color) => ({
   secretRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   secretInput: { flex: 1 },
   revealButton: { minHeight: 46, justifyContent: 'center', paddingHorizontal: 12 },
-  revealText: { color: color('#14806f', 'accent'), fontSize: 12, fontWeight: '800' },
-  hint: { color: color('#6f8177', 'muted'), fontSize: 11, lineHeight: 17, marginTop: 6 },
+  revealText: { color: color('#14806f', 'accent'), ...textMetrics(12, 18), fontWeight: '800' },
+  hint: { color: color('#6f8177', 'muted'), ...textMetrics(11, 17), marginTop: 6 },
   qrButton: {
     minHeight: 46,
     alignItems: 'center',
@@ -70,8 +80,8 @@ export const useTotpStyles = createThemedStyles((color) => ({
     backgroundColor: color('#e8f8fb', 'canvas'),
     marginBottom: 4,
   },
-  qrButtonText: { color: color('#168da2', 'info'), fontSize: 14, fontWeight: '800' },
-  error: { color: color('#bd3c35', 'danger'), fontSize: 12, lineHeight: 18, marginTop: 10 },
+  qrButtonText: { color: color('#168da2', 'info'), ...textMetrics(14, 20), fontWeight: '800' },
+  error: { color: color('#bd3c35', 'danger'), ...textMetrics(12, 18), marginTop: 10, maxWidth: 400 },
   optionRow: { flexDirection: 'row', gap: 8 },
   option: {
     flex: 1,
@@ -82,7 +92,7 @@ export const useTotpStyles = createThemedStyles((color) => ({
     backgroundColor: color('#eef3f0', 'canvas'),
   },
   optionActive: { backgroundColor: color('#d8f4ec', 'accentSoft'), borderWidth: 1, borderColor: color('#8fdcca', 'border') },
-  optionText: { color: color('#6f8177', 'muted'), fontSize: 12, fontWeight: '700' },
+  optionText: { color: color('#6f8177', 'muted'), ...textMetrics(12, 18), fontWeight: '700' },
   optionTextActive: { color: color('#0b8065', 'accent') },
   formScroll: { maxHeight: 570 },
   formContent: { paddingBottom: 8 },

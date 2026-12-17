@@ -9,8 +9,10 @@ import { TotpOptionsMenu } from './TotpOptionsMenu';
 import { TotpServiceIcon } from './TotpServiceIcon';
 import { useTotpStyles as useStyles } from './styles';
 import type { TotpEntry } from './types';
+import type { BindingBadge } from '../../vendor/shared/totp/accountBinding';
 
 interface TotpCodeCardProps {
+  badge?: BindingBadge;
   code: string;
   entry: TotpEntry;
   now: number;
@@ -26,7 +28,7 @@ function displayCode(code: string) {
   return `${code.slice(0, splitAt)} ${code.slice(splitAt)}`;
 }
 
-export function TotpCodeCard({ code, entry, now, onCopied, onDelete, onEdit }: TotpCodeCardProps) {
+export function TotpCodeCard({ badge, code, entry, now, onCopied, onDelete, onEdit }: TotpCodeCardProps) {
   const styles = useStyles();
   const color = useThemeColor();
   useLanguage();
@@ -50,6 +52,7 @@ export function TotpCodeCard({ code, entry, now, onCopied, onDelete, onEdit }: T
       <View style={styles.codeIdentity}>
         <Text style={styles.issuer} numberOfLines={1}>{entry.issuer}</Text>
         <Text style={styles.account} numberOfLines={1}>{entry.accountName}</Text>
+        {badge && <Text style={styles.bindingBadge}>{t(`client.totpBinding.${badge}`)}</Text>}
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel={t("client.settings.manage2faKeyFor", { value1: entry.issuer })}
         style={({ pressed }) => [styles.moreButton, pressed && styles.pressed]} onPress={() => setMenuOpen(true)}>

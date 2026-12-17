@@ -18,12 +18,15 @@ export interface UsageSummary {
 }
 
 export interface AccountPrivateDetails {
+  alias?: string;
   password: string;
   phoneNumber: string;
   totpSecret: string;
 }
 
 export interface AccountSummary {
+  accountSource?: string;
+  agentIdentity?: boolean;
   id: string;
   email: string;
   note: string;

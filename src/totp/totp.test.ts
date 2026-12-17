@@ -4,12 +4,30 @@ import {
   parseOtpAuthUri,
 } from './totp';
 import { mergeTotpVaults, normalizeTotpVault } from './vault';
+import { planAccountLinks, resolveTotpDraft, withAccountPreset } from '../../vendor/shared/totp/accountBinding';
 
 vi.mock('expo-crypto', () => ({
   randomUUID: () => '10000000-0000-4000-8000-000000000001',
 }));
 
 describe('mobile TOTP', () => {
+  it('keeps binding intent across secure storage and cloud merge without inferring it from the QR issuer', () => {
+    const imported = parseOtpAuthUri('otpauth://totp/ChatGPT:alex%40example.test?secret=JBSWY3DPEHPK3PXP');
+    const initial = { ...imported, id: 'key', createdAt: '2026-01-01T00:00:00Z' };
+    const account = { id: 'account', email: imported.accountName };
+    const legacy = normalizeTotpVault({ entries: [initial] })!;
+    expect(planAccountLinks(legacy.entries, [account]).prompts).toEqual([]);
+    const preset = resolveTotpDraft(withAccountPreset(imported, true), imported);
+    expect(preset).toMatchObject({ chatGptBinding: 'pending' });
+    const pending = normalizeTotpVault({ entries: [{ ...initial, ...withAccountPreset(imported, true),
+      updatedAt: '2026-01-02T00:00:00Z' }] })!;
+    const merged = mergeTotpVaults(legacy, pending);
+    expect(planAccountLinks(merged.entries, [account]).prompts).toHaveLength(1);
+    const linked = normalizeTotpVault({ entries: [{ ...merged.entries[0], chatGptBinding: 'linked',
+      updatedAt: '2026-01-03T00:00:00Z' }] })!;
+    expect(planAccountLinks(mergeTotpVaults(linked, pending).entries, [account]).prompts).toEqual([]);
+  });
+
   it('matches the RFC 6238 SHA1 vector', () => {
     const draft = parseOtpAuthUri(
       'otpauth://totp/Test:alice?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&digits=8&period=30',

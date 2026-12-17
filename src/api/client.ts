@@ -51,6 +51,7 @@ function numberValue(value: unknown): number | undefined {
 function accountPrivateDetails(value: unknown) {
   const details = objectValue(value);
   return {
+    ...(typeof details?.alias === 'string' ? { alias: details.alias } : {}),
     password: typeof details?.password === 'string' ? details.password : '',
     phoneNumber: typeof details?.phoneNumber === 'string' ? details.phoneNumber : '',
     totpSecret: typeof details?.totpSecret === 'string' ? details.totpSecret : '',
@@ -564,6 +565,10 @@ export async function pollEmbeddedAccountOAuth(
   );
   if (!response.ok) throw new ApiError(await parseError(response), response.status);
   return response.json() as Promise<AccountOAuthPoll>;
+}
+
+export async function fetchAccountDetails(session: AuthSession, accountId: string): Promise<AccountSummary> {
+  return adminRequest<AccountSummary>(session, `/sync/accounts/${encodeURIComponent(accountId)}/details`);
 }
 
 export async function updateAccountDetails(

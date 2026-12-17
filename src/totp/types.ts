@@ -1,18 +1,5 @@
-export type TotpAlgorithm = 'SHA1' | 'SHA256' | 'SHA512';
-
-export interface TotpEntry {
-  id: string;
-  issuer: string;
-  accountName: string;
-  secret: string;
-  algorithm: TotpAlgorithm;
-  digits: 6 | 8;
-  period: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export type TotpDraft = Omit<TotpEntry, 'id' | 'createdAt' | 'updatedAt'>;
+import type { TotpDraft, TotpEntry } from '../../vendor/shared/totp/accountBinding';
+export type { TotpAlgorithm, TotpDraft, TotpEntry } from '../../vendor/shared/totp/accountBinding';
 
 export interface TotpTombstone {
   id: string;

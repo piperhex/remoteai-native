@@ -1,11 +1,11 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "55713bdf9b13ab71b469ff5ffdd2400c5714a8e6",
+  "revision": "c7233560a2612d48e374a97bdf1ef4878cfed44e",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "a095a7b99db36b9f6dd9ce25e3b78821360a0fca"
+    "revision": "0812acd42151143025fce1a2a3f4f2b4797fcaf7"
   },
-  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.121/remoteai-i18n-0.1.121.tgz",
+  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.124/remoteai-i18n-0.1.124.tgz",
   "workbookEditor": {
     "repository": "https://github.com/ChristopherVR/ooxml",
     "revision": "5c3f4679af5e9db3f513748c191b3885b686f2c5",
@@ -604,7 +604,9 @@
     "shared/token-usage/quotaHistoryData.ts": "b65edc5eedd6a1032a5b6404e53445e61c7d9d3d295935f8d16818f5e1cc14d1",
     "shared/token-usage/quotaChartLabels.ts": "2a7f82d5e2231a0ed51d0a94e412c8ae2ef6aafc3527c83892419c40a8750bb4",
     "shared/remote-chat/client/useTokenSummary.ts": "4f2d9841c786f15cb7c0e98fdbea131067b7fb9f1ff6626e64f56681611cf7a0",
+    "shared/totp/useAccountBinding.ts": "aebf2ebc47305c2b0d5da1c7848e3d7396758f89629b7535d0822c767fc186b0",
     "shared/totp/entryList.ts": "c831f5edc2618d038a31c35070e22b5c2f7de889fdfa56b9237801b90b7b6664",
+    "shared/totp/accountBinding.ts": "74df666068a819a3f803f93767093539ab8e988a1353f5976cac1d95854c6103",
     "shared/app-update/downloadReport.ts": "ce703771ef2db40fd17635beae9a057b4735337c8bbfdbed7e98b8916a3cab59",
     "shared/app-update/peerLookup.ts": "edf2f1570d41e4c57c533145635f05cae7a391059639d411ead5d8d36d34a4aa",
     "shared/app-update/androidRelease.ts": "3c21768cf24b75d897ae57d1bad8b1b4e32614700eee717cb76d3a8b85a1075d",
@@ -914,6 +916,7 @@
     "shared/token-usage/entry.ts": "aec29c454d1a111c82d485c365bc051157ce0c39f9a28186bfe5dc3114d92306",
     "shared/appearance/themeColor.ts": "41d9cbcc78bc95d97e4322e2836e526235481ba5dcec63e8bd11cc095887496b",
     "shared/token-usage/dashboardLoader.ts": "501bd69bf7d174f3fe39d6d7809fb89bbc58693040a8e2fd65e4fdb2a590cef3",
+    "shared/accounts/source.ts": "eb89f8de978aee7a072db074bc93cfac134ae2c329198644c37de25926412ad4",
     "shared/workbooks/session.ts": "5b47c51361107442fada4ded61998551d13f885085a2a1bd3386096a5c64e48c",
     "shared/replicas/reconcile.ts": "796f6d9538dd8cdcc904a632a3b6610fe6a83ea33c51dafa221bd2e426aa1a9a",
     "shared/project-browser/ProjectTree.tsx": "c271a59bd1844748e48158b1d64140ee18e3ad3823057e77279fa293ceb4c14e",

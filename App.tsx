@@ -79,6 +79,7 @@ import { useRevokeDesktopService } from './src/devices/useRevokeDesktopService';
 import { useDeviceScreenControl } from './src/devices/useDeviceScreenControl';
 import { QuotaConsumptionSheet } from './src/components/QuotaConsumptionSheet';
 import { TotpPage } from './src/totp/TotpPage';
+import { AccountBindingSheet, useNativeAccountBinding } from './src/totp/AccountBindingSheet';
 import { downloadOwner } from './src/downloads/manager';
 import { BrowserBottomNavigation, showsBottomNavigation } from './src/discovery/BrowserBottomNavigation';
 import { MappingProvider } from './src/portMapping/MappingProvider';
@@ -725,6 +726,11 @@ function AppContent() {
   const [globalRefreshMinutes, setGlobalRefreshMinutes] = useState(DEFAULT_GLOBAL_REFRESH_MINUTES);
   const notifyTotpError = useCallback((message: string) => Toast.fail(message), []);
   const totpManager = useTotpVault(session, notifyTotpError);
+  const updateManagedAccount = useCallback((updated: AccountSummary) => {
+    if (sessionRef.current !== session) return;
+    setAccounts(current => current.map(item => item.id === updated.id ? { ...item, ...updated } : item));
+  }, [session]);
+  const totpBinding = useNativeAccountBinding(session, totpManager, accounts, updateManagedAccount);
   const refreshingRef = useRef(false);
   const refreshingAccountIdRef = useRef<string | null>(null);
   const lastUsageRefreshAtRef = useRef(0);
@@ -1295,9 +1301,7 @@ function AppContent() {
         refreshingAccountId={refreshingAccountId} switchingAccountId={switchingAccountId}
         onRefreshServer={refreshServerData} onRefreshUsage={refreshAllUsage} onConsumeQuota={consumeSelectedQuota}
         onRefreshAccount={refreshAccount} onSwitch={handleRemoteSwitch}
-        onAccountUpdated={(updated) => setAccounts((current) => current.map((account) => (
-          account.id === updated.id ? { ...account, ...updated } : account
-        )))} />,
+        onAccountUpdated={updateManagedAccount} />,
     settings: <SettingsPage session={session} profile={profile} globalRefreshMinutes={globalRefreshMinutes}
       loungeController={lounge.controller}
       onGlobalRefreshMinutesChange={handleGlobalRefreshMinutesChange}
@@ -1337,13 +1341,15 @@ function AppContent() {
           onSwitchProviderGroup={handleRemoteProviderGroupSwitch}
           onSetOpenAiAuthAccount={handleSetOpenAiAuthAccount} />
         : activePage === 'totp'
-          ? <TotpPage manager={totpManager} onBack={() => setActivePage('discover')} />
+          ? <TotpPage manager={totpManager} badges={totpBinding.badges} onBack={() => setActivePage('discover')} />
           : activePage === 'admin' && profile?.role === 'admin'
             ? <AdminArea session={session} profile={profile} onExit={() => setActivePage('settings')} />
             : activePage === 'about'
               ? <AboutPage onBack={() => setActivePage('settings')} />
               : null}
     </PrimaryPagePager>
+    {totpBinding.prompt && !totpManager.syncing && !syncingServer &&
+      <AccountBindingSheet key={totpBinding.prompt.key} prompt={totpBinding.prompt} />}
     </IncomingShareProvider>
   </SafeAreaView></NativeBrowserProvider></DownloadedFileProvider></MappingProvider>;
 }

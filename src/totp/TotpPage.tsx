@@ -20,6 +20,7 @@ import { usePageStyles as useStyles } from './pageStyles';
 import { useTotpStyles } from './styles';
 import { generateTotp } from './totp';
 import type { TotpEntry, TotpManagerState } from './types';
+import type { BindingBadge } from '../../vendor/shared/totp/accountBinding';
 
 function useTotpCodes(entries: TotpEntry[]) {
   const [now, setNow] = useState(Date.now());
@@ -36,7 +37,8 @@ function useTotpCodes(entries: TotpEntry[]) {
   return { codes, now };
 }
 
-function EntryList({ manager, entries, codes, now, onEdit }: {
+function EntryList({ manager, badges, entries, codes, now, onEdit }: {
+  badges: ReadonlyMap<string, BindingBadge>;
   manager: TotpManagerState;
   entries: TotpEntry[];
   codes: Record<string, string>;
@@ -47,7 +49,9 @@ function EntryList({ manager, entries, codes, now, onEdit }: {
   const totpStyles = useTotpStyles();
   useLanguage();
   const confirmDelete = (entry: TotpEntry) => {
-    Alert.alert(t("client.mobile.delete2faKey"), t("client.app.deleteTheKeyFor", { value1: entry.issuer }), [
+    const message = badges.get(entry.id) === 'bound' ? t('client.totpBinding.deleteCopy')
+      : t('client.app.deleteTheKeyFor', { value1: entry.issuer });
+    Alert.alert(t("client.mobile.delete2faKey"), message, [
       { text: t("client.accounts.cancel"), style: 'cancel' },
       { text: t("client.projectBrowser.deleted"), style: 'destructive', onPress: () => manager.deleteEntry(entry.id) },
     ]);
@@ -66,6 +70,7 @@ function EntryList({ manager, entries, codes, now, onEdit }: {
   return <>{entries.map((entry) => <TotpCodeCard
     key={entry.id}
     entry={entry}
+    badge={badges.get(entry.id)}
     code={codes[entry.id] ?? ''}
     now={now}
     onCopied={() => Toast.success(t("client.mobile.codeCopied"))}
@@ -74,7 +79,9 @@ function EntryList({ manager, entries, codes, now, onEdit }: {
   />)}</>;
 }
 
-export function TotpPage({ manager, onBack }: { manager: TotpManagerState; onBack: () => void }) {
+export function TotpPage({ manager, badges, onBack }: {
+  manager: TotpManagerState; badges: ReadonlyMap<string, BindingBadge>; onBack: () => void;
+}) {
   const styles = useStyles();
   const color = useThemeColor();
   useLanguage();
@@ -117,7 +124,7 @@ export function TotpPage({ manager, onBack }: { manager: TotpManagerState; onBac
         onRefresh={() => void refreshCloud()} tintColor={color("#2ba47d", 'accent')} colors={['#2ba47d']} />}>
       <TotpSearchBar query={query} onQueryChange={setQuery} onSort={() => setSortOpen(true)}
         sorted={sort !== 'default'} />
-      <EntryList manager={manager} entries={entries} codes={codes} now={now} onEdit={openForm} />
+      <EntryList manager={manager} badges={badges} entries={entries} codes={codes} now={now} onEdit={openForm} />
     </ScrollView>
     <TotpOptionsMenu title={t("client.app.sortCodes")} visible={sortOpen} onClose={() => setSortOpen(false)} options={[
       { label: t("client.app.defaultOrder"), icon: 'list-outline', selected: sort === 'default', onPress: () => setSort('default') },
