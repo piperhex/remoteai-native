@@ -28,6 +28,7 @@ import { displayText, useLanguage } from '../i18n';
 import { useThemeMode } from '../theme/store';
 import { nativeMapPath } from './nativeMindMap';
 import { mapFileDrop, type MapDrop } from './mapFileDrop';
+import { useMapSession } from './useMapSession';
 
 const source = { html: mindMapHTML };
 const DropArea = Platform.OS === 'android' && requireNativeComponent<ViewProps & {
@@ -111,18 +112,13 @@ function MapView({ controller, library, onBack, downloadOwner, active }: Props &
     });
     return () => handler.remove();
   }, [active]);
-  useEffect(() => active ? editor.open() : undefined, [active, editor]);
+  const receive = useMapSession(editor, active);
   useEffect(() => drop?.close, [drop]);
   useEffect(() => { if (active) editor.render(); }, [active, editor, dark, language, fontScale]);
   const view = <WebView ref={webview} source={source} originWhitelist={['*']} textZoom={100}
     onShouldStartLoadWithRequest={request => request.url === 'about:blank'}
     allowFileAccess={false} allowUniversalAccessFromFileURLs={false} setSupportMultipleWindows={false}
-    onMessage={event => {
-      if (!active) return;
-      let message: unknown;
-      try { message = JSON.parse(event.nativeEvent.data); } catch { return; }
-      editor.receive(message);
-    }} />;
+    onMessage={event => receive(event.nativeEvent.data)} />;
   return <>
     {DropArea && drop ? <DropArea style={{ flex: 1 }} rmindLimit={maxRmindBytes} xmindLimit={exchangeFileLimit}
       onMapFileDrop={({ nativeEvent }) => drop.receive(nativeEvent)}>{view}</DropArea> : view}

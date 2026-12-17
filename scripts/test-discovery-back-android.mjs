@@ -18,6 +18,8 @@ const buttonsOnly = process.env.DISCOVERY_BACK_BUTTONS === '1';
 // Build the tab-only fixture with -PdiscoveryTabsTest=true to isolate it from existing local maps.
 const tabsOnly = process.env.DISCOVERY_BACK_TABS === '1';
 const app = tabsOnly ? 'com.codexswitch.mobile.discoverytabstest' : 'com.codexswitch.mobile.discoverybacktest';
+const sampleMap = { id: 'main', name: '项目规划', revision: 1, modified: 1 };
+const sampleTopic = '周五评审';
 const MIUI_BACK_BUTTON_WIDTH_FRACTION = 0.78;
 const AOSP_BACK_BUTTON_WIDTH_FRACTION = 0.22;
 const AOSP_NAVIGATION_OVERLAY = 'com.android.internal.systemui.navbar.';
@@ -66,11 +68,11 @@ async function find(label) {
   }
   throw new Error(`Missing control: ${label}`);
 }
-async function tapNode(node) {
+async function tapNode(node, settle = 300) {
   await foreground();
   const [left, top, right, bottom] = node.rect;
   await adb('shell', 'input', 'tap', String((left + right) >> 1), String((top + bottom) >> 1));
-  await delay(300);
+  await delay(settle);
 }
 const tap = async label => tapNode(await find(label));
 async function screenshot(name) {
@@ -176,6 +178,7 @@ async function verifyDiscoveryTabs(mode) {
   const maps = zh['client.mindMap.library'];
   await tap(zh['client.mindMap.title']);
   await find(maps);
+  await find(sampleMap.name);
   await screenshot(`${mode}-map-open`);
   await tap(accounts);
   await find(zh['client.mobile.noAccountsToDisplayYet']);
@@ -185,6 +188,17 @@ async function verifyDiscoveryTabs(mode) {
   assert.equal((await find(discover)).selected, 'true');
   await screenshot(`${mode}-map-resumed`);
   await verifyMapDraft(mode);
+  await find(maps);
+  // Start the editor and immediately switch tabs, without waiting for the new WebView to render.
+  const accountTab = await find(accounts);
+  await tapNode(await find(sampleMap.name), 0);
+  await tapNode(accountTab);
+  assert.equal((await find(accounts)).selected, 'true');
+  await tap(discover);
+  await find(zh['client.mindMap.backToFiles']);
+  await find(sampleTopic);
+  await screenshot(`${mode}-map-editor`);
+  await tap(zh['client.mindMap.backToFiles']);
   await find(maps);
   await tap(discover);
   await assertDiscovery();
@@ -289,7 +303,9 @@ const server = createServer((request, response) => {
     '/api/v1/notes': { entries: [] },
     '/api/v1/boards': { entries: [] },
     '/api/v1/workbooks': { entries: [] },
-    '/api/v1/mind-maps': { files: [] },
+    '/api/v1/mind-maps': { files: tabsOnly ? [sampleMap] : [] },
+    '/api/v1/mind-maps/main': { ...sampleMap, document: { id: 'root', topic: sampleTopic },
+      conflict: false, replicas: {} },
     '/devices': { devices: [] }, '/devices/providers': { providers: [] },
     '/auth/me': { id: 'discovery', email: 'discovery@example.test', role: 'user' },
     '/sync/ssh-profiles': [], '/sync/totp': { entries: [], tombstones: [], modifiedAt: '2026-01-01T00:00:00Z' },

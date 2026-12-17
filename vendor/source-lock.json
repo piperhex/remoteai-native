@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "d95b7584ea7e6638dc4c06924ff89b4aafc67975",
+  "revision": "5239f525875599f463828593c9013ffeafbef208",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "6ac86343d755f751863a79e6d4469b530087a7dc"
+    "revision": "df8d7cd3e866c5a5a72da65e2eeb751fd88991b6"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.124/remoteai-i18n-0.1.124.tgz",
   "workbookEditor": {
