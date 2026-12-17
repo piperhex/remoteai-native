@@ -3,11 +3,11 @@ import { AppState } from 'react-native';
 import Storage from 'expo-sqlite/kv-store';
 import { randomUUID } from 'expo-crypto';
 import { BoardLibrary, boardsPath, type BoardBody, type BoardOptions } from '../vendor/shared/boards/library';
-import type { ReplicaRecord, ReplicaStore } from '../vendor/shared/replicas/model';
 import { NoteLibrary } from '../vendor/shared/notes/library';
 import { directoryPath, type NoteOptions, type NoteBody } from '../vendor/shared/notes/model';
 import { notePreferences } from '../vendor/shared/notes/preferences';
 import { adminRequest } from './api/client';
+import { nativeReplicaStore } from './discovery/nativeReplicaStore';
 import type { AuthSession } from './types';
 
 const preferences = notePreferences({
@@ -15,22 +15,6 @@ const preferences = notePreferences({
   setItem: (key, value) => Storage.setItemSync(key, value),
   removeItem: key => Storage.removeItemSync(key),
 });
-
-function localStore<Body>(kind: 'boards' | 'notes', scope: string): ReplicaStore<Body> {
-  const prefix = 'remoteai.' + kind + '.v1:' + scope + ':';
-  return {
-    async list() {
-      const keys = (await Storage.getAllKeys()).filter(key => key.startsWith(prefix));
-      const values = await Storage.multiGet(keys);
-      return values.flatMap(([, value]) => value ? [JSON.parse(value) as ReplicaRecord<Body>] : []);
-    },
-    async read(id) {
-      const value = await Storage.getItem(prefix + id);
-      return value ? JSON.parse(value) as ReplicaRecord<Body> : undefined;
-    },
-    write: records => Storage.multiSet(records.map(row => [prefix + row.id, JSON.stringify(row)])),
-  };
-}
 
 export function useNativeLibraries(session: AuthSession | null, peers: NoteOptions['peers'] & BoardOptions['peers']) {
   const current = useRef(session);
@@ -45,15 +29,17 @@ export function useNativeLibraries(session: AuthSession | null, peers: NoteOptio
       }
       return adminRequest<unknown>(user, path, init);
     }
-    const directory = (base: string): NonNullable<BoardOptions['directory']> => ({
+    const directory = (base: string): NonNullable<NoteOptions['directory']> => ({
       list: () => request(base, { cache: 'no-store' }),
       put: (id, change) => request(base + '/' + id, { method: 'PUT', body: JSON.stringify(change) }),
+      putTree: base === directoryPath
+        ? tree => request(base + '/tree', { method: 'PUT', body: JSON.stringify(tree) }) : undefined,
     });
     const options = { scope, peers, newId: randomUUID };
     return {
-      notes: new NoteLibrary({ ...options, preferences, store: localStore<NoteBody>('notes', scope),
+      notes: new NoteLibrary({ ...options, preferences, store: nativeReplicaStore<NoteBody>(Storage, 'notes', scope),
         directory: directory(directoryPath) }),
-      boards: new BoardLibrary({ ...options, store: localStore<BoardBody>('boards', scope),
+      boards: new BoardLibrary({ ...options, store: nativeReplicaStore<BoardBody>(Storage, 'boards', scope),
         directory: directory(boardsPath) }),
     };
   }, [scope, peers]);

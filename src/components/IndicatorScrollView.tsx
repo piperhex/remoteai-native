@@ -1,22 +1,24 @@
-import { useRef, useState, type ReactNode } from 'react';
-import { Animated, ScrollView, StyleSheet, View, type ColorValue } from 'react-native';
+import { useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Animated, ScrollView, StyleSheet, View, type ColorValue, type ScrollViewProps } from 'react-native';
 import { useSheetScrollGesture } from './SheetScrollGesture';
 import { ScrollIndicatorThumb } from './ScrollIndicatorThumb';
 
-export function IndicatorScrollView({ children, label, thumbColor, fill = false }: {
+export function IndicatorScrollView({ children, label, thumbColor, fill = false, scrollRef, onScroll }: {
   children: ReactNode; label: string; thumbColor: ColorValue; fill?: boolean;
+  scrollRef?: RefObject<ScrollView | null>; onScroll?: ScrollViewProps['onScroll'];
 }) {
-  const scroll = useRef<ScrollView>(null);
-  const gesture = useSheetScrollGesture({}, () => scroll.current);
+  const inner = useRef<ScrollView>(null);
+  const scroll = scrollRef ?? inner;
+  const gesture = useSheetScrollGesture({ onScroll }, () => scroll.current);
   const offset = useRef(new Animated.Value(0)).current;
   const [viewport, setViewport] = useState(0);
   const [content, setContent] = useState(0);
-  const onScroll = Animated.event([{ nativeEvent: { contentOffset: { y: offset } } }],
+  const animate = Animated.event([{ nativeEvent: { contentOffset: { y: offset } } }],
     { useNativeDriver: true, listener: gesture.onScroll });
   return <View style={[styles.viewport, fill && styles.fill]} onLayout={event => setViewport(event.nativeEvent.layout.height)}>
     <Animated.ScrollView ref={scroll} {...gesture} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
       accessibilityLabel={label} contentContainerStyle={styles.content}
-      onContentSizeChange={(_, height) => setContent(height)} onScroll={onScroll} scrollEventThrottle={16}>
+      onContentSizeChange={(_, height) => setContent(height)} onScroll={animate} scrollEventThrottle={16}>
       {children}
     </Animated.ScrollView>
     <ScrollIndicatorThumb viewport={viewport} content={content} offset={offset} color={thumbColor} />

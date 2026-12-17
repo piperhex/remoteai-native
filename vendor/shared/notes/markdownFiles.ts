@@ -12,7 +12,7 @@ export interface MarkdownFile {
 }
 
 export type NoteDocument = { title: string; markdown: string };
-export type NoteFileIssue = 'fileType' | 'importLimit' | 'importFailed' | 'exportFailed';
+export type NoteFileIssue = 'fileType' | 'importLimit' | 'importFailed' | 'exportFailed' | 'folderUnavailable';
 export class NoteFileError extends Error {
   constructor(readonly issue: NoteFileIssue) { super('client.notes.' + issue); }
 }
@@ -20,16 +20,22 @@ export class NoteFileError extends Error {
 const extension = /\.(?:md|markdown)$/i;
 export const isMarkdownFile = (name: string) => extension.test(name);
 export const markdownMime = 'text/markdown';
+export const archiveMime = 'application/zip';
 
 export function markdownFilename(title: string) {
   const base = cleanTitle(title).trim().replace(extension, '').replace(/[\\/]/g, '_').replace(/[. ]+$/, '');
   return portableFilename(noteTitle(base) + '.md');
 }
 
-export function noteDownloadSource(owner: string, title: string) {
+function source(owner: string, path: string) {
   return { owner, deviceId: noteExportId, deviceName: displayText('client.notes.title'),
-    scope: 'computer' as const, path: markdownFilename(title) };
+    scope: 'computer' as const, path };
 }
+
+export const noteDownloadSource = (owner: string, title: string) => source(owner, markdownFilename(title));
+export const archiveComponent = (title: string) => portableFilename(title.replace(/[\\/]/g, '_'));
+export const folderDownloadSource = (owner: string, title: string) =>
+  source(owner, portableFilename(archiveComponent(title) + '.zip'));
 
 /** Validate the whole selection before creating any notes. Keep whitespace and line endings intact. */
 export async function readMarkdown(files: MarkdownFile[], signal: AbortSignal): Promise<NoteDocument[]> {

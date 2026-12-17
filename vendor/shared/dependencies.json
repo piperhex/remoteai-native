@@ -27,6 +27,7 @@
     "base64-js": "1.5.1",
     "docx-preview": "0.4.1",
     "echarts": "^6.1.0",
+    "fflate": "0.8.4",
     "html2canvas": "^1.4.1",
     "katex": "^0.16.47",
     "linkify-it": "^5.0.0",

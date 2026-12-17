@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { displayText as t } from '../localization/messages';
-import type { NoteLibrary } from './library';
-import { cleanTitle, currentCopy, currentNote, type NoteRecord } from './model';
+import { sameTarget, type NoteLibrary } from './library';
+import { cleanTitle, currentNote, type NoteRecord } from './model';
+import type { FolderChoice } from './treeRows';
 import { noteTitle } from './reconcile';
 
 type Action = 'rename' | 'delete';
@@ -14,16 +15,21 @@ interface Request {
   failed?: boolean;
 }
 
-// Publishing a draft while a dialog is open can acknowledge the same content under a new revision.
-function sameTarget(target: NoteRecord, latest?: NoteRecord) {
-  if (!latest) return false;
-  const before = currentNote(target)!;
-  const after = currentNote(latest)!;
-  if (before === after) return true;
-  if (noteTitle(before.title) !== noteTitle(after.title)) return false;
-  if ('versionKey' in before) return 'versionKey' in after && before.revision === after.revision;
-  const copy = currentCopy(latest);
-  return before.salt === copy?.salt && copy.revision === after.revision;
+export interface NoteDialogModel {
+  title: string;
+  value: string;
+  label: string;
+  heading: string;
+  submit: string;
+  deleting?: boolean;
+  busy?: boolean;
+  disabled: boolean;
+  message?: string;
+  error?: string;
+  choices?: FolderChoice[];
+  change(value: string): void;
+  confirm(): void;
+  cancel(): void;
 }
 
 export function useNoteDialog(library: NoteLibrary, active: boolean) {
@@ -60,8 +66,8 @@ export function useNoteDialog(library: NoteLibrary, active: boolean) {
       setRequest(current => current === pending ? { ...request, failed: true } : current);
     }
   };
-  const dialog = {
-    deleting, title, value, busy, disabled, cancel, confirm,
+  const dialog: NoteDialogModel = {
+    deleting, title, value, busy, disabled, cancel, confirm, label: t('client.notes.titleHint'),
     change: (name: string) => setRequest({ ...request, value: cleanTitle(name), failed: false }),
     heading: t(deleting ? 'client.notes.delete' : 'client.projectExplorer.rename'),
     submit: t(deleting ? 'client.notes.delete' : 'client.projectBrowser.save'),

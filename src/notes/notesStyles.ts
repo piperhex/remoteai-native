@@ -9,6 +9,20 @@ const useExtraStyles = createThemedStyles(color => {
   const wash = color('#e7f5ee', 'accentSoft');
   const line = color('#e2e8e6', 'border');
   return {
+    treeTools: { flexDirection: 'row', alignItems: 'center', marginStart: 8, marginEnd: 12, gap: 2, marginBottom: 4 },
+    root: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 9, gap: 7, minHeight: 40,
+      borderRadius: 8, borderWidth: 1, borderColor: 'transparent' },
+    rootLabel: { ...textMetrics(14, 21), color: color('#718078', 'muted'), flexShrink: 1, fontWeight: '500' },
+    outline: { borderStyle: 'dashed', borderColor: accent },
+    dropTarget: { borderStyle: 'solid', borderColor: accent, backgroundColor: wash },
+    highlight: { position: 'absolute', inset: 0, borderRadius: 8, borderWidth: 2, borderColor: accent },
+    node: { flexDirection: 'row', alignItems: 'center', borderRadius: 8 },
+    folderRow: { paddingVertical: 9, alignItems: 'center', gap: 8 },
+    // Keep the handle clear of the system back gesture at the screen edge.
+    grip: { minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center', marginEnd: 20, opacity: .7 },
+    dragBubble: { position: 'absolute', top: 0, alignSelf: 'center', maxWidth: '90%', flexDirection: 'row',
+      alignItems: 'center', gap: 7, paddingVertical: 7, paddingHorizontal: 12, borderWidth: 1, borderColor: accent,
+      borderRadius: 9, backgroundColor: paper, elevation: 5 },
     drop: { position: 'absolute', left: 8, right: 8, top: 8, bottom: 8, borderRadius: 12, borderWidth: 2,
       borderStyle: 'dashed', borderColor: accent, backgroundColor: wash, alignItems: 'center', justifyContent: 'center',
       flexDirection: 'row', gap: 8, padding: 16 },

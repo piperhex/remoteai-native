@@ -4,6 +4,10 @@ const modeKey = 'remoteai:notes:editor-mode';
 const splitKey = (mobile: boolean) => 'remoteai:notes:source-' + (mobile ? 'height' : 'width');
 const shortcutsKey = 'remoteai:notes:shortcuts';
 const openNoteKey = (scope: string) => 'remoteai:notes:open:' + scope;
+const treeKey = (scope: string) => 'remoteai:notes:tree:v1:' + scope;
+const expandedKey = (scope: string) => 'remoteai:notes:expanded:' + scope;
+export const isFolderPreference = (scope: string, key: string | null) =>
+  key === treeKey(scope) || key === expandedKey(scope);
 type EditorMode = 'wysiwyg' | 'ir' | 'sv';
 
 export function isEditorMode(value: unknown): value is EditorMode {
@@ -32,7 +36,8 @@ export function notePreferences(storage: {
       if (value === null) storage.removeItem(key);
       else storage.setItem(key, value);
       unsaved.delete(key);
-    } catch { unsaved.set(key, value); }
+      return true;
+    } catch { unsaved.set(key, value); return false; }
   }
   return {
     mode(): EditorMode {
@@ -61,6 +66,16 @@ export function notePreferences(storage: {
     saveShortcuts: (value: NoteShortcuts) => write(shortcutsKey, JSON.stringify(value)),
     openNote: (scope: string) => read(openNoteKey(scope)),
     saveOpenNote: (scope: string, id?: string) => write(openNoteKey(scope), id ?? null),
+    tree: (scope: string) => read(treeKey(scope)),
+    saveTree: (scope: string, value: string) => write(treeKey(scope), value),
+    expanded(scope: string): Set<string> {
+      try {
+        const items: unknown = JSON.parse(read(expandedKey(scope)) ?? '[]');
+        if (Array.isArray(items)) return new Set(items.filter(id => typeof id === 'string'));
+      } catch { /* A damaged view preference must not prevent access to notes. */ }
+      return new Set();
+    },
+    saveExpanded: (scope: string, ids: Set<string>) => write(expandedKey(scope), JSON.stringify([...ids])),
   };
 }
 

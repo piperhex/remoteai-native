@@ -2,13 +2,17 @@ import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { noteActions, type NotesView } from '../../vendor/shared/notes/useNotes';
+import type { TreeItem } from '../../vendor/shared/notes/tree';
 import type { MenuPoint } from '../components/ContextPressable';
 import { IndicatorScrollView } from '../components/IndicatorScrollView';
 import { useNotesStyles } from './notesStyles';
 
-export type NoteAnchor = MenuPoint & { id: string; title: string };
+export type NoteAnchor = MenuPoint & TreeItem & { title: string };
 
-const icons = { rename: 'edit-2', import: 'upload', export: 'download', delete: 'trash-2' } as const;
+const icons = {
+  create: 'file-plus', folder: 'folder-plus', rename: 'edit-2', import: 'upload',
+  export: 'download', archive: 'archive', delete: 'trash-2',
+} as const;
 
 export function NoteMenu({ anchor, view, close }: { anchor: NoteAnchor; view: NotesView; close(): void }) {
   const styles = useNotesStyles();
@@ -23,12 +27,12 @@ export function NoteMenu({ anchor, view, close }: { anchor: NoteAnchor; view: No
   };
   const { busy } = view.files;
   return <View ref={container} style={StyleSheet.absoluteFill} accessibilityViewIsModal collapsable={false}
-    onLayout={() => container.current?.measureInWindow((x, y, width, height) => setArea({ x, y, width, height }))}>
+    onLayout={() => container.current?.measure((_, __, width, height, x, y) => setArea({ x, y, width, height }))}>
     <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} />
     <View style={[styles.menu, { padding: 0 }, position]} accessibilityRole="menu" accessibilityLabel={anchor.title}
       onLayout={event => setMenu(event.nativeEvent.layout)}>
       <IndicatorScrollView label={anchor.title} thumbColor={styles.status.color}>
-        {noteActions(view, anchor.id).map(({ key, label, run }) => {
+        {noteActions(view, anchor).map(({ key, label, run }) => {
           const color = key === 'delete' ? styles.danger.color : styles.menuText.color;
           return <Pressable key={key} accessibilityRole="menuitem" accessibilityLabel={label}
             disabled={busy} onPress={() => { close(); void run(); }}

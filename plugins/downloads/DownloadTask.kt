@@ -51,16 +51,18 @@ internal class DownloadTask(val data: JSONObject) {
         "rmind" -> "application/vnd.remoteai.rmind"
         "xmind" -> "application/vnd.xmind.workbook"
         "md" -> "text/markdown"
+        "zip" -> "application/zip"
         "png" -> "image/png"
         "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         else -> throw IllegalArgumentException("Unsupported export")
       }
       require((origin == "workbooks") == name.endsWith(".xlsx"))
+      if (mime == "application/zip") require(origin == "notes")
       if (origin == "workbooks") {
         require(size in 1..50 * 1024 * 1024)
       } else if (origin == "notes") {
         // An empty Markdown file is valid, and local notes may exceed the sync limit.
-        require(mime == "text/markdown" && size >= 0)
+        require((mime == "text/markdown" && size >= 0) || (mime == "application/zip" && size > 0))
       } else {
         val limit = if (name.endsWith(".rmind")) 128 else 16
         require(size in 1..limit * 1024 * 1024)

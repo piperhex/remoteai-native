@@ -31,7 +31,7 @@ export class ReplicaLibrary<Body extends object, Options extends ReplicaOptions<
     private readonly bind: BindSource, private readonly selection?: Selection) {}
   snapshot = () => this.tick;
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
-  private emit() { this.tick++; this.listeners.forEach(fn => fn()); }
+  protected emit() { this.tick++; this.listeners.forEach(fn => fn()); }
   notify(value?: ReplicaNotice | Action) { this.notice = value; this.emit(); }
   get signedIn() { return !!this.options.directory; }
   get syncing() { return !!this.flight; }
@@ -124,14 +124,14 @@ export class ReplicaLibrary<Body extends object, Options extends ReplicaOptions<
     if (notice === 'conflict') this.schedule();
   }
 
-  private schedule() {
+  protected schedule() {
     if (!this.signedIn || this.closed) return;
     clearTimeout(this.scheduled);
     this.scheduled = setTimeout(() => void this.refresh(), publishDelay);
   }
 
   create(documents: (Body & { title: string })[] = [{ ...this.format.empty, title: '' }]) {
-    if (!this.loaded || !documents.length) return;
+    if (!this.loaded || !documents.length) return [];
     const { newId } = this.options;
     const now = Date.now();
     const records = documents.map((document, index) => ({
@@ -142,13 +142,14 @@ export class ReplicaLibrary<Body extends object, Options extends ReplicaOptions<
     this.select(records[0].id);
     void this.save(records);
     this.schedule();
+    return records.map(record => record.id);
   }
 
-  async copyForExport(id: string, signal: AbortSignal) {
+  async copyForExport(id: string, signal: AbortSignal, latest = false) {
     const row = this.record(id);
     if (!row || signal.aborted) return;
     const copy = currentCopy(row);
-    if (copy || !row.remote) return copy;
+    if (!row.remote || (copy && (!latest || copy.revision >= row.remote.revision))) return copy;
     // Exporting another row must not replace the editor or change the saved selection.
     const result = await receiveReplica(row.remote, this.options, signal, this.format);
     if (!signal.aborted && this.rows.get(id) === row) return result;
@@ -204,14 +205,25 @@ export class ReplicaLibrary<Body extends object, Options extends ReplicaOptions<
   }
 
   remove(id = this.active) {
-    const row = id && this.record(id);
-    if (!row) return;
-    const revision = currentCopy(row)?.revision ?? row.remote?.revision ?? 0;
-    if (row.remote && revision < row.remote.revision) { this.notify('changed'); return; }
-    if (this.active === row.id) this.leave();
-    const draft = { ...this.format.empty, title: '', salt: '', deleted: true, revision, modified: Date.now() };
-    void this.save([{ ...row, draft }]);
-    void this.refresh();
+    if (id) this.removeBatch([id]);
+  }
+
+  protected removeBatch(ids: string[]) {
+    const changes: ReplicaRecord<Body>[] = [];
+    for (const id of ids) {
+      const row = this.record(id);
+      if (!row) return false;
+      const revision = currentCopy(row)?.revision ?? row.remote?.revision ?? 0;
+      if (row.remote && revision < row.remote.revision) { this.notify('changed'); return false; }
+      const draft = { ...this.format.empty, title: '', salt: '', deleted: true, revision, modified: Date.now() };
+      changes.push({ ...row, draft });
+    }
+    if (this.active && ids.includes(this.active)) this.leave();
+    if (changes.length) {
+      void this.save(changes);
+      void this.refresh();
+    }
+    return true;
   }
 
   private remember(id?: string) {
@@ -317,6 +329,8 @@ export class ReplicaLibrary<Body extends object, Options extends ReplicaOptions<
     if (this.rows.get(row.id)?.draft) this.schedule();
   }
 
+  protected syncMetadata?(listing: unknown, current: () => boolean): Promise<void>;
+
   private async sync(generation: number) {
     await this.load();
     if (!this.loaded || this.closed || this.generation !== generation) return;
@@ -326,7 +340,8 @@ export class ReplicaLibrary<Body extends object, Options extends ReplicaOptions<
     }
     const { directory } = this.options;
     if (this.closed || generation !== this.generation || !directory || this.storageError) return;
-    const entries = parseDirectory(await directory.list());
+    const listing = await directory.list();
+    const entries = parseDirectory(listing);
     if (this.generation !== generation) return;
     this.offline = false;
     const batch: ReplicaRecord<Body>[] = [];
@@ -342,6 +357,8 @@ export class ReplicaLibrary<Body extends object, Options extends ReplicaOptions<
       if (row.draft || row.outgoing) await this.publish(row, generation);
     }
     await this.writes;
+    const current = () => !this.closed && generation === this.generation && !this.storageError;
+    if (current()) await this.syncMetadata?.(listing, current);
   }
 
   refresh() {

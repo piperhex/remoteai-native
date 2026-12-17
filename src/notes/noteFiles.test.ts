@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { noteDownloadSource, readMarkdown } from '../../vendor/shared/notes/markdownFiles';
+import { folderDownloadSource, noteDownloadSource, readMarkdown } from '../../vendor/shared/notes/markdownFiles';
 import { maxNoteBytes } from '../../vendor/shared/notes/model';
 import { DownloadCancelled } from '../../vendor/shared/remote-chat/fileDownload';
 import { nativeNoteFiles } from './noteFiles';
@@ -60,6 +60,16 @@ it('publishes a complete multi-chunk document with the original UTF-8 bytes', as
   expect(chunks.length).toBeGreaterThan(1);
   expect(Buffer.concat(chunks).toString('utf8')).toEqual(text);
   expect(files.target.finish).toHaveBeenCalledOnce();
+  expect(files.target.dispose).toHaveBeenCalledOnce();
+});
+
+it('publishes the folder archive bytes without converting binary data to text', async () => {
+  const folder = folderDownloadSource('account', '旅行计划');
+  const archive = Uint8Array.of(80, 75, 3, 4, 0, 253, 255, 128);
+  await expect(nativeNoteFiles.save(folder, archive)).resolves.toBe('saved');
+  expect(folder).toMatchObject({ path: '旅行计划.zip', deviceId: 'notes', owner: 'account' });
+  expect(files.addExport).toHaveBeenCalledExactlyOnceWith(folder, 'temporary-file', archive.length, 'application/zip');
+  expect(files.target.write).toHaveBeenCalledExactlyOnceWith(Buffer.from(archive).toString('base64'));
   expect(files.target.dispose).toHaveBeenCalledOnce();
 });
 

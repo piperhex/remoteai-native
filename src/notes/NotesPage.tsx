@@ -3,9 +3,8 @@ import { ActivityIndicator, BackHandler, Pressable, Text, TextInput, View } from
 import { Ionicons } from '@expo/vector-icons';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as Clipboard from 'expo-clipboard';
-import { LibraryAction as Action, LibraryWelcome } from '../discovery/LibraryControls';
-import { IndicatorScrollView } from '../components/IndicatorScrollView';
-import { ContextPressable } from '../components/ContextPressable';
+import { LibraryAction as Action } from '../discovery/LibraryControls';
+import type { TreeRow } from '../../vendor/shared/notes/treeRows';
 import { t } from '../i18n';
 import { useThemeColor } from '../theme/store';
 import type { NoteLibrary } from '../../vendor/shared/notes/library';
@@ -16,6 +15,7 @@ import { nativeNoteFiles } from './noteFiles';
 import { NoteMenu, type NoteAnchor } from './NoteMenu';
 import { NoteDialog } from './NoteDialog';
 import { NoteDrop } from './NoteDrop';
+import { NoteTree } from './NoteTree';
 
 function Notice({ view }: { view: NotesView }) {
   const styles = useNotesStyles();
@@ -66,41 +66,22 @@ function useNoteMenu(view: NotesView) {
     anchor, close,
     open(point: NoteAnchor) { menuOpen.current = true; setAnchor(point); },
     // Releasing an Android secondary click can also trigger the underlying Pressable.
-    select(id: string) { if (!menuOpen.current) void view.library.open(id); },
+    select(item: TreeRow) { if (!menuOpen.current) view.tree.select(item); },
   };
 }
 
 function NoteList({ view, menu }: { view: NotesView; menu: ReturnType<typeof useNoteMenu> }) {
-  const { entries, library } = view;
+  const { entries } = view;
   const styles = useNotesStyles();
   const color = useThemeColor();
   const muted = color('#718078', 'muted');
   return <>
-    <View style={styles.search}>
+    <View style={[styles.search, { marginBottom: 4 }]}>
       <Ionicons name="search" size={16} color={muted} />
       <TextInput style={styles.input} value={view.search} onChangeText={view.setSearch} returnKeyType="search"
         placeholderTextColor={muted} placeholder={t('client.notes.search')} accessibilityLabel={t('client.notes.search')} />
     </View>
-    <Notice view={view} />
-    <IndicatorScrollView fill label={t('client.notes.title')} thumbColor={muted}>
-      {!library.loaded && !library.storageError && <ActivityIndicator />}
-      {library.loaded && !entries.length && (view.search.trim()
-        ? <Text style={styles.caption}>{t('client.notes.noResults')}</Text> : <LibraryWelcome icon="create-outline"
-          title={t('client.notes.empty')} createLabel={t('client.notes.create')} privacy={view.privacy} create={view.create} />)}
-      {entries.map(item => <ContextPressable key={item.id} title={item.title}
-        select={() => menu.select(item.id)}
-        openMenu={point => menu.open({ ...point, id: item.id, title: item.title })}
-        style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-        <View style={styles.rowIcon}><Ionicons name={item.local ? 'document-text-outline' : 'download-outline'}
-          size={19} color={color('#078762', 'accent')} /></View>
-        <View style={styles.flexible}>
-          <Text style={styles.rowTitle} numberOfLines={1}>{item.title}</Text>
-          <View style={styles.details}>
-            <Text style={styles.status}>{item.status}</Text><Text style={styles.status}>{item.date}</Text>
-          </View>
-        </View>
-      </ContextPressable>)}
-    </IndicatorScrollView>
+    <NoteTree view={view} menu={menu}><Notice view={view} /></NoteTree>
     {entries.length > 0 && <View style={styles.footer}>
       <View style={styles.rowIcon}><Ionicons name="lock-closed-outline" size={14} color={muted} /></View>
       <Text style={styles.status}>{view.privacy}</Text>

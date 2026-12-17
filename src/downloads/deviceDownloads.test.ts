@@ -126,6 +126,32 @@ it('keeps empty and populated Markdown exports separate across an iOS restart', 
   expect(mock.index).not.toContain('相机');
 });
 
+it('persists a non-empty note ZIP across iOS restarts and rejects mismatched sources', async () => {
+  const archive = { owner: 'alice', deviceId: 'notes', scope: 'computer' as const, deviceName: 'Notes',
+    path: '周末行程.zip' };
+  const mime = 'application/zip';
+  const token = '10000000-0000-4000-8000-000000000099';
+  const staged = '/cache/managed-export-' + token;
+  const bytes = Buffer.from([80, 75, 5, 6, ...Array(18).fill(0)]);
+  let tasks: DownloadTask[] = [];
+  const downloads = new DeviceDownloads(value => { tasks = value; });
+  mock.files.set(staged, Buffer.alloc(0));
+  await expect(downloads.addExport(archive, token, 0, mime)).rejects.toThrow();
+  mock.files.set(staged, bytes);
+  for (const overrides of [{ path: 'folder.md' }, { path: '../folder.zip' }, { deviceId: 'mind-map' }]) {
+    await expect(downloads.addExport({ ...archive, ...overrides }, token, bytes.length, mime)).rejects.toThrow();
+  }
+  await expect(downloads.addExport(archive, token, bytes.length, 'text/markdown')).rejects.toThrow();
+  const path = await downloads.addExport(archive, token, bytes.length, mime);
+  const restored = new DeviceDownloads(value => { tasks = value; });
+  await restored.initialize();
+  expect(tasks).toHaveLength(1);
+  expect(tasks[0]).toMatchObject({ source: archive, mimeType: mime, size: bytes.length, status: 'completed' });
+  expect(mock.files.get(path)).toEqual(bytes);
+  await restored.remove(tasks[0].id);
+  expect(mock.files.has(path)).toBe(false);
+});
+
 it('persists separate iOS map snapshots offline and removes only the selected export', async () => {
   const map = { owner: 'alice', deviceId: 'mind-map', scope: 'computer' as const, deviceName: 'Map',
     path: '工作 计划.rmind' };

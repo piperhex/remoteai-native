@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useReplicaRefresh } from '../replicas/useRefresh';
 import { useViewActive } from '../RetainedView';
 import { getInterfaceLanguage, subscribeInterfaceLanguage } from '../localization/interfaceLanguage';
@@ -10,6 +10,8 @@ import { noteTitle } from './reconcile';
 import { fitsTransfer } from './transfer';
 import { useNoteDialog } from './useNoteDialog';
 import { useNoteFiles, type NoteFiles } from './useNoteFiles';
+import { useNoteTree } from './useNoteTree';
+import type { TreeItem } from './tree';
 
 const feedbackDuration = 2400;
 const downloadFeedbackDuration = 5000;
@@ -49,11 +51,7 @@ export function useNotes(library: NoteLibrary, onBack: () => void, platform: Not
   const active = useViewActive();
   const language = useSyncExternalStore(subscribeInterfaceLanguage, getInterfaceLanguage);
   useSyncExternalStore(library.subscribe, library.snapshot);
-  const [search, setSearch] = useState('');
-  const files = useNoteFiles(library, active, {
-    files: platform, owner: downloads.owner, clearSearch: () => setSearch(''),
-  });
-  const { ask, dialog } = useNoteDialog(library, active);
+  const noteDialog = useNoteDialog(library, active);
   useReplicaRefresh(library, active);
   const message = library.notice;
   useEffect(() => {
@@ -67,7 +65,11 @@ export function useNotes(library: NoteLibrary, onBack: () => void, platform: Not
   const formatter = useMemo(() => new Intl.DateTimeFormat(localeForLanguage(language), {
     month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
   }), [language]);
-  const entries = library.entries(search).map(note => present(note, library, formatter));
+  const notes = library.entries().map(note => present(note, library, formatter));
+  const tree = useNoteTree(library, notes, active, localeForLanguage(language));
+  const { entries, search, setSearch } = tree;
+  const dialog = noteDialog.dialog ?? tree.dialog;
+  const files = useNoteFiles(library, active, { files: platform, owner: downloads.owner, clearSearch: tree.clear });
   const newer = row?.remote && copy && row.remote.revision > copy.revision
     ? t('client.notes.newer', { version: row.remote.revision }) : '';
   const status = library.saving ? t('client.notes.saving') : row && describe(row, library);
@@ -93,17 +95,24 @@ export function useNotes(library: NoteLibrary, onBack: () => void, platform: Not
   return {
     active, language, entries, search, setSearch, row, copy, newer, status, privacy, back, copyText,
     retry, library, onBack, files, openDownloads,
-    notice: notice(library, row),
+    notice: files.packing ? t('client.notes.exporting') : notice(library, row),
     canRetry: library.storageError || (!message && library.offline) || message === 'missing' || message === 'invalid',
     dismissible: !!message && !library.storageError,
-    ask, dialog,
-    create: () => { setSearch(''); library.create(); },
+    ask: noteDialog.ask, dialog, tree, create: tree.create,
   };
 }
 
 export type NotesView = ReturnType<typeof useNotes>;
 
-export function noteActions(view: NotesView, id: string) {
+export function noteActions(view: NotesView, { id, kind }: TreeItem) {
+  if (kind === 'folder') return [
+    { key: 'create', label: t('client.notes.create'), run: () => view.tree.createIn(id) },
+    { key: 'folder', label: t('client.notes.createFolder'), run: () => view.tree.askFolder('create', id) },
+    { key: 'rename', label: t('client.projectExplorer.rename'), run: () => view.tree.askFolder('rename', id) },
+    { key: 'import', label: t('client.notes.import'), run: () => view.files.pickInto(id) },
+    { key: 'archive', label: t('client.notes.exportFolder'), run: () => view.files.downloadFolder(id) },
+    { key: 'delete', label: t('client.projectExplorer.delete'), run: () => view.tree.askFolder('delete', id) },
+  ] as const;
   return [
     { key: 'rename', label: t('client.projectExplorer.rename'), run: () => view.ask('rename', id) },
     { key: 'import', label: t('client.notes.import'), run: view.files.pick },

@@ -2,7 +2,7 @@ import { utf8ToBytes } from '@noble/hashes/utils';
 import { toByteArray } from 'base64-js';
 import * as Picker from 'expo-document-picker';
 import * as Files from 'expo-file-system';
-import { markdownMime, NoteFileError, type MarkdownFile } from '../../vendor/shared/notes/markdownFiles';
+import { archiveMime, markdownMime, NoteFileError, type MarkdownFile } from '../../vendor/shared/notes/markdownFiles';
 import type { NoteFiles } from '../../vendor/shared/notes/useNoteFiles';
 import { DownloadCancelled } from '../../vendor/shared/remote-chat/fileDownload';
 import { saveExport } from '../downloads/saveExport';
@@ -20,9 +20,10 @@ export const nativeNoteFiles: NoteFiles = {
     const result = await Picker.getDocumentAsync({ type: '*/*', multiple: true, copyToCacheDirectory: true });
     return result.canceled ? [] : Promise.all(result.assets.map(pickedFile));
   },
-  async save(source, markdown) {
+  async save(source, data) {
     try {
-      await saveExport(source, utf8ToBytes(markdown), markdownMime);
+      if (typeof data === 'string') await saveExport(source, utf8ToBytes(data), markdownMime);
+      else await saveExport(source, data, archiveMime);
       return 'saved';
     } catch (error) {
       if (error instanceof DownloadCancelled) return 'cancelled';
