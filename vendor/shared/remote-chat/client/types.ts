@@ -33,6 +33,7 @@ export interface ChatState extends ComputerUseSetup {
   groupCursors?: Record<string, string | null>;
   groupLoading?: Record<string, boolean>;
   taskRecoverySupported?: boolean;
+  runningAgentsSupported?: boolean;
   portManagerSupported?: boolean;
   draftScope?: string;
   localQueue?: Record<string, import('../queue').QueueMessage[]>;

@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo } from 'react';
-import type { Item, Thread } from '../conversation/types';
+import type { Item, Model, Thread } from '../conversation/types';
 import type { SendInput } from '../remote-chat/client/types';
 import { useCliGui } from './context';
 import type { QueueProps } from '../remote-chat/client/queueProps';
@@ -12,6 +12,7 @@ import { cliPickerModels } from './modelSelection';
 
 interface Host extends CodexDispatch {
   id?: string;
+  accountModels?: Model[];
   cwd: string;
   locked: boolean;
   select: (id?: string) => void;
@@ -30,6 +31,9 @@ export function useAgentHub(host: Host) {
   const cwd = origin?.cwd ?? host.cwd;
   const external = engine !== 'codex';
   const attached = !!origin || !!link;
+  useLayoutEffect(() => {
+    if (external && catalog?.usesGuiModels && host.accountModels) controller.syncGuiModels(host.accountModels);
+  }, [controller, external, catalog, host.accountModels]);
   useLayoutEffect(() => {
     controller.followCodex(host.id, cwd, host.locked);
   }, [controller, host.id, cwd, host.locked, state.codexId, origin?.id]);

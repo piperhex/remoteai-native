@@ -3,7 +3,7 @@ import { t, useLanguage } from '../i18n';
 import { useEffect, useState } from 'react';
 import { Pressable, Text } from 'react-native';
 import type { Model, ThreadTokenUsage } from './types';
-import type { ComposerSettings } from '../../vendor/shared/remote-chat/composer';
+import { MODEL_CATALOG_TIMEOUT, type ComposerSettings } from '../../vendor/shared/remote-chat/composer';
 import { composerSettingsFields, settingsNotice,
   type SettingField } from '../../vendor/shared/remote-chat/settingsMenu';
 import { useStyles } from './styles';
@@ -51,6 +51,7 @@ export function ChatSettings({ models, selection, saving, ready, error, updateSe
   const [contextOpen, setContextOpen] = useState(false);
   const nestedOpen = field !== null || contextOpen;
   useEffect(() => { setContextOpen(false); }, [threadId, ready]);
+  const warning = error === MODEL_CATALOG_TIMEOUT ? error : undefined;
   const notice = settingsNotice({ saving, ready, error });
   const fields = external ? cliSettingsFields(cli.state, ready) : composerSettingsFields(models, selection);
   const selectInline = (field: SettingField, value: string) => {
@@ -66,7 +67,7 @@ export function ChatSettings({ models, selection, saving, ready, error, updateSe
   return <ChatSettingsSheet nestedOpen={nestedOpen} close={onClose} panels={<>
     {contextOpen && threadId && ready && <ChatContextSettings key={threadId} threadId={threadId}
       api={contextSettings} onClose={() => setContextOpen(false)} />}
-    {field && <ChatSettingsModelSheet field={fields[0]} ready={ready} refresh={refreshModels}
+    {field && <ChatSettingsModelSheet field={fields[0]} ready={ready} refresh={refreshModels} warning={warning}
       choose={value => { void choose(value); }} close={() => setField(null)} />}
   </>}>
       <ChatUsage read={readUsage} active={usageActive && !nestedOpen} ready={ready} tokenUsage={tokenUsage}
@@ -80,9 +81,9 @@ export function ChatSettings({ models, selection, saving, ready, error, updateSe
         onPress={() => { onClose(); void cli.controller.install(); }}>
         <Text style={styles.buttonText}>{t('client.cliGui.update')}</Text>
       </Pressable>}
-      {!external && !!notice && <Text accessibilityRole={error ? 'alert' : undefined}
+      {(!external || warning) && !!notice && <Text accessibilityRole={error ? 'alert' : undefined}
         style={error ? styles.error : styles.subtitle}>{displayError(notice)}</Text>}
-      {!!error && <Pressable accessibilityRole="button" style={styles.button}
+      {!!error && !warning && <Pressable accessibilityRole="button" style={styles.button}
         onPress={() => { void updateSettings(selection); }}><Text style={styles.buttonText}>{t("client.chat.saveAgain")}</Text></Pressable>}
   </ChatSettingsSheet>;
 }

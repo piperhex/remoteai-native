@@ -3,7 +3,7 @@ import { currentRunningTurn } from '../chat/runningTurn';
 import type { ChatState } from '../remote-chat/client/types';
 import type { ChatController } from '../remote-chat/client/controller';
 import { queueProps } from '../remote-chat/client/queueProps';
-import type { ComposerSettings } from '../remote-chat/composer';
+import { MODEL_CATALOG_TIMEOUT, type ComposerSettings } from '../remote-chat/composer';
 import { useAgentHub } from './useAgentHub';
 import { useCliGui } from './context';
 import { sessionKey } from './threadLinks';
@@ -22,6 +22,7 @@ export function useRemoteAgentHub(state: ChatState, controller: ChatController) 
     void controller.openRecoveryThread(id);
   }, [controller]);
   const hub = useAgentHub({ id, cwd: state.selected?.cwd ?? state.draftProject?.cwd ?? '', locked,
+    accountModels: state.settingsBusy ? undefined : state.models,
     thread: state.selected, hasOlder: state.historyHasMore, loadOlder: () => controller.loadOlder(),
     toolDetails: controller.toolDetails, interrupt: () => controller.interrupt(), select,
     create: cwd => controller.createHubThread(cwd, draftScope ?? ''), claimDraft: controller.claimHubDraft,
@@ -41,11 +42,14 @@ export function useRemoteAgentHub(state: ChatState, controller: ChatController) 
     hub.controller.patch({ model: selection.model ?? cli.model, effort: selection.effort ?? cli.effort });
   };
   const refreshModels = async () => {
-    if (!hub.external) return controller.refreshModels();
+    if (!hub.external || cli.catalog?.usesGuiModels) return controller.refreshModels();
     await hub.controller.refresh();
     await hub.controller.loadCatalog();
   };
   const archived = cli.origin?.archived ?? state.selectedArchived;
+  const accountCatalog = !hub.external || cli.catalog?.usesGuiModels;
+  const settingsError = !hub.external || (accountCatalog && state.settingsError === MODEL_CATALOG_TIMEOUT)
+    ? state.settingsError : '';
   const composer = {
     threadId: hub.id, draftScope, cwd: hub.cwd, models: hub.external ? hub.models : state.models,
     selection: settings, updateSettings, refreshModels,
@@ -53,7 +57,7 @@ export function useRemoteAgentHub(state: ChatState, controller: ChatController) 
     running: !!runningTurn || hub.running, send: hub.send, interrupt: hub.interrupt,
     queue: hub.external ? hub.queue : queue,
     tokenUsage: hub.external ? undefined : state.selected?.tokenUsage,
-    settingsBusy: !!state.workspaceBusy || !hub.ready || (!hub.external && state.settingsBusy),
+    settingsBusy: !!state.workspaceBusy || !hub.ready || Boolean(accountCatalog && state.settingsBusy),
     interrupted: !hub.external && hub.thread?.turns?.at(-1)?.status === 'interrupted',
   };
   const workspace = hub.attached ? { cwd: hub.cwd, disabled: true,
@@ -64,5 +68,6 @@ export function useRemoteAgentHub(state: ChatState, controller: ChatController) 
     controller.showLatest();
     if (hub.attached) hub.controller.showLatest();
   }, [controller, hub.attached, hub.controller]);
-  return { ...hub, composer, runningTurn, imagePreview, details, archived, draftScope, workspace, loadNewer, showLatest };
+  return { ...hub, composer, settingsError, runningTurn, imagePreview, details, archived, draftScope,
+    workspace, loadNewer, showLatest };
 }

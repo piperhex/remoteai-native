@@ -233,6 +233,7 @@ export type ApprovalReply = {
 };
 export type Request =
   | import('./recovery/types').RecoveryRequest
+  | { operation: 'runningAgents'; threadIds: string[] }
   | ({ operation: 'toolDetails' } & NonNullable<Item['detailsRef']>)
   | ({ operation: 'savedTurnReview' } & import('./savedReview').SavedReviewTarget)
   | ({ operation: 'processDetails' } & NonNullable<Item['processRef']>)
@@ -264,7 +265,8 @@ export type Request =
   | { operation: "steer"; threadId: string; turnId: string; text: string; images: string[];
       skills: SkillReference[]; attachments?: AttachmentReference[]; transferMode?: 'direct' | 'relay' }
   | { operation: "skills"; cwd?: string }
-  | { operation: "models"; cursor?: string; cacheOnly?: boolean }
+  | { operation: "models"; cursor?: string; cacheOnly?: boolean;
+    discovery?: { refreshId: string; accountId: string; source: 'official' | 'admin' | 'provider' | 'cancel' } }
   | { operation: "list"; cursor?: string; archived: boolean; search?: string; limit?: number; force?: boolean }
   | { operation: "projectThreadIndex"; archived: boolean }
   | { operation: "groupThreadSummaries"; threadIds: string[]; archived: boolean }

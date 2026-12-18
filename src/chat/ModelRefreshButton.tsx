@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useModelRefresh } from '../../vendor/shared/remote-chat/client/useModelRefresh';
 import { ActivityIndicator, Pressable } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { t } from '../i18n';
@@ -8,16 +8,11 @@ import { useThemeColor } from '../theme/store';
 export function ModelRefreshButton({ ready, refreshModels }: { ready: boolean; refreshModels: () => Promise<void> }) {
   const styles = useStyles();
   const color = useThemeColor();
-  const [refreshing, setRefreshing] = useState(false);
-  const refresh = async () => {
-    if (!ready || refreshing) return;
-    setRefreshing(true);
-    try { await refreshModels(); } finally { setRefreshing(false); }
-  };
-  return <Pressable accessibilityRole="button" hitSlop={5} disabled={!ready || refreshing}
+  const { refresh, refreshing } = useModelRefresh(ready ? refreshModels : undefined);
+  return <Pressable accessibilityRole="button" hitSlop={5} disabled={!ready}
     accessibilityLabel={t(refreshing ? "client.mobile.refreshingModels" : "client.mobile.refreshModels")}
-    style={({ pressed }) => [styles.button, (!ready || refreshing || pressed) && styles.dimmed]}
-    accessibilityState={{ disabled: !ready || refreshing, busy: refreshing }} onPress={() => { void refresh(); }}>
+    style={({ pressed }) => [styles.button, (!ready || pressed) && styles.dimmed]}
+    accessibilityState={{ disabled: !ready, busy: refreshing }} onPress={() => { void refresh(); }}>
     {refreshing ? <ActivityIndicator size="small" color={color('#147d6b', 'accent')} />
       : <Feather name="refresh-cw" size={18} color={color('#147d6b', 'accent')} accessible={false} />}
   </Pressable>;

@@ -57,7 +57,8 @@ import type { SkillCatalogState } from './skillCatalog';
 import { useChatDraft } from '../../vendor/shared/remote-chat/client/useChatDraft';
 import type { Model, SendInput, ThreadTokenUsage } from './types';
 import { useStyles } from './styles';
-import type { ComposerSettings } from '../../vendor/shared/remote-chat/composer';
+import { MODEL_CATALOG_TIMEOUT, type ComposerSettings } from '../../vendor/shared/remote-chat/composer';
+import { textMetrics } from '../theme/text';
 import { ChatQueue } from './ChatQueue';
 import type { QueueProps } from '../../vendor/shared/remote-chat/client/queueProps';
 import { useQueueEditor } from '../../vendor/shared/remote-chat/client/useQueueEditor';
@@ -266,6 +267,8 @@ export function ChatComposer({ loadComputers, sshProfiles, dictation, projectPic
     {projectPicker}
     <View style={[styles.composer, compactField && styles.composerCompact]}>
     {!!draft.error && <Text accessibilityRole="alert" style={styles.error}>{displayError(draft.error)}</Text>}
+    {!settings && settingsError === MODEL_CATALOG_TIMEOUT &&
+      <Text accessibilityRole="alert" style={[styles.error, textMetrics(12, 18)]}>{displayError(settingsError)}</Text>}
     {compacting && <Text style={styles.subtitle}>{t("client.chat.compactingContext")}</Text>}
     {!!(attachmentError || attachments.error) && <Text accessibilityRole="alert" style={styles.error}>
       {displayError(attachmentError || attachments.error)}</Text>}

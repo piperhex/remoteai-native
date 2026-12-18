@@ -1,3 +1,4 @@
+import type { CodexConfigClient } from '../codex-config/client';
 import type { GuiAutoSwitchSettings } from '../conversation/autoSwitchSettings';
 
 export type HomeMode = 'copy' | 'fresh' | 'restore';
@@ -67,6 +68,7 @@ export interface ModelContextSettingsApi {
 export const GUI_SETTINGS_OPERATIONS = new Set([
   'guiHomeRead', 'guiHomeChange', 'guiSettingsAccounts', 'guiAutoSwitchRead', 'guiAutoSwitchWrite',
   'guiModelContextRead', 'guiModelContextWrite', 'guiSystemPromptsRead', 'guiSystemPromptsWrite',
+  'guiCodexConfigRead', 'guiCodexConfigModels', 'guiCodexConfigValidate', 'guiCodexConfigPatch', 'guiCodexConfigSave',
 ]);
 
 export function createGuiSettingsClient(request: <T>(body: object) => Promise<T>) {
@@ -93,6 +95,14 @@ export function createGuiSettingsClient(request: <T>(body: object) => Promise<T>
       write: (settings: GuiSystemPromptSettings) =>
         request<GuiSystemPromptSettings>({ operation: 'guiSystemPromptsWrite', settings }),
     },
+    codexConfig: {
+      read: () => request({ operation: 'guiCodexConfigRead' }),
+      models: () => request({ operation: 'guiCodexConfigModels' }),
+      validate: content => request({ operation: 'guiCodexConfigValidate', content }),
+      patch: ({ path, value, expectedRevision }) =>
+        request({ operation: 'guiCodexConfigPatch', path, value, expectedRevision }),
+      save: (content, expectedRevision) => request({ operation: 'guiCodexConfigSave', content, expectedRevision }),
+    } satisfies CodexConfigClient,
   };
 }
 

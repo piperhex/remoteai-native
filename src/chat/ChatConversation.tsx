@@ -156,7 +156,7 @@ export function ChatConversation({ chat, hub, active, selected, error = '', scop
       catalog={catalog}
       compactReason={compactUnavailableReason(state)} compacting={!!state.compacting
         && state.compacting === state.selected?.id} compact={controller.compact}
-      settingsError={external ? '' : state.settingsError} active={active}
+      settingsError={hub.settingsError} active={active}
       upload={state.upload} reconnecting={state.mode === 'connecting' || state.mode === 'offline'}
       />
   </>;

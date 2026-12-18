@@ -14,6 +14,8 @@ export interface CliModel { id: string; label: string; isDefault?: boolean;
 export interface CliMode { id: string; label: string }
 export interface CliCatalog {
   status: 'ready' | 'unavailable' | 'loading' | 'error';
+  /** Only proxy-backed sessions can follow the host's active account catalog. */
+  usesGuiModels?: boolean;
   models: CliModel[];
   modes: CliMode[];
   defaultMode?: string;

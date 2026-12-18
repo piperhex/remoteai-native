@@ -1,5 +1,5 @@
-import { COMPOSER_FIELDS, DEFAULT_COMPOSER, MODEL_CATALOG_ERROR, composerPatch, type ComposerModelsResponse,
-  type ComposerSettings, type ComposerSnapshot } from '../composer';
+import { COMPOSER_FIELDS, DEFAULT_COMPOSER, MODEL_CATALOG_ERROR, MODEL_CATALOG_TIMEOUT, composerPatch,
+  type ComposerModelsResponse, type ComposerSettings, type ComposerSnapshot } from '../composer';
 import { resolveModelSelection } from '../../conversation/modelSelection';
 import type { ChatState } from './types';
 
@@ -27,7 +27,7 @@ export class RemoteComposerSettings {
   private scoped = false;
   private retryTimer?: ReturnType<typeof setTimeout>;
   private generation = 0;
-  private refreshing?: Promise<void>;
+  private readRevision = 0;
   private entries = new Map<string | null, Entry>();
   constructor(private readonly host: Host) {}
 
@@ -43,7 +43,6 @@ export class RemoteComposerSettings {
 
   reset() {
     this.generation++;
-    this.refreshing = undefined;
     clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
     for (const entry of this.entries.values()) {
@@ -54,11 +53,12 @@ export class RemoteComposerSettings {
 
   private show() {
     const entry = this.entry(this.scope());
+    const warning = entry.remote?.catalogTimedOut ? MODEL_CATALOG_TIMEOUT : '';
     this.host.update({ ...(entry.remote ? { models: entry.remote.models } : {}),
       settings: { ...(entry.remote?.settings ?? DEFAULT_COMPOSER), ...entry.pending },
       settingsBusy: Boolean(entry.remote?.syncing || entry.reading || entry.saving || entry.failed || entry.readFailed
         || entry.catalogUnavailable || Object.keys(entry.pending).length || (this.scoped && !entry.remote)),
-      settingsError: entry.failed || (entry.catalogUnavailable ? MODEL_CATALOG_ERROR : '') });
+      settingsError: entry.failed || warning || (entry.catalogUnavailable ? MODEL_CATALOG_ERROR : '') });
   }
 
   receive(snapshot: ComposerSnapshot) {
@@ -89,39 +89,37 @@ export class RemoteComposerSettings {
     const entry = this.entry(this.scope());
     if (entry.reading) return entry.reading;
     const generation = this.generation;
-    const reading = this.read(threadId, generation, refresh).catch((error: unknown) => {
-      if (generation === this.generation) {
-        entry.failed = errorMessage(error);
-        entry.readFailed = true;
-        this.scheduleReadRetry();
-      }
+    const revision = this.readRevision;
+    const current = () => generation === this.generation && revision === this.readRevision;
+    const reading = this.read(threadId, current, refresh).catch((error: unknown) => {
+      if (!current()) return;
+      entry.failed = errorMessage(error);
+      entry.readFailed = true;
+      if (!entry.remote?.catalogTimedOut) this.scheduleReadRetry();
       throw error;
     }).finally(() => {
       if (entry.reading === reading) entry.reading = undefined;
-      if (generation === this.generation) { this.show(); this.flush(); }
+      if (current()) { this.show(); this.flush(); }
     });
     entry.reading = reading;
     this.show();
     return reading;
   }
 
-  /** Wait for an in-flight poll, then discover once; subsequent polls remain passive. */
+  /** Supersede old reads without invalidating pending conversation settings writes. */
   refreshModels = (): Promise<void> => {
-    if (this.refreshing) return this.refreshing;
     if (!this.host.ready()) return Promise.resolve();
-    const generation = this.generation;
+    this.readRevision++;
+    for (const entry of this.entries.values()) entry.reading = undefined;
     clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
-    const refreshing = Promise.resolve(this.entry(this.scope()).reading).catch(() => undefined).then(() => {
-      if (generation === this.generation && this.host.ready()) return this.load(true);
-    }).finally(() => { if (this.refreshing === refreshing) this.refreshing = undefined; });
-    return this.refreshing = refreshing;
+    return this.load(true);
   };
 
-  private async read(threadId: string | null, generation: number, refresh: boolean) {
+  private async read(threadId: string | null, current: () => boolean, refresh: boolean) {
     const result = await this.host.request<ComposerModelsResponse>({
       operation: refresh ? 'modelsRefresh' : 'models', threadId });
-    if (generation !== this.generation) return;
+    if (!current()) return;
     const wasScoped = this.scoped;
     if (result.composer) {
       if (result.composer.threadId !== undefined) {
@@ -137,7 +135,7 @@ export class RemoteComposerSettings {
     const entry = this.entry(this.scoped ? threadId : null);
     entry.failed = '';
     entry.readFailed = false;
-    if (entry.catalogUnavailable) this.scheduleReadRetry();
+    if (entry.catalogUnavailable && !entry.remote?.catalogTimedOut) this.scheduleReadRetry();
     // Navigation can finish before the initial host-capability response arrives.
     if (!wasScoped && this.scoped && threadId !== (this.host.snapshot().selected?.id ?? null)) void this.select();
   }
@@ -223,7 +221,8 @@ export class RemoteComposerSettings {
     this.retryTimer = setTimeout(() => {
       this.retryTimer = undefined;
       const entry = this.entry(this.scope());
-      if (!this.host.ready() || (!entry.readFailed && !entry.catalogUnavailable)) return;
+      if (!this.host.ready() || entry.remote?.catalogTimedOut) return;
+      if (!entry.readFailed && !entry.catalogUnavailable) return;
       void this.load().catch(() => undefined);
     }, MODEL_RETRY_MS);
   }

@@ -63,24 +63,25 @@ it('discards a late failure after disconnect instead of starting another retry',
   expect(vi.getTimerCount()).toBe(0);
 });
 
-it('queues one explicit discovery behind a passive read and keeps automatic retries passive', async () => {
+it('immediately supersedes a passive read and a previous click while keeping automatic retries passive', async () => {
   let finish!: (value: typeof response) => void;
   request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   const loading = composer.load();
   const refreshes = [composer.refreshModels(), composer.refreshModels()];
-  expect(request).toHaveBeenCalledExactlyOnceWith({ operation: 'models', threadId: null });
+  expect(request.mock.calls.map(([body]) => body.operation)).toEqual(['models', 'modelsRefresh', 'modelsRefresh']);
   finish(response);
   await loading;
   await Promise.all(refreshes.map(pending => pending.catch(() => undefined)));
   expect(request).toHaveBeenLastCalledWith({ operation: 'modelsRefresh', threadId: null });
-  expect(request).toHaveBeenCalledTimes(2);
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(state.settingsError).toBe('Catalog unavailable');
   request.mockResolvedValue(response);
   await vi.advanceTimersByTimeAsync(3000);
   expect(request).toHaveBeenLastCalledWith({ operation: 'models', threadId: null });
   expect(state).toMatchObject({ settingsBusy: false, settingsError: '' });
 });
 
-it('cancels a queued discovery when the connection is reset', async () => {
+it('drops obsolete discovery results and errors when the connection is reset', async () => {
   let finish!: (value: typeof response) => void;
   request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   const loading = composer.load();
@@ -88,5 +89,23 @@ it('cancels a queued discovery when the connection is reset', async () => {
   composer.reset();
   finish(response);
   await Promise.all([loading, refreshing]);
-  expect(request).toHaveBeenCalledOnce();
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(state.settingsError).toBe('');
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('ignores a late refresh and allows sending with a backup after official discovery times out', async () => {
+  let finish!: (value: typeof response) => void;
+  request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValueOnce({ ...response, composer: { ...snapshot, catalogTimedOut: true } });
+  const previous = composer.refreshModels();
+  await composer.refreshModels();
+  finish({ data: [], composer: { ...snapshot, models: [], revision: 99 } });
+  await previous;
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(state).toMatchObject({ models: snapshot.models, settingsBusy: false,
+    settingsError: 'client.chat.loadingModelsTimedOutPleaseTryAgain' });
+  composer.receive({ ...snapshot, revision: 2 });
+  expect(state.settingsError).toBe('');
 });

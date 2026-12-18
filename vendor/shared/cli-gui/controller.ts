@@ -2,7 +2,7 @@ import { randomUUID } from '../crypto/randomUUID';
 import type { CliCatalog, CliChange, CliHistory, CliRequest, CliRuntimeStatus, CliSession,
   CliTransport, ExternalEngine, GuiEngine, ThreadLink } from './types';
 import { resolveModelSelection } from '../conversation/modelSelection';
-import { cliPickerModels } from './modelSelection';
+import { cliPickerModels, proxyCliModels } from './modelSelection';
 import { activeSession, externalEngines, replaceLink, rootSession, sessionKey, validThreadLinks } from './threadLinks';
 import { externalSession, hubLink, hubRoot, hubSource, hubTarget, selectLinkedHistory,
   sessionHistory, switchBlocked } from './hubSession';
@@ -13,7 +13,7 @@ import type { ProjectEntry, ProjectPage } from '../chat/directory/projects';
 import { boundedCliHistory, mergeEntries, refreshCliHistory, sameHistory } from './historyWindow';
 import { advanceCliHistory, nextCliPage } from './newerHistory';
 import { readCliDetail } from './readDetail';
-import type { Item } from '../conversation/types';
+import type { Item, Model } from '../conversation/types';
 export { mergeEntries } from './historyWindow';
 
 const LIVE_REFRESH_DELAY_MS = 80;
@@ -369,6 +369,14 @@ export class CliController {
     if (this.state.archived === archived && (this.state.search ?? '') === search) return;
     this.patch({ archived, search, sessions: [], listMore: {}, projects: {} });
     void this.refresh();
+  };
+  /** A proxy lookup may have read the empty cache before Admin or the official list arrived. */
+  syncGuiModels = (accepted: Model[]) => {
+    const { catalog, engine } = this.state;
+    if (!catalog?.usesGuiModels || !accepted.length || externalSession(this.state, engine)?.fixedModel) return;
+    const models = proxyCliModels(accepted);
+    if (JSON.stringify(models) === JSON.stringify(catalog.models)) return;
+    this.patch({ catalog: { ...catalog, models }, ...resolveModelSelection(accepted, this.state) });
   };
   loadCatalog = async () => {
     const { engine, cwd } = this.state;

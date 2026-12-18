@@ -8,11 +8,14 @@ export const COMPOSER_FIELDS = ['model', 'effort', 'access', 'speed'] as const;
 export interface ComposerSnapshot {
   models: Model[]; settings: ComposerSettings; revision: number;
   syncing?: boolean;
+  /** Informational when a usable backup is available. */
+  catalogTimedOut?: boolean;
   /** Omitted by older hosts; null is the new-conversation draft. */
   threadId?: string | null;
 }
 export interface ComposerModelsResponse { data: Model[]; nextCursor: string | null; composer?: ComposerSnapshot }
 export const COMPOSER_EVENT = 'chat/composer/updated';
+export const MODEL_CATALOG_TIMEOUT = 'client.chat.loadingModelsTimedOutPleaseTryAgain';
 export const MODEL_CATALOG_ERROR = "client.conversation.couldNotUpdateTheModelListPleaseTryAgainShortly";
 export const DEFAULT_COMPOSER: ComposerSettings = { model: '', effort: '', access: 'workspace-write' };
 export function composerThreadId(value: unknown): string | null | undefined {
