@@ -365,7 +365,7 @@
     markdownSource = settings.markdown;
     editor = new window.Vditor(host, {
       i18n: window.noteLocales[settings.locale] || window.noteLocales.en_US,
-      mode: settings.mode, toolbar: noteToolbar(settings), value: settings.markdown,
+      mode: settings.mode, toolbar: noteToolbar(settings), value: settings.markdown, tab: '\t',
       placeholder: settings.placeholder,
       cache: { enable: false }, height: '100%', width: '100%', undoDelay: 90, cdn,
       link: { isOpen: false }, image: { isPreview: false },
@@ -381,6 +381,7 @@
         bindFormatting();
         bindCodeLanguageHints();
         bindNoteHighlight(editor, host);
+        bindNoteIndent(editor, host, flush, () => composing);
         const table = bindNoteTables({
           editor, host, settings, send, composing: () => composing, flush, persist, saved: () => markdownSource,
           previewCurrent: () => previewSource === editor.vditor.sv.element.value,
@@ -396,6 +397,9 @@
           selection.observe(button, { attributeFilter: ['class'] });
         }
         for (const input of host.querySelectorAll('[contenteditable="true"], textarea')) {
+          // A phone keyboard can otherwise replace the fence language just before Enter confirms the choice.
+          input.setAttribute('autocorrect', 'off');
+          input.setAttribute('autocapitalize', 'off');
           input.setAttribute('aria-label', settings.label);
           input.setAttribute('role', 'textbox');
           input.setAttribute('aria-multiline', 'true');
@@ -422,9 +426,7 @@
   host.addEventListener('mousedown', event => {
     if (event.button === 0 && event.target.closest('.vditor-toolbar button')) event.preventDefault();
   });
-  host.addEventListener('click', event => {
-    if (event.target.closest('a')) event.preventDefault();
-  }, true);
+  bindNoteLinks(host, send);
   window.addEventListener('pagehide', flush);
   window.receiveNote = settings => {
     try { initialize(settings); } catch { send({ type: 'failed' }); }

@@ -697,7 +697,7 @@ function AppContent() {
     activePage, session ? downloadOwner(session) : undefined, setActivePage,
   );
   const [editingWorkbook, setEditingWorkbook] = useState(false);
-  const [browserReturnPage, setBrowserReturnPage] = useState<'mailbox' | 'lounge'>();
+  const [browserReturnPage, setBrowserReturnPage] = useState<'mailbox' | 'lounge' | 'notes'>();
   useEffect(() => { if (activePage !== 'browser') setBrowserReturnPage(undefined); }, [activePage]);
   const [desktopDeviceId, setDesktopDeviceId] = useState<string>();
   useEffect(() => { setDesktopDeviceId(undefined); }, [activePage, session?.baseUrl, session?.email]);
@@ -1235,7 +1235,9 @@ function AppContent() {
   const directSsh = useDirectSsh(session);
   const handleBrowserActiveChange = useCallback((active: boolean) => {
     if (active) {
-      if (activePage === 'mailbox' || activePage === 'lounge') setBrowserReturnPage(activePage);
+      if (activePage === 'mailbox' || activePage === 'lounge' || activePage === 'notes') {
+        setBrowserReturnPage(activePage);
+      }
       if (showsBottomNavigation(activePage)) selectTab('browser');
       else setActivePage('browser');
     } else if (activePage === 'browser') setActivePage(browserReturnPage ?? 'discover');

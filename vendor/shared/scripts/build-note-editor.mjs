@@ -30,6 +30,7 @@ export function buildNoteEditor(root) {
     `document.getElementById("note-styles").textContent = ${JSON.stringify(styles)}`,
     `document.getElementById("note-dark").textContent = ${JSON.stringify(dark)}`,
     shared('../notes/editorShortcuts.js'), shared('../notes/editorFormatting.js'),
+    shared('../notes/editorIndent.js'), shared('../notes/editorLinks.js'),
     shared('../notes/tableMarkdown.js'), shared('../notes/editorTables.js'),
     shared('../notes/tablePopup.js'), shared('../notes/tableToolbar.js'), shared('../notes/editor.js'),
   ].join('\n;\n');

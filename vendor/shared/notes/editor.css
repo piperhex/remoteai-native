@@ -63,6 +63,7 @@ html, body { height: 100%; overflow: hidden; margin: 0; background: var(--paper)
   font: inherit;
   font-size: 1rem;
   line-height: 1.8;
+  tab-size: 4;
   color: var(--ink);
   padding: 1.25rem 16px 25vh !important;
   overflow-wrap: anywhere;
@@ -133,12 +134,20 @@ html, body { height: 100%; overflow: hidden; margin: 0; background: var(--paper)
 #editor .vditor-reset pre > code, #editor .vditor-reset code {
   border-radius: 6px; background: color-mix(in srgb, var(--muted) 10%, var(--paper));
 }
-#editor .vditor-reset pre > code { padding: 1em; color: var(--ink); }
+#editor .vditor-reset pre > code { padding: 1em; color: var(--ink); tab-size: 4; }
+/* Both editors keep the highlighted result next to the editable code. Show only one at a time. */
+#editor [data-type=code-block].vditor-ir__node--expand > .vditor-ir__preview,
+#editor [data-type=code-block] > .vditor-wysiwyg__pre:not([style*="none"]) + .vditor-wysiwyg__preview {
+  display: none;
+}
+#editor [data-type=code-block] > .vditor-wysiwyg__pre { margin-bottom: 1em; }
 #editor .vditor-reset table { border-collapse: collapse; }
 #editor .vditor-reset table tr { background: color-mix(in srgb, var(--muted) 6%, var(--paper)); border-color: var(--line); }
 #editor .vditor-reset table tbody tr:nth-child(2n) { background: var(--paper); }
 #editor .vditor-reset td, #editor .vditor-reset th { border: 1px solid var(--line); }
-#editor .vditor-reset a { color: var(--accent); }
+#editor .vditor-reset :is(a[href], .vditor-ir__link, [data-type=link-ref]) {
+  color: var(--accent); cursor: pointer; text-decoration: underline;
+}
 #editor .vditor-reset mark {
   background: #ffed65;
   color: #26200a;

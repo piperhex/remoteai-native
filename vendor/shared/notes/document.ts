@@ -1,5 +1,7 @@
 import { localeForLanguage, type Language } from '../localization/language';
 import { displayText } from '../localization/messages';
+import { pageUrl } from '../provider-market/pageLink';
+import { webLinks } from '../browser/textLinks';
 import { isEditorMode, isNoteSplit, minNoteSplit } from './preferences';
 import { isNoteShortcuts, shortcutOptions } from './shortcuts';
 
@@ -63,9 +65,25 @@ export function editorSettings(language: Language, dark: boolean, size: number) 
   };
 }
 
+function textLink(data: object) {
+  if (!('text' in data) || typeof data.text !== 'string' || data.text.length > 8192) return;
+  if (!('offset' in data) || typeof data.offset !== 'number' || !Number.isInteger(data.offset)) return;
+  for (const { start, end, url } of webLinks(data.text)) {
+    if (start <= data.offset && data.offset < end) return { type: 'openLink', url } as const;
+  }
+}
+
+function explicitLink(data: object) {
+  if (!('url' in data) || typeof data.url !== 'string' || !/^https?:\/\/[^/?#]/i.test(data.url)) return;
+  const url = pageUrl(data.url);
+  if (url) return { type: 'openLink', url: url.href } as const;
+}
+
 export function editorMessage(data: unknown) {
   if (!data || typeof data !== 'object' || !('type' in data)) return;
   if (data.type === 'ready' || data.type === 'failed' || data.type === 'save') return { type: data.type } as const;
+  if (data.type === 'openLink') return explicitLink(data);
+  if (data.type === 'textLink') return textLink(data);
   if (data.type === 'mode' && 'mode' in data && isEditorMode(data.mode)) {
     return { type: data.type, mode: data.mode } as const;
   }

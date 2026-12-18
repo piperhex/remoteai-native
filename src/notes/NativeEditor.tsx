@@ -8,6 +8,7 @@ import { WebView } from 'react-native-webview';
 import { editorMessage, editorSettings, noteDocument } from '../../vendor/shared/notes/document';
 import { currentCopy } from '../../vendor/shared/notes/model';
 import type { NotesView } from '../../vendor/shared/notes/useNotes';
+import { useNativeBrowser } from '../browser/context';
 import { useThemeColor, useThemeMode } from '../theme/store';
 
 async function loadEditor() {
@@ -20,6 +21,7 @@ async function loadEditor() {
 
 export function NativeEditor({ view }: { view: NotesView }) {
   const { library, language } = view;
+  const browser = useNativeBrowser();
   const editor = useRef<WebView>(null);
   const key = useRef(library.editorKey).current;
   const [html, setHtml] = useState('');
@@ -69,6 +71,11 @@ export function NativeEditor({ view }: { view: NotesView }) {
       let value: unknown;
       try { value = JSON.parse(event.nativeEvent.data); } catch { return; }
       const data = editorMessage(value);
+      if (data?.type === 'openLink' && view.active && !view.dialog && !dialogOpen) {
+        // A link tap also focuses the editable WebView. Release it before showing the browser.
+        editor.current?.injectJavaScript('document.activeElement?.blur?.(); true;');
+        browser.openTab(data.url);
+      }
       if (data?.type === 'ready') setReady(true);
       if (data?.type === 'failed') library.notify('invalid');
       if (data?.type === 'save') void library.refresh();
