@@ -4,14 +4,16 @@ import type { ConnectionMode } from './protocol';
 
 const PATH_READY_TIMEOUT_MS = 15_000;
 const PATH_READY_POLL_MS = 25;
-// Chat and file DataChannels on a shared RTC peer compete for the same SCTP send queue.
-const SHARED_RTC_HIGH_BYTES = BULK_LIMITS.transportLowBytes + BULK_LIMITS.recordBytes;
-const SHARED_RTC_BURST_BYTES = BULK_LIMITS.transportLowBytes;
 
 function yieldToChat() {
   // Background WebViews can throttle timers. Prefer the host's cooperative task scheduler when present.
   const { scheduler } = globalThis as { scheduler?: { yield?(): Promise<void> } };
   return scheduler?.yield?.() ?? new Promise<void>(resolve => setTimeout(resolve, 0));
+}
+
+function recordLimit(channel?: BinaryChannel) {
+  const limit = channel?.maxRecordBytes;
+  return limit && Number.isFinite(limit) ? Math.min(limit, BULK_LIMITS.recordBytes) : BULK_LIMITS.recordBytes;
 }
 
 export type BulkPath = 'direct' | 'relay';
@@ -57,11 +59,21 @@ export class BulkTransport {
   private closed = false;
   constructor(private readonly relay?: BulkRelay) {}
 
-  get recordBytes() {
-    const limit = this.path === 'direct' ? this.channel?.maxRecordBytes : undefined;
-    return limit && Number.isFinite(limit) ? Math.min(limit, BULK_LIMITS.recordBytes) : BULK_LIMITS.recordBytes;
+  get recordBytes() { return recordLimit(this.path === 'direct' ? this.channel : undefined); }
+
+  // Mesh may win the race to open. A new file can still use Rust's direct cipher-to-RTC sender
+  // without moving port streams or an active transfer off their existing binary channel.
+  private get fileChannel() {
+    if (this.path !== 'direct') return;
+    const rtc = this.channels.get('rtc');
+    if (this.shared && rtc?.readyState === 'open' && rtc.nativeRtcHandle) return rtc;
+    return this.channel;
   }
-  get nativeRtcHandle() { return this.path === 'direct' ? this.channel?.nativeRtcHandle : undefined; }
+  get nativeRtcHandle() { return this.fileChannel?.nativeRtcHandle; }
+  fileSender() {
+    const channel = this.fileChannel;
+    return { target: channel?.nativeRtcHandle, recordBytes: recordLimit(channel) };
+  }
   get shared() { return this.negotiation === 'shared'; }
   private get independent() { return this.negotiation === 'independent'; }
 
@@ -210,16 +222,14 @@ export class BulkTransport {
     if (path === 'relay') { await this.relay!.send(bytes); return; }
     const channel = this.channel!;
     const sharedRtc = this.shared && this.channels.get('rtc') === channel;
-    if (sharedRtc && this.rtcBurstBytes + bytes.length > SHARED_RTC_BURST_BYTES) {
-      // Leave a turn for queued heartbeats and chat acknowledgements between sustained file or port writes.
-      this.rtcBurstBytes = 0;
-      await yieldToChat();
-      bulkAssert(!signal.aborted, 'CANCELLED');
-      bulkAssert(this.generation === generation, 'PATH_UNAVAILABLE');
-    }
-    const high = sharedRtc ? SHARED_RTC_HIGH_BYTES : BULK_LIMITS.transportHighBytes;
-    if (channel.bufferedAmount + bytes.length > high) {
+    // A low-water event already gives chat a turn. When RTC drains continuously, yield once per
+    // full transport window instead of interrupting an encrypted batch every few records.
+    if (channel.bufferedAmount + bytes.length > BULK_LIMITS.transportHighBytes) {
       await this.waitForCapacity(channel, signal);
+      this.rtcBurstBytes = 0;
+    } else if (sharedRtc && this.rtcBurstBytes + bytes.length > BULK_LIMITS.transportHighBytes) {
+      await yieldToChat();
+      this.rtcBurstBytes = 0;
     }
     bulkAssert(!signal.aborted, 'CANCELLED');
     bulkAssert(this.generation === generation && this.path === path && this.channel === channel, 'PATH_UNAVAILABLE');

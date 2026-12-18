@@ -1,6 +1,6 @@
 import { SessionCipher } from './cipher';
 import { isNativeSession, type LinkCipher } from './nativeSessionCipher';
-import { NativePackets, nativePacketWireBytes } from './nativePackets';
+import { NativePackets } from './nativePackets';
 import { CompressedPackets, isCompressedPacket } from './compressedPackets';
 import { PACKET_COMPRESSION } from './packetCompression';
 import { BulkTransport } from './bulkTransport';
@@ -63,6 +63,8 @@ export class HotLink {
   private established = false;
   private lastProbe = 0;
   private probeId = 0;
+  private peerDirectProbe = 0;
+  private confirmedDirectProbe = 0;
   private relaySince = Date.now();
   private readonly lastPong = { direct: 0, relay: 0 };
   private readonly probes = new Map<number, { path: Path; at: number;
@@ -125,11 +127,22 @@ export class HotLink {
 
   async acceptSignal(signal: Signal) {
     if (this.closed) return;
-    if (signal.kind === 'key') { this.setKey(signal.key); return; }
-    if ('lane' in signal && signal.lane === 'file') {
-      this.enableFilePeer(); await this.filePeer?.accept(signal); return;
+    if (signal.kind === 'key') {
+      this.setKey(signal.key);
+      this.startProbes();
+      return;
     }
-    await this.peer.accept(signal);
+    if ('lane' in signal && signal.lane === 'file') {
+      this.enableFilePeer(); this.filePeer?.accept(signal); return;
+    }
+    this.peer.accept(signal);
+  }
+
+  private startProbes() {
+    this.lastProbe = this.relaySince = Date.now();
+    this.probe('relay');
+    // A direct channel may already have opened before the verified key arrived.
+    this.probe('direct');
   }
 
   private enableFilePeer() {
@@ -138,9 +151,11 @@ export class HotLink {
     this.filePeer = new FilePeer(this.options, this.bulk);
   }
 
-  private bulkCapabilities() {
+  private probeCapabilities() {
     const enabled = this.options.binaryBulk === true;
-    return { fileConnectionV1: enabled,
+    return { packetBatching: true, parallelResponses: true,
+      packetCompression: this.compressed || this.nativePackets ? PACKET_COMPRESSION : undefined,
+      fileConnectionV1: enabled,
       sharedBulkV1: enabled && this.options.sharedBulk !== false && !this.filePeer ? true : undefined };
   }
 
@@ -154,7 +169,21 @@ export class HotLink {
   private signal(message: object): boolean {
     if (this.closed || !this.relay) return false;
     try { this.options.signal({ ...message, sessionId: this.options.sessionId }); return true; }
-    catch { this.setRelayAvailable(false); return false; }
+    catch {
+      // A rejected write need not produce a socket close. A host keeps probing its shared socket.
+      if (!this.reconnectViewer()) {
+        this.resetProbes('relay');
+        this.choose();
+      }
+      return false;
+    }
+  }
+
+  private reconnectViewer() {
+    if (this.options.desktop || !this.options.reconnectRelay || !this.resumable || !this.relay) return false;
+    this.setRelayAvailable(false);
+    this.options.reconnectRelay();
+    return true;
   }
 
   private attach(channel: Channel) {
@@ -164,7 +193,7 @@ export class HotLink {
     this.directPackets.clear();
     this.channel = channel;
     previous?.close();
-    this.lastPong.direct = 0;
+    this.resetProbes('direct');
     this.directSince = 0;
     channel.onOpen(() => { if (this.channel === channel) this.probe('direct'); });
     channel.onClose(() => { if (this.channel === channel) this.fallback(); });
@@ -174,7 +203,7 @@ export class HotLink {
     if (channel.readyState === 'open') this.probe('direct');
   }
 
-  private transmit(path: Path, frame: object): boolean {
+  private transmit(path: Path, frame: object, standby = false): boolean {
     if (!this.cipher || this.closed) return false;
     const data = 'kind' in frame && frame.kind === 'data';
     const buffered = path === 'relay' ? this.options.relayBuffered()
@@ -184,12 +213,16 @@ export class HotLink {
     if (path === 'direct' && this.channel?.readyState !== 'open') return false;
     if (path === 'relay' && (!this.relay || this.quotaBlocked)) return false;
     const text = JSON.stringify(frame);
-    if (data && this.nativePackets && buffered + pending + nativePacketWireBytes(text) > MAX_BUFFER_BYTES) return false;
     if (this.nativePackets) {
       const delivery = frame as DeliveryData & { lane?: string };
+      const target = this.channel?.nativeChatTarget;
       return this.nativePackets.send({ text, compress: this.compressionEnabled && data,
-        target: path === 'direct' ? this.channel?.nativeChatTarget : undefined,
-        sendFailed: () => { this.lastPong.direct = 0; this.fallback(); },
+        available: MAX_BUFFER_BYTES - buffered, standby: standby && !!target,
+        target: path === 'direct' ? target : undefined,
+        sendFailed: () => {
+          const current = this.channel?.nativeChatTarget;
+          if (target && current?.peer === target.peer && current.channel === target.channel) this.fallback();
+        },
         key: data ? `${path}:${delivery.lane ?? 'ordered'}:${delivery.sequence}` : undefined,
         write: payload => { this.writePacket(path, payload, data); } });
     }
@@ -203,7 +236,7 @@ export class HotLink {
 
   private writePacket(path: Path, payload: string, data: boolean): boolean {
     try {
-      if (path === 'relay') return this.signal({ type: 'relay', payload });
+      if (path === 'relay') return !this.quotaBlocked && this.signal({ type: 'relay', payload });
       if (this.channel?.readyState !== 'open') return false;
       this.directPackets.send(payload, data);
       return true;
@@ -221,20 +254,18 @@ export class HotLink {
     // Keep retrying the selected path and let the other healthy path recover the same sequence.
     if ((retry || !sent) && this.healthy(alternative)
       && (alternative !== 'relay' || fitsRelayChunkLimit(frame.text))) {
-      return this.transmit(alternative, frame) || sent;
+      return this.transmit(alternative, frame, alternative === 'relay' && !retry) || sent;
     }
     return sent;
   }
 
-  private probe(path: Path) {
+  private probe(path: Path, fallbackFor?: number) {
     const id = ++this.probeId;
     this.probes.set(id, { path, at: Date.now(),
       route: path === 'direct' ? this.endpointObservation.capture(this.channel) : undefined });
     // A very large configured timeout must not retain unanswered probes indefinitely.
     if (this.probes.size > MAX_PENDING_PROBES) this.probes.delete(this.probes.keys().next().value!);
-    const frame = { kind: 'ping', id, packetBatching: true, parallelResponses: true,
-      ...this.bulkCapabilities(),
-      packetCompression: this.compressed || this.nativePackets ? PACKET_COMPRESSION : undefined };
+    const frame = { kind: 'ping', id, fallbackFor, ...this.probeCapabilities() };
     if (!this.transmit(path, frame)) this.probes.delete(id);
   }
 
@@ -272,26 +303,32 @@ export class HotLink {
   private acceptFrame(text: string, path: Path, endpoints?: ConnectionEndpoints) {
     if (this.closed) return;
     const frame = deliveryFrame(text);
-    if ((frame.kind === 'ping' || frame.kind === 'pong') && frame.packetCompression === PACKET_COMPRESSION) {
+    if (frame.kind === 'close') { this.close(false); return; }
+    if (frame.kind !== 'ping' && frame.kind !== 'pong') {
+      this.delivery.accept(frame, (ack) => { this.transmit(path, ack); }, path);
+      return;
+    }
+    if (frame.packetCompression === PACKET_COMPRESSION) {
       this.compressionEnabled = Boolean(this.compressed || this.nativePackets);
     }
-    if (frame.kind === 'close') { this.close(false); return; }
-    if (frame.kind === 'ping' || frame.kind === 'pong') this.negotiateBulk(frame);
-    if (frame.kind === 'ping') {
-      if (!Number.isSafeInteger(frame.id)) throw new Error('Invalid probe');
-      if (frame.parallelResponses === true) this.delivery.enableResponses();
-      if (path === 'direct' && frame.packetBatching === true) this.directPackets.enable();
-      this.transmit(path, { kind: 'pong', id: frame.id, packetBatching: true, parallelResponses: true,
-        ...this.bulkCapabilities(),
-        packetCompression: this.compressed || this.nativePackets ? PACKET_COMPRESSION : undefined,
-        observedEndpoint: path === 'direct' ? endpoints?.remote : undefined });
-    } else if (frame.kind === 'pong') {
-      if (frame.parallelResponses === true) this.delivery.enableResponses();
-      if (path === 'direct' && frame.packetBatching === true) this.directPackets.enable();
-      this.pong(frame, path);
-    } else {
-      this.delivery.accept(frame, (ack) => { this.transmit(path, ack); }, path);
+    this.negotiateBulk(frame);
+    if (frame.parallelResponses === true) this.delivery.enableResponses();
+    if (path === 'direct' && frame.packetBatching === true) this.directPackets.enable();
+    if (frame.kind === 'pong') this.pong(frame, path);
+    else this.ping(frame, path, endpoints);
+  }
+
+  private ping(frame: Record<string, unknown>, path: Path, endpoints?: ConnectionEndpoints) {
+    if (!Number.isSafeInteger(frame.id)) throw new Error('Invalid probe');
+    if (path === 'direct') this.peerDirectProbe = Math.max(this.peerDirectProbe, Number(frame.id));
+    else if (this.selected === 'direct' && this.healthy('relay')) {
+      // A newer authenticated direct round trip supersedes a delayed standby notification.
+      const lost = frame.fallbackFor;
+      if (typeof lost === 'number' && Number.isSafeInteger(lost)
+        && lost >= this.confirmedDirectProbe && lost <= this.probeId) this.fallback(false);
     }
+    this.transmit(path, { kind: 'pong', id: frame.id, ...this.probeCapabilities(),
+      observedEndpoint: path === 'direct' ? endpoints?.remote : undefined });
   }
 
   private pong(frame: Record<string, unknown>, path: Path) {
@@ -299,9 +336,12 @@ export class HotLink {
     const probe = this.probes.get(id);
     if (!probe || probe.path !== path || this.timedOut(path, probe.at)) return;
     this.probes.delete(id);
-    if (path === 'direct') this.endpointObservation.confirm({ channel: this.channel,
-      route: probe.route, id, endpoint: frame.observedEndpoint });
-    if (path === 'direct' && !this.healthy('direct')) this.directSince = Date.now();
+    if (path === 'direct') {
+      this.confirmedDirectProbe = Math.max(this.confirmedDirectProbe, id);
+      this.endpointObservation.confirm({ channel: this.channel, route: probe.route,
+        id, endpoint: frame.observedEndpoint });
+      if (!this.healthy('direct')) this.directSince = Date.now();
+    }
     this.lastPong[path] = Date.now();
     if (path === 'relay') this.relayTimedOut = false;
     this.choose();
@@ -322,9 +362,13 @@ export class HotLink {
     this.resumeDelivery();
     const direct = this.healthy('direct');
     const relay = this.healthy('relay');
-    const stable = Date.now() - this.directSince >= DIRECT_STABLE_MS;
+    const now = Date.now();
+    const stable = now - this.directSince >= DIRECT_STABLE_MS;
+    // Give the first relay round trip a head start, never wait for a dead or quota-blocked relay.
+    const starting = this.options.startOnRelay && !this.established && this.relay && !this.quotaBlocked
+      && now - this.relaySince < TICK_MS;
     let path: Path | undefined;
-    if (this.options.startOnRelay && !this.established) path = relay ? 'relay' : undefined;
+    if (starting) path = relay ? 'relay' : undefined;
     else if (direct && (stable || this.selected === 'direct' || !relay)) path = 'direct';
     else if (relay) path = 'relay';
     const changed = path !== this.selected;
@@ -368,10 +412,7 @@ export class HotLink {
         this.diagnostic('relay-timeout', { elapsedMs: relaySilence });
         // A silent viewer does not prove the host's shared coordinator socket is broken.
         // Keep probing it; native WebSocket heartbeats recover an actual host socket outage.
-        if (!this.options.desktop) {
-          this.setRelayAvailable(false);
-          this.options.reconnectRelay?.();
-        }
+        this.reconnectViewer();
       }
       // Keep established sessions through mobile background outages, bounded by the authenticated lease.
       if (!this.selected && !(this.established && this.expiresAt > now)
@@ -388,17 +429,30 @@ export class HotLink {
     this.lastTick = now;
   }
 
-  fallback() {
-    this.endpointObservation.clear();
-    this.lastPong.direct = 0; this.directSince = 0; this.choose();
+  private resetProbes(path: Path) {
+    // A late authenticated reply only proves the socket/channel that carried its probe.
+    this.lastPong[path] = 0;
+    for (const [id, probe] of this.probes) if (probe.path === path) this.probes.delete(id);
   }
-  enableRelay() { this.setRelayAvailable(true); }
+
+  fallback(notify = true) {
+    const lost = notify && this.selected === 'direct' && this.healthy('relay') && this.peerDirectProbe;
+    this.endpointObservation.clear();
+    this.resetProbes('direct'); this.directSince = 0;
+    this.choose();
+    if (lost) this.probe('relay', lost);
+  }
+  enableRelay() {
+    if (this.closed) return;
+    if (this.relay && !this.established) this.startProbes();
+    else this.setRelayAvailable(true);
+  }
 
   setRelayQuotaBlocked(blocked: boolean) {
     if (this.closed || this.quotaBlocked === blocked) return;
     this.quotaBlocked = blocked;
     this.bulk.setRelayBlocked(blocked);
-    this.lastPong.relay = 0;
+    this.resetProbes('relay');
     this.relaySince = Date.now();
     if (!blocked) this.probe('relay');
     this.choose();
@@ -408,7 +462,7 @@ export class HotLink {
     if (this.closed) return;
     this.relay = available;
     this.relayTimedOut = false;
-    this.lastPong.relay = 0;
+    this.resetProbes('relay');
     this.relaySince = Date.now();
     if (available) this.probe('relay');
     this.choose();

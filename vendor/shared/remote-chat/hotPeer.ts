@@ -6,11 +6,13 @@ import { NativePathRecovery } from './nativePathRecovery';
 import { DirectRetry } from './directRetry';
 
 const MILLISECONDS_PER_SECOND = 1000;
+const MAX_PENDING_SIGNALS = 256;
 export type RecoverySignal = Exclude<Signal, { kind: 'key' }> & { generation?: number };
 
 /** Only the initiating client starts a new ICE generation, avoiding simultaneous offers. */
 export class HotPeer {
   private peer?: Peer;
+  private readonly pendingSignals: RecoverySignal[] = [];
   private generation = 0;
   private lastAttempt = 0;
   private readonly retry = new DirectRetry();
@@ -42,6 +44,7 @@ export class HotPeer {
 
   private create() {
     const generation = this.generation;
+    this.pendingSignals.length = 0;
     this.peer?.close();
     this.lastAttempt = Date.now();
     this.connectionState = 'new';
@@ -106,7 +109,8 @@ export class HotPeer {
     try { await this.peer?.offer(); } catch { this.failed(generation, 'peer-offer-failed'); }
   }
 
-  async accept(signal: RecoverySignal) {
+  /** Keep negotiation ordered per generation without holding up encrypted relay or session control frames. */
+  accept(signal: RecoverySignal) {
     const generation = signal.generation ?? 0;
     if (!Number.isSafeInteger(generation) || generation < 0) throw new Error('Invalid ICE generation');
     if (generation < this.generation || this.closed) return;
@@ -115,7 +119,23 @@ export class HotPeer {
       this.generation = generation;
       this.create();
     }
-    try { await this.peer?.accept(signal); } catch { this.failed(generation, 'peer-signal-failed'); }
+    if (!this.peer) return;
+    if (this.pendingSignals.length >= MAX_PENDING_SIGNALS) {
+      this.options.diagnostic?.('candidate-rejected', { generation, reason: 'candidate-limit' });
+      return;
+    }
+    this.pendingSignals.push(signal);
+    if (this.pendingSignals.length === 1) void this.applySignals(generation);
+  }
+
+  private async applySignals(generation: number) {
+    while (this.pendingSignals.length) {
+      try { await this.peer?.accept(this.pendingSignals[0]); }
+      catch { this.failed(generation, 'peer-signal-failed'); }
+      // A new offer may have replaced a blocked peer and started its own queue.
+      if (!this.isCurrent(generation)) return;
+      this.pendingSignals.shift();
+    }
   }
 
   recover(healthy: boolean, signaling: boolean) {
@@ -160,5 +180,11 @@ export class HotPeer {
       && (now - this.unhealthySince) / MILLISECONDS_PER_SECOND >= policy.p2pDisconnectGraceSeconds;
   }
 
-  close() { this.closed = true; this.nativePath?.stop(); this.peer?.close(); this.sessionPaths?.close(); }
+  close() {
+    this.closed = true;
+    this.pendingSignals.length = 0;
+    this.nativePath?.stop();
+    this.peer?.close();
+    this.sessionPaths?.close();
+  }
 }

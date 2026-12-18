@@ -69,9 +69,12 @@ export class ReliableDelivery {
   flush(force = false) {
     if (this.pausedAt !== undefined) return;
     const now = Date.now();
+    // A path change invalidates the old retry delay for the entire window, even if
+    // the new path can accept only the first fragment before it drains.
+    if (force) for (const entry of this.pending.values()) entry.sent = 0;
     for (const [sequence, entry] of this.pending) {
       if (now - entry.created > DELIVERY_TIMEOUT_MS) throw new Error('连接暂时中断，请重新连接。');
-      if (!force && entry.sent && now - entry.sent < RETRY_MS) continue;
+      if (entry.sent && now - entry.sent < RETRY_MS) continue;
       if (!this.options.send({ kind: 'data', sequence, text: entry.text }, entry.sent !== 0)) break;
       entry.sent = now;
     }

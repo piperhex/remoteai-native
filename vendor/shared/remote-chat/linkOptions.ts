@@ -2,7 +2,7 @@ import type { ConnectionMode, IceServer, PeerFactory, RpcMessage } from './proto
 import type { PacketCipherFactory } from './packetCipher';
 
 export interface LinkOptions {
-  /** Start data on the warm relay while direct discovery runs in the background. */
+  /** Prefer relay on startup while allowing a verified direct path to take over if relay is silent. */
   startOnRelay?: boolean;
   binaryBulk?: boolean;
   /** Adapters requiring an independent ICE peer can keep the fileConnectionV1 behavior. */

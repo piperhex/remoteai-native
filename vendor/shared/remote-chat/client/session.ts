@@ -324,6 +324,7 @@ export class ChatSession {
     let link: ChatLink;
     const current = () => this.active && this.link === link && !!link;
     link = new ChatLink({
+      startOnRelay: true,
       binaryBulk: this.options.binaryBulk ?? typeof document !== 'undefined',
       bulkRelay: this.fileRelay,
       sessionId: input.id, desktop: false, secret: input.keys.secret, iceServers: input.iceServers, tcp: input.tcp,

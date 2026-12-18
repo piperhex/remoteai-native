@@ -22,14 +22,24 @@ export class NativePackets {
   get bufferedAmount() { return this.bytes; }
 
   send(options: { key?: string; text: string; compress: boolean; write: (payload: string) => void;
-    target?: NativeChatTarget; sendFailed?: () => void }) {
+    available: number; standby?: boolean; target?: NativeChatTarget; sendFailed?: () => void }) {
     if (this.closed) return false;
     const { key, text, compress, write } = options;
-    if (key && this.sending.has(key)) return true;
-    if (key ? this.sending.size >= DATA_PACKETS : this.controls >= CONTROL_PACKETS) return false;
-    if (key) { const bytes = nativePacketWireBytes(text); this.sending.set(key, bytes); this.bytes += bytes; }
-    else this.controls++;
     const direct = options.target && this.cipher.sendDirect;
+    // A suspended RTC write must leave room for a relay probe and a full retransmission.
+    // First attempts on the standby path cannot consume that last slot either.
+    if (key) {
+      if (this.sending.has(key)) return true;
+      const reserve = direct || options.standby ? 1 : 0;
+      const bytes = nativePacketWireBytes(text);
+      if (this.sending.size >= DATA_PACKETS - reserve
+        || this.bytes + bytes + reserve * (NATIVE_PACKET_WIRE_BYTES + 4) > options.available) return false;
+      this.sending.set(key, bytes);
+      this.bytes += bytes;
+    } else {
+      if (this.controls >= CONTROL_PACKETS - (direct ? 1 : 0)) return false;
+      this.controls++;
+    }
     const sent = direct ? direct.call(this.cipher, options.target!, text, compress)
       : this.cipher.encrypt(text, compress).then(payload => { if (!this.closed) write(payload); });
     void sent.catch(() => {
