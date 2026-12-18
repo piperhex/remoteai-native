@@ -27,6 +27,7 @@ const entryIcons = {
 } as const;
 
 const entries = discoveryEntriesFor(entryIcons);
+const entryIconSize = 23;
 type DiscoveryDestination = typeof entries[number]['page'];
 
 export function DiscoveryPage({ owner, loungeUnread = 0, mailUnread = 0, onOpen }: {
@@ -50,14 +51,15 @@ export function DiscoveryPage({ owner, loungeUnread = 0, mailUnread = 0, onOpen 
         style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
         {entry.page === 'downloads'
           ? <DownloadCountIcon owner={owner}>
-            <Ionicons name="download-outline" size={25} color={color('#07b775', 'accent')} />
+            <Ionicons name="download-outline" size={entryIconSize} color={color('#07b775', 'accent')} />
           </DownloadCountIcon>
-          : <LoungeUnread count={entry.page === 'lounge' ? loungeUnread : entry.page === 'mailbox' ? mailUnread : 0}>
-            <Ionicons name={entryIcons[entry.page]} size={25}
+          : <LoungeUnread iconSize={entryIconSize}
+            count={entry.page === 'lounge' ? loungeUnread : entry.page === 'mailbox' ? mailUnread : 0}>
+            <Ionicons name={entryIcons[entry.page]} size={entryIconSize}
               color={entry.page === 'devices' ? color('#3984db', 'info') : color('#07b775', 'accent')} />
           </LoungeUnread>}
         <Text style={styles.label}>{t(entry.label)}</Text>
-        <Ionicons name="chevron-forward" size={20} color={color('#b2b2b2', 'muted')} />
+        <Ionicons name="chevron-forward" size={18} color={color('#b2b2b2', 'muted')} />
       </Pressable>)}
     </IndicatorScrollView>
   </View>;
@@ -79,11 +81,11 @@ const useStyles = createThemedStyles(color => ({
   header: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 6 },
   title: { ...textMetrics(18, 28), fontWeight: '600', color: color('#181818', 'ink') },
   row: {
-    flexDirection: 'row', alignItems: 'center', minHeight: 58, gap: 18,
-    paddingHorizontal: 20, paddingVertical: 16, marginBottom: 10,
+    flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 18,
+    padding: 4, marginBottom: 10,
     backgroundColor: color('#fff', 'surface'),
   },
-  label: { ...textMetrics(17, 26), flex: 1, color: color('#181818', 'ink') },
+  label: { ...textMetrics(15, 23), flex: 1, color: color('#181818', 'ink') },
   pressed: { opacity: 0.65 },
   back: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', minHeight: 48, paddingHorizontal: 16 },
   backLabel: { ...textMetrics(16, 24), flexShrink: 1, color: color('#222', 'ink'), marginLeft: 4 },
