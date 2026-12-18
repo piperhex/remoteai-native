@@ -1,12 +1,18 @@
+import { folderContents, unchanged, type FolderContents } from '../library/contents';
+import { LibraryFolders, type FolderNotice } from '../library/folders';
+import { folderPreferences } from '../library/preferences';
+import { rootFolder, type TreeItem } from '../library/tree';
+import { displayText as t } from '../localization/messages';
 import { cleanTitle, currentCopy, currentEntry, parseDirectory, parseReply, type BindSource, type ReplicaEntry,
   type ReplicaFormat, type ReplicaOptions, type ReplicaRecord, type Selection } from './model';
 import { fitsTransfer, receiveReplica, replicaSource } from './transfer';
 import { matchesEntry, publishedFields, reconcile, reconcileTab } from './reconcile';
 
 const publishDelay = 950;
-export type ReplicaNotice = 'conflict' | 'changed' | 'missing' | 'invalid';
+export type ReplicaNotice = 'conflict' | 'changed' | 'missing' | 'invalid' | 'renameFailed' | FolderNotice;
 
 export class ReplicaLibrary<Body extends object, Options extends ReplicaOptions<Body>, Action extends string = never> {
+  readonly folders: LibraryFolders;
   private readonly rows = new Map<string, ReplicaRecord<Body>>();
   private readonly listeners = new Set<() => void>();
   private readonly unsaved = new Set<string>();
@@ -28,7 +34,13 @@ export class ReplicaLibrary<Body extends object, Options extends ReplicaOptions<
   editorKey = 0;
 
   constructor(readonly options: Options, private readonly format: ReplicaFormat<Body>,
-    private readonly bind: BindSource, private readonly selection?: Selection) {}
+    private readonly bind: BindSource, private readonly selection?: Selection) {
+    const preferences = options.preferences ?? folderPreferences(format.kind);
+    this.folders = new LibraryFolders({ ...options, preferences }, {
+      changed: () => this.emit(), schedule: () => this.schedule(), notify: issue => this.notify(issue),
+      clearNotice: issue => { if (this.notice === issue) this.notify(); },
+    });
+  }
   snapshot = () => this.tick;
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   protected emit() { this.tick++; this.listeners.forEach(fn => fn()); }
@@ -204,8 +216,56 @@ export class ReplicaLibrary<Body extends object, Options extends ReplicaOptions<
     this.schedule();
   }
 
+  displayName(row: ReplicaRecord<Body>) {
+    return this.format.title(currentEntry(row)!.title);
+  }
+
+  // Publishing a draft can acknowledge the same content under a new revision while a dialog is open.
+  sameTarget = (target: ReplicaRecord<Body>, latest?: ReplicaRecord<Body>) => {
+    if (!latest) return false;
+    const before = currentEntry(target)!;
+    const after = currentEntry(latest)!;
+    if (before === after) return true;
+    if (this.displayName(target) !== this.displayName(latest)) return false;
+    if ('versionKey' in before) return 'versionKey' in after && before.revision === after.revision;
+    const copy = currentCopy(latest);
+    return before.salt === copy?.salt && copy.revision === after.revision;
+  };
+
+  createIn(parentId: string, documents?: (Body & { title: string })[]) {
+    if (parentId && !this.folders.index.folders.has(parentId)) return this.notify('folderChanged');
+    const ids = this.create(documents);
+    if (parentId) this.folders.place(ids, parentId);
+  }
+
+  move(item: TreeItem, destination: string) {
+    if (item.kind !== 'folder' && !this.record(item.id)) return false;
+    return this.folders.move(item, destination);
+  }
+
   remove(id = this.active) {
-    if (id) this.removeBatch([id]);
+    if (id && this.removeBatch([id]) && this.folders.index.parents.has(id)) this.folders.place([id], rootFolder);
+  }
+
+  contents(id: string) {
+    return folderContents(this.folders.index, id, this.entries());
+  }
+
+  unchanged(before: FolderContents<ReplicaRecord<Body>>) {
+    return unchanged(before, this.contents(before.folder.id), this.sameTarget);
+  }
+
+  folderRemoval(id: string) {
+    const snapshot = this.contents(id);
+    return snapshot && { title: snapshot.folder.title, remove: () => this.removeFolder(snapshot),
+      message: this.format.kind === 'notes'
+        ? t(this.signedIn ? 'client.notes.deleteSyncedContents' : 'client.notes.deleteContents') : undefined };
+  }
+
+  removeFolder(contents: FolderContents<ReplicaRecord<Body>>) {
+    this.folders.refreshLocal();
+    if (!this.unchanged(contents)) return this.notify('folderChanged');
+    if (this.removeBatch([...contents.files.keys()])) this.folders.remove(contents.ids);
   }
 
   protected removeBatch(ids: string[]) {
@@ -329,8 +389,6 @@ export class ReplicaLibrary<Body extends object, Options extends ReplicaOptions<
     if (this.rows.get(row.id)?.draft) this.schedule();
   }
 
-  protected syncMetadata?(listing: unknown, current: () => boolean): Promise<void>;
-
   private async sync(generation: number) {
     await this.load();
     if (!this.loaded || this.closed || this.generation !== generation) return;
@@ -358,7 +416,7 @@ export class ReplicaLibrary<Body extends object, Options extends ReplicaOptions<
     }
     await this.writes;
     const current = () => !this.closed && generation === this.generation && !this.storageError;
-    if (current()) await this.syncMetadata?.(listing, current);
+    if (current()) await this.folders.sync(listing, current);
   }
 
   refresh() {

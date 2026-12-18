@@ -259,7 +259,8 @@ export class ChatController {
       { operation: 'petReplyRead', ...target });
   sendPetReply = (target: import('../../companionPet/reply').PetReplyTarget, text: string) =>
     this.connection.request<boolean>('request', { operation: 'petReplySend', ...target, text });
-  readUsage = () => this.connection.request<unknown>('request', { operation: 'usageSummary' });
+  readUsage = (threadId?: string) => this.connection.request<unknown>('request',
+    { operation: 'usageSummary', ...(threadId && { threadId }) });
   private petUsage?: Promise<PetUsageSource>;
   private loadPetUsage() {
     return this.petUsage ??= import('./petUsage').then(({ createRemotePetUsageClient }) =>

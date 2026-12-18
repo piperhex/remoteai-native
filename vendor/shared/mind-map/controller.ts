@@ -121,14 +121,40 @@ export class MapController {
   }
   createFile(name: string, tree = this.tree, publish = true, active?: string) {
     if (this.stored) throw new Error('client.mindMap.invalid');
-    this.persist({ ...this.saved, name, modified: Date.now(), tree, active, dirty: publish && !!this.options.exchange });
+    this.persist({ ...this.saved, name, modified: Date.now(), tree, active,
+      dirty: publish && !!this.options.exchange });
   }
-  changeFile(name?: string) {
-    if (!this.stored || this.saved.deleted || this.conflict) throw new Error('client.mindMap.invalid');
+  private updateFile(name?: string) {
+    if (!this.stored || this.saved.deleted || this.conflict || this.unsaved) throw new Error('client.mindMap.invalid');
     this.persist({ ...this.saved, name: name ?? this.saved.name, deleted: !name,
       dirty: !!this.options.exchange, modified: Date.now() });
+  }
+  changeFile(name?: string) {
+    this.updateFile(name);
     clearTimeout(this.timer);
+    this.notify({ status: this.options.exchange ? 'pending' : 'local' });
     return this.sync(false);
+  }
+  /** Another tab may have edited the file without changing its folder or its server revision. */
+  matchesStorage() {
+    const raw = this.options.read(this.key);
+    if (!raw) return false;
+    const stored: Saved = JSON.parse(raw);
+    return stored.revision === this.saved.revision && stored.name === this.saved.name &&
+      !!stored.deleted === !!this.saved.deleted && JSON.stringify(cleanTree(stored.tree)) === JSON.stringify(this.tree);
+  }
+  /** Persist tombstones for the whole branch before publishing any of them. */
+  stageDeletion() {
+    const saved = this.saved;
+    this.updateFile();
+    return {
+      undo: () => this.persist(saved),
+      publish: () => {
+        clearTimeout(this.timer);
+        this.notify({ status: this.options.exchange ? 'pending' : 'local' });
+        void this.sync(false);
+      },
+    };
   }
   private save(tree: MapTopic, active?: string, attachment = false) {
     this.persist({ ...this.saved, tree, dirty: true, active, modified: Date.now() });

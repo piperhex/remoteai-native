@@ -4,15 +4,15 @@ import {
   ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions,
   View,
 } from 'react-native';
-import type { NotesView } from '../../vendor/shared/notes/useNotes';
+import type { LibraryDialogModel } from '../../vendor/shared/library/actions';
 import { IndicatorScrollView } from '../components/IndicatorScrollView';
 import { t } from '../i18n';
-import { useNotesStyles } from './notesStyles';
+import { useTreeStyles } from './treeStyles';
 
-type DialogProps = { dialog: NonNullable<NotesView['dialog']> };
+type DialogProps = { dialog: LibraryDialogModel };
 
 function Destinations({ dialog }: DialogProps) {
-  const styles = useNotesStyles();
+  const styles = useTreeStyles();
   const { height } = useWindowDimensions();
   return <View style={{ flexShrink: 1, maxHeight: height * .4 }}>
     <IndicatorScrollView label={dialog.label} thumbColor={styles.status.color}>
@@ -33,8 +33,8 @@ function Destinations({ dialog }: DialogProps) {
   </View>;
 }
 
-export function NoteDialog({ dialog }: DialogProps) {
-  const styles = useNotesStyles();
+export function LibraryDialog({ dialog }: DialogProps) {
+  const styles = useTreeStyles();
   const field = useRef<TextInput>(null);
   const { heading, deleting, cancel, confirm, disabled, busy, error } = dialog;
   const { label, choices } = dialog;
@@ -52,7 +52,7 @@ export function NoteDialog({ dialog }: DialogProps) {
         {choices ? <Destinations dialog={dialog} /> : deleting ? (
           <IndicatorScrollView label={heading} thumbColor={styles.status.color}>
             <View style={layout.inset}>
-              <Text style={styles.dialogTarget}>{dialog.title}</Text>
+              {!!dialog.title && <Text style={styles.dialogTarget}>{dialog.title}</Text>}
               <Text style={styles.menuText}>{dialog.message}</Text>
             </View>
           </IndicatorScrollView>
@@ -60,8 +60,10 @@ export function NoteDialog({ dialog }: DialogProps) {
           <TextInput ref={field} editable={!busy} value={dialog.value} onChangeText={dialog.change}
             accessibilityLabel={label} placeholder={label} placeholderTextColor={styles.status.color}
             returnKeyType="done" style={[styles.input, styles.dialogInput]} onSubmitEditing={() => void confirm()} />
-          {error && <Text accessibilityLiveRegion="polite" style={[styles.menuText, styles.danger]}>{error}</Text>}
         </View>}
+        {error && <Text accessibilityLiveRegion="polite" style={[styles.menuText, layout.inset, styles.danger]}>
+          {error}
+        </Text>}
         <View style={[layout.actions, layout.inset]}>
           <Pressable accessibilityRole="button" style={styles.action} disabled={busy} onPress={cancel}>
             <Text style={styles.menuText}>{t('client.notes.cancel')}</Text>

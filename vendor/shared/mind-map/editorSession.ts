@@ -11,6 +11,7 @@ export function editorSession(controller: MapController, actions: Omit<EditorAct
   let files: MapFileSession | undefined;
   let last: MapTopic | undefined;
   let editing = false;
+  let started = false;
   function render() {
     const { dark, size, text } = appearance();
     const state = { ...controller.state, imagePreview: !!actions.viewImage,
@@ -27,6 +28,7 @@ export function editorSession(controller: MapController, actions: Omit<EditorAct
     render();
   }
   function receive(message: unknown) {
+    if (message && typeof message === 'object' && 'type' in message && message.type === 'ready') started = true;
     if (files?.receive(message)) return;
     editing = !!message && typeof message === 'object' && 'type' in message && message.type === 'edit';
     // Edits are committed synchronously. File IO and sync render independently after this handler returns.
@@ -37,6 +39,7 @@ export function editorSession(controller: MapController, actions: Omit<EditorAct
     files = fileHost && new MapFileSession(fileHost);
     const unsubscribe = controller.subscribe(render);
     render();
+    if (started) files?.receive({ type: 'ready' });
     void controller.open();
     return () => {
       unsubscribe();

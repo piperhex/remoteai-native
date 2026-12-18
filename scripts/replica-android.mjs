@@ -8,7 +8,8 @@ import zh from '@remoteai/i18n/catalogs/client/zh';
 import { hierarchy, prepareHierarchy } from '../vendor/apps/desktop/e2e/android-hierarchy.mjs';
 
 export function replicaDriver(kind, { serial, output, port, title }) {
-  assert.ok(['notes', 'boards', 'workbooks'].includes(kind) && serial && output && title && /^\d+$/.test(port));
+  assert.ok(['notes', 'boards', 'workbooks', 'library'].includes(kind));
+  assert.ok(serial && output && title && /^\d+$/.test(port));
   const app = 'com.codexswitch.mobile.' + (kind === 'workbooks' ? 'workbooksync' : kind) + 'test';
   const fixture = 'tcp:18427';
   const run = promisify(execFile);
@@ -82,18 +83,19 @@ export function replicaDriver(kind, { serial, output, port, title }) {
     return response.json();
   }
 
-  async function launch(theme, scale) {
+  async function launch(theme, scale, section = kind) {
+    const heading = zh['client.' + section + '.title'];
     await state('theme=' + theme);
     await adb('shell', 'am', 'force-stop', app);
     await adb('shell', 'settings', 'put', 'system', 'font_scale', scale);
     await adb('shell', 'am', 'start', '-W', '-n', app + '/com.codexswitch.mobile.MainActivity');
     await delay(1500);
     await tap(zh['client.discovery.title']);
-    await find(label('title'));
+    await find(heading);
     // Give any transient startup message time to clear the header before capturing Discover.
     if (kind !== 'notes') await delay(2500);
     await capture(theme + '-' + scale + '-discovery');
-    await tap(label('title'));
+    await tap(heading);
     await find(title, kind !== 'notes');
   }
 

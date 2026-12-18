@@ -1,3 +1,4 @@
+import type { FolderNotice } from '../library/folders';
 import { portableFilename } from '../downloads/portableFilename';
 import { workbookExportId } from '../downloads/exportSource';
 import { displayText as t } from '../localization/messages';
@@ -8,7 +9,7 @@ export const maxWorkbookMiB = 50;
 export const maxWorkbookBytes = maxWorkbookMiB * 1024 * 1024;
 export const maxNameLength = 120;
 
-export type WorkbookIssue = 'loadFailed' | 'importFailed' | 'fileType' | 'tooLarge' | 'saveFailed'
+export type WorkbookIssue = FolderNotice | 'loadFailed' | 'importFailed' | 'fileType' | 'tooLarge' | 'saveFailed'
   | 'exportFailed' | 'blocked' | 'changed' | 'conflict' | 'missing' | 'invalid';
 
 /** The local edit counter is independent of the account revision. An acknowledgement
@@ -35,6 +36,7 @@ export interface WorkbookStore {
   /** Both mutations check the previous version in the same transaction as the change. */
   write(info: WorkbookInfo, bytes?: Uint8Array): Promise<boolean>;
   remove(info: WorkbookInfo): Promise<boolean>;
+  removeBatch(rows: WorkbookInfo[]): Promise<boolean>;
 }
 
 export interface PickedWorkbook {

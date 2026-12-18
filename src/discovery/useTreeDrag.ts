@@ -1,9 +1,9 @@
 import { createRef, useEffect, useRef, useState } from 'react';
 import { Animated, type LayoutRectangle, type ScrollView, type ScrollViewProps, type View } from 'react-native';
 import { Gesture } from 'react-native-gesture-handler';
-import { rootFolder } from '../../vendor/shared/notes/tree';
-import type { TreeRow } from '../../vendor/shared/notes/treeRows';
-import type { NotesView } from '../../vendor/shared/notes/useNotes';
+import { rootFolder } from '../../vendor/shared/library/tree';
+import type { TreeRow } from '../../vendor/shared/library/treeRows';
+import type { LibraryList } from '../../vendor/shared/library/actions';
 
 interface Point { absoluteX: number; absoluteY: number }
 interface Preview { item: TreeRow; target?: string }
@@ -29,7 +29,7 @@ class TreeDrag {
   private hoverTimer?: ReturnType<typeof setTimeout>;
   private scrollTimer?: ReturnType<typeof setInterval>;
 
-  constructor(private current: () => NotesView, private show: (preview?: Preview) => void) {}
+  constructor(private current: () => LibraryList, private show: (preview?: Preview) => void) {}
 
   onScroll: NonNullable<ScrollViewProps['onScroll']> = event => {
     this.offset = event.nativeEvent.contentOffset.y;
@@ -46,7 +46,7 @@ class TreeDrag {
     if (contains(this.toolbar, point)) return rootFolder;
     if (!this.viewport || !contains(this.viewport, point)) return;
     const y = point.absoluteY - this.viewport.y + this.offset;
-    for (const item of this.current().entries) {
+    for (const item of this.current().tree.entries) {
       const row = this.rows.get(item.id);
       if (!row || row.y + row.height <= y) continue;
       return row.y <= y && item.kind === 'folder' ? item.id : undefined;
@@ -76,7 +76,7 @@ class TreeDrag {
     clearTimeout(this.hoverTimer);
     if (target) this.hoverTimer = setTimeout(() => {
       const view = this.current();
-      const row = view.entries.find(entry => entry.id === target);
+      const row = view.tree.entries.find(entry => entry.id === target);
       if (row?.kind === 'folder' && !row.expanded) view.tree.select(row);
     }, expandDelay);
   };
@@ -115,13 +115,13 @@ export function treeGesture(drag: TreeDrag, item: TreeRow, enabled: boolean) {
     .onFinalize((event, success) => drag.finish(item.id, event, success));
 }
 
-export function useTreeDrag(view: NotesView) {
+export function useTreeDrag(view: LibraryList) {
   const current = useRef(view);
   current.current = view;
   const [preview, show] = useState<Preview>();
   const [drag] = useState(() => new TreeDrag(() => current.current, show));
-  const enabled = view.active && !view.dialog && !view.files.busy;
-  useEffect(() => drag.cancel, [drag, view.library]);
+  const enabled = view.active && !view.dialog && !view.busy;
+  useEffect(() => drag.cancel, [drag, view.tree.library]);
   useEffect(() => { if (!enabled) drag.cancel(); }, [enabled, drag]);
   return { drag, preview, enabled };
 }

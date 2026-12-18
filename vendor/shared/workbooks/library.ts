@@ -1,3 +1,7 @@
+import { folderContents, unchanged, type FolderContents } from '../library/contents';
+import { LibraryFolders } from '../library/folders';
+import { folderPreferences, type FolderPreferences } from '../library/preferences';
+import { rootFolder, type TreeItem } from '../library/tree';
 import { displayText as t } from '../localization/messages';
 import { checkFile, copyName, exportName, isPackage, outdated, workbookName, type PickedWorkbook, type WorkbookFiles,
   type WorkbookInfo, type WorkbookIssue, type WorkbookStore } from './model';
@@ -9,6 +13,8 @@ import { WorkbookCacheError, WorkbookSync, type WorkbookAccount } from './sync';
 import { InvalidWorkbook } from './transfer';
 
 export interface LibraryOptions {
+  scope?: string;
+  preferences?: FolderPreferences;
   store: WorkbookStore;
   account?: WorkbookAccount;
   files: WorkbookFiles;
@@ -16,11 +22,11 @@ export interface LibraryOptions {
 }
 
 type Options = Omit<WorkbookAccount, 'directory'> & Partial<Pick<WorkbookAccount, 'directory'>>
-  & { files: WorkbookFiles };
+  & Pick<LibraryOptions, 'scope' | 'preferences' | 'files'>;
 
-export function createWorkbookLibrary({ db, peers, directory, randomId, files }: Options) {
+export function createWorkbookLibrary({ db, peers, directory, randomId, ...options }: Options) {
   const account = directory && { db, peers, directory, randomId };
-  return new WorkbookLibrary({ store: localStore(db, account?.randomId), account, files, randomId });
+  return new WorkbookLibrary({ store: localStore(db, account?.randomId), account, ...options, randomId });
 }
 
 export class WorkbookLibrary {
@@ -32,6 +38,7 @@ export class WorkbookLibrary {
   private transfer?: AbortController;
   private readGeneration = 0;
   private retryRead?: () => Promise<unknown>;
+  readonly folders: LibraryFolders;
   rows: WorkbookInfo[] = [];
   loaded = false;
   busy = false;
@@ -39,7 +46,14 @@ export class WorkbookLibrary {
   session?: FileSession;
 
   constructor(private options: LibraryOptions) {
-    if (options.account) this.sync = new WorkbookSync(options.account, {
+    this.folders = new LibraryFolders({
+      scope: options.scope ?? 'local', newId: options.randomId, directory: options.account?.directory,
+      preferences: options.preferences ?? folderPreferences('workbooks'),
+    }, {
+      changed: () => this.emit(), schedule: () => this.sync?.schedule(), notify: issue => this.notify(issue),
+      clearNotice: issue => { if (this.issue === issue) this.notify(); },
+    });
+    if (options.account) this.sync = new WorkbookSync(options.account, this.folders, {
       changed: () => this.emit(),
       reconciled: (before, change) => this.reconcile(before, change),
     });
@@ -134,11 +148,18 @@ export class WorkbookLibrary {
     return { id: this.options.randomId(), name, version: 0, updated: Date.now(), sheet: 0 };
   }
 
-  private start(info: WorkbookInfo, bytes?: Uint8Array) {
+  private start(info: WorkbookInfo, bytes?: Uint8Array, parentId = rootFolder) {
     const key = String(++this.generation);
     this.session = new FileSession(key, { info, bytes }, {
       store: this.options.store,
-      changed: this.update,
+      changed: saved => {
+        this.update(saved);
+        // Wait for the first successful snapshot. A cancelled import must leave no placement.
+        if (!parentId) return;
+        if (this.folders.index.folders.has(parentId)) this.folders.place([saved.id], parentId);
+        else this.folders.changedElsewhere();
+        parentId = rootFolder;
+      },
       issue: issue => {
         if (issue || this.issue === 'saveFailed' || this.issue === 'blocked') this.notify(issue);
       },
@@ -189,14 +210,14 @@ export class WorkbookLibrary {
     });
   }
 
-  create() {
+  create(parentId = rootFolder) {
     return this.run('saveFailed', async () => {
       if (!await this.flush()) return;
       const names = new Set(this.rows.map(row => row.name));
       let number = 1;
       const name = () => t('client.workbooks.untitled', { number });
       while (names.has(name())) number++;
-      this.start(this.fresh(name()));
+      this.start(this.fresh(name()), undefined, parentId);
     });
   }
 
@@ -257,7 +278,7 @@ export class WorkbookLibrary {
     });
   }
 
-  importFile(pick: () => Promise<PickedWorkbook | undefined> = this.options.files.pick) {
+  importFile(pick: () => Promise<PickedWorkbook | undefined> = this.options.files.pick, parentId = rootFolder) {
     return this.run('importFailed', async () => {
       const file = await pick();
       if (!file) return;
@@ -265,7 +286,7 @@ export class WorkbookLibrary {
       if (issue) return this.notify(issue);
       const bytes = await file.read();
       if (bytes.length !== file.size || !isPackage(bytes)) return this.notify('fileType');
-      if (await this.flush()) this.start(this.fresh(workbookName(file.name)), bytes);
+      if (await this.flush()) this.start(this.fresh(workbookName(file.name)), bytes, parentId);
     });
   }
 
@@ -302,6 +323,33 @@ export class WorkbookLibrary {
     });
   }
 
+  move(item: TreeItem, destination: string) {
+    if (this.locked || (item.kind !== 'folder' && !this.rows.some(row => row.id === item.id))) return false;
+    return this.folders.move(item, destination);
+  }
+
+  folderRemoval(id: string) {
+    const snapshot = folderContents(this.folders.index, id, this.rows);
+    return snapshot && { title: snapshot.folder.title, remove: () => this.removeFolder(snapshot) };
+  }
+
+  private removeFolder(snapshot: FolderContents<WorkbookInfo>) {
+    return this.run('saveFailed', async () => {
+      const active = this.current && snapshot.files.has(this.current.id);
+      if (active && !await this.flush()) return;
+      this.folders.refreshLocal();
+      const now = folderContents(this.folders.index, snapshot.folder.id, this.rows);
+      const same = unchanged(snapshot, now, (before, after) => before.version === after.version);
+      if (!same || !await this.options.store.removeBatch([...snapshot.files.values()])) {
+        this.folders.changedElsewhere();
+        return this.refresh();
+      }
+      if (active) this.close();
+      this.rows = this.rows.filter(item => !snapshot.files.has(item.id));
+      this.folders.remove(snapshot.ids);
+    });
+  }
+
   remove(row: WorkbookInfo) {
     return this.run('saveFailed', async () => {
       const current = row.id === this.current?.id;
@@ -313,6 +361,7 @@ export class WorkbookLibrary {
       }
       if (current) this.close();
       this.rows = this.rows.filter(item => item.id !== row.id);
+      if (this.folders.index.parents.has(row.id)) this.folders.place([row.id], rootFolder);
       this.sync?.schedule();
     });
   }

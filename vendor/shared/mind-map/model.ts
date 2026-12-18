@@ -1,3 +1,4 @@
+import type { LibraryTree } from '../library/tree';
 import { resources } from '@remoteai/i18n/client';
 import { interpolate } from '@remoteai/i18n';
 import { utf8ToBytes } from '@noble/hashes/utils';
@@ -18,6 +19,7 @@ export interface MapUpdate {
 export interface MapSync {
   exchange(input: MapUpdate): Promise<MapReply>;
   listFiles?(): Promise<unknown>;
+  putTree?(tree: LibraryTree): Promise<unknown>;
   loadLimits(signal: AbortSignal): Promise<unknown>;
 }
 export interface MapReply {

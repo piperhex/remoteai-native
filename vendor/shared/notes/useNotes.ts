@@ -8,10 +8,10 @@ import { NoteLibrary } from './library';
 import { currentCopy, currentNote, maxSyncMiB, type NoteRecord } from './model';
 import { noteTitle } from './reconcile';
 import { fitsTransfer } from './transfer';
-import { useNoteDialog } from './useNoteDialog';
+import { useReplicaDialog } from '../replicas/useReplicaDialog';
 import { useNoteFiles, type NoteFiles } from './useNoteFiles';
-import { useNoteTree } from './useNoteTree';
-import type { TreeItem } from './tree';
+import { useLibraryTree } from '../library/useLibraryTree';
+import { folderActions, type LibraryAction, type LibraryList } from '../library/actions';
 
 const feedbackDuration = 2400;
 const downloadFeedbackDuration = 5000;
@@ -51,7 +51,7 @@ export function useNotes(library: NoteLibrary, onBack: () => void, platform: Not
   const active = useViewActive();
   const language = useSyncExternalStore(subscribeInterfaceLanguage, getInterfaceLanguage);
   useSyncExternalStore(library.subscribe, library.snapshot);
-  const noteDialog = useNoteDialog(library, active);
+  const noteDialog = useReplicaDialog(library, active, 'notes');
   useReplicaRefresh(library, active);
   const message = library.notice;
   useEffect(() => {
@@ -66,8 +66,10 @@ export function useNotes(library: NoteLibrary, onBack: () => void, platform: Not
     month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
   }), [language]);
   const notes = library.entries().map(note => present(note, library, formatter));
-  const tree = useNoteTree(library, notes, active, localeForLanguage(language));
-  const { entries, search, setSearch } = tree;
+  const tree = useLibraryTree(library, notes, {
+    active, locale: localeForLanguage(language), create: id => library.createIn(id), open: id => void library.open(id),
+    matches: text => library.entries(text).map(item => item.id),
+  });
   const dialog = noteDialog.dialog ?? tree.dialog;
   const files = useNoteFiles(library, active, { files: platform, owner: downloads.owner, clearSearch: tree.clear });
   const newer = row?.remote && copy && row.remote.revision > copy.revision
@@ -92,31 +94,32 @@ export function useNotes(library: NoteLibrary, onBack: () => void, platform: Not
     const selected = library.selected;
     if (selected && (!currentCopy(selected) || (message === 'missing' && newer))) await library.latest();
   };
+  const importFile = { label: t('client.notes.import'), run: (id?: string) => id ? files.pickInto(id) : files.pick() };
+  const createLabel = t('client.notes.create');
+  const list: LibraryList = {
+    tree, dialog, kind: 'notes', active, busy: files.busy, loaded: library.loaded, loadingFailed: library.storageError,
+    selected: row?.id, title: t('client.notes.title'), noResults: t('client.notes.noResults'),
+    searchLabel: t('client.notes.search'), createLabel, importFile, empty: t('client.notes.empty'),
+    select: t('client.notes.select'), hint: privacy, back: onBack,
+    refresh: library.signedIn || library.storageError ? {
+      label: t('client.notes.refresh'), busy: library.syncing, run: retry,
+    } : undefined,
+    actions: ({ kind, id }): LibraryAction[] => kind === 'folder'
+      ? folderActions(tree, id, { create: createLabel, importFile, archive: files.downloadFolder }) : [
+        { key: 'rename', label: t('client.projectExplorer.rename'), run: () => noteDialog.ask('rename', id) },
+        { key: 'import', label: importFile.label, run: files.pick },
+        { key: 'export', label: t('client.notes.export'), run: () => files.exportNote(id) },
+        { key: 'delete', label: t('client.projectExplorer.delete'), run: () => noteDialog.ask('delete', id) },
+      ],
+  };
   return {
-    active, language, entries, search, setSearch, row, copy, newer, status, privacy, back, copyText,
-    retry, library, onBack, files, openDownloads,
+    list, active, language, row, copy, newer, status, back, copyText,
+    retry, library, files, openDownloads,
     notice: files.packing ? t('client.notes.exporting') : notice(library, row),
     canRetry: library.storageError || (!message && library.offline) || message === 'missing' || message === 'invalid',
     dismissible: !!message && !library.storageError,
-    ask: noteDialog.ask, dialog, tree, create: tree.create,
+    ask: noteDialog.ask, dialog,
   };
 }
 
 export type NotesView = ReturnType<typeof useNotes>;
-
-export function noteActions(view: NotesView, { id, kind }: TreeItem) {
-  if (kind === 'folder') return [
-    { key: 'create', label: t('client.notes.create'), run: () => view.tree.createIn(id) },
-    { key: 'folder', label: t('client.notes.createFolder'), run: () => view.tree.askFolder('create', id) },
-    { key: 'rename', label: t('client.projectExplorer.rename'), run: () => view.tree.askFolder('rename', id) },
-    { key: 'import', label: t('client.notes.import'), run: () => view.files.pickInto(id) },
-    { key: 'archive', label: t('client.notes.exportFolder'), run: () => view.files.downloadFolder(id) },
-    { key: 'delete', label: t('client.projectExplorer.delete'), run: () => view.tree.askFolder('delete', id) },
-  ] as const;
-  return [
-    { key: 'rename', label: t('client.projectExplorer.rename'), run: () => view.ask('rename', id) },
-    { key: 'import', label: t('client.notes.import'), run: view.files.pick },
-    { key: 'export', label: t('client.notes.export'), run: () => view.files.exportNote(id) },
-    { key: 'delete', label: t('client.projectExplorer.delete'), run: () => view.ask('delete', id) },
-  ] as const;
-}

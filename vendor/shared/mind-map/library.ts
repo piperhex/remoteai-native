@@ -1,3 +1,7 @@
+import { folderContents, unchanged, type FolderContents } from '../library/contents';
+import { LibraryFolders, type FolderNotice } from '../library/folders';
+import { folderPreferences } from '../library/preferences';
+import { rootFolder, type TreeItem } from '../library/tree';
 import { MapController, legacyFile, workbookKey, type MapOptions } from './controller';
 import type { MapTopic, MapUpdate } from './model';
 import { MapCovers } from './mapCovers';
@@ -11,6 +15,14 @@ interface StorageOptions extends MapOptions {
 }
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+interface MapItem {
+  id: string;
+  file: MapController;
+  tree: MapTopic;
+  revision: number;
+  name?: string;
+}
+
 interface RemoteFile { revision: number; name: string; modified: number }
 const invalid = () => new Error('client.mindMap.invalid');
 export const catalogPath = '/api/v1/mind-maps';
@@ -41,15 +53,57 @@ export class MapLibrary {
   private pendingDownload?: MapDownloadReader;
   private listeners = new Set<() => void>();
   private flight?: Promise<void>;
-  private checking?: Promise<Map<string, RemoteFile>>;
+  private checking?: Promise<{ listing: unknown; index: Map<string, RemoteFile> }>;
+  private timer?: ReturnType<typeof setTimeout>;
+  private version = 0;
+  private queued = false;
+  private closed = false;
+  private generation = 0;
+  readonly folders: LibraryFolders;
+  notice?: FolderNotice | 'folderUnavailable';
   private mode: 'unknown' | 'legacy' | 'files' = 'unknown';
-  private loaded = false;
+  loaded = false;
   private failed = false;
   private storageError = false;
   readonly covers = new MapCovers();
   lastFile?: string;
 
-  constructor(readonly options: StorageOptions) {}
+  constructor(readonly options: StorageOptions) {
+    const { scope, newId, read, write, remove, putTree } = options;
+    const preferences = folderPreferences('mind-map', { getItem: read, setItem: write, removeItem: remove });
+    this.folders = new LibraryFolders({
+      scope, preferences, newId, originalId: legacyFile, directory: options.exchange ? { putTree } : undefined,
+    }, {
+      changed: () => this.emit(), schedule: () => this.schedule(), notify: issue => this.notify(issue),
+      clearNotice: issue => { if (this.notice === issue) this.notify(); },
+    });
+  }
+
+  get signedIn() { return !!this.options.exchange; }
+  get syncing() { return !!this.flight; }
+  snapshot = () => this.version;
+
+  notify(issue?: typeof this.notice) {
+    this.notice = issue;
+    this.emit();
+  }
+
+  // Bind to the account lifetime. Leaving Discover may still need to flush a folder move.
+  connect() {
+    this.closed = false;
+    return () => {
+      this.closed = true;
+      this.generation++;
+      this.queued = false;
+      clearTimeout(this.timer);
+    };
+  }
+
+  private schedule() {
+    if (!this.signedIn || this.closed) return;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => void this.refresh(), 950);
+  }
 
   current = () => this.active;
   // The editor must be ready before it can decode an Xmind archive. Only this account's next
@@ -61,7 +115,10 @@ export class MapLibrary {
     return read;
   }
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
-  private emit = () => this.listeners.forEach(fn => fn());
+  private emit() {
+    this.version++;
+    this.listeners.forEach(fn => fn());
+  }
 
   get status() {
     if (this.storageError) return 'storage';
@@ -132,7 +189,7 @@ export class MapLibrary {
     }).sort((a, b) => this.modified(b) - this.modified(a) || a.file.id!.localeCompare(b.file.id!));
   }
 
-  private modified(controller: MapController) {
+  modified(controller: MapController) {
     return controller.file.modified ?? this.remote.get(controller.file.id!)?.modified ?? 0;
   }
 
@@ -146,7 +203,7 @@ export class MapLibrary {
     return name || sheet?.name || (title !== controller.options.root ? title : '');
   }
 
-  // Only visible cards need their remote documents. A click takes priority over queued previews.
+  // Only visible rows need their remote documents. A click takes priority over queued previews.
   async prepare(id: string, opening = false) {
     const file = this.files.get(id);
     if (!file) throw invalid();
@@ -165,16 +222,17 @@ export class MapLibrary {
   }
 
   private async probe() {
-    const index = remoteIndex(await this.options.listFiles?.());
+    const listing = await this.options.listFiles?.();
+    const index = remoteIndex(listing);
     this.mode = 'files';
-    return index;
+    return { index, listing };
   }
 
-  private async fetchIndex() {
+  private async fetchIndex(current: () => boolean) {
     try {
       return await this.checkIndex();
     } catch {
-      if (this.mode === 'files') throw invalid();
+      if (!current() || this.mode === 'files') throw invalid();
       const primary = this.record(legacyFile);
       await primary.sync(false);
       if (primary.state.status === 'pending') throw invalid();
@@ -182,12 +240,19 @@ export class MapLibrary {
     }
   }
 
-  private async reconcile() {
-    const index = await this.fetchIndex();
-    if (!index) return;
+  private async reconcile(current: () => boolean) {
+    const result = await this.fetchIndex(current);
+    if (!current()) return;
+    if (!result) {
+      await this.folders.sync(undefined, current);
+      return;
+    }
+    const { index, listing } = result;
     this.remote = index;
     for (const id of index.keys()) this.record(id);
+    this.emit();
     await Promise.all(Array.from(this.files, ([id, file]) => this.updateFile(id, file)));
+    if (current()) await this.folders.sync(listing, current);
   }
 
   private async updateFile(id: string, file: MapController) {
@@ -206,39 +271,55 @@ export class MapLibrary {
   }
 
   refresh() {
+    if (this.closed) return Promise.resolve();
+    clearTimeout(this.timer);
     this.readFiles();
-    if (!this.options.exchange || this.flight) return this.flight;
+    if (!this.options.exchange) { this.emit(); return Promise.resolve(); }
+    if (this.flight) { this.queued = true; return this.flight; }
     this.failed = false;
-    this.flight = this.reconcile().catch(() => { this.failed = true; }).finally(() => {
+    const generation = this.generation;
+    const current = () => generation === this.generation;
+    this.flight = this.reconcile(current).catch(() => { if (current()) this.failed = true; }).finally(() => {
       this.flight = undefined;
       this.emit();
+      if (this.queued) { this.queued = false; void this.refresh(); }
     });
     this.emit();
     return this.flight;
   }
 
+  ensureSaved() {
+    if (this.active?.state.status === 'saveError') throw new Error('client.mindMap.unsavedMap');
+  }
+
   open(id: string) {
+    this.ensureSaved();
     const file = this.files.get(id);
-    if (!file?.file.stored || file.file.deleted && !file.state.conflict || this.active) throw invalid();
+    if (!file?.file.stored || file.file.deleted && !file.state.conflict) throw invalid();
     this.active = file;
     this.lastFile = id;
     this.emit();
   }
 
-  create(name: string, from?: string) {
-    if (this.active || !validMapName(name)) throw invalid();
+  create(name: string, from?: string, parentId = from ? this.folders.index.parents.get(from) : rootFolder) {
+    this.ensureSaved();
+    if (!validMapName(name)) throw invalid();
     const source = from ? this.files.get(from) : undefined;
     if (from && !source?.file.stored) throw invalid();
-    this.createAndOpen(name, source?.tree, source?.file.active);
+    this.createAndOpen(name, source?.tree, source?.file.active, parentId);
   }
 
-  importFile(name: string, tree: MapTopic, active: string, previous?: MapController) {
+  importFile(name: string, tree: MapTopic, active: string, target?: MapController | {
+    previous?: MapController; parentId?: string;
+  }) {
+    const { previous, parentId } = target instanceof MapController ? { previous: target } : target ?? {};
     if (this.active !== previous || !validMapName(name)) throw invalid();
     if (previous?.state.status === 'saveError') throw new Error('client.mindMap.unsavedMap');
-    this.createAndOpen(name, tree, active);
+    this.createAndOpen(name, tree, active, parentId);
   }
 
-  private createAndOpen(name: string, tree?: MapTopic, active?: string) {
+  private createAndOpen(name: string, tree?: MapTopic, active?: string, parentId = rootFolder) {
+    if (parentId && !this.folders.index.folders.has(parentId)) throw invalid();
     const original = this.files.get(legacyFile);
     const legacy = this.mode === 'legacy' && !original?.file.stored && !this.storageError;
     const id = legacy ? legacyFile : this.options.newId();
@@ -251,16 +332,57 @@ export class MapLibrary {
       throw error;
     }
     // Switch only after the new file, including its active sheet, reached persistent storage.
-    this.active = undefined;
+    if (parentId) this.folders.place([id], parentId);
     this.open(id);
   }
 
   change(id: string, name?: string) {
     const file = this.files.get(id);
-    if (!file || this.active || (name !== undefined && !validMapName(name))) throw invalid();
+    if (!file || (name !== undefined && !validMapName(name))) throw invalid();
+    if (file === this.active) this.ensureSaved();
     void file.changeFile(name);
-    if (!this.options.exchange) this.changed(id, file);
-    else this.emit();
+    if (!name && this.folders.index.parents.has(id)) this.folders.place([id], rootFolder);
+  }
+
+  move(item: TreeItem, destination: string) {
+    if (item.kind !== 'folder' && !this.entries.some(file => file.file.id === item.id)) return false;
+    return this.folders.move(item, destination);
+  }
+
+  private contents(id: string) {
+    const rows = this.entries.map(file => ({
+      id: file.file.id!, file, tree: file.tree, name: file.file.name, revision: file.file.revision,
+    }));
+    return folderContents(this.folders.index, id, rows);
+  }
+
+  folderRemoval(id: string) {
+    const snapshot = this.contents(id);
+    return snapshot && { title: snapshot.folder.title, remove: () => this.removeFolder(snapshot) };
+  }
+
+  private removeFolder(snapshot: FolderContents<MapItem>) {
+    this.folders.refreshLocal();
+    const same = unchanged(snapshot, this.contents(snapshot.folder.id), (before, after) =>
+      before.tree === after.tree && before.revision === after.revision && before.name === after.name);
+    if (!same) return this.notify('folderChanged');
+    const entries = [...snapshot.files.values()];
+    if (entries.some(({ file }) => !file.file.stored || file.state.conflict || file.state.status === 'saveError')) {
+      return this.notify('folderUnavailable');
+    }
+    const staged: ReturnType<MapController['stageDeletion']>[] = [];
+    try {
+      if (entries.some(({ file }) => !file.matchesStorage())) return this.notify('folderChanged');
+      for (const { file } of entries) staged.push(file.stageDeletion());
+    } catch {
+      this.storageError = true;
+      for (const change of staged) {
+        try { change.undo(); } catch { /* Keep reporting the storage failure until the library is reopened. */ }
+      }
+      return this.emit();
+    }
+    for (const change of staged) change.publish();
+    this.folders.remove(snapshot.ids);
   }
 
   back(cover?: unknown) {

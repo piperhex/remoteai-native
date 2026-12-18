@@ -30,7 +30,8 @@ function nativeAssets(scope: string): MapAssets {
         ? Files.readAsStringAsync(thumbnail(hash)) : undefined,
       write: (hash, url) => Files.writeAsStringAsync(thumbnail(hash), url),
     },
-    read: async hash => await has(hash) ? toByteArray(await Files.readAsStringAsync(path(hash), { encoding })) : undefined,
+    read: async hash => await has(hash)
+      ? toByteArray(await Files.readAsStringAsync(path(hash), { encoding })) : undefined,
     write: async (hash, bytes) => {
       if (await has(hash)) return;
       const tmp = path(hash) + '-' + randomUUID();
@@ -52,9 +53,13 @@ export function useNativeMap(session: AuthSession | null, peers: LoungeAttachmen
       read: key => Storage.getItemSync(key), write: (key,text) => Storage.setItemSync(key,text),
       loadLimits: signal => adminRequest<unknown>(session, '/sync/mind-map/limits', { signal }),
       listFiles: () => adminRequest<unknown>(session, catalogPath),
+      putTree: tree => adminRequest<unknown>(session, catalogPath + '/tree', {
+        method: 'PUT', body: JSON.stringify(tree),
+      }),
       exchange: ({ fileId, ...input }) => adminRequest<MapReply>(session,
         fileId ? catalogPath + '/' + fileId : '/sync/mind-map', { method:'PUT', body:JSON.stringify(input) }) });
   }, [session, peers]);
+  useEffect(() => controller?.connect(), [controller]);
   useEffect(() => controller && bindMapAssets(peers, controller.options.assets), [controller, peers]);
   return controller;
 }

@@ -24,7 +24,7 @@ function unique(name: string, taken: Set<string>, extension = '') {
 }
 
 function archivePaths(contents: FolderContents) {
-  const { folder, index, notes } = contents;
+  const { folder, index, files: notes } = contents;
   const folders = new Map([[folder.id, { path: '', taken: new Set<string>() }]]);
   const files = new Map<string, string>();
   for (const [id, { path, taken }] of folders) {
@@ -86,7 +86,7 @@ class Archive {
 
 /** Obtain missing bodies one at a time. Never publish a partial or stale archive. */
 export async function exportFolder(library: NoteLibrary, contents: FolderContents, signal: AbortSignal) {
-  if (contents.ids.size - 1 + contents.notes.size > maxZipEntries) throw new NoteFileError('exportFailed');
+  if (contents.ids.size - 1 + contents.files.size > maxZipEntries) throw new NoteFileError('exportFailed');
   const { folders, files } = archivePaths(contents);
   let lastYield = Date.now();
   async function tick() {

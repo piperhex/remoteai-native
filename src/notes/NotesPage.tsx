@@ -1,24 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Pressable, Text, TextInput, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { LibraryAction as Action } from '../discovery/LibraryControls';
-import type { TreeRow } from '../../vendor/shared/notes/treeRows';
+import { LibraryPage } from '../discovery/LibraryPage';
 import { t } from '../i18n';
 import { useThemeColor } from '../theme/store';
 import type { NoteLibrary } from '../../vendor/shared/notes/library';
 import { useNotes, type NoteDownloads, type NotesView } from '../../vendor/shared/notes/useNotes';
 import { NativeEditor } from './NativeEditor';
-import { useNotesStyles } from './notesStyles';
+import { useTreeStyles } from '../discovery/treeStyles';
 import { nativeNoteFiles } from './noteFiles';
-import { NoteMenu, type NoteAnchor } from './NoteMenu';
-import { NoteDialog } from './NoteDialog';
 import { NoteDrop } from './NoteDrop';
-import { NoteTree } from './NoteTree';
 
 function Notice({ view }: { view: NotesView }) {
-  const styles = useNotesStyles();
+  const styles = useTreeStyles();
   return <>
     {!!view.notice && <View style={styles.banner}>
       <Text accessibilityLiveRegion="polite" style={[styles.message, view.openDownloads && styles.downloadMessage]}>
@@ -44,54 +38,9 @@ function Notice({ view }: { view: NotesView }) {
   </>;
 }
 
-function useNoteMenu(view: NotesView) {
-  const [anchor, setAnchor] = useState<NoteAnchor>();
-  const menuOpen = useRef(false);
-  const backAction = useRef(view.back);
-  backAction.current = view.back;
-  const close = () => { menuOpen.current = false; setAnchor(undefined); };
-  useEffect(() => {
-    if (!view.active || view.row) close();
-  }, [view.active, view.row?.id]);
-  useEffect(() => {
-    if (!view.active) return;
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (menuOpen.current) close();
-      else backAction.current();
-      return true;
-    });
-    return () => back.remove();
-  }, [view.active]);
-  return {
-    anchor, close,
-    open(point: NoteAnchor) { menuOpen.current = true; setAnchor(point); },
-    // Releasing an Android secondary click can also trigger the underlying Pressable.
-    select(item: TreeRow) { if (!menuOpen.current) view.tree.select(item); },
-  };
-}
-
-function NoteList({ view, menu }: { view: NotesView; menu: ReturnType<typeof useNoteMenu> }) {
-  const { entries } = view;
-  const styles = useNotesStyles();
-  const color = useThemeColor();
-  const muted = color('#718078', 'muted');
-  return <>
-    <View style={[styles.search, { marginBottom: 4 }]}>
-      <Ionicons name="search" size={16} color={muted} />
-      <TextInput style={styles.input} value={view.search} onChangeText={view.setSearch} returnKeyType="search"
-        placeholderTextColor={muted} placeholder={t('client.notes.search')} accessibilityLabel={t('client.notes.search')} />
-    </View>
-    <NoteTree view={view} menu={menu}><Notice view={view} /></NoteTree>
-    {entries.length > 0 && <View style={styles.footer}>
-      <View style={styles.rowIcon}><Ionicons name="lock-closed-outline" size={14} color={muted} /></View>
-      <Text style={styles.status}>{view.privacy}</Text>
-    </View>}
-  </>;
-}
-
 function NoteEditor({ view }: { view: NotesView }) {
   const { library, row, copy, language } = view;
-  const styles = useNotesStyles();
+  const styles = useTreeStyles();
   const color = useThemeColor();
   return <>
     <Notice view={view} />
@@ -107,33 +56,25 @@ interface NotesProps { library: NoteLibrary; onBack(): void; downloads: NoteDown
 
 export function NotesPage({ library, onBack, downloads }: NotesProps) {
   const view = useNotes(library, onBack, nativeNoteFiles, downloads);
-  const menu = useNoteMenu(view);
   const { row } = view;
-  const styles = useNotesStyles();
+  const styles = useTreeStyles();
   return <NoteDrop view={view}>
-    <View style={styles.header}>
-      <Action label={t(row ? 'client.notes.back' : 'client.discovery.back')}
-        icon={row ? 'arrow-back' : 'chevron-back'} onPress={view.back} />
-      {row ? <Text style={[styles.status, styles.flexible]}>{view.status}</Text>
-        : <Text accessibilityRole="header" style={styles.heading}>{t('client.notes.title')}</Text>}
-      <Action icon="refresh" label={t('client.notes.refresh')} disabled={library.syncing}
-        onPress={() => void view.retry()} />
-      {row ? <>
-        <Action icon="download" label={t('client.notes.export')} disabled={!view.copy || view.files.busy}
-          onPress={() => void view.files.exportNote(row.id)} />
-        <Action icon={library.notice === 'copied' ? 'checkmark' : 'clipboard-outline'} label={t('client.notes.copyText')}
-          disabled={!view.copy} onPress={() => void view.copyText(Clipboard.setStringAsync)} />
-        <Action icon="trash-outline" label={t('client.notes.delete')} onPress={() => view.ask('delete', row.id)} />
-      </> : <>
-        <Action icon="upload" label={t('client.notes.import')} disabled={!library.loaded || view.files.busy}
-          onPress={view.files.pick} />
-        <Action icon="add" label={t('client.notes.create')} disabled={!library.loaded} onPress={view.create} />
+    <LibraryPage view={view.list} back={view.back} notice={<Notice view={view} />}>
+      {row && <>
+        <View style={styles.header}>
+          <Action label={t('client.notes.back')} icon="arrow-back" onPress={view.back} />
+          <Text style={[styles.status, styles.flexible]}>{view.status}</Text>
+          <Action icon="refresh" label={t('client.notes.refresh')} disabled={library.syncing}
+            onPress={() => void view.retry()} />
+          <Action icon="download" label={t('client.notes.export')} disabled={!view.copy || view.files.busy}
+            onPress={() => void view.files.exportNote(row.id)} />
+          <Action icon={library.notice === 'copied' ? 'checkmark' : 'clipboard-outline'}
+            label={t('client.notes.copyText')} disabled={!view.copy}
+            onPress={() => void view.copyText(Clipboard.setStringAsync)} />
+          <Action icon="trash-outline" label={t('client.notes.delete')} onPress={() => view.ask('delete', row.id)} />
+        </View>
+        <NoteEditor view={view} />
       </>}
-    </View>
-    {row ? <NoteEditor view={view} /> : <GestureHandlerRootView style={styles.page}>
-      <NoteList view={view} menu={menu} />
-    </GestureHandlerRootView>}
-    {menu.anchor && <NoteMenu anchor={menu.anchor} view={view} close={menu.close} />}
-    {view.dialog && <NoteDialog dialog={view.dialog} />}
+    </LibraryPage>
   </NoteDrop>;
 }

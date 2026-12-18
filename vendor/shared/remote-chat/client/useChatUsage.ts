@@ -1,31 +1,54 @@
 import { useEffect, useRef, useState } from 'react';
-import { USAGE_REFRESH_INTERVAL_MS, type ReadUsage, type UsageSummary } from '../usage';
+import { USAGE_REFRESH_INTERVAL_MS, type ConcurrentUsage, type ReadUsage, type UsageSummary } from '../usage';
 import { decodeUsageSummary } from '../usageSummary';
+import { defaultText } from '../../localization/messages';
 
-export function useChatUsage(read: ReadUsage | undefined, active: boolean) {
-  const [usage, setUsage] = useState<UsageSummary | null>(null);
-  const [error, setError] = useState('');
-  const pending = useRef(new Set<ReadUsage>());
+interface PendingRead { threadId?: string; queued?: () => void }
+
+interface Snapshot {
+  read: ReadUsage; threadId?: string; usage: UsageSummary | null; error: string;
+  concurrent?: ConcurrentUsage;
+}
+
+export function useChatUsage(read: ReadUsage | undefined, active: boolean, threadId?: string) {
+  const [snapshot, setSnapshot] = useState<Snapshot>();
+  const pending = useRef(new Map<ReadUsage, PendingRead>());
+  const refresh = useRef(() => {});
   useEffect(() => {
-    setUsage(null); setError('');
-    if (!active || !read) return;
+    if (!active || !read) { setSnapshot(undefined); return; }
     let disposed = false;
-    const refresh = async () => {
-      if (disposed || pending.current.has(read)) return;
-      pending.current.add(read);
+    const load = async (explicit = false) => {
+      if (disposed) return;
+      const previous = pending.current.get(read);
+      if (previous) {
+        // Coalesce rapid thread changes and settings saves. Timer ticks never queue work.
+        if (explicit || previous.threadId !== threadId || previous.queued) previous.queued = () => void load();
+        return;
+      }
+      const request: PendingRead = { threadId };
+      pending.current.set(read, request);
       try {
-        const next = decodeUsageSummary(await read());
-        if (!disposed) { setUsage(next); setError(''); }
+        const usage = decodeUsageSummary(await (threadId ? read(threadId) : read()));
+        if (!disposed && !request.queued) {
+          setSnapshot({ read, threadId, usage, concurrent: usage.concurrent, error: '' });
+        }
       } catch (reason) {
-        if (disposed) return;
-        setUsage(null);
-        setError(reason instanceof Error && reason.message.includes('暂不支持')
-          ? '请更新电脑端后查看用量。' : '暂时无法刷新用量，请稍后重试。');
-      } finally { pending.current.delete(read); }
+        if (disposed || request.queued) return;
+        const error = defaultText(reason instanceof Error && reason.message.includes('暂不支持')
+          ? 'client.errors.updateTheDesktopAppToViewUsage' : 'client.errors.couldNotRefreshUsagePleaseTryAgainLater');
+        setSnapshot(old => ({ read, threadId, usage: null, error,
+          concurrent: old?.read === read ? old.concurrent : undefined }));
+      } finally { pending.current.delete(read); request.queued?.(); }
     };
-    void refresh();
-    const timer = setInterval(() => void refresh(), USAGE_REFRESH_INTERVAL_MS);
-    return () => { disposed = true; clearInterval(timer); };
-  }, [read, active]);
-  return { usage: active ? usage : null, error: active ? error : '' };
+    refresh.current = () => void load(true);
+    queueMicrotask(() => void load());
+    const timer = setInterval(() => void load(), USAGE_REFRESH_INTERVAL_MS);
+    return () => { disposed = true; refresh.current = () => {}; clearInterval(timer); };
+  }, [read, active, threadId]);
+  const source = active && snapshot?.read === read ? snapshot : undefined;
+  const current = source?.threadId === threadId ? source : undefined;
+  // Keep the pool read-only while switching threads, without exposing another thread's quota.
+  const concurrent = current?.usage?.concurrent ?? (source?.concurrent
+    && { ...source.concurrent, selection: { kind: 'none' as const } });
+  return { usage: current?.usage ?? null, concurrent, error: current?.error ?? '', refresh: () => refresh.current() };
 }

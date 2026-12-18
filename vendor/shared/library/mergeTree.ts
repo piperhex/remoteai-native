@@ -1,7 +1,7 @@
 import { titleLimit } from '../replicas/model';
-import { type NoteFolder, type NoteTree, type Placement, rootFolder } from './tree';
+import { type LibraryFolder, type LibraryTree, type Placement, rootFolder } from './tree';
 
-interface Merge { base: NoteTree; local: NoteTree; remote: NoteTree }
+interface Merge { base: LibraryTree; local: LibraryTree; remote: LibraryTree }
 
 const byId = <T extends Placement>(items: T[]) => new Map(items.map(item => [item.id, item]));
 
@@ -34,7 +34,7 @@ export function mergeTree({ base, local, remote }: Merge) {
 }
 
 function mergePlacements({ base, local, remote }: Merge, field: (a: string, b: string, c: string) => string,
-  folders: Map<string, NoteFolder>) {
+  folders: Map<string, LibraryFolder>) {
   const original = byId(base.placements);
   const updated = byId(local.placements);
   const current = byId(remote.placements);
@@ -58,7 +58,7 @@ function uniqueName(name: string, taken: Set<string>) {
 }
 
 // Two legal moves can jointly form a cycle. Keep every surviving folder accessible from the root.
-function repairFolders(folders: Map<string, NoteFolder>) {
+function repairFolders(folders: Map<string, LibraryFolder>) {
   const visited = new Set<string>();
   const names = new Map<string, Set<string>>();
   let changed = false;

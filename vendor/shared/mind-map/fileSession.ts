@@ -11,7 +11,14 @@ import { bookForFile, checkMapFile, exportRmind, importRmind, mapFileLimit, mapF
 import { encodeBook } from './workbook';
 
 type Message = Record<string, unknown>;
+export interface MapSidebarHost {
+  attach(files?: MapFileSession): void;
+  hint(key: string): void;
+  busy(value: boolean): void;
+}
+
 export interface FileHost {
+  sidebar?: MapSidebarHost;
   library: MapLibrary;
   controller?: MapController;
   send: SendEditor;
@@ -25,7 +32,7 @@ export interface FileHost {
 const invalid = () => new Error('client.mindMap.importFailed');
 const errors = ['mapFileType', 'mapFileTooLarge', 'rmindVersion', 'unsavedMap', 'missingOriginals', 'fileError'];
 
-function availableName(host: FileHost, name: string) {
+export function availableName(host: Pick<FileHost, 'text' | 'library'>, name: string) {
   const base = validMapName(name) ? name : host.text('client.mindMap.defaultFile');
   const used = new Set(host.library.entries.map(entry =>
     host.library.displayName(entry) || host.text('client.mindMap.title')));
@@ -43,6 +50,7 @@ function availableName(host: FileHost, name: string) {
 export class MapFileSession {
   private abort = new AbortController();
   private busy = false;
+  private finishing?: Promise<void>;
   private counter = 0;
   private pending?: { token: number; reply(message?: Message): void };
 
@@ -54,12 +62,16 @@ export class MapFileSession {
   }
 
   close() {
+    this.host.sidebar?.attach();
+    this.host.sidebar?.busy(false);
     this.abort.abort();
     this.pending?.reply();
   }
 
   private hint(key: string) {
-    if (this.current) this.host.send({ type: 'hint', key });
+    if (!this.current) return;
+    if (!this.host.controller && this.host.sidebar) this.host.sidebar.hint(key);
+    else this.host.send({ type: 'hint', key });
   }
 
   private request(message: Message, timeout?: number) {
@@ -75,6 +87,18 @@ export class MapFileSession {
       this.pending = { token, reply };
       this.host.send({ ...message, token });
     });
+  }
+
+  /** The editor posts any inline edit before its acknowledgement, even after the sidebar took focus. */
+  finishEditing(): Promise<void> {
+    if (!this.host.controller || !this.host.sidebar) return Promise.resolve();
+    if (this.finishing) return this.finishing;
+    if (!this.current || this.pending) return Promise.reject(invalid());
+    this.finishing = this.request({ type: 'finishEditing' }, 5000).then(reply => {
+      if (!this.current || reply.accept !== true) throw new Error('client.mindMap.unsavedMap');
+      this.host.library.ensureSaved();
+    }).finally(() => { this.finishing = undefined; });
+    return this.finishing;
   }
 
   private async decode(file: ExportFile): Promise<MapArchive> {
@@ -114,7 +138,7 @@ export class MapFileSession {
     this.host.send({ type: 'appendSheets', sheets, active: archive.active });
   }
 
-  private async load(message: Message, read?: MapDownloadReader) {
+  private async load(message: Message, read?: MapDownloadReader, parentId?: string) {
     const { controller, library } = this.host;
     if (controller?.state.status === 'saveError') throw new Error('client.mindMap.unsavedMap');
     const file = read ? await read(this.abort.signal)
@@ -125,18 +149,20 @@ export class MapFileSession {
     if (controller && message.type === 'importXmind') return this.append(archive, controller);
     await storeOriginals(archive, library.options.assets, this.abort.signal);
     if (!this.current) return;
+    if (controller) await this.finishEditing();
     const name = availableName(this.host, archive.name);
-    try { library.importFile(name, archive.tree, archive.active, controller); }
+    try { library.importFile(name, archive.tree, archive.active, { previous: controller, parentId }); }
     catch (error) {
       if (controller?.state.status === 'saveError') throw error;
       throw new Error('client.mindMap.fileError');
     }
   }
 
-  private async save(id: unknown) {
+  private async save(id?: string) {
     const { library, controller, download, text } = this.host;
-    const source = controller ?? library.entries.find(item => item.file.id === id);
+    const source = id ? library.entries.find(item => item.file.id === id) : controller;
     if (!source?.file.stored) throw invalid();
+    if (controller && source === controller && id) await this.finishEditing();
     this.hint('exportingMap');
     const fallback = library.displayName(source);
     const file = await exportRmind(source, validMapName(fallback) ? fallback : text('client.mindMap.defaultFile'),
@@ -146,22 +172,40 @@ export class MapFileSession {
     this.hint('exported');
   }
 
-  private async run(message: Message, read?: MapDownloadReader) {
+  importFile(parentId?: string) {
+    return this.run({ type: 'importMap' }, undefined, parentId);
+  }
+
+  dropFile(file: unknown, parentId?: string) {
+    return this.run({ type: 'dropMap', file }, undefined, parentId);
+  }
+
+  exportFile(id: string) {
+    return this.run({ type: 'exportRmind', id });
+  }
+
+  private async run(message: Message, read?: MapDownloadReader, parentId?: string) {
+    if (this.busy || this.pending || !this.current) return;
     const exporting = message.type === 'exportRmind';
     this.busy = true;
+    this.host.sidebar?.busy(true);
     try {
-      if (exporting) await this.save(message.id);
-      else await this.load(message, read);
+      if (exporting) await this.save(typeof message.id === 'string' ? message.id : undefined);
+      else await this.load(message, read, parentId);
     } catch (error) {
       const key = errors.find(name => error instanceof Error && error.message === 'client.mindMap.' + name);
       this.hint(key ?? (exporting ? exportErrorKey(error) : 'importFailed'));
-    } finally { this.busy = false; }
+    } finally {
+      this.busy = false;
+      if (!this.abort.signal.aborted) this.host.sidebar?.busy(false);
+    }
   }
 
   receive(data: unknown) {
     if (!data || typeof data !== 'object' || !('type' in data) || !this.current) return false;
     const message = data as Message;
     if (message.type === 'ready') {
+      this.host.sidebar?.attach(this);
       const read = this.host.library.takeDownload();
       if (read) void this.run({ type: 'importMap' }, read);
       return false;
@@ -172,7 +216,9 @@ export class MapFileSession {
     }
     if (typeof message.type !== 'string' ||
       !['importMap', 'dropMap', 'importXmind', 'exportRmind'].includes(message.type)) return false;
-    if (!this.busy) void this.run(message);
+    // The canvas may export only its own file. Other IDs are accepted exclusively from the host list.
+    if (message.type === 'exportRmind' && this.host.controller) void this.run({ type: message.type });
+    else void this.run(message);
     return true;
   }
 }

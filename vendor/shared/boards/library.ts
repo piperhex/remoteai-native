@@ -13,7 +13,7 @@ export interface BoardOptions extends ReplicaOptions<BoardBody> {
 }
 
 export const boardFormat: ReplicaFormat<BoardBody> = {
-  idPattern: boardAttachmentPattern,
+  kind: 'boards', idPattern: boardAttachmentPattern,
   versionId: (id, key) => `board-${id}-${key}`,
   invalid: 'client.boards.invalid',
   empty: { scene: emptyScene },

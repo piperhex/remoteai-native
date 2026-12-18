@@ -1,6 +1,14 @@
 import { defaultText, type MessageTranslator } from '../localization/messages';
 import type { AccountCredits } from './accountCredits';
+
+export interface ConcurrentUsage {
+  selection: { kind: 'none' } | { kind: 'account' | 'provider'; id: string };
+  disabledAccountIds: string[];
+  fallbackProviderId: string | null;
+}
+
 export interface UsageSummary {
+  concurrent?: ConcurrentUsage;
   totalTokens: number;
   estimatedCostUsd: number;
   primaryRemainingPercent: number | null;
@@ -10,7 +18,7 @@ export interface UsageSummary {
   accountCredits?: AccountCredits;
 }
 
-export type ReadUsage = () => Promise<unknown>;
+export type ReadUsage = (threadId?: string) => Promise<unknown>;
 export const USAGE_REFRESH_INTERVAL_MS = 5_000;
 const MILLION = 1_000_000;
 const THOUSAND = 1_000;

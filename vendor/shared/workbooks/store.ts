@@ -14,9 +14,22 @@ export interface WorkbookDatabase {
   read(id: string): Promise<WorkbookData | undefined>;
   /** Read the latest metadata, decide, and apply the result in a single storage transaction. */
   mutate(id: string, update: Update): Promise<boolean>;
+  /** A failed precondition cancels every change in the transaction. */
+  mutateBatch(updates: ReadonlyMap<string, Update>): Promise<boolean>;
 }
 
 export function localStore(db: WorkbookDatabase, newSalt?: () => string): WorkbookStore {
+  const removal = (info: WorkbookInfo): Update => before => {
+    if (!before || before.version !== info.version || before.sync?.pending === 'delete') return;
+    const { remote, outgoing, local } = before.sync ?? {};
+    if (!newSalt || (!remote && !outgoing)) return {};
+    // A remote rename can invalidate an offline delete. Hide the package from readers and
+    // peers immediately but retain the last published bytes until the directory confirms.
+    const cached = local?.key && (local.key === remote?.versionKey || local.key === outgoing?.versionKey)
+      ? local : undefined;
+    return { info: { ...before, name: '', version: before.version + 1,
+      sync: { remote, outgoing, local: cached, pending: 'delete' } }, bytes: cached ? undefined : null };
+  };
   return {
     list: async () => (await db.list()).filter(item => item.sync?.pending !== 'delete'),
     async read(id) {
@@ -36,18 +49,7 @@ export function localStore(db: WorkbookDatabase, newSalt?: () => string): Workbo
         return { info, bytes };
       });
     },
-    remove(info) {
-      return db.mutate(info.id, before => {
-        if (!before || before.version !== info.version || before.sync?.pending === 'delete') return;
-        const { remote, outgoing, local } = before.sync ?? {};
-        if (!newSalt || (!remote && !outgoing)) return {};
-        // A remote rename can invalidate an offline delete. Hide the package from readers and
-        // peers immediately but retain the last published bytes until the directory confirms.
-        const cached = local?.key && (local.key === remote?.versionKey || local.key === outgoing?.versionKey)
-          ? local : undefined;
-        return { info: { ...before, name: '', version: before.version + 1,
-          sync: { remote, outgoing, local: cached, pending: 'delete' } }, bytes: cached ? undefined : null };
-      });
-    },
+    remove: info => db.mutate(info.id, removal(info)),
+    removeBatch: rows => db.mutateBatch(new Map(rows.map(info => [info.id, removal(info)]))),
   };
 }

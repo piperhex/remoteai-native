@@ -1,4 +1,4 @@
-import { useLibraryStyles } from '../discovery/libraryStyles';
+import { useLibraryStyles } from './libraryStyles';
 import { createThemedStyles } from '../theme/styles';
 import { textMetrics } from '../theme/text';
 
@@ -17,6 +17,9 @@ const useExtraStyles = createThemedStyles(color => {
     dropTarget: { borderStyle: 'solid', borderColor: accent, backgroundColor: wash },
     highlight: { position: 'absolute', inset: 0, borderRadius: 8, borderWidth: 2, borderColor: accent },
     node: { flexDirection: 'row', alignItems: 'center', borderRadius: 8 },
+    thumbnail: { width: 36, height: 32, borderRadius: 6, backgroundColor: wash, overflow: 'hidden',
+      alignItems: 'center', justifyContent: 'center' },
+    more: { minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center', marginEnd: 8 },
     folderRow: { paddingVertical: 9, alignItems: 'center', gap: 8 },
     // Keep the handle clear of the system back gesture at the screen edge.
     grip: { minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center', marginEnd: 20, opacity: .7 },
@@ -45,6 +48,6 @@ const useExtraStyles = createThemedStyles(color => {
   };
 });
 
-export function useNotesStyles() {
+export function useTreeStyles() {
   return { ...useLibraryStyles(), ...useExtraStyles() };
 }

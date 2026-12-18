@@ -5,7 +5,7 @@ import { toByteArray } from 'base64-js';
 import { maxNoteBytes } from '../../vendor/shared/notes/model';
 import type { NotesView } from '../../vendor/shared/notes/useNotes';
 import { t } from '../i18n';
-import { useNotesStyles } from './notesStyles';
+import { useTreeStyles } from '../discovery/treeStyles';
 
 type Drop = { state: 'over' | 'leave' | 'importFailed' | 'importLimit' | 'fileType' }
   | { state: 'drop'; files: { name: string; size: number; data: string }[] };
@@ -17,7 +17,7 @@ const DropArea = requireNativeComponent<ViewProps & {
 
 export function NoteDrop({ view, children }: { view: NotesView; children: ReactNode }) {
   const [over, setOver] = useState(false);
-  const styles = useNotesStyles();
+  const styles = useTreeStyles();
   const enabled = view.active && view.library.loaded && !view.files.busy && !view.dialog;
   useEffect(() => { if (!enabled) setOver(false); }, [enabled]);
   const handle = ({ nativeEvent: event }: NativeSyntheticEvent<Drop>) => {

@@ -122,3 +122,18 @@ it('checks cached file size before decoding, then publishes an independent manag
   files.pick.mockResolvedValueOnce({ canceled: true });
   expect(await io.pick()).toBeUndefined();
 });
+
+it('rolls back the whole folder when a later worksheet changed after confirmation', async () => {
+  const store = localStore(nativeWorkbookDatabase('folders'));
+  const one = { id: 'one', name: 'Plan', updated: 20, version: 1, sheet: 0 };
+  const two = { ...one, id: 'two', name: 'Review' };
+  const newer = { ...two, version: 2 };
+  expect(await store.write(one, original)).toBe(true);
+  expect(await store.write(two, original)).toBe(true);
+  expect(await store.write(newer, changed)).toBe(true);
+  expect(await store.removeBatch([one, two])).toBe(false);
+  expect(await store.read(one.id)).toEqual({ info: one, bytes: original });
+  expect(await store.read(two.id)).toEqual({ info: newer, bytes: changed });
+  expect(await store.removeBatch([one, newer])).toBe(true);
+  expect(await store.list()).toEqual([]);
+});

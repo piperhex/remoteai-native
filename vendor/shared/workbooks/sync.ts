@@ -1,3 +1,4 @@
+import type { LibraryFolders } from '../library/folders';
 import { parseDirectory, parseReply, uuid, type ReplicaDirectory, type ReplicaEntry } from '../replicas/model';
 import { matchesEntry } from '../replicas/reconcile';
 import type { WorkbookData, WorkbookInfo } from './model';
@@ -30,7 +31,7 @@ export class WorkbookSync {
   private queued = false;
   offline = false;
 
-  constructor(private account: WorkbookAccount, private events: Events) {}
+  constructor(private account: WorkbookAccount, private folders: LibraryFolders, private events: Events) {}
 
   get syncing() { return !!this.flight; }
 
@@ -52,7 +53,8 @@ export class WorkbookSync {
   private async resumePending(signal: AbortSignal, delay: number) {
     try {
       const rows = await this.account.db.list();
-      if (!signal.aborted && !this.flight && !this.scheduled && rows.some(pending)) this.schedule(delay);
+      const dirty = this.folders.dirty || rows.some(pending);
+      if (dirty && !signal.aborted && !this.flight && !this.scheduled) this.schedule(delay);
     } catch { /* The list reports local storage failures when opened. */ }
   }
 
@@ -96,7 +98,8 @@ export class WorkbookSync {
 
   private async sync(signal: AbortSignal) {
     const { db, directory } = this.account;
-    const entries = parseDirectory(await directory.list());
+    const listing = await directory.list();
+    const entries = parseDirectory(listing);
     if (signal.aborted) return;
     this.offline = false;
     const rows = await db.list();
@@ -117,6 +120,7 @@ export class WorkbookSync {
       try { await this.publish(row, signal); }
       catch { if (!signal.aborted) this.offline = true; }
     }
+    if (!signal.aborted) await this.folders.sync(listing, () => !signal.aborted);
   }
 
   private async prepare(row: WorkbookInfo, signal: AbortSignal) {

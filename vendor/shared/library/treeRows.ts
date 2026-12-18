@@ -1,6 +1,6 @@
-import { rootFolder, type FolderIndex, type NoteFolder } from './tree';
+import { rootFolder, type FolderIndex, type LibraryFolder } from './tree';
 
-export interface NoteItem {
+export interface FileItem {
   id: string;
   title: string;
   selected: boolean;
@@ -9,15 +9,15 @@ export interface NoteItem {
   date: string;
 }
 
-export interface FolderRow extends NoteFolder { kind: 'folder'; depth: number; count: number; expanded: boolean }
-export type TreeRow = FolderRow | (NoteItem & { kind: 'note'; depth: number });
+export interface FolderRow extends LibraryFolder { kind: 'folder'; depth: number; count: number; expanded: boolean }
+export type TreeRow = FolderRow | (FileItem & { kind: 'file'; depth: number });
 export interface FolderChoice { id: string; title: string; depth: number }
 
 export function folderOrder(index: FolderIndex, locale: string) {
   const compare = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' }).compare;
   const children = (id: string) => [...index.children.get(id) ?? []].sort((a, b) => compare(b.title, a.title));
   const pending = children(rootFolder).map(folder => ({ ...folder, depth: 0 }));
-  const result: (NoteFolder & { depth: number })[] = [];
+  const result: (LibraryFolder & { depth: number })[] = [];
   while (pending.length) {
     const item = pending.pop()!;
     result.push(item);
@@ -29,23 +29,23 @@ export function folderOrder(index: FolderIndex, locale: string) {
 interface RowOptions {
   index: FolderIndex;
   order: ReturnType<typeof folderOrder>;
-  notes: NoteItem[];
+  files: FileItem[];
   expanded: Set<string>;
   search: string;
   matches?: Set<string>;
 }
 
-function groupedNotes({ index, order, notes, matches, search }: RowOptions) {
+function groupedFiles({ index, order, files, matches, search }: RowOptions) {
   const include = new Set<string>();
-  const groups = new Map<string, NoteItem[]>();
+  const groups = new Map<string, FileItem[]>();
   for (const folder of order) {
     if (include.has(folder.parentId) || folder.title.toLowerCase().includes(search)) include.add(folder.id);
   }
-  for (const note of notes) {
-    const parent = index.parents.get(note.id) ?? rootFolder;
-    if (matches && !matches.has(note.id) && !include.has(parent)) continue;
+  for (const file of files) {
+    const parent = index.parents.get(file.id) ?? rootFolder;
+    if (matches && !matches.has(file.id) && !include.has(parent)) continue;
     const entries = groups.get(parent) ?? [];
-    entries.push(note);
+    entries.push(file);
     groups.set(parent, entries);
   }
   const counts = new Map(Array.from(groups, ([id, group]) => [id, group.length]));
@@ -62,20 +62,20 @@ function groupedNotes({ index, order, notes, matches, search }: RowOptions) {
 /** Iterative depth-first traversal keeps the same sibling order and search behavior on every client. */
 export function treeRows(options: RowOptions) {
   const { order, expanded, matches } = options;
-  const { groups, counts, include } = groupedNotes(options);
+  const { groups, counts, include } = groupedFiles(options);
   const result: TreeRow[] = [];
   const stack: { id: string; depth: number }[] = [{ id: rootFolder, depth: 0 }];
-  const appendNotes = () => {
+  const appendFiles = () => {
     const { id, depth } = stack.pop()!;
-    for (const item of groups.get(id) ?? []) result.push({ ...item, kind: 'note', depth });
+    for (const item of groups.get(id) ?? []) result.push({ ...item, kind: 'file', depth });
   };
   for (const folder of order) {
     const { depth, id, parentId } = folder;
-    while (stack.length > depth + 1) appendNotes();
+    while (stack.length > depth + 1) appendFiles();
     if (stack.at(-1)?.id !== parentId || (matches && !include.has(id))) continue;
     result.push({ ...folder, kind: 'folder', count: counts.get(id) ?? 0, expanded: expanded.has(id) });
     if (expanded.has(id)) stack.push({ id, depth: depth + 1 });
   }
-  while (stack.length) appendNotes();
+  while (stack.length) appendFiles();
   return result;
 }

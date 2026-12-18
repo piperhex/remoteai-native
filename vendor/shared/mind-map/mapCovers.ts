@@ -8,17 +8,6 @@ const hashText = (text: string) => digest(utf8ToBytes(text));
 const cacheKey = (file: MapController) => hashText('mind-map-cover:' + file.file.id);
 const stamp = (file: MapController) => hashText(JSON.stringify([file.file.active, file.tree]));
 
-// Until a device has drawn this sheet, show a small outline without requesting any image attachments.
-export function coverOutline(file: MapController) {
-  const sheet = file.coverSheet;
-  const root = sheet?.root ?? file.tree;
-  const text = (node: MapTopic) => node.topic.slice(0, 60);
-  const branches = root.expanded === false ? [] : root.children?.slice(0, 8) ?? [];
-  const children = branches.map(node => ({ text: text(node), direction: node.direction,
-    children: node.expanded === false ? [] : node.children?.slice(0, 3).map(text) ?? [] }));
-  return { text: text(root), layout: sheet?.layout ?? 'both', palette: sheet?.canvas.palette, children };
-}
-
 interface CachedCover { tree: MapTopic; active?: string; url?: string }
 
 /** Rendered covers are local, replaceable thumbnails. They never consume workbook or sync quotas. */

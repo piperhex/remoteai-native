@@ -1,45 +1,29 @@
 import { useEffect, useState } from 'react';
 import { displayText as t } from '../localization/messages';
-import { sameTarget, type NoteLibrary } from './library';
-import { cleanTitle, currentNote, type NoteRecord } from './model';
-import type { FolderChoice } from './treeRows';
-import { noteTitle } from './reconcile';
+import type { ReplicaLibrary } from './library';
+import { cleanTitle, type ReplicaOptions, type ReplicaRecord } from './model';
+import type { LibraryDialogModel } from '../library/actions';
 
 type Action = 'rename' | 'delete';
-interface Request {
+interface Request<Body> {
   type: Action;
-  target: NoteRecord;
+  target: ReplicaRecord<Body>;
   title: string;
   value: string;
   busy?: boolean;
   failed?: boolean;
 }
 
-export interface NoteDialogModel {
-  title: string;
-  value: string;
-  label: string;
-  heading: string;
-  submit: string;
-  deleting?: boolean;
-  busy?: boolean;
-  disabled: boolean;
-  message?: string;
-  error?: string;
-  choices?: FolderChoice[];
-  change(value: string): void;
-  confirm(): void;
-  cancel(): void;
-}
-
-export function useNoteDialog(library: NoteLibrary, active: boolean) {
-  const [request, setRequest] = useState<Request>();
+export function useReplicaDialog<Body extends object, Options extends ReplicaOptions<Body>, ActionName extends string>(
+  library: ReplicaLibrary<Body, Options, ActionName>, active: boolean, kind: 'notes' | 'boards') {
+  const label = (key: string) => t('client.' + kind + '.' + key);
+  const [request, setRequest] = useState<Request<Body>>();
   useEffect(() => { setRequest(undefined); }, [active, library]);
 
   const ask = (type: Action, id: string) => {
     const target = library.record(id);
     if (!active || !target || request) return;
-    const title = noteTitle(currentNote(target)!.title);
+    const title = library.displayName(target);
     setRequest({ type, target, title, value: title });
   };
   if (!request || !active) return { ask };
@@ -49,7 +33,7 @@ export function useNoteDialog(library: NoteLibrary, active: boolean) {
   const cancel = () => { if (!busy) setRequest(undefined); };
   const confirm = async () => {
     if (disabled) return;
-    if (!sameTarget(target, library.record(target.id))) {
+    if (!library.sameTarget(target, library.record(target.id))) {
       library.notify(deleting ? 'changed' : 'renameFailed');
       return cancel();
     }
@@ -66,12 +50,12 @@ export function useNoteDialog(library: NoteLibrary, active: boolean) {
       setRequest(current => current === pending ? { ...request, failed: true } : current);
     }
   };
-  const dialog: NoteDialogModel = {
-    deleting, title, value, busy, disabled, cancel, confirm, label: t('client.notes.titleHint'),
+  const dialog: LibraryDialogModel = {
+    deleting, title, value, busy, disabled, cancel, confirm, label: label('titleHint'),
     change: (name: string) => setRequest({ ...request, value: cleanTitle(name), failed: false }),
-    heading: t(deleting ? 'client.notes.delete' : 'client.projectExplorer.rename'),
-    submit: t(deleting ? 'client.notes.delete' : 'client.projectBrowser.save'),
-    message: t(library.signedIn ? 'client.notes.confirmDelete' : 'client.notes.deleteLocal'),
+    heading: deleting ? label('delete') : t('client.projectExplorer.rename'),
+    submit: deleting ? label('delete') : t('client.projectBrowser.save'),
+    message: label(library.signedIn ? 'confirmDelete' : 'deleteLocal'),
     error: failed ? t('client.mobile.couldNotUpdateTryAgainLater') : undefined,
   };
   return { ask, dialog };

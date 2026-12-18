@@ -1,4 +1,8 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { folderActions, folderMessage, type LibraryList } from '../library/actions';
+import { isFolderNotice } from '../library/folders';
+import { useLibraryTree } from '../library/useLibraryTree';
+import { useReplicaDialog } from '../replicas/useReplicaDialog';
 import { useViewActive } from '../RetainedView';
 import { getInterfaceLanguage, subscribeInterfaceLanguage } from '../localization/interfaceLanguage';
 import { localeForLanguage } from '../localization/language';
@@ -19,6 +23,8 @@ function status(row: BoardRecord, library: BoardLibrary) {
 function warning(library: BoardLibrary) {
   if (library.storageError) return t('client.boards.storage');
   if (library.fetching) return t('client.boards.fetching');
+  if (library.notice === 'renameFailed') return t('client.mobile.couldNotUpdateTryAgainLater');
+  if (library.notice && isFolderNotice(library.notice)) return folderMessage(library.notice);
   if (library.notice) return t('client.boards.' + library.notice);
   const draft = library.selected?.draft;
   if (library.signedIn && draft && !fitsTransfer(draft, boardFormat)) {
@@ -32,8 +38,7 @@ export function useBoards(library: BoardLibrary, onBack: () => void) {
   const language = useSyncExternalStore(subscribeInterfaceLanguage, getInterfaceLanguage);
   useSyncExternalStore(library.subscribe, library.snapshot);
   useReplicaRefresh(library, active);
-  const [search, setSearch] = useState('');
-  const [deleting, setDeleting] = useState<string>();
+  const file = useReplicaDialog(library, active, 'boards');
   const [reload, setReload] = useState(0);
   const editorKey = library.editorKey + ':' + reload;
   const row = library.selected;
@@ -41,11 +46,16 @@ export function useBoards(library: BoardLibrary, onBack: () => void) {
   const formatter = useMemo(() => new Intl.DateTimeFormat(localeForLanguage(language), {
     month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
   }), [language]);
-  const entries = library.entries(search).map(item => {
+  const entries = library.entries().map(item => {
     const current = currentEntry(item)!;
     return { id: item.id, title: boardFormat.title(current.title), status: status(item, library),
+      selected: item.id === row?.id,
       date: formatter.format(current.modified), local: !!currentCopy(item) };
   });
+  const tree = useLibraryTree(library, entries, {
+    active, locale: localeForLanguage(language), create: id => library.createIn(id), open: id => void library.open(id),
+  });
+  const dialog = file.dialog ?? tree.dialog;
   const newer = row?.remote && copy && row.remote.revision > copy.revision
     ? t('client.boards.newer', { version: row.remote.revision }) : '';
   const retry = async () => {
@@ -58,25 +68,32 @@ export function useBoards(library: BoardLibrary, onBack: () => void) {
     if (!currentCopy(library.selected) || (issue === 'missing' && newer)) await library.latest();
   };
   const back = () => {
-    if (deleting) setDeleting(undefined);
+    if (dialog) dialog.cancel();
     else if (library.active) library.leave();
     else onBack();
   };
+  const createLabel = t('client.boards.create');
+  const list: LibraryList = {
+    tree, dialog, kind: 'boards', active, busy: false, loaded: library.loaded, loadingFailed: library.storageError,
+    title: t('client.boards.title'), selected: row?.id, searchLabel: t('client.boards.search'),
+    noResults: t('client.boards.noResults'), empty: t('client.boards.empty'), select: t('client.boards.select'),
+    createLabel, hint: t(library.signedIn ? 'client.boards.privacy' : 'client.boards.localOnly'), back: onBack,
+    refresh: library.signedIn || library.storageError ? {
+      label: t('client.boards.refresh'), busy: library.syncing || library.fetching, run: retry,
+    } : undefined,
+    actions: ({ kind, id }) => kind === 'folder' ? folderActions(tree, id, { create: createLabel }) : [
+      { key: 'rename', label: t('client.projectExplorer.rename'), run: () => file.ask('rename', id) },
+      { key: 'delete', label: t('client.boards.delete'), run: () => file.ask('delete', id) },
+    ],
+  };
   return {
-    library, active, language, row, copy, newer, entries, search, setSearch, retry, back,
-    editorKey,
+    library, active, language, row, copy, newer, retry, back, editorKey, list, dialog,
     notice: warning(library),
     canRetry: !library.fetching && (library.storageError || library.offline
       || library.notice === 'missing' || library.notice === 'invalid'),
-    dismissible: !library.storageError && (library.notice === 'conflict' || library.notice === 'changed'),
+    dismissible: !library.storageError && !!library.notice,
     status: library.saving ? t('client.boards.saving') : row && status(row, library),
-    privacy: t(library.signedIn ? 'client.boards.privacy' : 'client.boards.localOnly'),
-    create: () => { setSearch(''); library.create(); },
-    deleting: active && !!deleting && deleting === row?.id,
-    askDelete: () => setDeleting(row?.id),
-    cancel: () => setDeleting(undefined),
-    remove: () => { if (row && row.id === deleting) library.remove(); setDeleting(undefined); },
-    deleteMessage: t(library.signedIn ? 'client.boards.confirmDelete' : 'client.boards.deleteLocal'),
+    askDelete: () => { if (row) file.ask('delete', row.id); },
   };
 }
 

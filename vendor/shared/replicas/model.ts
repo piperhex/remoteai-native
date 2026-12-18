@@ -1,3 +1,5 @@
+import type { FolderPreferences } from '../library/preferences';
+import type { LibraryTree } from '../library/tree';
 import type { LoungeAttachmentManager } from '../lounge/attachmentManager';
 import type { AttachmentSource } from '../lounge/attachments';
 
@@ -19,6 +21,7 @@ export interface ReplicaEntry extends ReplicaChange {
 }
 export interface ReplicaDirectory {
   list(): Promise<unknown>;
+  putTree?(tree: LibraryTree): Promise<unknown>;
   put(id: string, change: ReplicaChange): Promise<unknown>;
 }
 
@@ -52,6 +55,7 @@ export type BindSource = (source: ReplicaSource) => () => void;
 
 export interface ReplicaOptions<Body> {
   scope: string;
+  preferences?: FolderPreferences;
   store: ReplicaStore<Body>;
   peers: Pick<LoungeAttachmentManager, 'openReader'>;
   directory?: ReplicaDirectory;
@@ -60,6 +64,7 @@ export interface ReplicaOptions<Body> {
 
 /** The serialized body and its private salt only travel on the encrypted device connection. */
 export interface ReplicaFormat<Body> {
+  kind: 'notes' | 'boards';
   idPattern: RegExp;
   versionId(id: string, key: string): string;
   invalid: string;

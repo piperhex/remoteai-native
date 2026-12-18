@@ -1,94 +1,35 @@
-import type { MapController } from './controller';
-import type { MapLibrary } from './library';
 import { MapFileSession, type FileHost } from './fileSession';
-import { coverOutline } from './mapCovers';
 import { editorLabels } from './model';
 
-export interface LibraryHost {
-  files?: FileHost;
-  send(value: unknown): void;
-  back(): void;
+interface DecoderHost {
+  files: FileHost;
   appearance(): { dark: boolean; size: number; text: (key: string) => string };
 }
 
-function card(file: MapController, library: MapLibrary) {
-  const { id, modified, dirty, active, stored } = file.file;
-  const name = library.displayName(file);
-  const { conflict, status } = file.state;
-  const preview = coverOutline(file);
-  if (!stored) {
-    return { id, name, preview: { ...preview, text: name }, loading: true,
-      issue: status === 'pending' ? 'fileError' : '' };
-  }
-  const pending = dirty && !!file.options.exchange;
-  const issue = status === 'tooLarge' ? status : pending && 'pending';
-  return { id, name, preview, modified, active, issue: conflict ? 'fileConflict' : issue };
-}
-
-export function librarySession(library: MapLibrary, host: LibraryHost) {
+/** The offline document owns the Xmind decoder on every platform. Keep its library empty.
+ * Only the host displays files, handles navigation and authorizes changes to other files. */
+export function librarySession(host: DecoderHost) {
   let files: MapFileSession | undefined;
-  let closed = false;
-  let queued = false;
-  let request = 0;
-  const visible = () => !closed && !library.current();
+  let started = false;
   function render() {
-    if (!visible()) return;
+    if (!files || host.files.library.current()) return;
     const { dark, size, text } = host.appearance();
-    host.send({ type: 'library', dark, size, labels: editorLabels(text), lastFile: library.lastFile,
-      fileExchange: files?.settings,
-      files: library.entries.map(file => card(file, library)), status: library.status,
-      cloud: !!library.options.exchange });
-  }
-  function schedule() {
-    if (queued || !visible()) return;
-    queued = true;
-    void Promise.resolve().then(() => { queued = false; render(); });
-  }
-  async function openFile(id: string) {
-    const next = ++request;
-    try {
-      await library.prepare(id, true);
-      if (visible() && next === request) library.open(id);
-    } catch {
-      if (visible() && next === request) host.send({ type: 'hint', key: 'fileError' });
-    }
-  }
-  async function cover(id: string, token: unknown) {
-    try {
-      const file = await library.prepare(id);
-      const url = await library.covers.read(file);
-      if (url && visible()) host.send({ type: 'cover', id, url, token });
-    } catch { /* Offline cards retain their outline and can be opened again to retry. */ }
+    host.files.send({ type: 'library', dark, size, labels: editorLabels(text),
+      fileExchange: files.settings, files: [], status: '', cloud: false });
   }
   function receive(data: unknown) {
-    if (!visible() || !data || typeof data !== 'object' || !('type' in data)) return;
-    if (files?.receive(data)) return;
-    const action = data as Record<string, unknown>;
-    const id = typeof action.id === 'string' ? action.id : '';
-    const name = typeof action.name === 'string' ? action.name : '';
-    try {
-      switch (action.type) {
-        case 'ready': render(); break;
-        case 'back': host.back(); break;
-        case 'sync': void library.refresh(); break;
-        case 'newFile': library.create(name); break;
-        case 'openFile': void openFile(id); break;
-        case 'duplicateFile': library.create(name, id); break;
-        case 'renameFile': library.change(id, name); break;
-        case 'deleteFile': library.change(id); break;
-        case 'cover': void cover(id, action.token); break;
-      }
-    } catch {
-      host.send({ type: 'hint', key: 'fileError' });
+    if (!files || !data || typeof data !== 'object' || !('type' in data)) return;
+    if (data.type === 'ready') {
+      started = true;
+      render();
     }
+    files.receive(data);
   }
   function open() {
-    closed = false;
-    files = host.files && new MapFileSession(host.files);
-    const unsubscribe = library.subscribe(schedule);
-    void library.refresh();
+    files = new MapFileSession(host.files);
     render();
-    return () => { closed = true; unsubscribe(); files?.close(); };
+    if (started) files.receive({ type: 'ready' });
+    return () => { files?.close(); files = undefined; };
   }
   return { open, render, receive };
 }

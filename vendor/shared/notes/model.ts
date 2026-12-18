@@ -4,7 +4,6 @@ import type { LoungeAttachmentManager } from '../lounge/attachmentManager';
 import type {
   ReplicaCopy, ReplicaDirectory, ReplicaFormat, ReplicaOptions, ReplicaRecord, ReplicaStore,
 } from '../replicas/model';
-import type { NoteTree } from './tree';
 import type { NotePreferences } from './preferences';
 
 export { cleanTitle, currentCopy, currentEntry as currentNote, maxReplicaBytes as maxNoteBytes,
@@ -17,9 +16,7 @@ export type NoteCopy = ReplicaCopy<NoteBody>;
 export type NoteRecord = ReplicaRecord<NoteBody>;
 export type NoteStore = ReplicaStore<NoteBody>;
 
-export interface NoteDirectory extends ReplicaDirectory {
-  putTree?(tree: NoteTree): Promise<unknown>;
-}
+export type NoteDirectory = ReplicaDirectory;
 export interface NoteOptions extends ReplicaOptions<NoteBody> {
   directory?: NoteDirectory;
   preferences: NotePreferences;
@@ -28,7 +25,7 @@ export interface NoteOptions extends ReplicaOptions<NoteBody> {
 
 export const versionId = (id: string, key: string) => `note-${id}-${key}`;
 export const noteFormat: ReplicaFormat<NoteBody> = {
-  idPattern: noteAttachmentPattern, versionId, invalid: 'client.notes.invalid',
+  kind: 'notes', idPattern: noteAttachmentPattern, versionId, invalid: 'client.notes.invalid',
   empty: { markdown: '' },
   serialize: copy => copy.markdown,
   parse: markdown => ({ markdown }),

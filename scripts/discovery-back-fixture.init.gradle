@@ -13,7 +13,7 @@ gradle.afterProject { project ->
                 inputs.file(new File(root, 'e2e/DiscoveryBackFixture.tsx'))
             }
         }
-        def product = ['notes', 'boards', 'workbookSync', 'totp', 'discoveryTabs'].find {
+        def product = ['notes', 'boards', 'library', 'workbookSync', 'totp', 'discoveryTabs'].find {
             project.hasProperty(it + 'Test')
         }
         if (product) {

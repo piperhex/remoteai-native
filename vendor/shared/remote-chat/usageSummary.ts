@@ -1,4 +1,4 @@
-import type { UsageSummary } from './usage';
+import type { ConcurrentUsage, UsageSummary } from './usage';
 import { decodeAccountCredits } from './accountCredits';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -7,6 +7,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isNonNegativeNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+function decodeConcurrent(value: unknown): ConcurrentUsage | undefined {
+  if (!isRecord(value) || !isRecord(value.selection)) return;
+  const { disabledAccountIds, fallbackProviderId } = value;
+  if (!Array.isArray(disabledAccountIds) || !disabledAccountIds.every(id => typeof id === 'string')
+    || !(fallbackProviderId === null || typeof fallbackProviderId === 'string')) return;
+  const { kind, id } = value.selection;
+  if (kind === 'none') return { selection: { kind }, disabledAccountIds, fallbackProviderId };
+  if ((kind === 'account' || kind === 'provider') && typeof id === 'string' && id.trim()) {
+    return { selection: { kind, id }, disabledAccountIds, fallbackProviderId };
+  }
 }
 
 function decodeProviderCost(value: unknown): UsageSummary['providerEstimatedCost'] {
@@ -29,7 +41,9 @@ export function decodeUsageSummary(value: unknown): UsageSummary {
   // Older hosts may omit optional quota and API estimates. Keep valid totals usable in that case.
   const estimatedQuota = decodeEstimatedQuota(value.estimatedQuota);
   const accountCredits = decodeAccountCredits(value.accountCredits);
+  const concurrent = decodeConcurrent(value.concurrent);
   return {
+    ...(concurrent ? { concurrent } : {}),
     totalTokens: value.totalTokens,
     estimatedCostUsd: value.estimatedCostUsd,
     primaryRemainingPercent: isNonNegativeNumber(value.primaryRemainingPercent) ? value.primaryRemainingPercent : null,

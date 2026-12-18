@@ -57,14 +57,20 @@ async function apply(db: SQLiteDatabase, scope: string, id: string, change: Muta
     sheet=excluded.sheet, sync=excluded.sync${replace}`, scope, ...values(info), ...(bytes ? [bytes] : []));
 }
 
-async function mutate(db: SQLiteDatabase, scope: string, id: string, update: Update) {
+async function mutateBatch(db: SQLiteDatabase, scope: string, updates: ReadonlyMap<string, Update>) {
   await db.execAsync('BEGIN IMMEDIATE');
   try {
-    const row = await db.getFirstAsync<Row>(`SELECT ${columns} FROM workbooks WHERE scope=? AND id=?`, scope, id);
-    const change = update(row ? decode(row) : undefined);
-    if (change) await apply(db, scope, id, change);
+    for (const [id, update] of updates) {
+      const row = await db.getFirstAsync<Row>(`SELECT ${columns} FROM workbooks WHERE scope=? AND id=?`, scope, id);
+      const change = update(row ? decode(row) : undefined);
+      if (!change) {
+        await db.execAsync('ROLLBACK');
+        return false;
+      }
+      await apply(db, scope, id, change);
+    }
     await db.execAsync('COMMIT');
-    return !!change;
+    return true;
   } catch (error) {
     await db.execAsync('ROLLBACK');
     throw error;
@@ -84,6 +90,7 @@ export function nativeWorkbookDatabase(scope: string): WorkbookDatabase {
       const { bytes, ...meta } = row;
       return { info: decode(meta), bytes };
     }),
-    mutate: (id, update) => access(db => mutate(db, scope, id, update)),
+    mutate: (id, update) => access(db => mutateBatch(db, scope, new Map([[id, update]]))),
+    mutateBatch: updates => access(db => mutateBatch(db, scope, updates)),
   };
 }

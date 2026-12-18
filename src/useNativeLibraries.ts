@@ -5,6 +5,7 @@ import { randomUUID } from 'expo-crypto';
 import { BoardLibrary, boardsPath, type BoardBody, type BoardOptions } from '../vendor/shared/boards/library';
 import { NoteLibrary } from '../vendor/shared/notes/library';
 import { directoryPath, type NoteOptions, type NoteBody } from '../vendor/shared/notes/model';
+import { folderPreferences, type PreferenceStorage } from '../vendor/shared/library/preferences';
 import { notePreferences } from '../vendor/shared/notes/preferences';
 import { createWorkbookLibrary } from '../vendor/shared/workbooks/library';
 import { workbooksPath } from '../vendor/shared/workbooks/sync';
@@ -16,11 +17,12 @@ import { adminRequest } from './api/client';
 import { nativeReplicaStore } from './discovery/nativeReplicaStore';
 import type { AuthSession } from './types';
 
-const preferences = notePreferences({
+const storage: PreferenceStorage = {
   getItem: key => Storage.getItemSync(key),
   setItem: (key, value) => Storage.setItemSync(key, value),
   removeItem: key => Storage.removeItemSync(key),
-});
+};
+const preferences = notePreferences(storage);
 
 export function useNativeLibraries(session: AuthSession | null,
   peers: NoteOptions['peers'] & BoardOptions['peers'] & WorkbookPeers) {
@@ -40,17 +42,17 @@ export function useNativeLibraries(session: AuthSession | null,
     const directory = (base: string): NonNullable<NoteOptions['directory']> => ({
       list: () => request(base, { cache: 'no-store' }),
       put: (id, change) => request(base + '/' + id, { method: 'PUT', body: JSON.stringify(change) }),
-      putTree: base === directoryPath
-        ? tree => request(base + '/tree', { method: 'PUT', body: JSON.stringify(tree) }) : undefined,
+      putTree: tree => request(base + '/tree', { method: 'PUT', body: JSON.stringify(tree) }),
     });
     const options = { scope, peers, newId: randomUUID };
     return {
       workbooks: createWorkbookLibrary({ peers, randomId: randomUUID, db: nativeWorkbookDatabase(scope),
+        scope, preferences: folderPreferences('workbooks', storage),
         files: nativeWorkbookFiles(owner), directory: directory(workbooksPath) }),
       notes: new NoteLibrary({ ...options, preferences, store: nativeReplicaStore<NoteBody>(Storage, 'notes', scope),
         directory: directory(directoryPath) }),
       boards: new BoardLibrary({ ...options, store: nativeReplicaStore<BoardBody>(Storage, 'boards', scope),
-        directory: directory(boardsPath) }),
+        preferences: folderPreferences('boards', storage), directory: directory(boardsPath) }),
     };
   }, [scope, peers, owner]);
   useEffect(() => libraries.workbooks?.connect(), [libraries]);

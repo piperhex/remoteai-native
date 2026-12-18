@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { BackHandler, Linking, Platform, requireNativeComponent, useWindowDimensions,
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { BackHandler, Image, Linking, Platform, requireNativeComponent, Text, useWindowDimensions, View,
   type NativeSyntheticEvent, type ViewProps } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { WebView } from 'react-native-webview';
 import * as Clipboard from 'expo-clipboard';
 import * as Files from 'expo-file-system';
@@ -9,6 +10,9 @@ import BlobUtil from 'react-native-blob-util';
 import { mindMapHTML } from '@remoteai/mind-elixir/document.js';
 import type { MapController } from '../../vendor/shared/mind-map/controller';
 import type { MapLibrary } from '../../vendor/shared/mind-map/library';
+import { useMapList } from '../../vendor/shared/mind-map/useMapList';
+import { useMapCover } from '../../vendor/shared/mind-map/useMapCover';
+import type { MapSidebarHost } from '../../vendor/shared/mind-map/fileSession';
 import { librarySession } from '../../vendor/shared/mind-map/librarySession';
 import { checkMapFile, maxRmindBytes } from '../../vendor/shared/mind-map/rmind';
 import { mapExportSource } from '../../vendor/shared/mind-map/exportDownloads';
@@ -28,6 +32,9 @@ import { displayText, useLanguage } from '../i18n';
 import { useThemeMode } from '../theme/store';
 import { nativeMapPath } from './nativeMindMap';
 import { mapFileDrop, type MapDrop } from './mapFileDrop';
+import { LibraryPage } from './LibraryPage';
+import { LibraryAction } from './LibraryControls';
+import { useTreeStyles } from './treeStyles';
 import { useMapSession } from './useMapSession';
 
 const source = { html: mindMapHTML };
@@ -65,31 +72,58 @@ async function pickFile(kind: PickKind = 'file', controller?: MapController) {
 
 interface Props { library: MapLibrary; downloadOwner: string; active: boolean; onBack(): void }
 
-export function MindMapPage(props: Props) {
-  const controller = useSyncExternalStore(props.library.subscribe, props.library.current);
-  return <MapView key={controller?.file.id || 'library'} {...props} controller={controller} />;
+function Cover({ library, file, visible }: { library: MapLibrary; file: MapController; visible: boolean }) {
+  const url = useMapCover(library, file, visible);
+  const styles = useTreeStyles();
+  return <View style={styles.thumbnail}>
+    {url ? <Image style={styles.thumbnail} resizeMode="contain" source={{ uri: url }} />
+      : <Ionicons name={file.file.stored ? 'git-network-outline' : 'download-outline'}
+        size={19} color={styles.link.color} />}
+  </View>;
 }
 
-function MapView({ controller, library, onBack, downloadOwner, active }: Props & { controller?: MapController }) {
+export function MindMapPage(props: Props) {
+  const view = useMapList(props.library, props.active, props.onBack);
+  const styles = useTreeStyles();
+  const { current, list, sidebar } = view;
+  const notice = view.notice ? <View style={styles.banner}>
+    <Text accessibilityLiveRegion="polite" style={styles.message}>{view.notice}</Text>
+    <LibraryAction icon="close" label={displayText('client.notes.dismiss')} onPress={view.dismiss} />
+  </View> : undefined;
+  return <MapView key={current?.file.id || 'library'} {...props} controller={current} sidebar={sidebar}>
+    {!current && <LibraryPage view={list} notice={notice} thumbnail={(id, visible) =>
+      <Cover library={view.library} file={view.records.get(id)!} visible={visible} />} />}
+  </MapView>;
+}
+
+type FrameProps = Props & { controller?: MapController; sidebar: MapSidebarHost; children: ReactNode };
+
+function MapView({ controller, library, downloadOwner, active, children, sidebar }: FrameProps) {
+  const [over, setOver] = useState(false);
+  const styles = useTreeStyles();
   const { current, open } = useMapImageViewer(controller);
   const webview = useRef<WebView>(null);
   const { fontScale } = useWindowDimensions();
   const dark = useThemeMode() === 'dark', language = useLanguage();
-  const prefs = useRef({ dark, fontScale, onBack });
-  prefs.current = { dark, fontScale, onBack };
+  const prefs = useRef({ dark, fontScale });
+  prefs.current = { dark, fontScale };
   const { editor, drop } = useMemo(() => {
     function send(data: unknown) {
       webview.current?.injectJavaScript('window.renderMindMap?.(' + JSON.stringify(data) + ');true;');
     }
     const appearance = () => ({ dark: prefs.current.dark, size: 14 * prefs.current.fontScale, text: displayText });
-    const drop = DropArea ? mapFileDrop(send, readBytes, uri => {
+    const drop = DropArea ? mapFileDrop(data => {
+      if (!controller && data.type === 'hint') return sidebar.hint(String(data.key));
+      if (!controller && data.type === 'mapDrag') return setOver(!!data.dragging);
+      setOver(false);
+      send(data);
+    }, readBytes, uri => {
       void Files.deleteAsync(uri, { idempotent: true }).catch(() => {});
     }) : undefined;
     const download = (file: ExportFile) => exportMap(downloadOwner, file);
-    const files = { library, controller, send, text: displayText, download, pick: () => pickFile(),
+    const files = { library, controller, sidebar, send, text: displayText, download, pick: () => pickFile(),
       nativeDrop: !!drop, readDrop: drop?.readDrop };
-    if (!controller) return { drop, editor: librarySession(library, { send, files, appearance,
-      back: () => prefs.current.onBack() }) };
+    if (!controller) return { drop, editor: librarySession({ files, appearance }) };
     const { scope } = controller.options;
     const voice = new MapVoice(controller, startNativeRecording, state => send({ type: 'audio', state }));
     const editor = editorSession(controller, {
@@ -103,15 +137,15 @@ function MapView({ controller, library, onBack, downloadOwner, active }: Props &
       },
     }, appearance, files);
     return { editor, drop };
-  }, [controller, library, open, downloadOwner]);
+  }, [controller, library, open, downloadOwner, sidebar]);
   useEffect(() => {
-    if (!active) return;
+    if (!active || !controller) return;
     const handler = BackHandler.addEventListener('hardwareBackPress', () => {
       webview.current?.injectJavaScript('window.renderMindMap?.({type:"hardwareBack"});true;');
       return true;
     });
     return () => handler.remove();
-  }, [active]);
+  }, [active, controller]);
   const receive = useMapSession(editor, active);
   useEffect(() => drop?.close, [drop]);
   useEffect(() => { if (active) editor.render(); }, [active, editor, dark, language, fontScale]);
@@ -119,9 +153,17 @@ function MapView({ controller, library, onBack, downloadOwner, active }: Props &
     onShouldStartLoadWithRequest={request => request.url === 'about:blank'}
     allowFileAccess={false} allowUniversalAccessFromFileURLs={false} setSupportMultipleWindows={false}
     onMessage={event => receive(event.nativeEvent.data)} />;
+  const content = controller ? view : <View style={styles.page}>
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+      style={{ position: 'absolute', opacity: 0, width: 1, height: 1 }}>{view}</View>
+    {children}
+    {over && <View style={styles.drop} pointerEvents="none">
+      <Text style={styles.dropText}>{displayText('client.mindMap.dropMap')}</Text>
+    </View>}
+  </View>;
   return <>
     {DropArea && drop ? <DropArea style={{ flex: 1 }} rmindLimit={maxRmindBytes} xmindLimit={exchangeFileLimit}
-      onMapFileDrop={({ nativeEvent }) => drop.receive(nativeEvent)}>{view}</DropArea> : view}
+      onMapFileDrop={({ nativeEvent }) => drop.receive(nativeEvent)}>{content}</DropArea> : content}
     {active && controller && current && <ImageViewer key={current.file.hash} {...current.props} autoLoadOriginal
       save={uri => saveImage(uri, previewMime(current.file))} load={async options => {
         await controller.images.original(current.file, options);
