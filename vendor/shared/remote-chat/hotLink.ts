@@ -461,6 +461,7 @@ export class HotLink {
   setRelayAvailable(available: boolean) {
     if (this.closed) return;
     this.relay = available;
+    if (!available) this.options.bulkRelay?.suspend?.();
     this.relayTimedOut = false;
     this.resetProbes('relay');
     this.relaySince = Date.now();

@@ -9,7 +9,8 @@ export type FileSocketFactory = (url: string) => ChatSocket;
 /** A session capability authenticates a physically separate socket; cloud credentials never enter it. */
 export class FileRelay implements BulkRelay {
   private socket?: ChatSocket;
-  private ticket?: string;
+  // Undefined preserves legacy chat relay. Null waits for a new grant on the main socket.
+  private ticket?: string | null;
   private ready = false;
   private closed = false;
   private retry?: ReturnType<typeof setTimeout>;
@@ -20,8 +21,13 @@ export class FileRelay implements BulkRelay {
     fallback: BulkRelay;
   }) {}
 
-  get independent() { return !!this.ticket; }
-  available = () => this.ticket ? this.ready : this.options.fallback.available();
+  get independent() { return this.ticket !== undefined; }
+  available = () => this.independent ? this.ready : this.options.fallback.available();
+  suspend() {
+    if (this.closed || !this.ticket) return;
+    this.ticket = null;
+    this.disconnect();
+  }
   configure(value: unknown) {
     if (this.closed || !value || typeof value !== 'object') return;
     const config = value as { version?: unknown; ticket?: unknown };
@@ -54,7 +60,12 @@ export class FileRelay implements BulkRelay {
         try { bulkAssert(this.ready && id === this.options.sessionId, 'INVALID_RECORD'); this.options.record(bytes); }
         catch { this.failed(socket); }
       };
-      socket.onclose = socket.onerror = () => this.failed(socket);
+      socket.onclose = ({ code }) => {
+        if (socket !== this.socket) return;
+        if (code === 4001) this.suspend();
+        else this.failed(socket);
+      };
+      socket.onerror = () => this.failed(socket);
     } catch { this.disconnect(); this.schedule(); }
   }
   private receive(data: string) {
@@ -72,7 +83,7 @@ export class FileRelay implements BulkRelay {
   }
   private schedule() {
     clearTimeout(this.retry);
-    if (!this.closed) this.retry = setTimeout(() => this.connect(), RETRY_MS);
+    if (!this.closed && this.ticket) this.retry = setTimeout(() => this.connect(), RETRY_MS);
   }
   private disconnect() {
     clearTimeout(this.retry); clearTimeout(this.timeout);
@@ -82,7 +93,7 @@ export class FileRelay implements BulkRelay {
   }
   send = (bytes: Uint8Array) => this.sendBatch([bytes]);
   sendBatch = async (records: readonly Uint8Array[]) => {
-    if (!this.ticket) {
+    if (!this.independent) {
       if (this.options.fallback.sendBatch) return this.options.fallback.sendBatch(records);
       for (const record of records) await this.options.fallback.send(record);
       return;

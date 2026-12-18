@@ -37,6 +37,7 @@ interface StreamReceiver {
 }
 export interface BulkRelay {
   readonly independent?: boolean;
+  suspend?: () => void;
   close?: () => void;
   available: () => boolean;
   send: (bytes: Uint8Array) => Promise<void>;
