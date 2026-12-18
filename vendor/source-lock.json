@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "5239f525875599f463828593c9013ffeafbef208",
+  "revision": "1ba516bb1304e36538e405314a9aaadb3f4e056a",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "df8d7cd3e866c5a5a72da65e2eeb751fd88991b6"
+    "revision": "b70c54cd7ad7b5aadb6e1ed8a7b95ea1ad62adac"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.124/remoteai-i18n-0.1.124.tgz",
   "workbookEditor": {
@@ -49,8 +49,8 @@
     "shared/file-preview/nativeHtmlPreparation.ts": "258563994ed04b2e4b51877a7c1ed31df704a73bb1bbacd2ddc13a2db6f53501",
     "shared/remote-desktop/ime.ts": "3c8aedce3227e109e94b7ec191c57f1ab71770c3691878db5a38f732a49bcaab",
     "shared/chat/touchTextSelection.ts": "f14b3ab47f9284d6b57cdf27464df24c53f9075dfc1021ccdcb7e3665ae82ac5",
-    "shared/notes/editor.js": "3f554afa230378f42c41c8bdd2ed4338ebdd980af05a6c73b83e8c383e03ad83",
-    "shared/notes/editor.css": "cf730d0fb0400a88317bcbf7013ae34a9b2238f5db094859b2b97b0ea76b3909",
+    "shared/notes/editor.js": "c9f023cfb2a1d1fbe58c6bdc31dbe51490b960b9fde8da06d684fc93bed70f8d",
+    "shared/notes/editor.css": "95516d4978d8d6190339e1ad6edf9c85ffb0aea6a0e3aa0990176885d388d50e",
     "shared/notes/editorShortcuts.js": "5ce5bd309c5aa371825a4f15d728df6ad10ebc2561768f2819b8ef9be1880bd2",
     "shared/notes/editorFormatting.js": "82e6aa038daba9f111b8e455d258aadf8fff8b1ba2197ceab56645be0dbded20",
     "shared/notes/tableMarkdown.js": "9be5bf8fe3a9452105ae071944584c2915ce37a166a7c56f151d335045ff7044",

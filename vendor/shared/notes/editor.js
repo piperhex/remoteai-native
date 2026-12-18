@@ -107,6 +107,42 @@
     }
   }
 
+  function isLanguageHintKey(event) {
+    return ['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key) &&
+      !event.defaultPrevented && !composing && !event.isComposing && event.keyCode !== 229 &&
+      !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+  }
+
+  function caretInCodeLanguage(input) {
+    const selection = window.getSelection();
+    const node = selection?.focusNode;
+    const marker = node?.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+    return selection?.isCollapsed && marker?.dataset?.type === 'code-block-info' && input.contains(marker);
+  }
+
+  function bindCodeLanguageHints() {
+    const state = editor.vditor;
+    const { hint, ir } = state;
+    const current = () => hint.element.querySelector('button.vditor-hint--current');
+    // Vditor skips hint navigation without an emoji button or a custom hint provider.
+    ir.element.addEventListener('keydown', event => {
+      if (hint.element.style.display !== 'block' || !isLanguageHintKey(event)) return;
+      if (!caretInCodeLanguage(ir.element)) return;
+      const item = current();
+      if (!item) return;
+      if (event.key === 'Enter') {
+        // Accept only an explicit choice, then let Vditor's Enter move the caret into the code.
+        if (!item.hasAttribute('aria-current')) return;
+        item.click();
+        flush();
+        return;
+      }
+      // Filtering replaces these buttons and naturally clears the previous keyboard choice.
+      item.removeAttribute('aria-current');
+      if (hint.select(event, state)) current().setAttribute('aria-current', 'true');
+    }, true);
+  }
+
   function bindDrop(label) {
     // File drags directly over a sandboxed editor do not bubble to the surrounding Notes page.
     // Keep text drags in Vditor. Desktop and native hosts receive their own platform file events.
@@ -343,6 +379,7 @@
         baseline = editorValue();
         updateSplit = bindSplit(settings);
         bindFormatting();
+        bindCodeLanguageHints();
         bindNoteHighlight(editor, host);
         const table = bindNoteTables({
           editor, host, settings, send, composing: () => composing, flush, persist, saved: () => markdownSource,

@@ -178,6 +178,10 @@ html, body { height: 100%; overflow: hidden; margin: 0; background: var(--paper)
 #editor .vditor-hint button {
   white-space: normal; font: inherit; font-size: .92rem; line-height: 1.45; padding: 6px 12px;
 }
+#editor .vditor-content > .vditor-hint button[aria-current=true] {
+  --toolbar-background-color: var(--table-wash);
+  box-shadow: inset 3px 0 var(--accent);
+}
 #editor .note-modes button {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px;
 }
