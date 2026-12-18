@@ -44,6 +44,7 @@ interface Pending {
 
 export class ChatRpc {
   private sequence = 0;
+  private closed = false;
   private readonly pending = new Map<string, Pending>();
   constructor(private readonly options: {
     send: (message: RpcMessage, progress?: TransferProgress) => Promise<void>;
@@ -52,7 +53,10 @@ export class ChatRpc {
     delivery?: (value: TaskDelivery) => void;
   }) {}
 
+  get prefix() { return this.options.prefix; }
+
   request<T>(method: RpcRequest['method'], body?: unknown, progress?: TransferProgress): Promise<T> {
+    if (this.closed) return Promise.reject(new Error(CONNECTION_ERRORS.interrupted));
     if (this.pending.size >= 32) return Promise.reject(new Error('请求较多，请稍后重试。'));
     const id = `${this.options.prefix}:${++this.sequence}`;
     const request: RpcRequest = { kind: 'request', id, method, body };
@@ -108,6 +112,7 @@ export class ChatRpc {
   }
 
   close() {
+    this.closed = true;
     for (const id of this.pending.keys()) this.fail(id, new Error('连接已中断，请重新连接电脑。'));
   }
 

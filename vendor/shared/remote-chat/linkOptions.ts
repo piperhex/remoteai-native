@@ -5,6 +5,8 @@ export interface LinkOptions {
   /** Start data on the warm relay while direct discovery runs in the background. */
   startOnRelay?: boolean;
   binaryBulk?: boolean;
+  /** Adapters requiring an independent ICE peer can keep the fileConnectionV1 behavior. */
+  sharedBulk?: boolean;
   bulkRelay?: import('./bulkTransport').BulkRelay;
   directEndpoints?: (value?: import('./connectionEndpoints').ConnectionEndpoints) => void;
   sessionId: string;

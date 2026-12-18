@@ -23,6 +23,7 @@ const rtc: PeerFactory = peer => new RtcPeer(peer, () => (
 export class MobileChatConnection extends ChatConnection {
   constructor({ session, ...options }: Options) {
     super({ ...options, randomBytes: getRandomBytes, managePolicyMode: false,
+      reuse: { scope: session, baseUrl: session.baseUrl, account: session.email },
       mappingStreamsEnabled: Platform.OS !== 'android' || !!registerMappingStream
         && NativeModules.ChatConnectivity?.bulkDuplexAvailable === true
         && typeof NativeModules.DownloadChatSocket?.sendBulk === 'function',

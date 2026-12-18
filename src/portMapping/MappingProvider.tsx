@@ -32,7 +32,7 @@ export function createNativeMappingRegistry(session: AuthSession) {
 export function MappingProvider({ session, devices, children }: {
   session: AuthSession; devices: RemoteDevice[]; children: ReactElement;
 }) {
-  const registry = useMemo(() => createNativeMappingRegistry(session), [session.baseUrl, session.email]);
+  const registry = useMemo(() => createNativeMappingRegistry(session), [session, session.baseUrl, session.email]);
   return <DeviceMappingProvider registry={registry} deviceIds={devices.map(device => device.deviceId)}>
     {children}
   </DeviceMappingProvider>;

@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { MobileChatConnection } from './connection';
+import { createMappingConnection } from '../../vendor/shared/port-mapping/connection';
 import type { AuthSession } from '../types';
 import { getChatPolicy, setChatConnectionMode } from '../../vendor/shared/remote-chat/policy';
 
@@ -23,6 +24,38 @@ class Socket {
 afterEach(() => {
   Socket.latest = undefined; Socket.instances = []; setChatConnectionMode('offline');
   vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals();
+});
+
+it.each(['android', 'ios'])('shares the %s chat transport with background port mapping until logout', async os => {
+  platform.OS = os;
+  vi.useFakeTimers();
+  vi.stubGlobal('WebSocket', Socket);
+  const session = { baseUrl: 'https://example.test', email: 'viewer@example.test',
+    accessToken: 'first', refreshToken: 'test' };
+  const deviceId = 'pc';
+  const mapping = createMappingConnection(events => new MobileChatConnection({ session, deviceId, ...events }));
+  const connect = (identity: AuthSession) => new MobileChatConnection({ session: identity, deviceId,
+    mode: vi.fn(), ready: vi.fn(), event: vi.fn(), error: vi.fn() });
+  const chat = connect(session);
+  const nextLogin = connect({ ...session });
+  try {
+    mapping.start();
+    session.accessToken = 'rotated';
+    chat.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(Socket.instances).toHaveLength(1);
+    Socket.latest!.onopen?.();
+    expect(JSON.parse(Socket.latest!.send.mock.calls[0][0])).toMatchObject({ deviceId, accessToken: 'rotated' });
+    mapping.stop();
+    expect(Socket.latest!.close).not.toHaveBeenCalled();
+    nextLogin.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(Socket.instances).toHaveLength(2);
+    chat.stop();
+    expect(Socket.instances[0].close).toHaveBeenCalledOnce();
+    expect(Socket.instances[1].close).not.toHaveBeenCalled();
+  } finally { mapping.stop(); chat.stop(); nextLogin.stop(); }
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 it.each(['android', 'ios'])('uses shared backoff and cancels retries in the %s connection adapter', async os => {

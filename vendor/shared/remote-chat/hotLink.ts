@@ -133,9 +133,22 @@ export class HotLink {
   }
 
   private enableFilePeer() {
-    if (this.filePeer || !this.options.binaryBulk) return;
+    if (this.bulk.shared || this.filePeer || !this.options.binaryBulk) return;
     this.bulk.isolate();
     this.filePeer = new FilePeer(this.options, this.bulk);
+  }
+
+  private bulkCapabilities() {
+    const enabled = this.options.binaryBulk === true;
+    return { fileConnectionV1: enabled,
+      sharedBulkV1: enabled && this.options.sharedBulk !== false && !this.filePeer ? true : undefined };
+  }
+
+  private negotiateBulk(frame: Record<string, unknown>) {
+    if (this.bulk.shared || this.filePeer || !this.options.binaryBulk || frame.fileConnectionV1 !== true) return;
+    // Older peers replace the primary bulk channel with a second RTC peer. Both ends must agree to retain it.
+    if (this.options.sharedBulk === false || frame.sharedBulkV1 !== true) { this.enableFilePeer(); return; }
+    this.bulk.share();
   }
 
   private signal(message: object): boolean {
@@ -220,7 +233,7 @@ export class HotLink {
     // A very large configured timeout must not retain unanswered probes indefinitely.
     if (this.probes.size > MAX_PENDING_PROBES) this.probes.delete(this.probes.keys().next().value!);
     const frame = { kind: 'ping', id, packetBatching: true, parallelResponses: true,
-      fileConnectionV1: this.options.binaryBulk === true,
+      ...this.bulkCapabilities(),
       packetCompression: this.compressed || this.nativePackets ? PACKET_COMPRESSION : undefined };
     if (!this.transmit(path, frame)) this.probes.delete(id);
   }
@@ -263,13 +276,13 @@ export class HotLink {
       this.compressionEnabled = Boolean(this.compressed || this.nativePackets);
     }
     if (frame.kind === 'close') { this.close(false); return; }
-    if ((frame.kind === 'ping' || frame.kind === 'pong') && frame.fileConnectionV1 === true) this.enableFilePeer();
+    if (frame.kind === 'ping' || frame.kind === 'pong') this.negotiateBulk(frame);
     if (frame.kind === 'ping') {
       if (!Number.isSafeInteger(frame.id)) throw new Error('Invalid probe');
       if (frame.parallelResponses === true) this.delivery.enableResponses();
       if (path === 'direct' && frame.packetBatching === true) this.directPackets.enable();
       this.transmit(path, { kind: 'pong', id: frame.id, packetBatching: true, parallelResponses: true,
-        fileConnectionV1: this.options.binaryBulk === true,
+        ...this.bulkCapabilities(),
         packetCompression: this.compressed || this.nativePackets ? PACKET_COMPRESSION : undefined,
         observedEndpoint: path === 'direct' ? endpoints?.remote : undefined });
     } else if (frame.kind === 'pong') {

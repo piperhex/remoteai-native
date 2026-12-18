@@ -22,9 +22,12 @@ export function createMappingConnection(create: (events: ConnectionEvents) => Ch
     const version = generation;
     negotiating = version;
     try {
-      const capabilities = await connection.request<unknown>('connect', chatHandshake);
-      if (!active || version !== generation) return;
-      connection.setBulkSupport(capabilities);
+      // Repeating connect on an established chat would reset its directory subscriptions on older hosts.
+      if (!connection.capabilitiesKnown) {
+        const capabilities = await connection.request<unknown>('connect', chatHandshake);
+        if (!active || version !== generation) return;
+        connection.setBulkSupport(capabilities);
+      }
       update({ ready: true, error: '' });
     } catch {
       if (!active || version !== generation) return;

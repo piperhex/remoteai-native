@@ -1,6 +1,6 @@
 import { MappingStreamMux, STREAM_MANIFEST, STREAM_OPERATION, type StreamIdentity,
   type MappingStreamLink } from './streamMux';
-import type { MappingSocketFactory } from './socket';
+import type { MappingSocketOptions } from './socket';
 import { MAPPING_RECONNECT_REQUIRED, MAPPING_UPDATE_REQUIRED } from './errors';
 
 export interface NativeStreamProgress { consumed: number; eof: boolean; failed?: boolean }
@@ -32,24 +32,35 @@ export class MappingStreamClient {
     failed?: () => void;
   }) {}
 
-  open: MappingSocketFactory = async (resource, url, options) => {
+  open = async (resource: string, url: string, options?: MappingSocketOptions, lifetime?: AbortSignal) => {
     const link = this.options.link();
     if (!this.options.supported()) throw new Error(MAPPING_UPDATE_REQUIRED);
-    if (!link?.bulk?.path) throw new Error(MAPPING_RECONNECT_REQUIRED);
+    if (!link?.bulk) throw new Error(MAPPING_RECONNECT_REQUIRED);
+    // A late consumer can see direct chat just before the corresponding binary channel opens.
+    if (link.bulk.shared && !link.bulk.path) {
+      try { await link.bulk.prepare(lifetime); }
+      catch { throw new Error(MAPPING_RECONNECT_REQUIRED); }
+    }
+    if (lifetime?.aborted || this.options.link() !== link || !link.bulk.path) {
+      throw new Error(MAPPING_RECONNECT_REQUIRED);
+    }
     const session = await this.session(link);
     const receiver = await session.ready.catch(() => { session.mux.close(); return undefined; });
-    if (!this.isCurrent(session)) throw new Error('Mapping connection changed');
+    if (lifetime?.aborted || !this.isCurrent(session)) throw new Error('Mapping connection changed');
     if (session.mux.closed) { this.invalidate(session); throw new Error(MAPPING_RECONNECT_REQUIRED); }
     if (options?.nativeSocketId !== undefined && !receiver) throw new Error(MAPPING_UPDATE_REQUIRED);
     const { mux, identity } = session;
     const id = this.uuid();
+    const abort = () => stream.close();
     const close = () => {
+      lifetime?.removeEventListener('abort', abort);
       receiver?.unbind(id);
       void this.options.request({ operation: STREAM_OPERATION, action: 'close', resource, id }).catch(() => {
         // Resource/session teardown is the final cleanup when control transport is disconnected.
       });
     };
     const stream = mux.open(id, close, options?.nativeSocketId !== undefined);
+    lifetime?.addEventListener('abort', abort, { once: true });
     try {
       if (options?.nativeSocketId !== undefined) await receiver!.bind(id, options.nativeSocketId);
       if (stream.closed || !this.isCurrent(session)) throw new Error('Mapping connection closed');
