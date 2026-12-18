@@ -1,11 +1,11 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "bf9878efac15a8f41371e41c57a8f0ec934b2e41",
+  "revision": "da9440cf3c83cbe55e7d5769cd26dde8d3f15c22",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "2d34f807527071f1f2801073d31e7ac0179538f8"
+    "revision": "84aff508f75e3e8a5d43a00118e3910103ab2a8e"
   },
-  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.125/remoteai-i18n-0.1.125.tgz",
+  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.126/remoteai-i18n-0.1.126.tgz",
   "workbookEditor": {
     "repository": "https://github.com/ChristopherVR/ooxml",
     "revision": "5c3f4679af5e9db3f513748c191b3885b686f2c5",
@@ -501,7 +501,7 @@
     "shared/mind-map/library.ts": "f612dea4b09e907af0b318dc133085fc113db89e46a95456104241f277f0a0ab",
     "shared/mind-map/useMapList.ts": "333810798540513499bfd4d667a39ca9fb765178ba56ccee37404b3edaf7589f",
     "shared/mind-map/useMapCover.ts": "b3b717ff6871f7431814589963bb29a96ef2287ced9945be6bef48248b5953aa",
-    "shared/mind-map/fileSession.ts": "49f817f6628874d1abc8b9c0c6f8866365dc58da541700b6e490cf5741cde05f",
+    "shared/mind-map/fileSession.ts": "f95201a3c639b1c67cebe86db777e2b43e027b78e98858601f7f564b558db2a3",
     "shared/mind-map/librarySession.ts": "1d0ed88034a5d36910e6fa2eb2a7970d5bf94e7c5ef69701da2aca82b9879c72",
     "shared/mind-map/exportDownloads.ts": "7916cd049f197c2a31bbf9df7ff97d2881a931362aa1d1f618213a214146312c",
     "shared/mind-map/editorSession.ts": "508b2b1bfdaa5928dfe5fd0065d4a8af27dbe31a7d5020232de2bf77e5b30fce",
@@ -1501,7 +1501,7 @@
     "crates/ssh-mobile/src/service.rs": "fb39b12cc67b9c71e1994da9497b603044d7e344cd189039a87b00fcf6fed9e6",
     "crates/ssh-mobile/src/tests.rs": "26ffe1fde91d27c4fa01c51c762713523f14154cfd319e81dd31ecf035820864",
     "LICENSE": "f567c60d6664328550ea6a212cd3c95473cbf93f973efdf443626de529fef6ce",
-    "packages/xlsx-viewer/editor.txt": "075c0f06154d71300c18fb11b63f3253afe543c9990ec59d8aa747dcacd1c0ee",
-    "packages/excalidraw/editor.txt": "dbf2a445bf20050dd701fa3b63bd4b055d5325f3319ffa6997fa8119aead18a2"
+    "packages/xlsx-viewer/editor.txt": "10e1ea2225e5e96850839a81a67957885a612373707d12a10984575a917df16a",
+    "packages/excalidraw/editor.txt": "cd3e253e3eb4f194aa94f95f1cbea50432fb0c386f1ed411ada2af5387494e19"
   }
 }

@@ -43,7 +43,7 @@ function directory() {
 /** One isolated Discover account, with a separate directory for each service. */
 export async function serveLibraries() {
   let theme = 'light';
-  const libraries = { boards: directory(), workbooks: directory(), mindMap: directory() };
+  const libraries = { boards: directory(), workbooks: directory(), mindMap: directory(), notes: directory() };
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     const path = url.pathname;

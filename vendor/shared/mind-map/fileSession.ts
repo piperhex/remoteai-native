@@ -172,6 +172,11 @@ export class MapFileSession {
     this.hint('exported');
   }
 
+  closeFile() {
+    if (!this.current || !this.host.controller || this.busy || this.pending) return;
+    this.host.send({ type: 'closeFile' });
+  }
+
   importFile(parentId?: string) {
     return this.run({ type: 'importMap' }, undefined, parentId);
   }

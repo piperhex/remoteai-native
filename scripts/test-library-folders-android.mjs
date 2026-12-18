@@ -6,7 +6,7 @@ import { serveLibraries, top, child, other } from './library-android-server.mjs'
 
 const { ANDROID_SERIAL: serial, LIBRARY_SCREENSHOTS: output, LIBRARY_KIND: only } = process.env;
 assert.ok(serial && output, 'Use an isolated -PlibraryTest installation and a physical Android device');
-const sections = ['boards', 'workbooks', 'mindMap'].filter(kind => !only || only === kind);
+const sections = ['boards', 'workbooks', 'mindMap', 'notes'].filter(kind => !only || only === kind);
 assert.ok(sections.length);
 const server = await serveLibraries();
 const { adb, capture, find, foreground, input, launch, screen, tap, verify } =
@@ -78,8 +78,11 @@ async function editor(kind, prefix) {
   if (kind === 'boards') await find('矩形', true, 25);
   else await find(label(kind, kind === 'mindMap' ? 'newSheet' : 'back'), true, 25);
   await delay(1400);
+  const navigation = label(kind, kind === 'mindMap' ? 'backToFiles' : 'back');
+  await find(navigation, true);
   await capture(prefix + '-editor');
-  await back();
+  if (prefix.endsWith('1.3')) await tap(navigation, true);
+  else await back();
   await find(grip(fileName(kind)));
 }
 
