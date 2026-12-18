@@ -35,6 +35,7 @@ import { mergeThreadList } from './threadListSnapshot';
 import { RemoteDirectory } from './directory';
 import { DIRECTORY_EVENT, type DirectoryEvent } from '../../chat/directory/protocol';
 import type { ChatDirectoryEntry, DirectoryQuery } from '../../chat/directory/documents';
+import type { ProjectPage } from '../../chat/directory/projects';
 import type { DirectoryStorage } from '../../chat/directory/storage';
 import { forkConversation } from './forkConversation';
 import { RemoteMessageEditor } from './messageEdit';
@@ -49,7 +50,7 @@ import { CONNECTION_ERRORS, guiConnectionError } from '../connectionErrors';
 import { COMPOSER_EVENT, type ComposerSettings, type ComposerSnapshot } from '../composer';
 import { RemoteComposerSettings } from './composerSettings';
 import { RemoteGoals } from './goals';
-import { SIDEBAR_EVENT, type SidebarSnapshot } from '../sidebar';
+import { emptySidebar, SIDEBAR_EVENT, type SidebarSnapshot } from '../sidebar';
 import { emptyQueue, QUEUE_EVENT, type QueueAction, type QueueSnapshot } from '../queue';
 import { QueueConnection } from './queueConnection';
 import { LocalOutbox, type OutboxMessage } from './localOutbox';
@@ -124,7 +125,12 @@ export class ChatController {
   readonly directory = new RemoteDirectory({ request: body => this.connection.request('request', body),
     apply: (query, projection) => this.applyDirectory(query, projection), failed: () => this.cacheFailure() });
   subscribeDirectory = this.directory.subscribe;
+  set compactDirectory(value: boolean) {
+    this.directory.compact = value;
+    this.cliGui.compactDirectory = value;
+  }
   private directoryViews = new Map<string, { threads: Thread[]; sidebar: SidebarSnapshot; cursor: string | null }>();
+  private directoryNegotiated = false;
   set directoryStorage(store: DirectoryStorage | undefined) {
     this.directory.storage = store; this.cliGui.directoryStorage = store;
   }
@@ -528,6 +534,7 @@ export class ChatController {
   start() {
     this.stopped = false;
     this.active = true;
+    if (!this.cacheStarted) void this.directory.cached(this.state.archived).catch(this.cacheFailure);
     if (this.offline && !this.cacheStarted) { this.cacheStarted = true; void this.listOffline(); }
     this.connection.start();
   }
@@ -546,7 +553,8 @@ export class ChatController {
       const threads = cached.filter((value) => value.archived === archived
         && `${value.thread.name ?? ''} ${value.thread.preview}`.toLowerCase().includes(search.toLowerCase()))
         .map((value) => value.thread);
-      this.update({ threads, cachedThreadIds: cached.map((value) => value.thread.id), cursor: null });
+      this.update({ ...(!this.state.sidebar.projects ? { threads, cursor: null } : {}),
+        cachedThreadIds: cached.map((value) => value.thread.id) });
     } catch { this.cacheFailure(); }
   }
 
@@ -609,6 +617,15 @@ export class ChatController {
       const approvals = chatApprovals(response);
       this.directory.enabled = !!response && typeof response === 'object'
         && 'directorySyncV1' in response && response.directorySyncV1 === true;
+      this.directory.projects = this.directory.enabled && !!response && typeof response === 'object'
+        && 'projectDirectoryV1' in response && response.projectDirectoryV1 === true;
+      this.directoryNegotiated = true;
+      if (!this.directory.projects && this.state.projectDirectory) {
+        this.directoryViews.clear();
+        this.threadList.invalidate();
+        this.update({ projectDirectory: false, directorySync: this.directory.enabled, sidebar: emptySidebar(),
+          groupCursors: {}, groupLoading: {}, cursor: null });
+      }
       this.update({
         taskRecoverySupported: !!response && typeof response === 'object'
           && 'taskRecoveryV1' in response && response.taskRecoveryV1 === true,
@@ -654,18 +671,24 @@ export class ChatController {
       || !sidebar.threads || !sidebar.readState) return;
     const selected = this.state.selected;
     const entry = selected && sidebar.threads[selected.id];
-    this.update({ sidebar, ...(selected && entry && entry.cwd !== selected.cwd
+    this.update({
+      sidebar: this.state.projectDirectory ? { ...sidebar, projects: this.state.sidebar.projects } : sidebar,
+      ...(selected && entry && entry.cwd !== selected.cwd
       ? { selected: { ...selected, cwd: entry.cwd } } : {}) });
     this.markViewed();
   }
 
   private applyDirectory(query: DirectoryQuery, projection: {
-    threads: Thread[]; sidebar: SidebarSnapshot; cursor: string | null;
+    threads: Thread[]; sidebar: SidebarSnapshot; cursor: string | null; listFallback?: boolean;
   }) {
     if (query.archived !== this.state.archived || query.search !== this.state.search) return;
+    if (query.projects && this.directoryNegotiated && !this.directory.projects) return;
+    if (this.directory.projects && !query.search && !query.projects && !query.groupId) return;
     if (this.directoryViews.get(query.groupId ?? '') === projection) return;
     this.directoryViews.set(query.groupId ?? '', projection);
-    if (!query.groupId) this.threadList.replace(query, { data: projection.threads, nextCursor: projection.cursor });
+    const indexed = Boolean(query.projects) && !projection.listFallback;
+    if (!query.groupId) this.threadList.replace(query,
+      { data: projection.threads, nextCursor: indexed ? null : projection.cursor });
     const main = this.threadList.peek(query);
     const views = [...this.directoryViews.values()].sort((a, b) => a.sidebar.revision - b.sidebar.revision);
     const threads = [...new Map(views.flatMap(view => view.threads).map(thread => [thread.id, thread])).values()];
@@ -674,11 +697,21 @@ export class ChatController {
       readState: Object.assign({}, ...views.map(view => view.sidebar.readState)),
       grouping: latest.grouping ? { ...latest.grouping,
         threads: Object.assign({}, ...views.map(view => view.sidebar.grouping?.threads)) } : undefined };
-    this.update({ threads, sidebar, cursor: main?.nextCursor ?? null,
+    this.update({ threads, sidebar, cursor: main?.nextCursor ?? null, projectDirectory: indexed,
       directorySync: true, ...(query.groupId ? { groupCursors: { ...this.state.groupCursors,
         [query.groupId]: projection.cursor } } : {}) });
     this.markViewed();
   }
+
+  loadProjects = async (page: ProjectPage) => {
+    const { archived, search, ready } = this.state;
+    if (!this.directory.projects || !ready || search) return;
+    try { await this.directory.read({ archived, search, projects: true }, true, false, page); }
+    catch (error) {
+      if (this.active && archived === this.state.archived) this.failure(error, 'list');
+      return false;
+    }
+  };
 
   loadGroup = async (groupId: string, more = false) => {
     if (!this.directory.enabled) return;
@@ -811,7 +844,8 @@ export class ChatController {
     const changedScope = search !== this.state.search || archived !== this.state.archived;
     if (changedScope) {
       this.directoryViews.clear();
-      this.update({ groupCursors: {}, groupLoading: {} });
+      this.update({ groupCursors: {}, groupLoading: {}, projectDirectory: false,
+        sidebar: { ...this.state.sidebar, projects: undefined } });
       const cached = this.threadList.peek({ search, archived });
       this.update({ search, archived, threads: cached?.data ?? [], cursor: cached?.nextCursor ?? null });
     }
@@ -847,7 +881,8 @@ export class ChatController {
     }
     try {
       if (this.directory.enabled) {
-        await this.directory.read({ search, archived }, more, options.force);
+        await this.directory.read({ search, archived,
+          ...(this.directory.projects && !search ? { projects: true } : {}) }, more, options.force);
         return;
       }
       const result = await this.threadList.read({ search, archived, cursor }, options.force);

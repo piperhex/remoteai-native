@@ -3,9 +3,11 @@ import { emptySidebar, unreadConversationCount, type SidebarSnapshot,
   type SidebarThread, type ThreadReadReceipt } from '../../remote-chat/sidebar';
 import { emptyGrouping, type ChatGroup } from '../groups/model';
 import { threadSummary } from './summary';
+import { isProjectEntry, type ProjectEntry } from './projects';
 
-export interface DirectoryQuery { archived: boolean; search: string; groupId?: string }
+export interface DirectoryQuery { archived: boolean; search: string; groupId?: string; projects?: boolean }
 export type ChatDirectoryEntry =
+  | ProjectEntry
   | { key: '@metadata'; kind: 'metadata'; revision: number; unreadCount?: number }
   | { key: string; kind: 'thread'; value: Thread }
   | { key: string; kind: 'presentation'; id: string; value: SidebarThread }
@@ -13,10 +15,10 @@ export type ChatDirectoryEntry =
   | { key: string; kind: 'pin' | 'projectPin'; id: string; value: number }
   | { key: string; kind: 'group'; id: string; value: ChatGroup }
   | { key: string; kind: 'groupThread' | 'groupProject'; id: string; value: string | null }
-  | { key: '@page'; kind: 'page'; cursor: string | null; complete: boolean };
+  | { key: '@page'; kind: 'page'; cursor: string | null; complete: boolean; listFallback?: boolean };
 
 export const directoryScope = (query: DirectoryQuery) => JSON.stringify(['codex', query.archived,
-  query.search, query.groupId ?? null]);
+  query.search, query.groupId ?? null, ...(query.projects ? ['projects'] : [])]);
 export const summaryEntry = (thread: Thread): ChatDirectoryEntry =>
   ({ key: `thread:${thread.id}`, kind: 'thread', value: threadSummary(thread) });
 
@@ -27,7 +29,10 @@ export function readDirectoryQuery(input: unknown): DirectoryQuery {
     || (query.groupId !== undefined && (typeof query.groupId !== 'string' || query.groupId.length > 200))) {
     throw new Error('Invalid request');
   }
-  return { archived: query.archived, search: query.search, ...(query.groupId ? { groupId: query.groupId } : {}) };
+  if (query.projects !== undefined && (typeof query.projects !== 'boolean'
+    || query.projects && (query.groupId || query.search))) throw new Error('Invalid request');
+  return { archived: query.archived, search: query.search, ...(query.groupId ? { groupId: query.groupId } : {}),
+    ...(query.projects ? { projects: true } : {}) };
 }
 
 /** Per-thread metadata is independent of global group definitions and pin order. */
@@ -66,8 +71,10 @@ export function projectDirectory(entries: ChatDirectoryEntry[], icon: (reference
   const pins: [string, number][] = [];
   const projects: [string, number][] = [];
   let cursor: string | null = null;
+  let listFallback = false;
   for (const entry of entries) {
     switch (entry.kind) {
+      case 'project': (sidebar.projects ??= []).push(entry); break;
       case 'metadata': sidebar.revision = entry.revision; sidebar.unreadCount = entry.unreadCount; break;
       case 'thread': threads.push(entry.value); break;
       case 'presentation': sidebar.threads[entry.id] = entry.value; break;
@@ -78,22 +85,24 @@ export function projectDirectory(entries: ChatDirectoryEntry[], icon: (reference
         icon: entry.value.icon ? icon(entry.value.icon) : undefined }); break;
       case 'groupThread': sidebar.grouping!.threads[entry.id] = entry.value; break;
       case 'groupProject': sidebar.grouping!.projects[entry.id] = entry.value; break;
-      case 'page': cursor = entry.cursor; break;
+      case 'page': cursor = entry.cursor; listFallback = Boolean(entry.listFallback); break;
     }
   }
   sidebar.pins = pins.sort((a, b) => a[1] - b[1]).map(([id]) => id);
   sidebar.pinnedProjects = projects.sort((a, b) => a[1] - b[1]).map(([id]) => id);
   threads.sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
-  return { threads, sidebar, cursor };
+  return { threads, sidebar, cursor, ...(listFallback && { listFallback }) };
 }
 
 export function validChatDirectoryEntry(value: unknown): value is ChatDirectoryEntry {
   if (!value || typeof value !== 'object') return false;
   const entry = value as ChatDirectoryEntry;
   if (typeof entry.key !== 'string') return false;
+  if (entry.kind === 'project') return isProjectEntry(entry);
   if (entry.kind === 'metadata') return entry.key === '@metadata' && Number.isSafeInteger(entry.revision)
     && (entry.unreadCount === undefined || Number.isSafeInteger(entry.unreadCount) && entry.unreadCount >= 0);
   if (entry.kind === 'page') return entry.key === '@page' && typeof entry.complete === 'boolean'
+    && (entry.listFallback === undefined || typeof entry.listFallback === 'boolean')
     && (entry.cursor === null || typeof entry.cursor === 'string');
   if (!('value' in entry)) return false;
   if (entry.kind === 'thread') return !!entry.value && typeof entry.value.id === 'string'

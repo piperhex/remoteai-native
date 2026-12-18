@@ -25,6 +25,7 @@ export interface CliRuntimeStatus {
   conversationReferencesV1?: boolean;
   queueV1?: boolean;
   directorySyncV1?: boolean;
+  projectDirectoryV1?: boolean;
   status: 'missing' | 'installing' | 'ready' | 'error';
   version: string;
   error?: string;
@@ -89,6 +90,7 @@ export type CliRequest = { engine: ExternalEngine } & (
   | { action: 'catalog'; cwd?: string; id?: string }
   | { action: 'list'; archived: boolean }
   | { action: 'syncList'; archived: boolean; search?: string; more?: boolean;
+      projects?: boolean; compact?: boolean; projectPage?: import('../chat/directory/projects').ProjectPage;
       checkpoint?: import('../chat/directory/protocol').DirectoryCheckpoint }
   | { action: 'create'; cwd: string; model: string; mode?: string; effort?: string; backing?: boolean }
   | { action: 'read'; id: string; cursor?: CliCursor; previews?: boolean; detailId?: string;
@@ -103,6 +105,7 @@ export type CliRequest = { engine: ExternalEngine } & (
       answers?: Record<string, string> }
 );
 export interface CliTransport {
+  compactDirectory?: boolean;
   request<T>(request: CliRequest): Promise<T>;
   subscribe(listener: (change?: CliChange) => void): Promise<() => void> | (() => void);
   directoryStorage?: import('../chat/directory/storage').DirectoryStorage;
@@ -110,6 +113,7 @@ export interface CliTransport {
 }
 
 export type CliDirectoryEntry = { key: string; kind: 'session'; value: CliSession }
+  | import('../chat/directory/projects').ProjectEntry
   | { key: '@page'; kind: 'page'; cursor: string | null; complete: boolean };
 export interface CliChange {
   linksChanged?: boolean;

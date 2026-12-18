@@ -8,8 +8,8 @@ export function cliSummary(session: CliSession): CliSession {
     status: session.status, updatedAt: session.updatedAt,
     archived: session.archived, permissions: [], permissionCount: session.permissionCount ?? session.permissions.length };
 }
-export const cliScope = (engine: ExternalEngine, archived: boolean, search = '') =>
-  JSON.stringify([engine, archived, search]);
+export const cliScope = (engine: ExternalEngine, archived: boolean, search = '', projects = false) =>
+  JSON.stringify([engine, archived, search, ...(projects ? ['projects'] : [])]);
 export const cliKey = (session: Pick<CliSession, 'engine' | 'id'>) => `${session.engine}:${session.id}`;
 
 export function cliEnginesInThreads(threads: Thread[], sessions: CliSession[]) {

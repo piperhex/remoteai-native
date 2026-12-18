@@ -8,11 +8,12 @@ const hooks = vi.hoisted(() => ({ states: [] as unknown[], slot: 0 }));
 vi.mock('react', async (importOriginal) => ({
   ...await importOriginal<typeof import('react')>(),
   useEffect: vi.fn(), useContext: () => null,
+  useRef: <T,>(value: T) => ({ current: value }),
   useMemo: <T,>(compute: () => T) => compute(),
   useCallback: <T,>(callback: T) => callback,
-  useState: <T,>(initial: () => T) => {
+  useState: <T,>(initial: T | (() => T)) => {
     const slot = hooks.slot++;
-    if (!(slot in hooks.states)) hooks.states[slot] = initial();
+    if (!(slot in hooks.states)) hooks.states[slot] = typeof initial === 'function' ? (initial as () => T)() : initial;
     return [hooks.states[slot], (update: (previous: T) => T) => {
       hooks.states[slot] = update(hooks.states[slot] as T);
     }];

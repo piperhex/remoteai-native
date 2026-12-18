@@ -19,6 +19,13 @@ vi.mock('react-native', () => ({ Pressable: 'Pressable', SectionList: 'SectionLi
 vi.mock('@expo/vector-icons/Feather', () => ({ default: 'Icon' }));
 vi.mock('../components/BottomSheet', () => ({ BottomSheet: 'BottomSheet' }));
 vi.mock('./useThreadListScroll', () => ({ useThreadListScroll: () => ({}) }));
+vi.mock('./useProjectViewport', async importOriginal => ({
+  ...await importOriginal<typeof import('./useProjectViewport')>(),
+  useProjectViewport: () => ({ list: { current: null } }),
+}));
+vi.mock('../../vendor/shared/chat/directory/useProjectPages', () => ({
+  useProjectPages: () => ({ entries: new Map() }),
+}));
 vi.mock('../../vendor/shared/remote-chat/client/useThreadGroups', () => ({ useThreadGroups: () => ({ groups: [] }) }));
 beforeEach(() => { vi.stubGlobal('React', React); vi.mocked(useGrouping).mockReturnValue(null); });
 afterEach(() => vi.unstubAllGlobals());

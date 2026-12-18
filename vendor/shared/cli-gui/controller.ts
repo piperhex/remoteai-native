@@ -9,6 +9,7 @@ import { externalSession, hubLink, hubRoot, hubSource, hubTarget, selectLinkedHi
 import { dispatchMessage, type CodexDispatch } from './hubDispatch';
 import type { SendInput } from '../remote-chat/client/types';
 import { CliListDirectory } from './directory';
+import type { ProjectEntry, ProjectPage } from '../chat/directory/projects';
 import { boundedCliHistory, mergeEntries, refreshCliHistory, sameHistory } from './historyWindow';
 import { advanceCliHistory, nextCliPage } from './newerHistory';
 import { readCliDetail } from './readDetail';
@@ -29,6 +30,7 @@ export interface CliState {
   olderView?: CliHistory;
   search?: string;
   listMore?: Partial<Record<ExternalEngine, boolean>>;
+  projects?: Partial<Record<ExternalEngine, ProjectEntry[]>>;
   listLoading?: boolean;
   engine: GuiEngine; selected: CliSession | null; sessions: CliSession[]; history: CliHistory | null;
   runtime: Partial<Record<ExternalEngine, CliRuntimeStatus>>; catalog: CliCatalog | null;
@@ -61,13 +63,14 @@ export class CliController {
   constructor(private readonly transport: CliTransport,
     private readonly createMessageId: () => string = () => randomUUID()) {
     this.directory = new CliListDirectory({ transport, failed: error => this.report(error),
-      apply: (query, sessions, more) => {
+      apply: (query, sessions, more, projects) => {
         if (query.archived !== this.state.archived || query.search !== (this.state.search ?? '')) return;
-        const previous = this.state.sessions.filter(session => session.engine === query.engine);
-        if (previous.length === sessions.length && sessions.every(session => previous.includes(session))
-          && this.state.listMore?.[query.engine] === more) return;
+        const previous = new Set(this.state.sessions.filter(session => session.engine === query.engine));
+        if (previous.size === sessions.length && sessions.every(session => previous.has(session))
+          && this.state.listMore?.[query.engine] === more && this.state.projects?.[query.engine] === projects) return;
         this.patch({ sessions: [...this.state.sessions.filter(session => session.engine !== query.engine), ...sessions]
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+        projects: { ...this.state.projects, [query.engine]: projects },
         listMore: { ...this.state.listMore, [query.engine]: more } });
       } });
   }
@@ -286,13 +289,22 @@ export class CliController {
     await Promise.all((only ? [only] : ['claude', 'gemini'] as const).map(async engine => {
       const runtime = this.state.runtime[engine];
       if (runtime?.status !== 'ready') return;
-      if (runtime.directorySyncV1) return this.directory.read({ engine, archived, search }, more);
+      if (runtime.directorySyncV1) return this.directory.read({ engine, archived, search,
+        ...(runtime.projectDirectoryV1 && !search && { projects: true }) }, more);
       const sessions = await this.read<CliSession[]>({ engine, action: 'list', archived });
       if (generation !== this.generation || archived !== this.state.archived || search !== (this.state.search ?? '')) return;
       this.patch({ sessions: [...this.state.sessions.filter(session => session.engine !== engine), ...sessions]
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) });
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+        projects: { ...this.state.projects, [engine]: undefined },
+        listMore: { ...this.state.listMore, [engine]: false } });
     }));
   }
+  loadProjects = async (engine: ExternalEngine, page: ProjectPage) => {
+    if (this.state.search || !this.state.projects?.[engine]) return;
+    try {
+      await this.directory.read({ engine, archived: this.state.archived, search: '', projects: true }, true, page);
+    } catch (error) { this.report(error); return false; }
+  };
   loadMoreSessions = async (engines: readonly ExternalEngine[] = ['claude', 'gemini']) => {
     if (this.state.listLoading) return;
     this.patch({ listLoading: true });
@@ -355,7 +367,7 @@ export class CliController {
   }
   filter = (archived: boolean, search = '') => {
     if (this.state.archived === archived && (this.state.search ?? '') === search) return;
-    this.patch({ archived, search, sessions: [], listMore: {} });
+    this.patch({ archived, search, sessions: [], listMore: {}, projects: {} });
     void this.refresh();
   };
   loadCatalog = async () => {

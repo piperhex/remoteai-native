@@ -23,10 +23,14 @@ async function nodes() {
 }
 async function find(label, scroll = false) {
   for (let attempt = 0; attempt < 16; attempt++) {
-    const node = (await nodes()).find(value => value['content-desc'] === label || value.text === label);
+    const items = await nodes();
+    const node = items.find(value => value['content-desc'] === label || value.text === label);
     if (node) return node;
-    if (scroll) await adb('shell', 'input', 'swipe', '540', scroll === 'up' ? '850' : '2000',
-      '540', scroll === 'up' ? '2000' : '850', '300');
+    if (scroll) {
+      assert.ok(items.some(item => item.package === app), 'Test app is no longer active');
+      await adb('shell', 'input', 'swipe', '540', scroll === 'up' ? '1000' : '1800',
+        '540', scroll === 'up' ? '1800' : '1000', '500');
+    }
     await delay(500);
   }
   assert.fail(`Missing native label: ${label}`);
@@ -42,6 +46,31 @@ async function screenshot(name) {
   await adb('pull', '/sdcard/directory-sync.png', path.join(output, `${name}.png`));
 }
 const original = await adb('shell', 'settings', 'get', 'system', 'font_scale');
+async function projects(scale) {
+  await tap('fixture-projects');
+  await find('项目目录 · 101 个项目');
+  await find('优化项目列表加载 · 0000');
+  await find('折叠项目：数据同步');
+  await screenshot(`android-${scale}-projects-initial`);
+  await tap('展开显示：界面设计');
+  await find('整理本周需求 · 0006');
+  await find('加载更多', true);
+  await screenshot(`android-${scale}-projects-page`);
+  await tap('加载更多');
+  await find('优化项目列表加载 · 0025', true);
+  await find('收起：界面设计', true);
+  await tap('收起：界面设计');
+  await find('折叠项目：界面设计');
+  await screenshot(`android-${scale}-projects-collapsed`);
+  await find('折叠项目：工作台', true);
+  await find('更新交互说明 · 1019', true);
+  await screenshot(`android-${scale}-projects-prefetched`);
+  await tap('fixture-rename');
+  await tap('fixture-reopen');
+  await find('缓存恢复已验证');
+  await find('改名已同步（测试）', 'up');
+  await screenshot(`android-${scale}-projects-resumed`);
+}
 try {
   await mkdir(output, { recursive: true });
   await writeFile(path.join(output, 'result.json'), JSON.stringify({ passed: false, inProgress: true, synthetic: true }));
@@ -50,6 +79,10 @@ try {
     await adb('shell', 'settings', 'put', 'system', 'font_scale', String(scale));
     await adb('shell', 'am', 'force-stop', app);
     await adb('shell', 'am', 'start', '-W', '-n', `${app}/com.codexswitch.mobile.MainActivity`);
+    if (process.argv.includes('--projects')) {
+      await projects(scale);
+      continue;
+    }
     await tap('折叠项目：engines');
     await find('测试对话 0000');
     assert.ok(!(await nodes()).some(node => node['content-desc'] === '测试对话 1000'));
@@ -69,7 +102,8 @@ try {
     await find('缓存恢复已验证');
     await screenshot(`android-${scale}-cache-resumed`);
   }
-  await writeFile(path.join(output, 'result.json'), JSON.stringify({ passed: true, synthetic: true, scales: [1, 1.3] }));
+  await writeFile(path.join(output, 'result.json'), JSON.stringify({ passed: true, synthetic: true,
+    projects: process.argv.includes('--projects'), scales: [1, 1.3] }));
 } finally {
   if (original === 'null') await adb('shell', 'settings', 'delete', 'system', 'font_scale');
   else await adb('shell', 'settings', 'put', 'system', 'font_scale', original);

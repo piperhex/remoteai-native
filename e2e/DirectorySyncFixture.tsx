@@ -7,6 +7,7 @@ import { Pressable, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { ChatController } from '../vendor/shared/remote-chat/client/controller';
 import { createDirectoryFixture } from '../vendor/shared/testing/directoryFixture';
+import { createProjectFixture } from '../vendor/shared/testing/projectFixture';
 import { CliGuiProvider } from '../vendor/shared/cli-gui/context';
 import { ChatThreads } from '../src/chat/ChatThreads';
 import type { ChatController as NativeController } from '../src/chat/controller';
@@ -20,23 +21,32 @@ setInterfaceLanguage('zh');
 
 function Fixture() {
   const color = useThemeColor();
-  const fixture = useMemo(createDirectoryFixture, []);
+  const [projects, setProjects] = useState(false);
+  const fixture = useMemo(() => projects ? createProjectFixture() : createDirectoryFixture(), [projects]);
   const [generation, setGeneration] = useState(0);
   const resumeStart = useRef(0);
   const controller = useMemo(() => {
     const value = new ChatController(events => ({ request: fixture.request,
       start() { fixture.listen(events.event); events.mode('direct'); events.ready(); }, stop() {} }));
     value.directoryStorage = nativeDirectoryStorage({ baseUrl: 'https://fixture.invalid',
-      email: 'directory@example.test' }, 'fixture-device');
+      email: 'directory@example.test' }, projects ? 'fixture-projects' : 'fixture-device');
+    value.compactDirectory = true;
     return value;
-  }, [fixture, generation]);
+  }, [fixture, generation, projects]);
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot);
   const [fontsReady] = useFonts(Feather.font);
   useEffect(() => { controller.start(); return () => controller.stop(); }, [controller]);
   const resumed = generation > 0 && state.ready
     && fixture.metrics.slice(resumeStart.current).every(entry => entry.summaries === 0);
   return <SafeAreaProvider><SafeAreaView style={{ flex: 1, backgroundColor: color('#fff', 'canvas') }}>
-    <View style={{ padding: 12 }}><Pressable accessibilityRole="button" accessibilityLabel="fixture-rename"
+    <View style={{ padding: 12 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel="fixture-projects"
+        onPress={() => { setProjects(true); setGeneration(0); }}>
+        <Text style={[textMetrics(12, 18), { color: color('#17211b', 'ink') }]}>
+          {projects ? `项目目录 · ${state.sidebar.projects?.length ?? 0} 个项目` : '切换到项目测试'}
+        </Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="fixture-rename"
       onPress={fixture.rename}><Text style={[textMetrics(14, 22), { color: color('#17211b', 'ink') }]}>
         目录同步测试数据 · 改名</Text></Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel="fixture-reopen" onPress={() => {

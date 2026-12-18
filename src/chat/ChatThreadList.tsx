@@ -17,6 +17,8 @@ import { NativeGroupIcon } from './groups/GroupChoice';
 import { useCliSidebar } from '../../vendor/shared/cli-gui/useCliSidebar';
 import { useCliGui } from '../../vendor/shared/cli-gui/context';
 import { DirectoryMore, CliDirectoryMore } from './DirectoryMore';
+import { previewGap, useProjectPages } from '../../vendor/shared/chat/directory/useProjectPages';
+import { PROJECT_ROW_HEIGHT, useProjectViewport } from './useProjectViewport';
 
 interface Props {
   state: ChatState; newChat: (project?: ChatProject) => void; select: (thread: Thread) => void;
@@ -40,12 +42,17 @@ export function ChatThreadList({ state, newChat, select, controller, bottomInset
   const sidebar = useCliSidebar({ threads: state.threads, archived: state.archived });
   const selected = sidebar.selected ?? state.selected;
   useLanguage();
-  const { groups, toggle, toggleCollapse } = useThreadGroups({ ...state, threads: sidebar.threads, selected }, sidebar.hasMore);
+  const pages = useProjectPages({ ready: state.ready && !state.listRefreshing, archived: state.archived,
+    projects: state.sidebar.projects, sending: state.sending,
+    load: controller.loadProjects, compact: true, relay: state.mode === 'relay' });
+  const { groups, toggle, toggleCollapse } = useThreadGroups({ ...state, threads: sidebar.threads, selected },
+    sidebar.hasMore, pages.entries);
+  const viewport = useProjectViewport(groups, pages);
   const layoutKey = JSON.stringify(groups.map(group => [group.id, group.data.length, group.canToggle]));
   const pagination = useThreadListScroll(state, controller, layoutKey);
   const ready = state.ready;
   return (
-    <SectionList style={styles.fill} sections={groups.map(group =>
+    <SectionList style={styles.fill} ref={list => { viewport.list.current = list; }} sections={groups.map(group =>
       ({ ...group, key: group.id,
         contentIndent: Math.min(group.depth, MAX_INDENT_DEPTH) * LEVEL_INDENT,
         label: group.kind === 'group' || group.cwd
@@ -54,7 +61,11 @@ export function ChatThreadList({ state, newChat, select, controller, bottomInset
       contentContainerStyle={[listStyles.content, { paddingBottom: bottomInset + LIST_BOTTOM_SPACING }]}
       stickySectionHeadersEnabled={false} keyboardShouldPersistTaps="handled"
       refreshing={Boolean(state.listRefreshing)} onRefresh={() => { void controller.list(); void cli?.controller.refresh(); }}
-      onLayout={pagination.onLayout} onContentSizeChange={pagination.onContentSizeChange}
+      onLayout={event => {
+        viewport.height.current = event.nativeEvent.layout.height;
+        pagination.onLayout(event);
+      }} onContentSizeChange={pagination.onContentSizeChange}
+      onViewableItemsChanged={viewport.onViewableItemsChanged}
       onScroll={pagination.onScroll} onScrollBeginDrag={pagination.onScrollBeginDrag} scrollEventThrottle={16}
       renderSectionHeader={({ section }) => <View style={[styles.row,
         { paddingLeft: Math.min(section.depth, MAX_INDENT_DEPTH) * LEVEL_INDENT }]}>
@@ -86,19 +97,39 @@ export function ChatThreadList({ state, newChat, select, controller, bottomInset
           onPress={() => newChat(section)}><Text style={listStyles.plus}>＋</Text></Pressable>}
       </View>}
       renderSectionFooter={({ section }) => <>
-      {section.expanded && !section.collapsed && <>
-        <DirectoryMore visible={Boolean(state.directorySync && ready && section.kind === 'group'
+      {!section.collapsed && <>
+        {pages.failed.has(section.id) && previewGap(pages.entries.get(section.id)) > 0
+          ? <Pressable accessibilityRole="button" disabled={!pages.enabled || pages.busy.has(section.id)}
+            style={[listStyles.more, { marginLeft: section.contentIndent }]}
+            onPress={() => void pages.retry(section.id)}>
+            <Text style={styles.subtitle}>{t('client.chat.couldNotLoadSelectToRetry')}</Text>
+          </Pressable>
+          : Array.from({ length: previewGap(pages.entries.get(section.id)) }, (_, index) =>
+          <View key={index} accessible={false} style={{ height: PROJECT_ROW_HEIGHT, justifyContent: 'center',
+            paddingLeft: section.contentIndent + 10 }}>
+            <View style={{ backgroundColor: color(palette.muted, 'muted'), opacity: 0.12, height: 9,
+              borderRadius: 5, width: index % 2 ? '72%' : '58%' }} />
+          </View>)}
+        {section.expanded && <>
+        <DirectoryMore visible={ready && pages.canPage(section.id)} busy={pages.busy.has(section.id)}
+          style={[listStyles.more, { marginLeft: section.contentIndent }]} load={() => pages.more(section.id)} />
+        <DirectoryMore visible={Boolean(!state.projectDirectory && state.directorySync && ready
+          && section.kind === 'group'
           && state.groupCursors?.[section.id.slice(6)] !== null)} busy={state.groupLoading?.[section.id.slice(6)]}
           style={[listStyles.more, { marginLeft: section.contentIndent }]}
           load={() => controller.loadGroup(section.id.slice(6), Boolean(state.groupCursors?.[section.id.slice(6)]))} />
         <CliDirectoryMore threads={section.data} style={[listStyles.more, { marginLeft: section.contentIndent }]} />
+        </>}
       </>}
       {section.canToggle ? <Pressable accessibilityRole="button"
         accessibilityLabel={`${section.expanded ? t("client.chat.collapse") : t("client.chat.showMore.83ad87")}：${section.label}`}
         accessibilityState={{ expanded: section.expanded }}
         style={[listStyles.more, { marginLeft: section.contentIndent }]} onPress={() => {
+          if (section.expanded && state.projectDirectory) viewport.beforeCollapse(section.id);
           toggle(section.id);
-          if (!section.expanded && section.kind === 'group' && state.groupCursors?.[section.id.slice(6)] === undefined) {
+          if (!section.expanded) pages.expand(section.id);
+          if (!state.projectDirectory && !section.expanded && section.kind === 'group'
+            && state.groupCursors?.[section.id.slice(6)] === undefined) {
             void controller.loadGroup(section.id.slice(6));
           }
         }}>
@@ -146,7 +177,7 @@ const useListStyles = createThemedStyles((color) => ({
   projectToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 10 },
   add: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   plus: { color: color(palette.muted, 'muted'), fontSize: 22 },
-  thread: { minHeight: 46, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center',
+  thread: { minHeight: PROJECT_ROW_HEIGHT, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center',
     gap: 10, borderRadius: 10 },
   selected: { backgroundColor: color('#e6f8f1', 'canvas') },
   title: { flex: 1, color: color(palette.ink, 'ink'), ...textMetrics(14, 22) },

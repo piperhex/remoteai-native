@@ -11,6 +11,7 @@ export interface SidebarThread {
   running: boolean;
 }
 export interface SidebarSnapshot {
+  projects?: import('../chat/directory/projects').ProjectEntry[];
   /** Account-wide total supplied with a paginated directory snapshot. */
   unreadCount?: number;
   grouping?: import('../chat/groups/model').Grouping;
