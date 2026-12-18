@@ -23,11 +23,12 @@ export class TcpPeer {
   private readonly addresses = new TcpCandidates();
   private readonly attempts = new Map<string, number>();
   private readonly dialing = new Set<string>();
-  private readonly retries = new Set<ReturnType<typeof setTimeout>>();
+  private readonly retries = new Map<string, ReturnType<typeof setTimeout>>();
   private localHosts: string[] = [];
   private remote?: TcpSignal;
   private closed = false;
   private discoveryStopped = false;
+  private exhausted = false;
   private readonly timer: ReturnType<typeof setTimeout>;
 
   constructor(private readonly options: TcpPeerOptions, private readonly network: TcpNetwork) {
@@ -36,7 +37,7 @@ export class TcpPeer {
       void network.crypto.keyPair().then(pair => {
         if (this.closed || this.discoveryStopped) { pair.secret.fill(0); return; }
         this.secret = pair.secret; this.publicKey = pair.publicKey; this.start();
-      }).catch(() => { if (!this.closed) { this.options.exhausted?.(); this.close(); } });
+      }).catch(() => { this.stopDiscovery(); this.close(); });
     } else {
       this.secret = options.random(32);
       this.publicKey = bytesToHex(x25519.getPublicKey(this.secret));
@@ -95,7 +96,7 @@ export class TcpPeer {
   }
 
   accept(signal: TcpSignal) {
-    if (this.closed) return;
+    if (this.closed || this.discoveryStopped) return;
     if (!/^[a-f0-9]{64}$/.test(signal.publicKey) || !Array.isArray(signal.addresses)
       || signal.addresses.length > MAX_TCP_CANDIDATES || !signal.addresses.every(validTcpAddress)
       || (this.remote && this.remote.publicKey !== signal.publicKey)) throw new Error('Invalid TCP candidates');
@@ -112,7 +113,8 @@ export class TcpPeer {
     for (const address of this.remote.addresses) {
       const ipv6 = address.host.includes(':'), listener = this.listeners.get(ipv6);
       const id = `${address.host}:${address.port}`;
-      if (!listener || this.dialing.has(id) || (this.attempts.get(id) ?? 0) >= MAX_DIAL_ATTEMPTS) continue;
+      if (!listener || this.dialing.has(id) || this.retries.has(id)) continue;
+      if ((this.attempts.get(id) ?? 0) >= MAX_DIAL_ATTEMPTS) continue;
       this.dialAddress({ ...address, ipv6, localPort: listener.port }, id);
     }
   }
@@ -134,8 +136,9 @@ export class TcpPeer {
     if (!this.dialing.delete(id) || this.closed || this.discoveryStopped) return;
     this.options.diagnostic?.('tcp-dial', { transport: 'tcp', stage: 'failed', ipv6, attempt });
     if (attempt >= MAX_DIAL_ATTEMPTS) return;
-    const timer = setTimeout(() => { this.retries.delete(timer); this.dial(); }, DIAL_RETRY_MS * attempt);
-    this.retries.add(timer);
+    // Other addresses and trickled candidate updates cannot shorten this address's delay.
+    const delay = DIAL_RETRY_MS * 2 ** (attempt - 1);
+    this.retries.set(id, setTimeout(() => { this.retries.delete(id); this.dial(); }, delay));
   }
 
   private acceptSocket(socket: TcpSocket) {
@@ -157,13 +160,22 @@ export class TcpPeer {
         : new TcpChannel({ ...this.options, socket,
           key: x25519.getSharedSecret(this.secret, hexToBytes(this.remote.publicKey)) });
       this.channels.add(channel);
-      channel.onClose(() => this.channels.delete(channel));
+      channel.onClose(() => {
+        this.channels.delete(channel);
+        this.reportExhaustion();
+      });
+      // Only authenticated channels are open. Retain the streams and their
+      // underlying network, but stop listening and probing other addresses.
+      channel.onOpen(() => this.stopDiscovery());
+      if (channel.readyState === 'open') this.stopDiscovery();
       this.options.channel(channel);
     } catch { socket.close(); }
   }
 
   private stopDiscovery() {
+    if (this.discoveryStopped) return;
     this.discoveryStopped = true;
+    clearTimeout(this.timer);
     this.retries.forEach(timer => clearTimeout(timer));
     this.retries.clear();
     this.discovery.forEach(socket => socket.close());
@@ -172,13 +184,18 @@ export class TcpPeer {
     this.pending.clear();
     this.listeners.forEach(listener => listener.close());
     this.listeners.clear();
-    if (!this.closed) this.options.exhausted?.();
+    this.reportExhaustion();
+  }
+
+  private reportExhaustion() {
+    if (this.closed || this.exhausted || !this.discoveryStopped || this.channels.size > 0) return;
+    this.exhausted = true;
+    this.options.exhausted?.();
   }
 
   close() {
     if (this.closed) return;
     this.closed = true;
-    clearTimeout(this.timer);
     this.stopDiscovery();
     this.channels.forEach(channel => channel.close());
     this.channels.clear();

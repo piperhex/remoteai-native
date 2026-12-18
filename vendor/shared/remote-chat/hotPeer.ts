@@ -3,6 +3,7 @@ import { getChatPolicy, type ChatPolicy } from './policy';
 import type { ConnectionDiagnostic } from './diagnostics';
 import { MultipathChannel } from './multipathChannel';
 import { NativePathRecovery } from './nativePathRecovery';
+import { DirectRetry } from './directRetry';
 
 const MILLISECONDS_PER_SECOND = 1000;
 export type RecoverySignal = Exclude<Signal, { kind: 'key' }> & { generation?: number };
@@ -12,6 +13,7 @@ export class HotPeer {
   private peer?: Peer;
   private generation = 0;
   private lastAttempt = 0;
+  private readonly retry = new DirectRetry();
   private connectionState: PeerConnectionState = 'new';
   private established = false;
   private unhealthySince?: number;
@@ -119,13 +121,20 @@ export class HotPeer {
   recover(healthy: boolean, signaling: boolean) {
     this.nativePath?.recover(signaling);
     if (this.options.desktop || this.closed) return;
-    if (healthy) { this.established = true; this.unhealthySince = undefined; return; }
+    if (healthy) {
+      this.established = true;
+      this.unhealthySince = undefined;
+      this.retry.reset();
+      return;
+    }
     const now = Date.now();
     this.unhealthySince ??= now;
     const policy = getChatPolicy();
     // Read the live policy on every tick, including attempts started before a settings update.
-    if (!signaling || (now - this.lastAttempt) / MILLISECONDS_PER_SECOND < policy.p2pRetryIntervalSeconds
+    const delay = this.retry.delaySeconds(policy.p2pRetryIntervalSeconds);
+    if (!signaling || (now - this.lastAttempt) / MILLISECONDS_PER_SECOND < delay
       || !this.retryReady(now, policy)) return;
+    this.retry.restarted();
     this.generation += 1;
     this.options.diagnostic?.('peer-retry', { generation: this.generation,
       state: this.connectionState, elapsedMs: now - this.lastAttempt,

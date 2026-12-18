@@ -1,11 +1,14 @@
 import type { NativeChannel, NativePathFactory, NativePathOptions } from './nativePath';
+import { DirectRetry } from './directRetry';
 
-const NATIVE_RETRY_MS = 5_000;
+const NATIVE_RETRY_SECONDS = 5;
+const MILLISECONDS_PER_SECOND = 1000;
 
 /** Restart a terminated native engine without replacing healthy paths or the authenticated chat session. */
 export class NativePathRecovery {
   private current?: NativeChannel;
   private lastAttempt = 0;
+  private readonly retry = new DirectRetry();
   private stopped = false;
   private expiresAt: number;
 
@@ -23,6 +26,8 @@ export class NativePathRecovery {
       if (channel.readyState === 'closed') return;
       this.attach(channel);
       this.current = channel;
+      if (channel.readyState === 'open') this.retry.reset();
+      else channel.onOpen(() => { if (channel === this.current) this.retry.reset(); });
     } catch {
       channel?.close();
       this.current = undefined;
@@ -31,8 +36,12 @@ export class NativePathRecovery {
   }
 
   recover(signaling: boolean) {
-    if (this.stopped || !signaling || this.expiresAt <= Date.now()
-      || (this.current && this.current.readyState !== 'closed') || Date.now() - this.lastAttempt < NATIVE_RETRY_MS) return;
+    const now = Date.now();
+    if (this.stopped || !signaling || this.expiresAt <= now || (this.current && this.current.readyState !== 'closed')) {
+      return;
+    }
+    if ((now - this.lastAttempt) / MILLISECONDS_PER_SECOND < this.retry.delaySeconds(NATIVE_RETRY_SECONDS)) return;
+    this.retry.restarted();
     this.start();
   }
 
