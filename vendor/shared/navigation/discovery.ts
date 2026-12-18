@@ -18,9 +18,16 @@ const catalog = [
 
 type Entry = typeof catalog[number];
 
-/** Hosts register supported destinations with their icons. Keep the shared ordering. */
-export function discoveryEntriesFor<Icons extends object>(icons: Icons) {
-  return catalog.filter((entry): entry is Extract<Entry, { page: keyof Icons }> =>
+const mobileFirst: readonly Entry['page'][] = ['lounge', 'downloads', 'totp'];
+const mobileCatalog = [
+  ...mobileFirst.flatMap(page => catalog.filter(entry => entry.page === page)),
+  ...catalog.filter(entry => !mobileFirst.includes(entry.page)),
+];
+
+/** Hosts register supported destinations with their icons and select the list or card order. */
+export function discoveryEntriesFor<Icons extends object>(icons: Icons, layout: 'desktop' | 'mobile' = 'desktop') {
+  const entries: readonly Entry[] = layout === 'mobile' ? mobileCatalog : catalog;
+  return entries.filter((entry): entry is Extract<Entry, { page: keyof Icons }> =>
     Object.prototype.hasOwnProperty.call(icons, entry.page));
 }
 

@@ -47,17 +47,21 @@ export function LoungeAvatar({ user, size, onDirect, onProfile, onLongPress, onM
       account: accountName(user) })}>{avatar}</Pressable> : avatar;
 }
 
-export function LoungeUnread({ count, children, iconSize }: { count: number; children: ReactNode; iconSize?: number }) {
+export function LoungeUnread({ count, children }: { count: number; children: ReactNode }) {
+  const styles = useLoungeStyles();
+  return <View style={styles.badgeWrap}>{children}<LoungeUnreadBadge count={count} overlay /></View>;
+}
+
+export function LoungeUnreadBadge({ count, overlay = false }: { count: number; overlay?: boolean }) {
   const styles = useLoungeStyles();
   const { fontScale } = useWindowDimensions();
+  if (count <= 0) return null;
   const label = count > 99 ? '99+' : String(count);
   // Absolute children are measured against the icon width; reserve scalable space for every glyph.
-  const width = UNREAD_BADGE_HORIZONTAL_PADDING * 2 + label.length * UNREAD_BADGE_FONT_SIZE * fontScale;
-  // At the start of a row the badge can only extend into the gap on the right.
-  const minWidth = iconSize === undefined ? width : Math.min(width, iconSize - styles.badge.right);
-  return <View style={styles.badgeWrap}>{children}{count > 0 && <View style={[styles.badge, { minWidth }]}>
+  const minWidth = UNREAD_BADGE_HORIZONTAL_PADDING * 2 + label.length * UNREAD_BADGE_FONT_SIZE * fontScale;
+  return <View style={[styles.badge, overlay && styles.badgeOverlay, overlay && { minWidth }]}>
     <Text style={styles.badgeText}>{label}</Text>
-  </View>}</View>;
+  </View>;
 }
 
 interface Props {

@@ -34,12 +34,12 @@ const adb = async (...args) => (await run('adb', ['-s', serial, ...args], {
   timeout: 30_000, windowsHide: true, maxBuffer: 16 * 1024 * 1024,
 })).stdout.trim();
 const entries = [
-  ['lounge', 'client.lounge.title'], ['mailbox', 'client.mail.title'], ['notes', 'client.notes.title'],
+  ['lounge', 'client.lounge.title'], ['downloads', 'client.downloads.downloads'],
+  ['totp', 'client.discovery.twoFactor'], ['mailbox', 'client.mail.title'], ['notes', 'client.notes.title'],
   ['workbooks', 'client.workbooks.title'], ['mind-map', 'client.mindMap.title'], ['boards', 'client.boards.title'],
   ['port-mappings', 'client.portForwarding.portMapping'],
   ['ports', 'client.portManager.title'],
   ['devices', 'client.app.devices'], ['files', 'client.projectBrowser.browseFiles'], ['ssh', 'client.discovery.ssh'],
-  ['totp', 'client.discovery.twoFactor'], ['downloads', 'client.downloads.downloads'],
   ['token-summary', 'client.chat.tokenSummary'],
 ].map(([id, key]) => ({ id, label: zh[key] }));
 const matches = (node, label) => node.text === label || node['content-desc'] === label;
@@ -303,6 +303,9 @@ async function verifyPreservedBackBehavior() {
 const clicks = [];
 async function verifyDiscoveryClicks(mode) {
   assert.equal(clicks.length, 0, 'visiting Discover should not count a click');
+  const labels = entries.map(entry => entry.label);
+  const visible = (await nodes()).map(node => node.text).filter(text => labels.includes(text));
+  assert.deepEqual(visible.slice(0, 4), labels.slice(0, 4));
   await screenshot(`${mode}-list`);
   const expected = { method: 'POST', authenticated: true, body: { card: 'totp', platform: 'android' } };
   for (const count of [1, 2]) {
