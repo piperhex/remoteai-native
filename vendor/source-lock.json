@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "da9440cf3c83cbe55e7d5769cd26dde8d3f15c22",
+  "revision": "461a3a6405b5d2884bde348f1976c2ec4711d468",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
     "revision": "84aff508f75e3e8a5d43a00118e3910103ab2a8e"
@@ -1502,6 +1502,6 @@
     "crates/ssh-mobile/src/tests.rs": "26ffe1fde91d27c4fa01c51c762713523f14154cfd319e81dd31ecf035820864",
     "LICENSE": "f567c60d6664328550ea6a212cd3c95473cbf93f973efdf443626de529fef6ce",
     "packages/xlsx-viewer/editor.txt": "10e1ea2225e5e96850839a81a67957885a612373707d12a10984575a917df16a",
-    "packages/excalidraw/editor.txt": "cd3e253e3eb4f194aa94f95f1cbea50432fb0c386f1ed411ada2af5387494e19"
+    "packages/excalidraw/editor.txt": "16cc79b88900f3f9e5e42dfa050fe4eb19bc0ed505d9eee795834f16a23cbc41"
   }
 }
