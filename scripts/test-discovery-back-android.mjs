@@ -17,13 +17,18 @@ const extrasOnly = process.env.DISCOVERY_BACK_EXTRAS === '1';
 const buttonsOnly = process.env.DISCOVERY_BACK_BUTTONS === '1';
 // Build the tab-only fixture with -PdiscoveryTabsTest=true to isolate it from existing local maps.
 const tabsOnly = process.env.DISCOVERY_BACK_TABS === '1';
-const app = tabsOnly ? 'com.codexswitch.mobile.discoverytabstest' : 'com.codexswitch.mobile.discoverybacktest';
+// Use -PdiscoveryClicksTest=true for click reporting and legacy-server coverage.
+const clicksOnly = process.env.DISCOVERY_BACK_CLICKS === '1';
+const exerciseGestures = !tabsOnly && !clicksOnly;
+const fixture = clicksOnly ? 'discoveryclicks' : tabsOnly ? 'discoverytabs' : 'discoveryback';
+const app = `com.codexswitch.mobile.${fixture}test`;
 const sampleMap = { id: 'main', name: '项目规划', revision: 1, modified: 1 };
 const sampleTopic = '周五评审';
 const MIUI_BACK_BUTTON_WIDTH_FRACTION = 0.78;
 const AOSP_BACK_BUTTON_WIDTH_FRACTION = 0.22;
 const AOSP_NAVIGATION_OVERLAY = 'com.android.internal.systemui.navbar.';
-const output = fileURLToPath(new URL(`../.codex-tmp/discovery-back/${serial}/`, import.meta.url));
+const suite = clicksOnly ? 'discovery-clicks' : 'discovery-back';
+const output = fileURLToPath(new URL(`../.codex-tmp/${suite}/${serial}/`, import.meta.url));
 const run = promisify(execFile);
 const adb = async (...args) => (await run('adb', ['-s', serial, ...args], {
   timeout: 30_000, windowsHide: true, maxBuffer: 16 * 1024 * 1024,
@@ -295,9 +300,40 @@ async function verifyPreservedBackBehavior() {
   console.log('PASS keyboard, nested modal, browser directions, root Back and resumed activity');
 }
 
+const clicks = [];
+async function verifyDiscoveryClicks(mode) {
+  assert.equal(clicks.length, 0, 'visiting Discover should not count a click');
+  await screenshot(`${mode}-list`);
+  const expected = { method: 'POST', authenticated: true, body: { card: 'totp', platform: 'android' } };
+  for (const count of [1, 2]) {
+    await openEntry(zh['client.discovery.twoFactor']);
+    await find(zh['client.discovery.back']);
+    await screenshot(`${mode}-totp-${count}`);
+    if (count === 1) await tap(zh['client.discovery.back']);
+    else await systemBack('key');
+    await assertDiscovery();
+    assert.deepEqual(clicks, Array(count).fill(expected));
+  }
+  await screenshot(`${mode}-returned`);
+  passed.push({ mode, clicks: clicks.splice(0) });
+  console.log(`PASS ${mode} Discover clicks with 204 and 404 responses and both Back actions`);
+}
+
 let theme = 'light';
 const server = createServer((request, response) => {
   const url = new URL(request.url, `http://127.0.0.1:${port}`);
+  if (clicksOnly && url.pathname === '/api/v1/discovery/clicks') {
+    let body = '';
+    request.setEncoding('utf8');
+    request.on('data', chunk => { body += chunk; });
+    request.on('end', () => {
+      const authenticated = request.headers.authorization === 'Bearer fixture-access';
+      clicks.push({ method: request.method, authenticated, body: JSON.parse(body) });
+      response.writeHead(clicks.length === 1 ? 204 : 404);
+      response.end();
+    });
+    return;
+  }
   const routes = {
     '/fixture/config': { theme }, '/sync/accounts/summary': { accounts: [] },
     '/api/v1/notes': { entries: [] },
@@ -332,12 +368,16 @@ async function launch() {
 try {
   await adb('reverse', `tcp:${port}`, `tcp:${port}`);
   await adb('shell', 'pm', 'grant', app, 'android.permission.POST_NOTIFICATIONS');
-  if (!tabsOnly) assert.ok(miui ? originalGestures === '1' : originalOverlay, 'Enable system gesture navigation.');
+  if (exerciseGestures) assert.ok(miui ? originalGestures === '1' : originalOverlay, 'Enable system gesture navigation.');
   const modes = extrasOnly || buttonsOnly ? [] : [{ theme: 'light', scale: '1.0' }, { theme: 'dark', scale: '1.3' }];
   for (const mode of modes) {
     theme = mode.theme;
     await adb('shell', 'settings', 'put', 'system', 'font_scale', mode.scale);
     await launch();
+    if (clicksOnly) {
+      await verifyDiscoveryClicks(`${theme}-${mode.scale}`);
+      continue;
+    }
     if (tabsOnly) {
       await verifyDiscoveryTabs(`${theme}-${mode.scale}`);
       continue;
@@ -347,7 +387,7 @@ try {
   if (extrasOnly) {
     await launch();
     await verifyPreservedBackBehavior();
-  } else if (!tabsOnly) {
+  } else if (exerciseGestures) {
     theme = 'dark';
     await adb('shell', 'settings', 'put', 'system', 'font_scale', '1.3');
     if (miui) await adb('shell', 'settings', 'put', 'global', 'force_fsg_nav_bar', '0');
@@ -366,8 +406,8 @@ try {
   throw error;
 } finally {
   await adb('shell', 'settings', 'put', 'system', 'font_scale', originalScale);
-  if (!tabsOnly && miui) await adb('shell', 'settings', 'put', 'global', 'force_fsg_nav_bar', originalGestures);
-  else if (!tabsOnly && originalOverlay) await setOverlay(originalOverlay);
+  if (exerciseGestures && miui) await adb('shell', 'settings', 'put', 'global', 'force_fsg_nav_bar', originalGestures);
+  else if (exerciseGestures && originalOverlay) await setOverlay(originalOverlay);
   await adb('shell', 'am', 'force-stop', app);
   await adb('reverse', '--remove', `tcp:${port}`);
   server.close();

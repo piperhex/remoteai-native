@@ -28,6 +28,7 @@ import {
 } from 'react-native';
 import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
+  adminRequest,
   clearSession,
   DEFAULT_GLOBAL_REFRESH_MINUTES,
   DEFAULT_CLOUD_BASE_URL,
@@ -1309,8 +1310,12 @@ function AppContent() {
       notification={chatNotification.target} notificationError={chatNotification.error}
       notificationHandled={chatNotification.handled} />,
     discover: <DiscoveryPage owner={session ? downloadOwner(session) : undefined}
-      loungeUnread={lounge.state.unread} mailUnread={mailUnread} onOpen={destination => {
-        setDownloadsBack('discover'); setActivePage(destination);
+      loungeUnread={lounge.state.unread} mailUnread={mailUnread} onOpen={card => {
+        setDownloadsBack('discover'); setActivePage(card);
+        // The list is available offline and on servers predating click reports.
+        void adminRequest<void>(session, '/api/v1/discovery/clicks', {
+          method: 'POST', body: JSON.stringify({ card, platform: Platform.OS }),
+        }).catch(() => undefined);
       }} />,
     accounts: <Dashboard session={session} accounts={accounts} devices={devices} loading={loading}
         syncingServer={syncingServer} refreshingUsage={refreshingUsage} consumingQuota={consumingQuota}
