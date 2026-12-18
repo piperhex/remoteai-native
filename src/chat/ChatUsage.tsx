@@ -6,6 +6,7 @@ import { getLocale, t, useLanguage } from '../i18n';
 import { formatAccountCredits } from '../../vendor/shared/remote-chat/accountCredits';
 import { Text, View } from 'react-native';
 import { useChatUsage } from '../../vendor/shared/remote-chat/client/useChatUsage';
+import { useConnectedUsage } from '../../vendor/shared/remote-chat/ChatUsageContext';
 import { formatCost, formatThreadTokens, formatTokens, usageTrailing,
   type ReadUsage } from '../../vendor/shared/remote-chat/usage';
 import { palette } from './styles';
@@ -24,7 +25,9 @@ export function ChatUsage({ read, active, ready, tokenUsage, onContextSettings, 
 }) {
   const styles = useStyles();
   useLanguage();
-  const { usage, error } = useChatUsage(read, active && ready);
+  const connected = useConnectedUsage();
+  const own = useChatUsage(read, !connected && active && ready, threadId ?? undefined);
+  const { usage, error } = connected ?? own;
   const metrics = useConversationMetrics(readConversationMetrics, threadId, active && ready);
   const trailing = usageTrailing(usage, displayText, formatCost, { compactQuota: true });
   const notice = ready ? (error ? displayError(error) : t("client.chat.loadingTodaySUsage")) : t("client.chat.connectToViewTodaySUsage");

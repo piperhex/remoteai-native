@@ -7,11 +7,13 @@ import { parseGuiAccountsSnapshot, type GuiAccountsClient, type GuiAccountsSnaps
   from '../../vendor/shared/remote-chat/guiAccounts';
 
 const state = vi.hoisted(() => ({ panel: 'profile' as string | null, snapshot: null as GuiAccountsSnapshot | null,
-  engine: undefined as 'codex' | 'claude' | 'gemini' | undefined, select: vi.fn(async () => true) }));
+  engine: undefined as 'codex' | 'claude' | 'gemini' | undefined, select: vi.fn(async () => true),
+  usage: {} as Record<string, unknown> }));
 vi.mock('../../vendor/shared/cli-gui/context', () => ({
   useCliGui: () => state.engine ? { state: { engine: state.engine } } : null,
 }));
 vi.mock('react', async original => ({ ...await original<typeof React>(), useEffect: vi.fn(),
+  useContext: () => state.usage,
   useState: (initial: unknown) => initial === null
     ? [state.panel, (value: string | null) => { state.panel = value; }] : ['', vi.fn()] ,
   useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot(),
@@ -36,9 +38,29 @@ const props = { client: {} as GuiAccountsClient, guiTools: {} as GuiToolsClient,
   active: true, ready: false, running: true, chooseDevice: vi.fn() };
 beforeEach(() => {
   state.panel = 'profile'; state.snapshot = null; state.engine = undefined;
+  state.usage = {};
   state.select.mockClear(); vi.stubGlobal('React', React);
 });
 afterEach(() => vi.unstubAllGlobals());
+
+it('shows the assigned account and keeps all concurrent choices read-only and selected', async () => {
+  const { concurrentAccounts, readAccountUsage } = await import('../../vendor/shared/remote-chat/testing/concurrentAccounts');
+  state.snapshot = await concurrentAccounts.read();
+  state.usage = await readAccountUsage('robin') as Record<string, unknown>;
+  const profile = nodes(ChatProfileMenu({ ...props, ready: true }));
+  for (const text of ['ro', 'robin@example.com', 'free', 'auto']) {
+    expect(profile.some(node => node.props.children === text)).toBe(true);
+  }
+  state.panel = 'accounts';
+  const rows = nodes(ChatProfileMenu({ ...props, ready: true }))
+    .filter(node => node.props.accessibilityState?.selected !== undefined);
+  expect(rows.map(row => row.props.accessibilityLabel)).toEqual(['alex@example.com', 'robin@example.com', 'Team API']);
+  for (const row of rows) {
+    expect(row.props.accessibilityState).toEqual({ selected: true, disabled: true });
+    row.props.onPress?.();
+  }
+  expect(state.select).not.toHaveBeenCalled();
+});
 
 it('opens GUI updates from the avatar and forwards this computer connection and task state', () => {
   const entry = nodes(ChatProfileMenu(props)).find(node => node.props.accessibilityLabel === '更新 Codex GUI');

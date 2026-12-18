@@ -1,4 +1,6 @@
 import { object } from './protocol';
+import { isCodexAccount } from '../accounts/source';
+import type { ConcurrentUsage } from './usage';
 import type { GuiEngine } from '../cli-gui/types';
 import type { AntigravityTransport } from '../accounts/antigravityAccounts';
 
@@ -27,6 +29,14 @@ export interface GuiAccountsSnapshot {
   selection: GuiAccountSelection;
   choices: GuiAccountChoice[];
   running: boolean;
+}
+
+/** Availability is supplied separately because local and remote choices encode it differently. */
+export function concurrentAccountFilter(pool: ConcurrentUsage) {
+  const disabled = new Set(pool.disabledAccountIds);
+  return (choice: Pick<GuiAccountChoice, 'kind' | 'id' | 'accountSource'>) =>
+    choice.kind === 'account' && isCodexAccount(choice) && !disabled.has(choice.id)
+    || choice.kind === 'provider' && choice.id === pool.fallbackProviderId;
 }
 export interface GuiAccountsClient {
   antigravity?: AntigravityTransport;

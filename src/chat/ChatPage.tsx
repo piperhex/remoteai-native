@@ -12,6 +12,8 @@ import { ChatQuotesProvider } from './ChatQuotes';
 import { ChatFileReferencesProvider } from '../../vendor/shared/chat/ChatFileReferences';
 import { ChatThreads } from './ChatThreads';
 import { ChatProfileMenu } from './ChatProfileMenu';
+import { ChatUsageContext } from '../../vendor/shared/remote-chat/ChatUsageContext';
+import { useChatUsage } from '../../vendor/shared/remote-chat/client/useChatUsage';
 import { FilesPage } from '../discovery/FilesPage';
 import { PortsPage } from '../discovery/PortsPage';
 import { remotePortSource } from '../../vendor/shared/port-manager/protocol';
@@ -116,6 +118,8 @@ function ConnectedChatContent({ session, device, devices, selected, active: page
   const { state, controller, foreground } = chat;
   const cli = useCliGui()!;
   const hub = useRemoteAgentHub(state, controller);
+  const usage = useChatUsage(controller.readUsage, active && foreground && state.ready,
+    hub.external ? undefined : hub.codexId);
   useDownloadConnection({ session, deviceId: device?.deviceId ?? '', deviceName: device?.name ?? '', controller,
     enabled: selected });
   useChatCompletionNotifications(controller, session, device?.deviceId ?? '');
@@ -197,6 +201,7 @@ function ConnectedChatContent({ session, device, devices, selected, active: page
     scope={JSON.stringify([session.baseUrl, session.email, device?.deviceId ?? ''])}
     foreground={foreground} deviceName={device?.name} onBack={closeTokenSummary} />}
   <View style={[styles.fill, (tokenSummary || !!filesBack || !!portsBack) && styles.hidden]}>
+  <ChatUsageContext.Provider value={{ ...usage, visible: foreground, concurrent: hub.external ? undefined : usage.concurrent }}>
   <ChatFileReferencesProvider enabled={active && !hub.archived}>
   <ChatQuotesProvider active={active} scope={hub.draftScope ?? hub.id}
     enabled={(active || !!acceptBrowserAnnotation && selected) && !hub.archived}>
@@ -233,5 +238,6 @@ function ConnectedChatContent({ session, device, devices, selected, active: page
     {searching && active && <ChatSearch state={state} controller={controller} onClose={() => setSearching(false)}
       select={(thread) => { setSearching(false); closeDrawer(() => selectThread(thread)); }} />}
     </ChatOverlay>
-  </KeyboardAvoidingView></ChatDrawer></ChatQuotesProvider></ChatFileReferencesProvider></View></>;
+  </KeyboardAvoidingView></ChatDrawer></ChatQuotesProvider></ChatFileReferencesProvider>
+  </ChatUsageContext.Provider></View></>;
 }

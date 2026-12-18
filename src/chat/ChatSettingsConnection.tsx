@@ -8,7 +8,7 @@ import type { ReactNode } from 'react';
 
 export interface SettingsConnectionProps {
   deviceName: string;
-  accountName: string;
+  accountName: ReactNode;
   onDevice: () => void;
   onAccount: () => void;
   children?: ReactNode;
@@ -29,7 +29,7 @@ export function ChatSettingsConnection({ deviceName, accountName, onDevice, onAc
       accessibilityRole="button" accessibilityLabel={t('client.chat.switchAccount')}>
       <Feather name="user" size={22} color={color('#17211b', 'ink')} />
       <Text style={styles.label}>{t('client.chatSettings.account')}</Text>
-      <Text style={styles.value} numberOfLines={1}>{accountName}</Text>
+      {accountName}
       <Feather name="chevron-right" size={20} color={color('#596772', 'muted')} />
     </Pressable>
     {children}

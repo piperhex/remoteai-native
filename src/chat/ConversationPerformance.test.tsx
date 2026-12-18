@@ -12,6 +12,7 @@ vi.mock('react-native', () => ({ Text: 'Text', View: 'View', Pressable: 'Pressab
   StyleSheet: { create: <T,>(value: T) => value, hairlineWidth: 1 },
 }));
 vi.mock('@expo/vector-icons/Feather', () => ({ default: 'Icon' }));
+vi.mock('../../vendor/shared/remote-chat/ChatUsageContext', () => ({ useConnectedUsage: () => null }));
 vi.mock('../../vendor/shared/remote-chat/client/useChatUsage', () => ({
   useChatUsage: () => ({ usage: null, error: '' }),
 }));
