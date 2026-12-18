@@ -1,5 +1,6 @@
 import type { CodexConfigClient } from '../codex-config/client';
 import type { GuiAutoSwitchSettings } from '../conversation/autoSwitchSettings';
+import type { ImageSelection, ImageSettings, ImageSettingsApi } from './imageAccounts';
 
 export type HomeMode = 'copy' | 'fresh' | 'restore';
 export interface HomeChange { path: string; mode: HomeMode }
@@ -67,6 +68,7 @@ export interface ModelContextSettingsApi {
 
 export const GUI_SETTINGS_OPERATIONS = new Set([
   'guiHomeRead', 'guiHomeChange', 'guiSettingsAccounts', 'guiAutoSwitchRead', 'guiAutoSwitchWrite',
+  'guiImageSettingsRead', 'guiImageAccountWrite', 'guiImageInputAccountWrite', 'guiImageInputModelsRead',
   'guiModelContextRead', 'guiModelContextWrite', 'guiSystemPromptsRead', 'guiSystemPromptsWrite',
   'guiCodexConfigRead', 'guiCodexConfigModels', 'guiCodexConfigValidate', 'guiCodexConfigPatch', 'guiCodexConfigSave',
 ]);
@@ -80,6 +82,12 @@ export function createGuiSettingsClient(request: <T>(body: object) => Promise<T>
       mutate: input => request({ operation: 'projectEntryAction', ...input }),
     } satisfies HomeClient,
     accounts: () => request<GuiSettingsAccounts>({ operation: 'guiSettingsAccounts' }),
+    images: {
+      read: () => request<ImageSettings>({ operation: 'guiImageSettingsRead' }),
+      write: selection => request<ImageSelection>({ operation: 'guiImageAccountWrite', selection }),
+      writeInput: selection => request<ImageSelection>({ operation: 'guiImageInputAccountWrite', selection }),
+      inputModels: id => request<string[]>({ operation: 'guiImageInputModelsRead', id }),
+    } satisfies ImageSettingsApi,
     autoSwitch: {
       read: () => request<GuiAutoSwitchSettings>({ operation: 'guiAutoSwitchRead' }),
       write: (settings: GuiAutoSwitchSettings) =>

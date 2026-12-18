@@ -25,8 +25,15 @@ function redactCredentials(text: string): string {
     .replace(/(https?:\/\/)[^/\s:@]+:[^/@\s]+@/gi, uiText("client.conversation.1Redacted.901978"));
 }
 
+/** Codex can wrap the proxy code in its HTTP error envelope. */
+export function imageInputUnavailable(error?: RequestError) {
+  return [error?.message, error?.additionalDetails].some(value =>
+    typeof value === 'string' && /\bclient\.imageGeneration\.inputUnavailable\b/.test(value));
+}
+
 /** Keep the diagnostic text readable without rendering upstream content as HTML. */
 export function requestErrorDetails(error: RequestError): string {
+  if (imageInputUnavailable(error)) return uiText("client.imageGeneration.inputUnavailable");
   return [...new Set([error.message, error.additionalDetails]
     .filter((part): part is string => typeof part === "string" && Boolean(part.trim()))
     .map((part) => redactCredentials(part.trim())))].join("\n\n");

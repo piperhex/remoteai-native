@@ -32,7 +32,7 @@ function hasSummary(turn: Turn) {
     || turn.workspaceObservation?.paths.length
     || turn.status === 'interrupted' || turn.status === 'failed' || completedTurnFiles(turn).length
     || processOutputs(turn.items).some((item) => item.type === 'imageGeneration'
-      && item.status === 'completed' && !item.failure));
+      && (item.status === 'completed' || item.status === 'failed' || !!item.failure)));
 }
 
 /** Stable group IDs keep open drawers and measured list cells attached during streamed updates. */

@@ -231,8 +231,8 @@ function ConnectedChatContent({ session, device, devices, selected, active: page
       acceptBrowserAnnotation={acceptBrowserAnnotation} acceptDownload={acceptDownload} incoming={!!device}
       scope={JSON.stringify([session.baseUrl, session.email, device?.deviceId])}
       swipe={{ enabled: active && !pickingDevice && !searching, ...drawerSwipe }}
-      connection={{ client: controller.guiAccounts, deviceName: device?.name,
-        chooseDevice: () => setPickingDevice(true) }} />
+      connection={{ client: controller.guiAccounts, images: controller.guiTools.settings.images,
+        deviceName: device?.name, chooseDevice: () => setPickingDevice(true) }} />
     {active && pickingDevice && <ChatDevices devices={devices} onClose={() => setPickingDevice(false)}
       choose={(id) => { chooseDevice(id); setPickingDevice(false); }} />}
     {searching && active && <ChatSearch state={state} controller={controller} onClose={() => setSearching(false)}

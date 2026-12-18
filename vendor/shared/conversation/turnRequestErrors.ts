@@ -1,4 +1,4 @@
-import type { RequestError } from "./requestError";
+import { imageInputUnavailable, type RequestError } from "./requestError";
 import type { Item, Turn } from "./types";
 import { hasVisibleProcessContent } from '../chat/processContent';
 
@@ -142,6 +142,7 @@ export function requestErrorActions(turn: Turn, record: TurnRequestError) {
 }
 
 export function requestErrorLabel(turn: Turn, record: TurnRequestError) {
+  if (imageInputUnavailable(record.error)) return 'client.imageGeneration.inputUnavailable';
   if (!record.willRetry) return 'client.chat.thisReplyStoppedBecauseOfAProblem';
   if (isRequestErrorVisible(turn, record)) return 'client.chat.connectionInterruptedCodexIsRetrying';
   const latest = !turn.requestErrors?.length || turn.requestErrors.at(-1)?.id === record.id;

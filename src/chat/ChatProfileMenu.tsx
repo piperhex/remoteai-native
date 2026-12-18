@@ -20,6 +20,7 @@ import { CliEnginePicker } from './cli/CliEnginePicker';
 
 export interface ChatConnectionProps {
   client: GuiAccountsClient; deviceName?: string; chooseDevice: () => void;
+  images?: GuiToolsClient['settings']['images'];
 }
 
 type Props = ChatConnectionProps & { ready: boolean; active: boolean } & (

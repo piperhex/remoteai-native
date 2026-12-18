@@ -20,6 +20,7 @@ export interface Model {
   id: string;
   model: string;
   displayName: string;
+  inputModalities?: string[];
   isDefault: boolean;
   defaultReasoningEffort: string;
   supportedReasoningEfforts: { reasoningEffort: string; description: string }[];
@@ -62,6 +63,7 @@ export interface Item {
   revisedPrompt?: string;
   savedPath?: string;
   failure?: { message?: string } | null;
+  imageFailure?: string;
   contentItems?: unknown[];
   success?: boolean;
   progress?: string[];

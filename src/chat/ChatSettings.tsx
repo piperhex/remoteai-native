@@ -14,7 +14,9 @@ import type { ContextSettingsApi } from '../../vendor/shared/remote-chat/context
 import { ChatContextSettings } from './ChatContextSettings';
 import { ChatProfileMenu, type ChatConnectionProps } from './ChatProfileMenu';
 import { ChatSettingsFields, ChatSettingsModelSheet } from './ChatSettingsFields';
-import { ChatSettingsSheet } from './ChatSettingsSheet';
+import { ChatSettingsSheet, useChatSettingsStyles } from './ChatSettingsSheet';
+import { ChatImageAccountSettings } from './ChatImageAccountSettings';
+import { textOnlyChat } from '../../vendor/shared/conversation/imageGeneration';
 import { useCliGui } from '../../vendor/shared/cli-gui/context';
 import { cliSettingsFields, cliSettingsPatch } from '../../vendor/shared/cli-gui/settingsFields';
 
@@ -49,7 +51,11 @@ export function ChatSettings({ models, selection, saving, ready, error, updateSe
   useLanguage();
   const [field, setField] = useState<SettingField | null>(null);
   const [contextOpen, setContextOpen] = useState(false);
-  const nestedOpen = field !== null || contextOpen;
+  const menu = useChatSettingsStyles();
+  const [imagesOpen, setImagesOpen] = useState(false);
+  const nestedOpen = field !== null || contextOpen || imagesOpen;
+  useEffect(() => { if (!ready || external || !connection.images) setImagesOpen(false); },
+    [ready, external, connection.images]);
   useEffect(() => { setContextOpen(false); }, [threadId, ready]);
   const warning = error === MODEL_CATALOG_TIMEOUT ? error : undefined;
   const notice = settingsNotice({ saving, ready, error });
@@ -65,6 +71,8 @@ export function ChatSettings({ models, selection, saving, ready, error, updateSe
     setField((current) => current === field ? null : current);
   };
   return <ChatSettingsSheet nestedOpen={nestedOpen} close={onClose} panels={<>
+    {imagesOpen && connection.images && <ChatImageAccountSettings api={connection.images}
+      textOnly={textOnlyChat(models, selection.model)} close={() => setImagesOpen(false)} />}
     {contextOpen && threadId && ready && <ChatContextSettings key={threadId} threadId={threadId}
       api={contextSettings} onClose={() => setContextOpen(false)} />}
     {field && <ChatSettingsModelSheet field={fields[0]} ready={ready} refresh={refreshModels} warning={warning}
@@ -75,6 +83,12 @@ export function ChatSettings({ models, selection, saving, ready, error, updateSe
         onContextSettings={threadId && ready && !external ? () => setContextOpen(true) : undefined} />
       <ChatProfileMenu {...connection} variant="settings" ready={ready} active={usageActive}
         cliLocked={cliLocked} cliCwd={cwd} />
+      {!external && connection.images && <Pressable accessibilityRole="button" disabled={!ready}
+        accessibilityLabel={t('client.imageGeneration.title')} accessibilityState={{ disabled: !ready }}
+        style={[menu.entry, !ready && styles.disabled]} onPress={() => setImagesOpen(true)}>
+        <Text style={[menu.title, styles.fill]}>{t('client.imageGeneration.title')}</Text>
+        <Text style={menu.arrow}>›</Text>
+      </Pressable>}
       <ChatSettingsFields fields={fields} openModel={() => setField('model')} change={selectInline} />
       {external && <Pressable accessibilityRole="button" disabled={fields[0].disabled}
         style={[styles.button, fields[0].disabled && styles.disabled]}

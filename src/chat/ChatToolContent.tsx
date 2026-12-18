@@ -17,6 +17,7 @@ import { ChatMarkdown } from './Markdown';
 import { ChatDiff } from './ChatDiff';
 import { ChatToolResult } from './ChatToolResult';
 import { ChatImage } from './ChatImage';
+import { ChatImageFailure } from './ChatImageFailure';
 import { generatedImageSource, itemImageSources } from '../../vendor/shared/chat/imageSources';
 import { ChatCommandDetails } from './ChatCommandDetails';
 import { NativeToolDetails } from './ChatDeferredDetails';
@@ -103,7 +104,8 @@ function ToolBody({ item }: { item: Item }) {
     {item.type === 'imageView' && <ChatImage source={generatedImageSource(item)} description={t("client.chat.viewedImage")} />}
     {(item.path || item.savedPath) && <SelectableChatText style={styles.subtitle}>
       {item.path || item.savedPath}</SelectableChatText>}
-    {item.failure?.message && <Text style={styles.error}>{item.failure.message}</Text>}
+    {item.type === 'imageView' && item.failure?.message && <Text style={styles.error}>{item.failure.message}</Text>}
+    <ChatImageFailure item={item} />
     {item.revisedPrompt && <ChatMarkdown text={item.revisedPrompt} />}
   </View>;
   if (isCollaborationActivity(item)) return <CollaborationDetails item={item} />;

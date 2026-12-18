@@ -8,6 +8,7 @@ import type { DiffFile } from '../../vendor/shared/chat/diff';
 import { generatedImageSource } from '../../vendor/shared/chat/imageSources';
 import { formatTurnDuration, turnElapsedMs } from '../../vendor/shared/conversation/turnTiming';
 import { ChatImage } from './ChatImage';
+import { ChatImageFailure } from './ChatImageFailure';
 import { visibleTurnFiles } from './turnPresentation';
 import { processOutputs } from '../../vendor/shared/conversation/processDetails';
 import type { Turn } from './types';
@@ -113,6 +114,7 @@ export function ChatTurnSummary({ turn, onOpen }: Props) {
       {generated.map(source => <ChatImage key={source} source={source} thumbnail={generated.length > 1}
         description={t("client.chat.generatedImage")} />)}
     </View>}
+    <ChatImageFailure items={turn.items} />
     {!!turn.plan?.length && <Pressable accessibilityRole="button" accessibilityLabel={t("client.chat.viewTaskPlan")}
       style={summaryStyles.plan} onPress={() => onOpen(turn.id, 'plan')}>
       <Text style={[styles.messageText, styles.fill]}>{t("client.chat.taskPlan")}</Text>
