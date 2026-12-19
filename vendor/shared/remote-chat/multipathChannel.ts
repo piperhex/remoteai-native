@@ -5,10 +5,43 @@ import { ChannelBackpressureError } from './channelBackpressure';
 const PROBE_MS = 1000;
 const PATH_TIMEOUT_MS = 3000;
 const MAX_ENVELOPE_CHARS = 100_000;
+const LOW_LATENCY_MS = 30;
 const MIN_SWITCH_GAIN_MS = 20;
+const MIN_SWITCH_GAIN_RATIO = 0.2;
+const SWITCH_SAMPLES = 3;
 const MIN_SWITCH_INTERVAL_MS = 5000;
-interface Path { channel: Channel; priority: number; pong: number; probe: number;
-  rtt?: number; samples: number; transport: 'rtc' | 'tcp' | 'mesh'; pending: Map<number, number> }
+interface Path { channel: Channel; priority: number; pong?: number; probe: number; lastReply: number;
+  rtt?: number; recent: number[]; transport: 'rtc' | 'tcp' | 'mesh'; pending: Map<number, number> }
+
+function healthy(path: Path, now: number) {
+  return path.channel.readyState === 'open' && path.pong !== undefined && now - path.pong < PATH_TIMEOUT_MS;
+}
+
+function freshWindow(path: Path, now: number) {
+  return path.recent.length === SWITCH_SAMPLES && path.pong !== undefined && now - path.pong < PROBE_MS;
+}
+
+// A single delayed pong can inflate the smoothed RTT for several seconds. Require a gain
+// even between the incumbent's best and the alternative's worst recent round trip.
+function fasterPath(current: Path, paths: Path[], now: number) {
+  if (!freshWindow(current, now)) return current;
+  const baseline = Math.min(...current.recent);
+  if (baseline <= LOW_LATENCY_MS) return current;
+  let limit = baseline - Math.max(MIN_SWITCH_GAIN_MS, baseline * MIN_SWITCH_GAIN_RATIO);
+  let best = current;
+  for (const path of paths) {
+    if (path === current || !freshWindow(path, now)) continue;
+    const worst = Math.max(...path.recent);
+    if (worst < limit) { best = path; limit = worst; }
+  }
+  return best;
+}
+
+function invalidate(path: Path) {
+  path.pending.clear();
+  path.pong = undefined;
+  path.recent.length = 0;
+}
 
 /** Peers may select different outgoing paths; every incoming path carries the same authenticated chat protocol. */
 export class MultipathChannel implements Channel {
@@ -35,7 +68,7 @@ export class MultipathChannel implements Channel {
 
   add(channel: Channel, priority: number, transport: Path['transport'] = priority === 0 ? 'rtc' : 'tcp') {
     if (this.state === 'closed') { channel.close(); return; }
-    const path: Path = { channel, priority, transport, pong: 0, probe: 0, samples: 0, pending: new Map() };
+    const path: Path = { channel, priority, transport, probe: 0, lastReply: 0, recent: [], pending: new Map() };
     this.paths.add(path);
     channel.onMessage((text, endpoints) => this.receive(path, text, endpoints));
     channel.onOpen(() => this.probe(path));
@@ -44,7 +77,7 @@ export class MultipathChannel implements Channel {
   }
 
   private probe(path: Path) {
-    if (path.channel.readyState !== 'open') return;
+    if (path.channel.readyState !== 'open') { invalidate(path); return; }
     const sequence = ++path.probe;
     path.pending.set(sequence, Date.now());
     if (path.pending.size > 4) path.pending.delete(path.pending.keys().next().value!);
@@ -55,8 +88,24 @@ export class MultipathChannel implements Channel {
     try { path.channel.send(JSON.stringify(frame)); }
     catch (error) {
       // A full send queue does not invalidate the last pong; the usual heartbeat timeout still applies.
-      if (!(error instanceof ChannelBackpressureError)) path.pong = 0;
+      if (!(error instanceof ChannelBackpressureError)) invalidate(path);
     }
+  }
+
+  private pong(path: Path, sequence: number) {
+    const sent = path.pending.get(sequence);
+    if (sent === undefined) return;
+    path.pending.delete(sequence);
+    const now = Date.now();
+    const measured = now - sent;
+    if (sequence <= path.lastReply || measured < 0 || measured >= PATH_TIMEOUT_MS) return;
+    if (sequence !== path.lastReply + 1 || !healthy(path, now)) path.recent.length = 0;
+    path.lastReply = sequence;
+    path.rtt = path.rtt === undefined ? measured : path.rtt * 0.75 + measured * 0.25;
+    path.recent.push(measured);
+    if (path.recent.length > SWITCH_SAMPLES) path.recent.shift();
+    path.pong = now;
+    this.choose();
   }
 
   private receive(path: Path, text: string, endpoints?: ConnectionEndpoints) {
@@ -66,13 +115,8 @@ export class MultipathChannel implements Channel {
       const frame: unknown = JSON.parse(text);
       if (!Array.isArray(frame) || frame.length !== 2) throw new Error('Invalid path frame');
       if (frame[0] === 'ping' && Number.isSafeInteger(frame[1])) this.write(path, ['pong', frame[1]]);
-      else if (frame[0] === 'pong' && path.pending.has(Number(frame[1]))) {
-        const measured = Date.now() - path.pending.get(Number(frame[1]))!;
-        path.rtt = path.rtt === undefined ? measured : path.rtt * 0.75 + measured * 0.25;
-        path.samples += 1;
-        path.pending.delete(Number(frame[1]));
-        path.pong = Date.now(); this.choose();
-      } else if (frame[0] === 'data' && typeof frame[1] === 'string') {
+      else if (frame[0] === 'pong') this.pong(path, Number(frame[1]));
+      else if (frame[0] === 'data' && typeof frame[1] === 'string') {
         // Incoming and outgoing paths may differ. Preserve the innermost source, even when unknown.
         const source = endpoints ?? path.channel.connectionEndpoints ?? {};
         this.messages.forEach(callback => callback(frame[1], source));
@@ -98,16 +142,15 @@ export class MultipathChannel implements Channel {
   }
 
   private bestPath(now: number) {
-    const healthy = [...this.paths].filter(path => path.channel.readyState === 'open'
-      && path.pong > 0 && now - path.pong < PATH_TIMEOUT_MS).sort((a, b) => a.priority - b.priority);
-    const preferred = healthy[0];
-    if (!this.selected || !healthy.includes(this.selected)) return preferred;
-    const fastest = healthy.filter(path => path.samples >= 3).sort((a, b) => a.rtt! - b.rtt!)[0];
-    // Preserve protocol preference on equal paths, but escape persistently slow direct routes.
-    if (preferred?.priority < this.selected.priority && (preferred.rtt ?? 0) <= (this.selected.rtt ?? 0)) return preferred;
-    if (fastest && now - this.selectedAt >= MIN_SWITCH_INTERVAL_MS
-      && this.selected.rtt! - fastest.rtt! > Math.max(MIN_SWITCH_GAIN_MS, this.selected.rtt! * 0.2)) return fastest;
-    return this.selected;
+    const paths = [...this.paths].filter(path => healthy(path, now)).sort((a, b) => a.priority - b.priority);
+    const preferred = paths[0];
+    const current = this.selected;
+    if (!current || !paths.includes(current)) return preferred;
+    // Resolve the initial protocol race only. Recovery and later upgrades use symmetric thresholds.
+    if (current.probe === 1 && preferred.probe === 1 && preferred.priority < current.priority
+      && preferred.recent[0] <= current.recent[0]) return preferred;
+    if (paths.length < 2 || now - this.selectedAt < MIN_SWITCH_INTERVAL_MS) return current;
+    return fasterPath(current, paths, now);
   }
 
   private tick() { this.paths.forEach(path => this.probe(path)); this.choose(); }
