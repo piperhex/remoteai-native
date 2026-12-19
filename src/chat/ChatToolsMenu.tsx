@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { ActivityIndicator, Keyboard, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Keyboard, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { createThemedStyles } from '../theme/styles';
 import { textMetrics } from '../theme/text';
@@ -7,6 +7,8 @@ import { useThemeColor } from '../theme/store';
 import { t, useLanguage } from '../i18n';
 import { ChatToolsPopover } from './ChatToolsPopover';
 import { palette, useStyles } from './styles';
+
+const remoteDesktopMenuIcon = require('../../assets/remote-desktop-menu.png');
 
 interface Props {
   visible: boolean; changeMenu: (open: boolean) => void; preparingFiles: boolean; connected: boolean; cwd: string;
@@ -21,11 +23,11 @@ export function ChatToolsMenu(props: Props) {
   const menuStyles = useMenuStyles();
   const color = useThemeColor();
   const anchor = useRef<View>(null);
-  const items: { id: keyof Props['opened'] | 'mappings'; icon: keyof typeof Ionicons.glyphMap;
+  const items: { id: keyof Props['opened'] | 'mappings'; icon: keyof typeof Ionicons.glyphMap | 'remote-desktop';
     label: string; open: () => void; disabled?: boolean }[] = [
     { id: 'mappings', icon: 'swap-horizontal-outline', label: t('client.portForwarding.portMapping'),
       open: props.openMappings },
-    { id: 'desktop', icon: 'desktop-outline', label: t('client.remoteDesktop.remoteDesktop'),
+    { id: 'desktop', icon: 'remote-desktop', label: t('client.remoteDesktop.remoteDesktop'),
       open: props.openDesktop, disabled: !props.connected && !props.opened.desktop },
     { id: 'terminal', icon: 'terminal-outline', label: t('client.projectBrowser.terminal'),
       open: props.openTerminal, disabled: !props.connected && !props.opened.terminal },
@@ -42,13 +44,15 @@ export function ChatToolsMenu(props: Props) {
       {items.map(item => {
         const opened = item.id !== 'mappings' && props.opened[item.id];
         const busy = item.id === 'files' && props.preparingFiles;
+        const tintColor = opened ? color(palette.green, 'accent') : color(palette.ink, 'ink');
         return <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.label}
           disabled={item.disabled || busy} accessibilityState={{ disabled: item.disabled || busy, busy, selected: opened }}
           style={({ pressed }) => [menuStyles.item, pressed && menuStyles.pressed, item.disabled && styles.disabled]}
           onPress={() => { if (item.id !== 'files') props.changeMenu(false); item.open(); }}>
-          {busy ? <ActivityIndicator style={menuStyles.progress} size="small" color={color(palette.green, 'accent')} />
-            : <Ionicons name={item.icon} size={20}
-              color={opened ? color(palette.green, 'accent') : color(palette.ink, 'ink')} />}
+          {busy && <ActivityIndicator style={menuStyles.icon} size="small" color={color(palette.green, 'accent')} />}
+          {!busy && (item.icon === 'remote-desktop'
+            ? <Image source={remoteDesktopMenuIcon} accessible={false} style={[menuStyles.icon, { tintColor }]} />
+            : <Ionicons name={item.icon} size={20} color={tintColor} />)}
           <Text style={menuStyles.label}>{item.label}</Text>
         </Pressable>;
       })}
@@ -57,7 +61,7 @@ export function ChatToolsMenu(props: Props) {
 }
 
 const useMenuStyles = createThemedStyles(color => ({
-  progress: { width: 20, height: 20 },
+  icon: { width: 20, height: 20 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, borderRadius: 8, padding: 12 },
   pressed: { backgroundColor: color('#eef4f1', 'canvas') },
   label: { color: color(palette.ink, 'ink'), ...textMetrics(14, 20), flexShrink: 1 },

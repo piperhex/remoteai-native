@@ -8,6 +8,7 @@ import { textMetrics } from '../theme/text';
 import { DownloadCountBadge } from '../downloads/DownloadCountIcon';
 import { SheetGestureScrollView } from '../components/SheetScrollGesture';
 import { LoungeUnreadBadge } from '../lounge/LoungeMessage';
+import { SshIcon } from '../ssh/SshIcon';
 
 const entryIcons = {
   mailbox: 'mail-outline',
@@ -18,7 +19,7 @@ const entryIcons = {
   lounge: 'cafe-outline',
   files: 'folder-open-outline',
   devices: 'server-outline',
-  ssh: 'terminal-outline',
+  ssh: SshIcon,
   'port-mappings': 'swap-horizontal-outline',
   ports: 'hardware-chip-outline',
   totp: 'shield-checkmark-outline',
@@ -51,8 +52,9 @@ export function DiscoveryPage({ owner, loungeUnread = 0, mailUnread = 0, onOpen 
         accessibilityValue={entry.page === 'mailbox' && mailUnread ? { text: String(mailUnread) } : undefined}
         onPress={() => onOpen(entry.page)}
         style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-        <Ionicons name={entryIcons[entry.page]} size={entryIconSize}
-          color={entry.page === 'devices' ? color('#3984db', 'info') : color('#07b775', 'accent')} />
+        {entry.page === 'ssh' ? <SshIcon size={entryIconSize} color={color('#07b775', 'accent')} />
+          : <Ionicons name={entryIcons[entry.page]} size={entryIconSize}
+            color={entry.page === 'devices' ? color('#3984db', 'info') : color('#07b775', 'accent')} />}
         <Text style={styles.label}>{t(entry.label)}</Text>
         {entry.page === 'downloads' && <DownloadCountBadge owner={owner} />}
         {entry.page === 'lounge' && <LoungeUnreadBadge count={loungeUnread} />}

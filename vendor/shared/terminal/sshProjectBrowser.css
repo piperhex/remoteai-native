@@ -9,4 +9,9 @@
 .ssh-project-path input:focus, .ssh-project-path input:focus-visible { outline: none; box-shadow: none; }
 .ssh-project-feedback { max-width: 400px; margin: 0; padding: 8px 12px; overflow-wrap: anywhere; }
 .ssh-project-feedback[role=alert] { color: #c44545; }
-.ssh-project-loading { display: grid; flex: 1; place-items: center; }
+.ssh-project-loading { display: grid; flex: 1; align-content: center; justify-items: center; gap: 8px;
+  text-align: center; }
+.ssh-project-loading .ssh-project-feedback { padding-block: 0; text-wrap: balance; }
+:root[data-theme=dark] .ssh-project-loading .ssh-project-feedback { color: var(--app-danger, #ff9894); }
+.ssh-files-drawer .ssh-project-loading .ant-btn { min-height: 44px; border-radius: 10px; padding-inline: 12px;
+  background: var(--app-canvas, #eef4f1); color: var(--app-ink, #17211b); border: 0; box-shadow: none; }

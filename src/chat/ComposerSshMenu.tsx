@@ -8,6 +8,7 @@ import { useSshCandidates, type ComposerSshProfiles } from '../../vendor/shared/
 import { sshCandidates, sshReference } from '../../vendor/shared/conversation/sshReferences';
 import type { AttachmentReference } from '../../vendor/shared/conversation/attachmentTypes';
 import { sshLabel } from '../../vendor/shared/terminal/sshProfiles';
+import { SshIcon } from '../ssh/SshIcon';
 
 export function ComposerSshMenu(props: {
   query: string; ready: boolean; profiles?: ComposerSshProfiles;
@@ -33,7 +34,7 @@ export function ComposerSshMenu(props: {
       renderItem={({ item }) => <Pressable accessibilityRole="menuitem" disabled={!ready}
         onPress={() => choose(sshReference(item))}
         style={({ pressed }) => [styles.option, pressed && styles.pressed]}>
-        <Feather name="terminal" size={18} color={color('#777', 'muted')} />
+        <SshIcon size={18} color={color('#777', 'muted')} />
         <View style={styles.text}>
           <Text style={styles.title}>{sshReference(item).name}</Text>
           <Text style={styles.detail}>{sshLabel(item)}</Text>

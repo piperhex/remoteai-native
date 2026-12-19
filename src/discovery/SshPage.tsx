@@ -12,6 +12,7 @@ import { SshQuickConnectSheet } from '../chat/terminal/SshQuickConnectSheet';
 import { SshConnectionSheet } from '../chat/terminal/SshConnectionSheet';
 import { SshButton } from '../chat/terminal/SshControls';
 import { DiscoveryBackButton } from './DiscoveryPage';
+import { SshIcon } from '../ssh/SshIcon';
 
 export function SshPage({ client, onBack }: {
   client: GuiToolsClient['terminal']; onBack: () => void;
@@ -45,7 +46,7 @@ export function SshPage({ client, onBack }: {
         <Pressable accessibilityRole="button"
         disabled={saved.loading || !!saved.error} onPress={() => choose(item)}
         style={({ pressed }) => [styles.connection, pressed && styles.pressed]}>
-        <Ionicons name="terminal-outline" size={24} color={color('#07b775', 'accent')} />
+        <SshIcon size={24} color={color('#07b775', 'accent')} />
         <View style={styles.labels}><Text style={styles.name}>{item.name || sshLabel(item)}</Text>
           {!!item.name && <Text style={styles.hint}>{sshLabel(item)}</Text>}</View>
         <Ionicons name="chevron-forward" size={20} color={color('#777', 'muted')} />

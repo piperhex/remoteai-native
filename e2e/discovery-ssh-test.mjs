@@ -56,9 +56,8 @@ async function input(label, value) {
       const entered = (await nodes()).find(node => node.class === 'android.widget.EditText'
         && node['content-desc'] === label);
       assert.equal(entered?.text, value, `Entered ${label}`);
-      if ((await adb('shell', 'dumpsys', 'input_method')).includes('mInputShown=true')) {
-        await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await delay(400);
-      }
+      // Submit the single-line field. Back can dismiss the whole sheet with a hardware keyboard.
+      await adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER'); await delay(400);
       return;
     }
     const view = current.filter(node => node.scrollable === 'true').at(-1);
@@ -101,17 +100,44 @@ async function screenshot(name) {
   });
   await writeFile(`${output}/${name}.png`, stdout);
 }
+async function verifyFileRetry(scale, theme) {
+  await tap('远程文件浏览');
+  const message = await find('文件操作失败，请检查权限和连接。');
+  const retry = await find('重试');
+  const bounds = node => [...node.bounds.matchAll(/\d+/g)].map(value => Number(value[0]));
+  const [left, , right, bottom] = bounds(message);
+  const [buttonLeft, top, buttonRight, buttonBottom] = bounds(retry);
+  assert.ok(top >= bottom && top - bottom < (buttonBottom - top) / 2);
+  assert.ok(Math.abs(left + right - buttonLeft - buttonRight) <= 2);
+  await screenshot(`android-${theme}-ssh-retry-${scale}`);
+  await tap('重试'); await find('hello.txt');
+  assert.ok(!(await nodes()).some(node => node.text === '重试'));
+  await screenshot(`android-${theme}-ssh-files-${scale}`);
+  await tap('关闭文件浏览器'); await find('远程文件浏览');
+}
+async function revealSshEntry() {
+  await find('发现');
+  const list = (await nodes()).find(node => node.class === 'android.widget.ScrollView' && node.scrollable === 'true');
+  if (list) {
+    const [left, top, right, bottom] = [...list.bounds.matchAll(/\d+/g)].map(value => Number(value[0]));
+    const center = String((left + right) >> 1);
+    await adb('shell', 'input', 'swipe', center, String(bottom - 40), center, String(top + 40), '350');
+    await delay(500);
+  }
+  await find('SSH');
+}
 async function verify(scale) {
   await adb('shell', 'settings', 'put', 'system', 'font_scale', String(scale));
   await adb('shell', 'am', 'force-stop', app);
   await adb('shell', 'am', 'start', '-W', '-n', `${app}/com.codexswitch.mobile.MainActivity`);
-  await find('SSH');
+  await revealSshEntry();
   await screenshot(`android-light-discover-${scale}`);
   await tap('SSH'); await find('Saved on Discovery'); await find('Key server');
   await screenshot(`android-light-ssh-list-${scale}`);
   await verifyEditor(scale);
   await tap('Saved-edited'); await find('远程终端'); await find('切换横屏');
   await screenshot(`android-light-ssh-terminal-${scale}`);
+  await verifyFileRetry(scale, 'light');
   await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await find('Saved-edited');
   await tap('Password server'); await find('密码');
   await screenshot(`android-light-ssh-login-${scale}`);
@@ -127,8 +153,9 @@ async function verify(scale) {
   assert.ok(!(await nodes()).some(node => node['content-desc'] === '选择电脑'));
   await tap('Saved-edited'); await find('远程终端');
   await screenshot(`android-dark-ssh-direct-${scale}`);
+  await verifyFileRetry(scale, 'dark');
   await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
-  await tap('返回发现'); await find('SSH');
+  await tap('返回发现'); await revealSshEntry();
   console.log(`PASS Android discovery, saved terminal, login, empty, error, offline, back at scale ${scale}`);
 }
 

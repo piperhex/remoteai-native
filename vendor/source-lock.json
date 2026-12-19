@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "1c3bbfa3337d842b5b06e2d159fff5e4bc87bc80",
+  "revision": "b47d671077bc73a74bd0e42fccccd6db83c52c85",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "4aeee3bfc837828cd6e61f9846d027ef6ed1ac89"
+    "revision": "a68e11b79dd2b893c1a47c0ff1839bd014c3a047"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.137/remoteai-i18n-0.1.137.tgz",
   "workbookEditor": {
@@ -962,7 +962,7 @@
     "shared/project-browser/browserFullscreen.tsx": "4c0856e1fea97124fe97ea93b182b1508da24fd10015acf57974d37c7d69bc73",
     "shared/terminal/SshProjectToolbar.tsx": "99a6dc81daf88b3cc9b461674db05008372296df8b293ebd24c9a16de66d17d9",
     "shared/terminal/SshHiddenFilesMenuItem.tsx": "98c31c729403637a3c9d62675c2697eb04afbbaaf33902f1c3d33f18af73b7da",
-    "shared/terminal/sshProjectBrowser.css": "b1898e1a5f118dd72b6d02eb1035da9318964ca0c33c5006031f514464efaae4",
+    "shared/terminal/sshProjectBrowser.css": "bf2be334ca689e3b079561ab5650a114706f6a8c9e44d363985946a93d843703",
     "shared/file-preview/usePreviewFile.ts": "cbf6c53e2723d808081151d9c08e876a94da332ee9eec020db2bb6f6f9dff805",
     "shared/file-preview/useFrameStartup.ts": "a2d2d62da254754bd56426007cd5215c23aa363c366bc8d3f28ba8d997755700",
     "shared/file-preview/browserFilePreview.css": "836caefa39a6c4129121e09bf91b1c5f8d3e9510965e9cb3630cfd71ecfae024",

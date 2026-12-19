@@ -41,7 +41,7 @@ async function tap(label) {
 async function input(text) {
   await tap('聊天消息');
   await adb('shell', 'input', 'keycombination', 'KEYCODE_CTRL_LEFT', 'KEYCODE_A');
-  await adb('shell', 'input', 'text', text);
+  await adb('shell', 'input', 'text', text.replace(/^#/, '\\#'));
 }
 async function screenshot(name) {
   await adb('shell', 'screencap', '-p', '/sdcard/composer-ssh.png');
@@ -57,15 +57,15 @@ async function sentInput() {
   throw new Error('The fixture did not receive a sent message.');
 }
 async function checkSelection(scale) {
-  await input('!');
+  await input('#');
   await find('开发服务器');
   await find('生产环境 · 华东地区应用与数据库维护服务器');
   await screenshot(`android-${scale}-candidates`);
-  await input('!missing'); await find('没有找到匹配的连接');
-  await input('!dev'); await find('开发服务器');
+  await input('#missing'); await find('没有找到匹配的连接');
+  await input('#dev'); await find('开发服务器');
   assert.ok(!(await nodes()).some(node => matches(node, '生产环境 · 华东地区应用与数据库维护服务器')));
   await tap('开发服务器');
-  await find('!开发服务器');
+  await find('#开发服务器');
   assert.ok(!(await nodes()).some(node => matches(node, '已保存的连接')), 'Selection closes the menu.');
   await screenshot(`android-${scale}-selected`);
   await input('Inspect'); await tap('发送消息');
@@ -79,7 +79,7 @@ async function checkFeedback(scale) {
     ['offline', '连接后发消息'],
   ]) {
     await tap(state.toUpperCase());
-    await input('!'); await find(feedback);
+    await input('#'); await find(feedback);
     await screenshot(`android-${scale}-${state}`);
     await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
     // Android can consume the first Back to hide its input method before the popover receives it.

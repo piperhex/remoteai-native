@@ -23,6 +23,15 @@ function createClient(mode: string): GuiToolsClient['terminal'] {
     events: [{ type: 'output', data: [...new TextEncoder().encode('SSH ready\r\n$ ')] }] }));
   const list = ssh.profiles.list;
   const save = ssh.profiles.save;
+  const files = ssh.files;
+  let rejectFirstList = true;
+  ssh.files = async (id, action) => {
+    if (rejectFirstList && action.type === 'list') {
+      rejectFirstList = false;
+      throw new Error('client.ssh.fileFailed');
+    }
+    return files(id, action);
+  };
   let rejected = false;
   ssh.profiles.save = async (profile, credentials) => {
     if (profile.name === 'New-server' && !rejected) {

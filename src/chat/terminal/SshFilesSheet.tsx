@@ -42,12 +42,19 @@ export function SshFilesSheet({ api, info, connected, active, close }: {
     if (action.action === 'navigate') void files.navigate(action.path);
     if (action.action === 'upload') void upload();
   };
+  const error = !!files.error && <Text accessibilityRole="alert" style={[styles.feedback, !files.loaded && styles.error]}>
+    {displayError(files.error)}
+  </Text>;
+  const initialView = files.loaded ? undefined : <View style={styles.initial}>
+    {error}
+    {files.busy ? <ActivityIndicator /> : <SshButton label={t('client.terminal.retry')} onPress={() => files.load()} />}
+  </View>;
   return <ProjectBrowser {...browser} cwd="/" active={active} connected={connected && files.loaded}
     onClose={close} title={t('client.ssh.files')} subtitle={info.ssh?.host}
-    ssh={{ settings: { path: files.path, hidden, busy: disabled, revision: revision.current.value }, onAction }}>
-    {(files.busy || picking) && <ActivityIndicator />}
-    {!!files.error && <Text accessibilityRole="alert" style={styles.feedback}>{displayError(files.error)}</Text>}
-    {!files.loaded && !files.busy && <SshButton label={t('client.terminal.retry')} onPress={() => files.load()} />}
+    ssh={{ settings: { path: files.path, hidden, busy: disabled, revision: revision.current.value }, onAction,
+      initialView }}>
+    {files.loaded && (files.busy || picking) && <ActivityIndicator />}
+    {files.loaded && error}
     {files.progress && <View style={styles.progress}>
       <Text style={styles.feedback}>{t('client.ssh.uploadingFile', { name: files.progress.name })}</Text>
       <SshButton label={t('client.ssh.cancelUpload')} onPress={files.cancelUpload} />
@@ -57,6 +64,8 @@ export function SshFilesSheet({ api, info, connected, active, close }: {
 }
 
 const useStyles = createThemedStyles(color => ({
+  initial: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 8 },
+  error: { textAlign: 'center', color: color('#c44545', 'danger') },
   feedback: { ...textMetrics(14, 22), paddingHorizontal: 12, maxWidth: 400, color: color('#718078', 'muted') },
   progress: { padding: 8, gap: 4 },
 }));

@@ -41,7 +41,8 @@ export function ProjectBrowser({ client, cwd, connected, active, onClose, onHide
   onHide?: () => void;
   onPrepared?: () => void;
   scripts?: ScriptPanel;
-  ssh?: { settings: NonNullable<BrowserSettings['ssh']>; onAction: (action: NativeSshBrowserAction) => void };
+  ssh?: { settings: NonNullable<BrowserSettings['ssh']>; onAction: (action: NativeSshBrowserAction) => void;
+    initialView?: ReactNode };
 }) {
   const language = useLanguage();
   const color = useThemeColor();
@@ -182,7 +183,7 @@ export function ProjectBrowser({ client, cwd, connected, active, onClose, onHide
           <Pressable accessibilityRole="button" accessibilityLabel={t("client.projectBrowser.closeFileBrowser")}
             style={styles.close} onPress={close}><Ionicons name="close" size={24} color={color('#202c29', 'ink')} /></Pressable>
         </View>
-        <View style={styles.fill}>
+        {ssh?.initialView ?? <View style={styles.fill}>
           {!!html && <WebView key={generation} ref={webview} source={source} style={styles.screen} javaScriptEnabled
             containerStyle={styles.screen} onLoadStart={() => setRenderState('loading')}
             onContentProcessDidTerminate={recover} onRenderProcessGone={recover}
@@ -199,7 +200,7 @@ export function ProjectBrowser({ client, cwd, connected, active, onClose, onHide
           {!ready && !error && <View style={styles.loading}>
             <ActivityIndicator color={color('#138475', 'accent')} />
           </View>}
-        </View>
+        </View>}
         {!!error && <Text accessibilityRole="alert" style={styles.error}>{displayError(error)}</Text>}
         {children}
       </KeyboardAvoidingView>

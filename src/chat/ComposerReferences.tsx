@@ -8,10 +8,11 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import type { AttachmentReference } from '../../vendor/shared/conversation/attachmentTypes';
 import { itemUploadProgress, type UploadProgress } from '../../vendor/shared/remote-chat/uploadProgress';
 import { ComposerUploadProgress } from './ComposerUploadProgress';
+import { SshIcon } from '../ssh/SshIcon';
 
 const referenceIcons = { file: 'file-text', folder: 'folder', plugin: 'box',
-  conversation: 'message-square', coze: 'git-branch', ssh: 'terminal', computer: 'monitor',
-} as const satisfies Record<AttachmentReference['kind'], string>;
+  conversation: 'message-square', coze: 'git-branch', computer: 'monitor',
+} as const satisfies Record<Exclude<AttachmentReference['kind'], 'ssh'>, string>;
 const referencePrefix = { file: '', folder: '', plugin: '', conversation: '@', coze: '!', ssh: '#', computer: '#@',
 } as const satisfies Record<AttachmentReference['kind'], string>;
 
@@ -28,7 +29,8 @@ export function ComposerReferences({ items, disabled, remove, upload, reconnecti
     onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })}
     contentContainerStyle={referenceStyles.list}>
     {items.map((item, index) => <View key={`${item.path}:${index}`} style={referenceStyles.item}>
-      <Feather name={referenceIcons[item.kind]} size={18} color={color("#555", 'ink')} />
+      {item.kind === 'ssh' ? <SshIcon size={18} color={color('#555', 'ink')} />
+        : <Feather name={referenceIcons[item.kind]} size={18} color={color('#555', 'ink')} />}
       <Text numberOfLines={1} style={referenceStyles.name}>{referencePrefix[item.kind]}{item.name}</Text>
       {!!item.data && <ComposerUploadProgress inline progress={itemUploadProgress(upload, 'attachment', index)}
         reconnecting={reconnecting} />}
