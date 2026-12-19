@@ -14,7 +14,11 @@ export interface MailConnectionOptions { method?: MailAuthMethod; servers?: Mail
 export interface MailAccount { id: string; provider: MailProvider; email: string }
 export interface MailRecipient { email: string; name: string }
 export interface MailFolder { id: string; name: string; role?: string; total?: number }
-export interface MailSummary { id: string; subject: string; from: string; date: string; unread: boolean; source?: string }
+export interface MailSummary {
+  id: string; subject: string; from: string; date: string; unread: boolean; source?: string;
+  /** Missing on older servers. An empty list means the envelope disclosed no To recipients. */
+  to?: MailRecipient[]; cc?: MailRecipient[];
+}
 export interface MailMessage extends MailSummary {
   replyTo: string; body: string; html?: string; truncated?: boolean; internetMessageId?: string;
   attachments?: MailAttachment[]; templateLayout?: boolean; templateVersion?: number;
@@ -34,6 +38,7 @@ export interface MailFeatures {
   deferredFolderCounts?: boolean;
   markAllRead?: boolean;
   recipientHistory?: boolean;
+  messageRecipients?: boolean;
 }
 interface PageOptions { order?: 'date'; query?: string; known?: MailSummary[] }
 export function locateMail<T extends MailSummary>(item: T, accountId: string, folderId: string): T & MailLocation {
@@ -78,6 +83,7 @@ export function createMailboxClient(request: MailRequest, loadUnread?: Construct
         ...(response.features?.attachments === true && { attachments: true }),
         ...(response.features?.markAllRead === true && { markAllRead: true }),
         ...(response.features?.recipientHistory === true && { recipientHistory: true }),
+        ...(response.features?.messageRecipients === true && { messageRecipients: true }),
         ...(response.features?.messagePreview === true && { messagePreview: true }),
         ...(response.features?.incrementalList === true && { incrementalList: true }),
         ...(response.features?.deferredFolderCounts === true && { deferredFolderCounts: true }),

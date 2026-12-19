@@ -25,6 +25,7 @@ export const inboxFolder = (folders: MailFolder[]) => folders.find(item =>
 // From version 3 the service records the MIME selection version even for text-only mail.
 const VERSIONED_PLAIN_MAIL = 3;
 export function needsDetailRefresh(message: LocatedMailMessage, features: MailFeatures) {
+  if (features.messageRecipients && message.to === undefined) return true;
   if (features.attachments && message.attachments === undefined) return true;
   if (!features.templateLayout) return false;
   const version = features.templateVersion ?? 1;

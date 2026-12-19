@@ -20,9 +20,13 @@ const qqFolders = new Map([
   ['Deleted Messages', 'trash'], ['Drafts', 'drafts'], ['Junk', 'junk'], ['Sent Messages', 'sent'],
 ]);
 
+export function mailFolderRole(folder: MailFolder, provider?: MailProvider) {
+  if (folder.id.toUpperCase() === 'INBOX') return 'inbox';
+  return folder.role ?? (provider === 'qq' ? qqFolders.get(folder.id) : undefined);
+}
+
 export function mailFolderLabel(folder: MailFolder, provider: MailProvider | undefined, language: Language) {
-  if (folder.id.toUpperCase() === 'INBOX') return translateMessage(language, 'client.mail.inbox');
-  const role = folder.role ?? (provider === 'qq' ? qqFolders.get(folder.id) : undefined);
+  const role = mailFolderRole(folder, provider);
   const key = role && roleLabels.get(role);
   return key ? translateMessage(language, key) : folder.name;
 }

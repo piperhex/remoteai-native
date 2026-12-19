@@ -4,7 +4,7 @@ import type { MailboxCacheStorage } from './cache';
 import { MailboxStore } from './store';
 import { MailboxSession } from './useMailboxSession';
 import { translateMessage } from '../localization/messages';
-import { mailFolderLabel } from './folderLabel';
+import { mailFolderLabel, mailFolderRole } from './folderLabel';
 import { useGuiLanguage } from '../localization/useGuiLanguage';
 
 export function useMailbox(client: MailboxClient | MailboxSession, openUrl: (url: string) => Promise<void>,
@@ -25,7 +25,7 @@ export function useMailbox(client: MailboxClient | MailboxSession, openUrl: (url
       const count = folder.total == null ? undefined : numbers.format(folder.total);
       const accessibleLabel = count === undefined ? label
         : [label, translateMessage(language, 'client.mail.messageCount', { count })].join(', ');
-      return { ...folder, label, count, accessibleLabel };
+      return { ...folder, role: mailFolderRole(folder, provider), label, count, accessibleLabel };
     });
   }, [state.folders, provider, language]);
   useEffect(() => {
@@ -49,7 +49,10 @@ export function useMailbox(client: MailboxClient | MailboxSession, openUrl: (url
     state.messages.length > 0 && !state.error;
   const inboxNotice = state.partialAccountIds.length < state.accounts.length ? 'client.mail.partialInbox' as const
     : state.messages.length ? 'client.mail.showingCached' as const : 'client.mail.unavailable' as const;
-  return { ...state, interval: mailbox.inboxUnread.interval, searchRecipients, folders, paginationLabel,
+  const folder = folders.find(item => item.id === state.folderId);
+  const sentFolder = !state.allInboxes && (folder?.role === 'sent' ||
+    (!folder?.role && /^sent(?: items| messages)?$/i.test(state.folderId)));
+  return { ...state, interval: mailbox.inboxUnread.interval, searchRecipients, folders, sentFolder, paginationLabel,
     syncingInboxes, inboxNotice,
     refresh, refreshMessages, cancelOpen, search, selectAccount,
     selectAllInboxes, retryInboxes, selectFolder, more, openMessage, closeMessage, clearError, connect, cancelOAuth,

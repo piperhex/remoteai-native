@@ -8,7 +8,8 @@ const result = esbuild.buildSync({ entryPoints: [path.join(directory, 'runtime.t
   platform: 'browser', target: ['chrome100', 'safari16'], write: false });
 const script = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const digest = createHash('sha256').update(script).digest('base64');
-const style = [path.join(directory, 'document.css'), path.resolve(__dirname, '../vendor/shared/mailbox/template.css')]
+const style = [path.join(directory, 'document.css'), path.resolve(__dirname, '../vendor/shared/mailbox/template.css'),
+  path.resolve(__dirname, '../vendor/shared/mailbox/mailContacts.css')]
   .map(file => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n')).join('\n');
 const html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
   + '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; base-uri \'none\'; form-action \'none\'; '

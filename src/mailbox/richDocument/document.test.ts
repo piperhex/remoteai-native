@@ -4,7 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { richMailDocument } from './document.generated';
 import type { RichDocumentInput } from './runtime';
 
-const style = { color: '#222', muted: '#555', surface: '#fff', line: '#ccc', accent: '#080', size: 1 };
+const style = { color: '#222', muted: '#555', surface: '#fff', line: '#ccc', accent: '#080', size: 1,
+  canvas: '#eee', tint: '#cec' };
 const base = { style, language: 'en' };
 const postMessage = vi.fn();
 declare global {
@@ -30,7 +31,7 @@ afterEach(() => { vi.unstubAllGlobals(); postMessage.mockClear(); document.body.
 
 it('renders mail structure, exposes the reply action and preserves sender-provided text literally', () => {
   window.displayMail({ ...base, reader: {
-    title: '<h1>Report</h1>', sender: 'Planner', address: '', initial: 'P', source: '', date: '', avatar: ['', ''],
+    title: '<h1>Report</h1>', fields: [], initial: 'P', source: '', date: '', avatar: ['', ''],
     html: '<h2>Notes</h2><p><b>First</b></p><img src="https://example.test/image" alt="Illustration">',
     text: 'Notes', truncated: '', reply: 'Reply',
   } });
@@ -43,9 +44,32 @@ it('renders mail structure, exposes the reply action and preserves sender-provid
   expect(postMessage).toHaveBeenCalledWith(JSON.stringify({ type: 'reply' }));
 });
 
+it('renders address fields as text and toggles extra recipients independently of reply', () => {
+  const people = [{ name: '<img src=x>', email: 'a@example.test' }, { name: 'Doe, Ana', email: 'b@example.test' }];
+  window.displayMail({ ...base, reader: {
+    title: 'Group', initial: 'P', source: 'Received by me', date: 'Today', avatar: ['', ''],
+    fields: [{ field: 'to', label: 'To', people, visible: 1, more: 'More', less: 'Less' }],
+    text: 'Hello', html: '', truncated: '', reply: 'Reply',
+  } });
+  const header = document.querySelector('header')!;
+  const button = header.querySelector('button')!;
+  expect(header.querySelector('img')).toBeNull();
+  expect(header.textContent).toContain('<img src=x>');
+  expect(header.textContent).not.toContain('b@example.test');
+  button.focus();
+  button.click();
+  expect(document.activeElement).toBe(button);
+  expect(header.textContent).toContain('b@example.test');
+  expect(button.getAttribute('aria-expanded')).toBe('true');
+  button.click();
+  expect(document.activeElement).toBe(button);
+  expect(header.textContent).not.toContain('b@example.test');
+  expect(postMessage).not.toHaveBeenCalled();
+});
+
 it('renders plain mail as Markdown, keeping template paragraphs and literal HTML', () => {
   window.displayMail({ ...base, reader: {
-    title: 'Update', sender: 'Planner', address: '', initial: 'P', source: '', date: '', avatar: ['', ''],
+    title: 'Update', fields: [], initial: 'P', source: '', date: '', avatar: ['', ''],
     html: '', text: 'Hello,\n        \n\n    \n\n\n            **News** <b>today</b>\n\n<https://example.test/sky>',
     truncated: '', reply: 'Reply',
   } });
@@ -62,7 +86,7 @@ it('preserves nested layout tables, links and lists in an HTML bulletin', () => 
   const html = '<table><tr><td><table><tr><td><b>Sky watch</b></td></tr></table>' +
     '<ul><li><a href="https://example.test/map">Star map</a></li></ul></td></tr></table>';
   window.displayMail({ ...base, reader: {
-    title: 'Sky notes', sender: 'Observatory', address: '', initial: 'O', source: '', date: '', avatar: ['', ''],
+    title: 'Sky notes', fields: [], initial: 'O', source: '', date: '', avatar: ['', ''],
     html, text: 'Plain bulletin', truncated: '', reply: 'Reply',
   } });
   expect(document.querySelector('article table td table td b')?.textContent).toBe('Sky watch');

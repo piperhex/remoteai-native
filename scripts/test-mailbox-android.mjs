@@ -13,6 +13,7 @@ import { backgroundMailFixture } from './fixtures/background-mail.mjs';
 import { connectionFixture } from './fixtures/mail-connection-methods.mjs';
 import { unifiedFixture } from './fixtures/unified-mailbox.mjs';
 import { loadingFixture, loadingLabels } from './fixtures/loading-mailbox.mjs';
+import { participantMailbox, participantLabels, verifyParticipants } from './fixtures/participant-mailbox.mjs';
 import { connectionLabels, verifyMailConnections } from './fixtures/verify-mail-connections.mjs';
 import { unifiedLabels, verifyUnifiedMailbox } from './fixtures/verify-unified-mailbox.mjs';
 import { richFixture } from './fixtures/rich-mailbox.mjs';
@@ -25,6 +26,7 @@ import { documentBytes, fileLabels, mailFiles, prepareMailFile, removeMailFile, 
 // Install the isolated APK built with scripts/discovery-back-fixture.init.gradle.
 // Pass --loading with -PmailboxTest and MAIL_FIXTURE_APP_ID=com.codexswitch.mobile.mailboxtest for slow inboxes.
 // Pass --unified to exercise merging, account-specific replies and recovery with two connected mailboxes.
+// Pass --participants to check sender, recipient and copy fields in the inbox and QQ Sent Messages.
 // Pass --connection-methods to verify provider capabilities, sign-in, setup links and manual server settings.
 // Pass --compose-scroll to verify long drafts, the keyboard and header actions. Add --plain for the basic editor.
 // Use --font-scale=1.0 or --font-scale=1.3 to repeat one size across both themes.
@@ -33,6 +35,7 @@ const app = process.env.MAIL_FIXTURE_APP_ID || 'com.codexswitch.mobile.discovery
 const serial = process.env.ANDROID_SERIAL;
 assert.ok(serial, 'Set ANDROID_SERIAL to the physical test device.');
 const unified = process.argv.includes('--unified');
+const participants = process.argv.includes('--participants');
 const loading = process.argv.includes('--loading');
 const backgroundAlerts = process.argv.includes('--background-alert');
 const unreadBadges = backgroundAlerts || process.argv.includes('--unread');
@@ -51,7 +54,8 @@ const evidenceFolder = loading ? 'mailbox-loading-android' : backgroundAlerts ? 
   : 'mailbox-redesign-android';
 const composeFolder = 'mail-compose-' + (plainCompose ? 'plain' : 'rich');
 const output = fileURLToPath(new URL('../.codex-tmp/' +
-  (composeScroll ? composeFolder : templates ? 'mail-templates' : evidenceFolder) + '/', import.meta.url));
+  (participants ? 'mail-participants' : composeScroll ? composeFolder : templates ? 'mail-templates' : evidenceFolder) +
+  '/', import.meta.url));
 const exec = promisify(execFile);
 const flags = { windowsHide: true, timeout: 30_000, maxBuffer: 16 * 1024 * 1024 };
 const adb = async (...args) => (await exec('adb', ['-s', serial, ...args], flags)).stdout.trim();
@@ -89,6 +93,7 @@ function mailboxRoute(request, pathname, body, url) {
   assert.equal(request.headers.authorization, 'Bearer fixture-access');
   if (pathname === '/unread' && backgroundAlerts) return backgroundFixture.route(url, account.id);
   if (loading) return loadingData.route(pathname, url);
+  if (participants) return participantMailbox(pathname, url);
   // This fixture inspects the manual retry before an automatic poll can recover the same failed account.
   if (unified && pathname === '/unread') return { counts: {}, refreshSeconds: 300 };
   if (pathname === '/unread') return { counts: unreadBadges
@@ -305,7 +310,7 @@ async function verify(scale) {
     console.log('PASS unread mail navigation and reading', theme, scale);
     return;
   }
-  if (unified || connections || rich || loading) {
+  if (unified || connections || rich || loading || participants) {
     await tap(mail('title'));
     const ui = { tap, find, type, swipe, mail, browserAddress: zh['client.portMappingEditing.accessAddress'],
       xml: () => hierarchy(adb),
@@ -340,6 +345,7 @@ async function verify(scale) {
       const near = String(Math.round(t + (b - t) * .15)), far = String(Math.round(t + (b - t) * .85));
       await adb('shell', 'input', 'swipe', x, down ? near : far, x, down ? far : near, '280');
     } }, richData, !plainCompose);
+    else if (participants) await verifyParticipants(ui);
     else if (loading) await loadingData.verify({ ...ui, syncing: zh['client.app.syncing'] });
     else if (attachments) await verifyMailAttachments(ui, richData, zh['client.downloads.downloads'], retryAttachment);
     else if (templates) await verifyMailTemplates(ui);
@@ -347,7 +353,8 @@ async function verify(scale) {
     else if (connections) await verifyMailConnections(ui, connectionData);
     else await verifyUnifiedMailbox(ui, unifiedData);
     await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await find(zh['client.discovery.ssh']);
-    const scenario = loading ? 'slow mailbox' : composeScroll ? composeFolder : rich ? 'rich mailbox' : connections ? 'mail connections' : 'unified inbox';
+    const scenario = participants ? 'mail participants' : loading ? 'slow mailbox' : composeScroll ? composeFolder
+      : rich ? 'rich mailbox' : connections ? 'mail connections' : 'unified inbox';
     console.log('PASS', scenario, 'Android', theme, scale);
     return;
   }
@@ -409,7 +416,8 @@ async function writeGallery() {
     read: '阅读邮件', reply: '回复邮件',
     switch: '切换账号', compose: '写邮件',
     overflow: '长列表', last: '长列表末条', return: '读信后返回原位置', disconnect: '移除邮箱确认' };
-  const states = loading ? loadingLabels : backgroundAlerts ? { notification: '后台新邮件通知与摘要', mailbox: '点按通知打开邮箱' }
+  const states = participants ? participantLabels : loading ? loadingLabels
+    : backgroundAlerts ? { notification: '后台新邮件通知与摘要', mailbox: '点按通知打开邮箱' }
     : unreadBadges ? { discover: '两封未读邮件', 'after-read': '阅读后剩余一封' }
     : composeScroll ? { short: '空白正文', start: '长正文开头', end: '长正文末尾', keyboard: '打开键盘' }
     : templates ? { banner: '横幅与图片链接', card: '通知卡片与二维码' } : labels;

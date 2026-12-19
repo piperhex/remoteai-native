@@ -32,7 +32,7 @@ export const MAX_CACHED_MAIL_ROWS = 5000;
 const MAX_VIEWS = 24, MAX_MEMORY_DETAILS = 64, MAX_CHARS = 4_000_000;
 const DIRECTORY_TTL_MS = 5 * 24 * 60 * 60 * 1000;
 // Refresh older provider catalogs once to discover newly available mailbox actions.
-const DIRECTORY_VERSION = 3;
+const DIRECTORY_VERSION = 4;
 const empty = (): Snapshot => ({
   version: 1, accounts: [], folders: [], views: [], details: [], catalog: null, accountRevision: 0, recentReads: [],
   bindings: {}, versions: [],

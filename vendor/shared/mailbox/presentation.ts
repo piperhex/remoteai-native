@@ -51,7 +51,11 @@ export function mailSender(from: string) {
   const parts = /^(.*?)\s*<([^<>]+)>\s*$/.exec(value);
   const address = parts?.[2]?.trim() || (value.includes('@') ? value : '');
   const writtenName = (parts?.[1] ?? value).trim().replace(/^"(.*)"$/, '$1').replace(/\\(["\\])/g, '$1');
-  const name = writtenName || address;
+  return mailIdentity(writtenName, address);
+}
+
+export function mailIdentity(displayName: string, address: string) {
+  const name = displayName.trim() || address;
   const seed = address || name;
   const hash = Array.from(seed).reduce((total, ch) => (total * 31 + (ch.codePointAt(0) ?? 0)) >>> 0, 0);
   const initial = name.match(/[\p{L}\p{N}]/u)?.[0] ?? Array.from(name)[0] ?? '';

@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { memo, useMemo } from 'react';
-import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useCommittedCallback } from '../../vendor/shared/chat/useCommittedCallback';
-import { formatMailDate, mailSender } from '../../vendor/shared/mailbox/presentation';
+import { formatMailDate } from '../../vendor/shared/mailbox/presentation';
+import { mailRowParticipants } from '../../vendor/shared/mailbox/participants';
 import type { LocatedMailSummary } from '../../vendor/shared/mailbox/client';
 import { getLocale, t } from '../i18n';
 import { MailButton, MailIcon, MailScroll } from './Controls';
@@ -38,24 +39,41 @@ export function MailListPlaceholder() {
   </View>;
 }
 
-const MessageRow = memo(function MessageRow({ item, source, open, disabled, locale }: {
+type RowPerson = ReturnType<typeof mailRowParticipants>['primary'];
+
+function RowContact({ person, primary, unread }: { person: RowPerson; primary?: boolean; unread?: boolean }) {
+  const styles = useMailStyles();
+  const { fontScale } = useWindowDimensions();
+  return <View style={[styles.contact, primary && { flexGrow: 1, flexBasis: 135 * fontScale }]}>
+    <Text style={styles.contactLabel}>{person.label}</Text>
+    <Text numberOfLines={1} style={[primary ? styles.name : styles.caption, unread && styles.bold]}>
+      {person.name}</Text>
+    {person.extra > 0 && <Text style={styles.contactCount}>+{person.extra}</Text>}
+  </View>;
+}
+
+const MessageRow = memo(function MessageRow({ item, source, open, disabled, locale, sent }: {
   item: LocatedMailSummary; source?: string; open: (item: LocatedMailSummary) => void; disabled: boolean; locale: string;
+  sent: boolean;
 }) {
   const styles = useMailStyles();
-  const sender = mailSender(item.from);
+  const { primary, secondary } = mailRowParticipants(item, sent);
   const subject = item.subject || t('client.mail.noSubject');
   const date = formatMailDate(item.date, locale, 'compact');
   const accountLabel = source && t('client.mail.sourceAccount', { email: source });
-  const label = [item.unread && t('client.mail.unread'), sender.name, subject, date, accountLabel]
+  const describe = (person: RowPerson) => [person.label, person.title || person.name,
+    person.extra > 0 && '+' + person.extra].filter(Boolean).join(' ');
+  const label = [item.unread && t('client.mail.unread'), describe(primary), describe(secondary), subject, date, accountLabel]
     .filter(Boolean).join(', ');
   return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={() => open(item)}
     style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-    <MailAvatar initial={sender.initial} tone={sender.tone} />
+    <MailAvatar initial={primary.initial} tone={primary.tone} />
     <View style={styles.rowContent}>
       <View style={styles.rowFirst}>
-        <Text numberOfLines={1} style={[styles.name, item.unread && styles.bold]}>{sender.name}</Text>
-        <Text numberOfLines={1} style={styles.caption}>{date}</Text>
+        <RowContact person={primary} primary unread={item.unread} />
+        <Text numberOfLines={1} style={[styles.caption, styles.rowDate]}>{date}</Text>
       </View>
+      <RowContact person={secondary} />
       <View style={styles.rowSecond}>
         {item.unread && <View style={styles.unreadDot} />}
         <Text numberOfLines={2} style={[styles.preview, item.unread && styles.bold]}>{subject}</Text>
@@ -99,7 +117,7 @@ export function MailList({ state, active, refreshLoading, compose, navigated }: 
         readerKey={state.openingKey || state.message?.key}
         active={active} state={state} renderRow={item => <MessageRow item={item} disabled={!state.canOpenMessage(item)}
             source={state.allInboxes ? addresses.get(item.accountId) : undefined}
-            locale={locale} open={open} />}
+            locale={locale} open={open} sent={state.sentFolder} />}
         empty={empty ? <View style={styles.emptyFolder}>
             <View style={styles.emptyIcon}>
               <Ionicons name="file-tray-outline" size={26} color={styles.thumb.color} /></View>

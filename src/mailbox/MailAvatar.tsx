@@ -10,7 +10,8 @@ export function MailAvatar({ initial, tone, square = false }: { initial: string;
   const [backgroundColor, color] = mailTones[tone][useThemeMode()];
   return <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
     style={[square ? styles.mark : styles.avatar, { backgroundColor }]}>
-    <Text style={[square ? styles.markText : styles.avatarText, { color }]}>{initial}</Text>
+    {initial ? <Text style={[square ? styles.markText : styles.avatarText, { color }]}>{initial}</Text>
+      : <Ionicons name="mail-outline" size={16} color={color} />}
   </View>;
 }
 

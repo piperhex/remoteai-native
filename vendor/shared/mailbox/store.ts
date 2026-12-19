@@ -329,9 +329,12 @@ export class MailboxStore {
       const cached = await this.previews.open(row);
       if (version !== this.readerVersion || selection !== this.epoch || !this.stillPresent(row)) return false;
       if (cached) {
-        this.update({ message: { ...cached, unread: row.unread } });
-        if (this.state.catalogLoaded && !this.state.error && (row.unread || needsDetailRefresh(cached, this.state.features))) {
-          void this.refreshDetail(row, selection, cached);
+        const addresses = cached.to === undefined && row.to ? { to: row.to, cc: row.cc } : {};
+        const message = { ...cached, ...addresses, unread: row.unread };
+        this.update({ message });
+        const refresh = row.unread || needsDetailRefresh(message, this.state.features);
+        if (refresh && this.state.catalogLoaded && !this.state.error) {
+          void this.refreshDetail(row, selection, message);
         }
         return true;
       }
@@ -383,7 +386,8 @@ export class MailboxStore {
         : await this.fetchDetail(row, epoch, source);
       if (source !== this.sourceVersion) return;
       this.refreshUnreadAfterRead(row, detail.unread);
-      const refreshed = row.unread || detail.templateVersion || detail.templateLayout || Array.isArray(detail.attachments);
+      const refreshed = row.unread || detail.templateVersion || detail.templateLayout ||
+        Array.isArray(detail.attachments) || Array.isArray(detail.to);
       if (this.epoch !== epoch || !refreshed || !this.stillPresent(row)) return;
       const message = locateMail(detail, row.accountId, row.folderId);
       if (!this.cache.saveDetail(message, 'opened', stamp)) return;

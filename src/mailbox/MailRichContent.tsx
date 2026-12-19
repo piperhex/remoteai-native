@@ -3,7 +3,8 @@ import { View, useWindowDimensions } from 'react-native';
 import { WebView } from 'react-native-webview';
 import type { MailMessage } from '../../vendor/shared/mailbox/client';
 import { formatMailAttachmentSize, MAIL_ATTACHMENT_LIMITS, type MailAttachment } from '../../vendor/shared/mailbox/attachments';
-import { formatMailDate, mailSender, mailTones } from '../../vendor/shared/mailbox/presentation';
+import { formatMailDate, mailTones } from '../../vendor/shared/mailbox/presentation';
+import { mailReaderParticipants } from '../../vendor/shared/mailbox/participants';
 import { allowedMailLink, mailFormatLabels } from '../../vendor/shared/mailbox/richText';
 import { getLocale, t } from '../i18n';
 import { useThemeColor, useThemeMode } from '../theme/store';
@@ -17,15 +18,14 @@ type Reader = { item: MailMessage; source?: string; reply: () => void; openLink:
   download: (file: MailAttachment) => Promise<void> };
 
 function readerOptions({ item, source }: Reader, theme: 'light' | 'dark'): RichDocumentInput['reader'] {
-  const sender = mailSender(item.from);
+  const { sender, fields } = mailReaderParticipants(item);
   const files = item.attachments?.map(file => ({ id: file.id, name: file.name,
     size: file.size === undefined ? '' : formatMailAttachmentSize(file.size),
     action: t('client.mail.downloadAttachment', { name: file.name }), limit: (file.size ?? 0) > MAIL_ATTACHMENT_LIMITS.downloadBytes
       ? t('client.mail.attachmentDownloadLimit', { size: formatMailAttachmentSize(MAIL_ATTACHMENT_LIMITS.downloadBytes) }) : '' }));
-  return { title: item.subject || t('client.mail.noSubject'), sender: sender.name,
+  return { title: item.subject || t('client.mail.noSubject'), fields, initial: sender.initial,
     files: files?.length ? { items: files, title: t('client.mail.attachments'), queued: t('client.mail.attachmentQueued'),
       failed: t('client.mail.attachmentDownloadFailed') } : undefined,
-    address: sender.address !== sender.name ? sender.address : '', initial: sender.initial,
     date: formatMailDate(item.date, getLocale(), 'full'), html: item.html || '', text: item.body,
     avatar: mailTones[sender.tone][theme], source: source ? t('client.mail.sourceAccount', { email: source }) : '',
     truncated: item.truncated ? t('client.mail.truncated') : '', reply: t('client.mail.reply') };
@@ -46,7 +46,8 @@ export function MailRichContent({ editor, reader }: { editor?: Editor; reader?: 
   const load = () => {
     const config: RichDocumentInput = {
       style: { color: color('#192d29', 'ink'), line: color('#dce6e0', 'border'), muted: color('#586c65', 'muted'),
-        accent: color('#0c7357', 'accent'), surface: color('#fff', 'surface'), size: fontScale },
+        accent: color('#0c7357', 'accent'), surface: color('#fff', 'surface'), size: fontScale,
+        canvas: color('#f3f7f4', 'elevated'), tint: color('#edf7f1', 'accentSoft') },
       language: getLocale(), reader: reader && readerOptions(reader, theme), editor: editor && editorOptions(editor),
     };
     view.current?.injectJavaScript(`window.displayMail(${JSON.stringify(config)});true;`);

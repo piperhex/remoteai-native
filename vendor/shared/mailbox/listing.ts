@@ -54,7 +54,9 @@ export class MailListing {
       const state = this.host.snapshot();
       const incremental = state.features.incrementalList && this.recovery?.epoch !== epoch;
       const rows = incremental ? this.cache.view(state)?.messages : undefined;
-      const known = rows && knownPage(rows, account, folder, before);
+      // A flag-only reference cannot supply the addresses missing from older cached summaries.
+      const candidates = rows && knownPage(rows, account, folder, before);
+      const known = state.features.messageRecipients ? candidates?.filter(row => row.to !== undefined) : candidates;
       const request = known?.length ? {
         ...(typeof options === 'string' ? { order: options } : options), known,
       } : options;

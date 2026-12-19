@@ -1,13 +1,15 @@
 import { MAIL_FORMAT_COMMANDS, sanitizeMailHtml } from '../../../vendor/shared/mailbox/richText';
 import { renderMailBody } from '../../../vendor/shared/mailbox/messageBody';
 import { fitMailTemplate } from '../../../vendor/shared/mailbox/fitMailTemplate';
+import type { MailAddressField } from '../../../vendor/shared/mailbox/participants';
 import { renderFiles, type ReaderFiles } from './attachments';
 
 type Format = typeof MAIL_FORMAT_COMMANDS[number];
 export interface RichDocumentInput {
-  style: { color: string; muted: string; surface: string; line: string; accent: string; size: number };
+  style: { color: string; muted: string; surface: string; line: string; accent: string; size: number;
+    canvas: string; tint: string };
   language: string;
-  reader?: { title: string; sender: string; address: string; initial: string; source: string; date: string;
+  reader?: { title: string; fields: MailAddressField[]; initial: string; source: string; date: string;
     avatar: readonly [string, string]; html: string; text: string; truncated: string; reply: string; files?: ReaderFiles };
   editor?: { body: string; html?: string; label: string; toolbar: string; formats: Record<Format, string> };
 }
@@ -35,17 +37,55 @@ function lineIcon(path: string) {
   icon.append(strokes);
   return icon;
 }
+function renderField(group: MailAddressField) {
+  const field = node('div', 'mail-contact-field');
+  field.dataset.field = group.field;
+  const list = node('dd', '');
+  const people = group.people.map(({ name, email }) => {
+    const person = node('span', 'mail-person');
+    person.append(node('bdi', '', name));
+    if (email) {
+      const address = node('span', '', email);
+      address.dir = 'ltr';
+      person.append(' ', address);
+    }
+    return person;
+  });
+  list.append(...people.slice(0, group.visible));
+  if (group.more) {
+    const toggle = node('button', 'mail-address-toggle', group.more);
+    const extra = people.slice(group.visible);
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.onclick = () => {
+      const expanded = toggle.getAttribute('aria-expanded') !== 'true';
+      if (expanded) toggle.before(...extra);
+      else extra.forEach(person => person.remove());
+      toggle.textContent = expanded ? group.less : group.more;
+      toggle.setAttribute('aria-expanded', String(expanded));
+    };
+    list.append(toggle);
+  }
+  field.append(node('dt', '', group.label), list);
+  return field;
+}
+
+function renderHeader(mail: ReaderInput) {
+  const sender = node('header', 'mail-from');
+  const initial = node('span', 'mail-avatar', mail.initial);
+  initial.setAttribute('aria-hidden', 'true');
+  if (!mail.initial) initial.append(lineIcon('M3 5h18v14H3z M3 6l9 7 9-7'));
+  [initial.style.backgroundColor, initial.style.color] = mail.avatar;
+  const meta = node('dl', 'mail-contacts');
+  meta.append(...mail.fields.map(renderField));
+  sender.append(initial, meta);
+  if (mail.date) sender.append(node('time', '', mail.date));
+  if (mail.source) sender.append(node('small', 'mail-received-by', mail.source));
+  return sender;
+}
+
 let stopFitting: (() => void) | undefined;
 function renderReader(mail: ReaderInput) {
   const title = node('h1', 'subject', mail.title);
-  const sender = node('header', 'sender');
-  const initial = node('span', 'avatar', mail.initial);
-  initial.setAttribute('aria-hidden', 'true');
-  [initial.style.backgroundColor, initial.style.color] = mail.avatar;
-  const meta = node('div', 'senderDetails');
-  meta.append(node('strong', 'name', mail.sender));
-  for (const value of [mail.address, mail.date, mail.source]) if (value) meta.append(node('div', 'muted', value));
-  sender.append(initial, meta);
   const article = node('article', 'prose');
   article.innerHTML = renderMailBody(mail.text, mail.html);
   article.addEventListener('click', event => {
@@ -60,7 +100,7 @@ function renderReader(mail: ReaderInput) {
   reply.onclick = () => post({ type: 'reply' });
   footer.append(reply);
   document.body.className = 'letter';
-  document.body.replaceChildren(title, sender, article);
+  document.body.replaceChildren(title, renderHeader(mail), article);
   if (mail.truncated) document.body.append(node('p', 'muted', mail.truncated));
   if (mail.files) {
     const files = renderFiles(mail.files, id => post({ type: 'attachment', id }));
