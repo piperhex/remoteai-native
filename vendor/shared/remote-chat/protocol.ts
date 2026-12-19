@@ -30,6 +30,8 @@ export interface Peer {
 }
 export type PeerConnectionState = 'new' | 'connecting' | 'connected' | 'disconnected' | 'failed' | 'closed';
 export interface PeerOptions {
+  /** Local display only. Addresses are never included in diagnostic events. */
+  addressAttempt?: (attempt: import('./connectionAttempts').AddressAttempt) => void;
   bulkChannel?: (channel: import('./bulkTransport').BinaryChannel, source?: 'native') => void;
   diagnostic?: import('./diagnostics').ConnectionDiagnostic;
   sessionId?: string;

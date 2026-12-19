@@ -336,13 +336,16 @@ export class HotLink {
     const probe = this.probes.get(id);
     if (!probe || probe.path !== path || this.timedOut(path, probe.at)) return;
     this.probes.delete(id);
+    const firstReply = !this.healthy(path);
     if (path === 'direct') {
       this.confirmedDirectProbe = Math.max(this.confirmedDirectProbe, id);
       this.endpointObservation.confirm({ channel: this.channel, route: probe.route,
         id, endpoint: frame.observedEndpoint });
-      if (!this.healthy('direct')) this.directSince = Date.now();
+      if (firstReply) this.directSince = Date.now();
     }
     this.lastPong[path] = Date.now();
+    if (firstReply) this.options.attempts?.available(path, this.lastPong[path] - probe.at,
+      path === 'direct' ? this.endpointObservation.read(this.channel) : undefined);
     if (path === 'relay') this.relayTimedOut = false;
     this.choose();
   }
@@ -409,6 +412,7 @@ export class HotLink {
       if (this.relay && !this.quotaBlocked && !this.relayTimedOut
         && this.timedOut('relay', Math.max(this.relaySince, this.lastPong.relay), now)) {
         this.relayTimedOut = true;
+        this.options.attempts?.relay('timeout');
         this.diagnostic('relay-timeout', { elapsedMs: relaySilence });
         // A silent viewer does not prove the host's shared coordinator socket is broken.
         // Keep probing it; native WebSocket heartbeats recover an actual host socket outage.

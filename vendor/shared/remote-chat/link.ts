@@ -44,20 +44,24 @@ class LegacyChatLink {
   private readonly fallbackTimer: ReturnType<typeof setTimeout>;
 
   constructor(private readonly options: LinkOptions) {
+    options.attempts?.beginDirect();
     if (options.publicKey) this.setKey(options.publicKey);
     this.fallbackTimer = setTimeout(() => this.fallback(), DIRECT_TIMEOUT_MS + RELAY_START_GRACE_MS);
     try {
       this.peer = options.createPeer({
+        addressAttempt: options.attempts && (event => {
+          if (!this.closed && !this.relay) options.attempts?.addressAttempt(event);
+        }),
         iceServers: options.iceServers,
         signal: (payload) => this.signal({ type: 'signal', payload }),
         channel: (channel) => this.attach(channel),
         disconnected: () => this.fallback(),
       });
-    } catch { /* Platforms without ICE support still attempt the timed fallback path. */ }
+    } catch { options.attempts?.direct('negotiationFailed'); }
   }
 
   async offer() {
-    try { await this.peer?.offer(); } catch { this.fallback(); }
+    try { await this.peer?.offer(); } catch { this.negotiationFailed(); }
   }
 
   get connectionMode() { return this.mode; }
@@ -91,7 +95,12 @@ class LegacyChatLink {
   async acceptSignal(signal: Signal) {
     if (this.closed) return;
     if (signal.kind === 'key') { this.setKey(signal.key); return; }
-    try { await this.peer?.accept(signal); } catch { this.fallback(); }
+    try { await this.peer?.accept(signal); } catch { this.negotiationFailed(); }
+  }
+
+  private negotiationFailed() {
+    if (!this.closed && !this.relay) this.options.attempts?.direct('negotiationFailed');
+    this.fallback();
   }
 
   private attach(channel: Channel) {
@@ -122,10 +131,13 @@ class LegacyChatLink {
     if (this.closed || this.relay) return;
     if (this.mode === 'direct') {
       this.changeMode('connecting');
+      this.options.attempts?.relay('requesting');
       this.signal({ type: 'relay-request', reason: 'disconnected' });
     } else if (Date.now() - this.startedAt >= DIRECT_TIMEOUT_MS + RELAY_START_GRACE_MS
       && this.channel?.readyState !== 'open') {
       // Early ICE failures keep the initial timer so both endpoints give direct discovery its full budget.
+      this.options.attempts?.direct('timeout');
+      this.options.attempts?.relay('requesting');
       this.signal({ type: 'relay-request', reason: 'timeout' });
     }
   }
@@ -225,6 +237,7 @@ export class ChatLink {
     if (this.implementation instanceof HotLink) this.implementation.renew(expiresAt);
   }
   get connectionMode() { return this.implementation.connectionMode; }
+  get directEndpoints() { return this.implementation.directEndpoints; }
   offer() { return this.implementation.offer(); }
   acceptSignal(signal: Signal) { return this.implementation.acceptSignal(signal); }
   enableRelay() { this.implementation.enableRelay(); }

@@ -5,8 +5,18 @@ import { formatPublicEndpoint, type PublicEndpoint } from './publicEndpoints';
 export interface ConnectionEndpoints {
   local?: PublicEndpoint;
   remote?: PublicEndpoint;
+  /** Selected temporary browser names are only for the local log, never for IP labels or peer probes. */
+  localMdns?: PublicEndpoint;
+  remoteMdns?: PublicEndpoint;
   /** Public source address confirmed by the peer over the current direct path. */
   localPublic?: PublicEndpoint;
+}
+
+export function mdnsEndpoint(host: unknown, port: unknown, protocol: unknown): PublicEndpoint | undefined {
+  if (typeof host !== 'string' || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\.local$/i.test(host)
+    || typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535
+    || (protocol !== 'udp' && protocol !== 'tcp')) return;
+  return { host: host.toLowerCase(), port, protocol };
 }
 
 function ipLiteral(host: string): boolean {

@@ -1,19 +1,40 @@
 import type { ConnectionDiagnostic } from './diagnostics';
 import { candidateMetadata } from './iceCandidate';
-import { iceSummary, selectedIcePair } from './rtcDiagnostics';
-import type { ConnectionEndpoints } from './connectionEndpoints';
+import { iceSummary, observeIceAttempts, selectedIcePair } from './rtcDiagnostics';
+import { mdnsEndpoint, type ConnectionEndpoints } from './connectionEndpoints';
+import type { PeerOptions } from './protocol';
 
 const SNAPSHOT_INTERVAL_MS = 5000;
+
+// Chromium can redact both IPs from getStats while exposing the selected pair's temporary names.
+function withSelectedNames(pc: RTCPeerConnection, endpoints?: ConnectionEndpoints) {
+  if (endpoints?.local && endpoints.remote) return endpoints;
+  try {
+    const pair = pc.sctp?.transport?.iceTransport?.getSelectedCandidatePair?.();
+    if (!pair || pair.local.type === 'relay' || pair.remote.type === 'relay') return endpoints;
+    const { local, remote } = pair;
+    const localMdns = endpoints?.local ? undefined : mdnsEndpoint(local.address, local.port, local.protocol);
+    const remoteMdns = endpoints?.remote ? undefined : mdnsEndpoint(remote.address, remote.port, remote.protocol);
+    if (localMdns || remoteMdns) return { ...endpoints, localMdns, remoteMdns };
+  } catch { /* Native RTC implementations can omit the browser transport API. */ }
+  return endpoints;
+}
 
 /** Single-flight sampling also follows selected pair changes after ICE connects; addresses stay in memory. */
 export class RtcObserver {
   private endpoints?: ConnectionEndpoints;
+  private selectionRead = false;
   private closed = false;
   private pending = false;
+  private refreshAfterOpen = false;
   private readonly timer: ReturnType<typeof setInterval>;
   private readonly cleanup: (() => void)[] = [];
   private readonly seenCandidates = new Set<string>();
-  constructor(private readonly pc: RTCPeerConnection, private readonly diagnostic?: ConnectionDiagnostic) {
+  private readonly attempts;
+
+  constructor(private readonly pc: RTCPeerConnection, private readonly diagnostic?: ConnectionDiagnostic,
+    addressAttempt?: PeerOptions['addressAttempt']) {
+    this.attempts = addressAttempt && observeIceAttempts(addressAttempt);
     this.bind('iceconnectionstatechange', () => {
       this.diagnostic?.('ice-state', { transport: 'rtc', state: pc.iceConnectionState });
       void this.snapshot();
@@ -40,7 +61,13 @@ export class RtcObserver {
   }
 
   get connectionEndpoints() {
-    return !this.closed && this.pc.connectionState === 'connected' ? this.endpoints : undefined;
+    if (this.closed || this.pc.connectionState !== 'connected') return;
+    // The channel may already be open while the first stats sample is still pending.
+    if (this.attempts && !this.selectionRead) {
+      this.selectionRead = true;
+      this.endpoints = withSelectedNames(this.pc, this.endpoints);
+    }
+    return this.endpoints;
   }
 
   private bind(name: string, listener: (event: Event) => void) {
@@ -58,6 +85,12 @@ export class RtcObserver {
     this.diagnostic?.('ice-candidate', fields);
   }
 
+  channelOpened() {
+    // A gathering sample taken before the channel opened may not have a selected pair yet.
+    if (this.pending && this.attempts) this.refreshAfterOpen = true;
+    else void this.snapshot();
+  }
+
   async snapshot(reportDiagnostic = true) {
     if (this.closed || this.pending || !this.pc.getStats) return;
     this.pending = true;
@@ -66,9 +99,16 @@ export class RtcObserver {
       if (this.closed) return;
       const diagnostic = reportDiagnostic ? this.diagnostic : undefined;
       if (diagnostic) iceSummary(report, diagnostic);
-      this.endpoints = selectedIcePair(report, diagnostic);
+      this.endpoints = selectedIcePair(report, diagnostic, this.attempts);
     } catch { this.endpoints = undefined; /* Stats may be unavailable after terminal ICE failure. */ }
-    finally { this.pending = false; }
+    finally {
+      this.pending = false;
+      this.selectionRead = false;
+      if (this.refreshAfterOpen) {
+        this.refreshAfterOpen = false;
+        void this.snapshot(false);
+      }
+    }
   }
 
   close() {

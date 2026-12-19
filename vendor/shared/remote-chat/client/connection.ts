@@ -78,6 +78,7 @@ export class ChatConnection {
   }
 
   retryNow() { this.lease?.session.retryNow(); }
+  get attempts(): import('../connectionAttempts').AttemptSource | undefined { return this.lease?.session.attempts; }
   get nativeSync() { return this.lease?.session.nativeSync; }
   get capabilitiesKnown() { return this.lease?.session.clients.negotiated === true; }
   setBulkSupport(value: unknown) { this.lease?.session.clients.setBulkSupport(value); }

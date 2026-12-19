@@ -24,6 +24,7 @@ export class HotPeer {
   private readonly nativePath?: NativePathRecovery;
   get nativeSyncHandle() { return this.peer?.nativeSyncHandle; }
   constructor(private readonly options: {
+    attempts?: import('./connectionAttempts').ConnectionAttempts;
     bulkChannel?: import('./protocol').PeerOptions['bulkChannel'];
     desktop: boolean; iceServers: IceServer[]; createPeer: PeerFactory;
     sessionId?: string; tcp?: import('./tcp/types').TcpPunchConfig;
@@ -50,8 +51,12 @@ export class HotPeer {
     this.connectionState = 'new';
     this.established = false;
     this.unhealthySince = undefined;
+    this.options.attempts?.beginDirect(generation > 0);
     try {
       this.peer = this.options.createPeer({
+        addressAttempt: this.options.attempts && (event => {
+          if (this.isCurrent(generation)) this.options.attempts?.addressAttempt(event);
+        }),
         bulkChannel: this.options.bulkChannel,
         sessionId: this.options.sessionId, desktop: this.options.desktop, generation,
         tcp: this.options.tcp,
@@ -66,6 +71,7 @@ export class HotPeer {
         channel: (channel) => this.attach(channel, generation),
         stateChanged: (state) => {
           if (!this.isCurrent(generation)) return;
+          if (state === 'failed' && this.connectionState !== state) this.options.attempts?.direct('negotiationFailed');
           this.connectionState = state;
           this.options.diagnostic?.('peer-state', { generation, state });
         },
@@ -76,6 +82,7 @@ export class HotPeer {
       this.options.diagnostic?.('peer-created', { generation });
     } catch {
       this.peer = undefined;
+      this.options.attempts?.direct('negotiationFailed');
       this.options.diagnostic?.('peer-create-failed', { generation });
     }
   }
@@ -91,6 +98,9 @@ export class HotPeer {
 
   private failed(generation: number, event: 'channel-closed' | 'peer-offer-failed' | 'peer-signal-failed') {
     if (!this.isCurrent(generation)) return;
+    if (event !== 'channel-closed' && this.connectionState !== 'failed') {
+      this.options.attempts?.direct('negotiationFailed');
+    }
     this.connectionState = 'failed';
     this.options.diagnostic?.(event, { generation });
     this.disconnected();
@@ -156,9 +166,10 @@ export class HotPeer {
       || !this.retryReady(now, policy)) return;
     this.retry.restarted();
     this.generation += 1;
+    const reason = this.retryReason();
+    if (reason === 'timeout') this.options.attempts?.direct('timeout');
     this.options.diagnostic?.('peer-retry', { generation: this.generation,
-      state: this.connectionState, elapsedMs: now - this.lastAttempt,
-      reason: this.retryReason() });
+      state: this.connectionState, elapsedMs: now - this.lastAttempt, reason });
     this.create();
     void this.offer();
   }

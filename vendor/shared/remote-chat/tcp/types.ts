@@ -34,6 +34,7 @@ export interface TcpCryptoOptions {
   desktop: boolean;
 }
 export interface TcpPeerOptions {
+  addressAttempt?: import('../protocol').PeerOptions['addressAttempt'];
   sessionId: string;
   desktop: boolean;
   config: TcpPunchConfig;

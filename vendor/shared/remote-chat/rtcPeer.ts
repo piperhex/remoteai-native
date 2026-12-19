@@ -16,7 +16,7 @@ function dataChannel(channel: RTCDataChannel, observer: RtcObserver): Channel {
     get bufferedAmount() { return channel.bufferedAmount; },
     send: (data) => channel.send(data),
     close: () => channel.close(),
-    onOpen: (callback) => channel.addEventListener('open', () => { void observer.snapshot(); callback(); }),
+    onOpen: (callback) => channel.addEventListener('open', () => { observer.channelOpened(); callback(); }),
     onClose: (callback) => {
       channel.addEventListener('close', callback);
       channel.addEventListener('error', callback);
@@ -41,7 +41,7 @@ export class RtcPeer implements Peer {
     // Negotiated ID prevents old peers from mistaking a new incoming channel for their RPC channel.
     if (options.bulkChannel) options.bulkChannel(binaryDataChannel(this.pc.createDataChannel('remote-ai-file-v1',
       { negotiated: true, id: 42, ordered: true }), () => this.pc.sctp?.maxMessageSize));
-    this.observer = new RtcObserver(this.pc, options.diagnostic);
+    this.observer = new RtcObserver(this.pc, options.diagnostic, options.addressAttempt);
     this.pc.addEventListener('icecandidate', ({ candidate }) => {
       if (!this.closed && candidate) options.signal({ kind: 'ice', candidate: candidate.candidate,
         sdpMid: candidate.sdpMid, sdpMLineIndex: candidate.sdpMLineIndex });

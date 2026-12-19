@@ -35,7 +35,8 @@ export class MultipathPeer implements Peer {
     try {
       this.tcp = new TcpPeer({ config: options.tcp, sessionId: options.sessionId, desktop: Boolean(options.desktop),
         random: dependencies.random, signal: options.signal, channel: channel => this.channel.add(channel, 1),
-        diagnostic: options.diagnostic, exhausted: () => { this.tcpExhausted = true; this.reportExhaustion(); } },
+        diagnostic: options.diagnostic, addressAttempt: options.addressAttempt,
+        exhausted: () => { this.tcpExhausted = true; this.reportExhaustion(); } },
       dependencies.network);
     } catch { this.tcpExhausted = true; dependencies.network.close(); }
     if (!this.rtc && !this.tcp) { this.channel.close(); throw new Error('Direct paths unavailable'); }

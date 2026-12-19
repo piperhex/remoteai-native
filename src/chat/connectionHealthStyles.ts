@@ -1,5 +1,6 @@
 import { createThemedStyles } from '../theme/styles';
 import { textMetrics } from '../theme/text';
+import { SHEET_HORIZONTAL_PADDING } from '../components/SheetScrollView';
 import { palette } from './styles';
 import type { ThemeColor } from '../../vendor/shared/theme/mode';
 
@@ -16,7 +17,12 @@ export const stepTones = (color: ThemeColor) => ({
 });
 
 export const useHealthStyles = createThemedStyles((color) => ({
-  content: { paddingBottom: 24, gap: 12, width: '100%', maxWidth: 400, alignSelf: 'center' },
+  content: { paddingHorizontal: SHEET_HORIZONTAL_PADDING, paddingBottom: 24, gap: 12, width: '100%' },
+  attemptEntry: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10,
+    minHeight: 46, borderWidth: 1, borderColor: color('#eeeeef', 'border'), borderRadius: 12,
+    backgroundColor: color('#fff', 'surface') },
+  attemptEntryLabel: { flex: 1, minWidth: 0, ...textMetrics(14, 22),
+    fontWeight: '600', color: color(palette.ink, 'ink') },
   summary: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, borderRadius: 16 },
   summaryIcon: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   summaryTitle: { fontSize: 16, lineHeight: 24, fontWeight: '700' },

@@ -3,16 +3,24 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ChatTaskStatus } from './ChatTaskStatus';
 import { ChatConnectionHealth } from './ChatConnectionHealth';
 import { initialChatState, type ChatState } from './types';
+import { ConnectionAttempts } from '../../vendor/shared/remote-chat/connectionAttempts';
+import { ChatConnectionAttempts } from './ChatConnectionAttempts';
 
+const hooks = vi.hoisted(() => ({
+  useRef: vi.fn((current: unknown) => ({ current })),
+  useState: vi.fn((initial: unknown) => [initial, vi.fn()]),
+}));
 vi.mock('../i18n', async () => ({ ...await vi.importActual<typeof import('../i18n')>('../i18n'), useLanguage() {} }));
 vi.mock('react', async () => ({ ...await vi.importActual<typeof import('react')>('react'),
+  ...hooks,
   useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot(),
 }));
 vi.mock('react-native', () => ({ Pressable: 'Pressable', View: 'View', Text: 'Text',
   Platform: { OS: 'android' },
   StyleSheet: { create: <T,>(value: T) => value } }));
 vi.mock('../components/BottomSheet', () => ({ BottomSheet: 'BottomSheet' }));
-vi.mock('../components/SheetScrollView', () => ({ SheetScrollView: 'SheetScrollView' }));
+vi.mock('../components/SheetScrollView', () => ({ SHEET_HORIZONTAL_PADDING: 20 }));
+vi.mock('../components/IndicatorScrollView', () => ({ IndicatorScrollView: 'IndicatorScrollView' }));
 vi.mock('@expo/vector-icons/Feather', () => ({ default: 'Icon' }));
 beforeEach(() => vi.stubGlobal('React', React));
 afterEach(() => vi.unstubAllGlobals());
@@ -36,11 +44,53 @@ it('renders the native connection check within the compact sheet width', () => {
   expect(content).toContain('已通过中转连接');
   expect(content).toContain('聊天可正常使用');
   expect(content).toContain('电脑聊天');
+  expect(content).toContain('Relay 和 P2P 尝试日志');
   expect(content).toContain('连接正常，可以发送任务');
   expect(content).toContain('中转不会阻止 AI 执行。');
   expect(content).toContain('本机公网 IP 和端口');
   expect(content).toContain('电脑公网 IP 和端口');
   expect(content.match(/尚未识别/g)).toHaveLength(2);
+});
+
+it('returns one level when Android delivers the same Back press again after rendering the overview', () => {
+  const close = vi.fn();
+  const setShowAttempts = vi.fn();
+  const lastBack = { current: -Infinity };
+  const render = (open: boolean) => {
+    hooks.useState.mockReturnValueOnce([open, setShowAttempts]);
+    hooks.useRef.mockReturnValueOnce(lastBack);
+    return ChatConnectionHealth({ state: initialChatState(), reconnect: vi.fn(), close }).props;
+  };
+  const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+  try {
+    render(true).onBack();
+    expect(setShowAttempts).toHaveBeenCalledWith(false);
+    const overview = render(false);
+    expect(overview.onBack).toBeUndefined();
+    now.mockReturnValue(1045);
+    overview.onHide();
+    expect(close).not.toHaveBeenCalled();
+    expect(overview.onClose).toBe(close);
+    now.mockReturnValue(1300);
+    overview.onHide();
+    expect(close).toHaveBeenCalledOnce();
+  } finally { now.mockRestore(); }
+});
+
+it('renders the attempt contents and captured addresses even after switching routes', () => {
+  const source = new ConnectionAttempts();
+  const render = () => text(ChatConnectionAttempts({ source }));
+  expect(render()).toContain('暂无连接尝试记录');
+  source.openRelay('wss://relay.example.test:8443/device-chat');
+  source.beginDirect();
+  source.addressAttempt({ kind: 'dialFailed', address: { host: '2001:db8::8', port: 42123, protocol: 'tcp' },
+    attempt: 3 });
+  source.mode('relay');
+  const content = render();
+  expect(content).toContain('wss://relay.example.test:8443');
+  expect(content).toContain('第 3 次连接此地址失败');
+  expect(content).toContain('[2001:db8::8]:42123 · TCP');
+  expect(content).toContain('暂未获取地址');
 });
 
 it('renders detected endpoints on native with complete IPv6 addresses and ports', () => {

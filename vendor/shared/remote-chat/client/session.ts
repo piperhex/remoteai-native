@@ -12,6 +12,7 @@ import { authorizationError, CONNECTION_ERRORS, HOST_KEYRING_REQUIRED, socketCon
 import { SessionRenewal } from './sessionRenewal';
 import { ReconnectBackoff } from '../../realtime/reconnectBackoff';
 import { PublicEndpointObserver } from '../publicEndpointObserver';
+import { ConnectionAttempts } from '../connectionAttempts';
 import { FileRelay, type FileSocketFactory } from '../fileRelay';
 import { MappingStreamClient } from '../../port-mapping/streamClient';
 import { BULK_ERROR_EVENT } from '../bulkControl';
@@ -52,6 +53,7 @@ const MAX_RESUME_UNAVAILABLE_REPLIES = 2;
 
 /** Exactly one authenticated signaling session, encrypted link and traversal engine per active device. */
 export class ChatSession {
+  readonly attempts = new ConnectionAttempts();
   readonly clients = new SessionClients((id, epoch) => this.failBulk(id, epoch, 'PATH_UNAVAILABLE'));
   get currentLink() { return this.link; }
   get nativeSync() {
@@ -108,6 +110,7 @@ export class ChatSession {
   private async connect() {
     if (!this.active) return;
     const generation = ++this.generation;
+    this.attempts.resetRelayAddress();
     this.clients.stage('login');
     this.clients.retryAt(null);
     this.socketAuthenticated = false;
@@ -127,6 +130,7 @@ export class ChatSession {
       if (!this.active || generation !== this.generation) { keys.secret.fill(0); return; }
       const url = chatSocketUrl(session.baseUrl);
       this.socketUrl = url;
+      this.attempts.openRelay(url);
       const socket = (this.options.createSocket ?? browserChatSocket)(url);
       this.socket = socket;
       this.bindSocket({ socket, keys, generation, accessToken: session.accessToken });
@@ -188,6 +192,7 @@ export class ChatSession {
   }
 
   private fail(message: string, recover = false) {
+    this.attempts.relayFailed(message);
     if (recover && this.link?.resumable && this.resume) {
       this.link.setRelayAvailable(false);
       this.retrySocket();
@@ -283,7 +288,10 @@ export class ChatSession {
       if (message.renewed !== true) this.link?.setRelayAvailable(true);
       return;
     }
-    if (message.type === 'peer-offline') this.link?.setRelayAvailable(false);
+    if (message.type === 'peer-offline') {
+      this.attempts.relay('offline');
+      this.link?.setRelayAvailable(false);
+    }
     if (message.type === 'signal') {
       const signal = message.payload as Signal;
       const link = this.link;
@@ -298,11 +306,13 @@ export class ChatSession {
   }
 
   private receiveQuota(message: Record<string, unknown>) {
+    const previous = this.quota.blocked ? this.quota.reason : null;
     if (!this.quota.receive(message)) return false;
+    const issue = this.quota.blocked ? this.quota.reason : null;
+    if (issue !== previous) this.attempts.relay(issue ?? 'retry');
     this.link?.setRelayQuotaBlocked(this.quota.blocked);
     const fallback = this.quota.reason === 'quota' ? RELAY_QUOTA_MESSAGE : '服务器转发暂不可用，请稍后重试或使用 P2P 直连。';
-    this.clients.relayIssue(this.quota.blocked ? this.quota.reason : null,
-      message.type === 'relay-quota' ? fallback : undefined);
+    this.clients.relayIssue(issue, message.type === 'relay-quota' ? fallback : undefined);
     return true;
   }
 
@@ -324,6 +334,7 @@ export class ChatSession {
     let link: ChatLink;
     const current = () => this.active && this.link === link && !!link;
     link = new ChatLink({
+      attempts: this.attempts,
       startOnRelay: true,
       binaryBulk: this.options.binaryBulk ?? typeof document !== 'undefined',
       bulkRelay: this.fileRelay,
@@ -331,7 +342,11 @@ export class ChatSession {
       transportVersion: input.transportVersion,
       reconnectRelay: () => { if (current()) this.fail(CONNECTION_ERRORS.network, true); },
       diagnosticsEnabled: () => this.diagnosticsEnabled,
-      directEndpoints: value => { if (current()) this.clients.directEndpoints(value); },
+      directEndpoints: value => {
+        if (!current()) return;
+        this.attempts.directEndpoints(value);
+        this.clients.directEndpoints(value);
+      },
       createPeer: this.publicEndpoints.wrap(this.options.createPeer),
       nativeTraversal: input.nativeTraversal, createNativePath: this.options.createNativePath,
       createPacketCipher: this.options.createPacketCipher,
@@ -372,6 +387,7 @@ export class ChatSession {
 
   private linkMode(mode: ConnectionMode, legacy: boolean) {
     if (mode === 'offline') { this.disconnected(); return; }
+    this.attempts.mode(mode, this.link?.directEndpoints);
     this.publishPolicyMode(mode);
     this.clients.mode(mode);
     if (!this.active || (mode !== 'direct' && mode !== 'relay')) return;
@@ -389,6 +405,7 @@ export class ChatSession {
   }
 
   private disconnected() {
+    this.attempts.mode('offline');
     this.socketAuthenticated = false;
     this.mappingStreams.close();
     clearTimeout(this.authRenewalTimer);

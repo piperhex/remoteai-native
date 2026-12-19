@@ -5,6 +5,16 @@ gradle.afterProject { project ->
             ?: new File(project.rootDir, '..').path)
         project.layout.buildDirectory.set(new File(project.projectDir, 'build-request-errors'))
         project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.requesterrortest'
+        if (project.hasProperty('connectionAttemptsTest')) {
+            project.layout.buildDirectory.set(new File(project.projectDir, 'build-attempts'))
+            project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.connectionattempttest'
+            project.android.buildTypes.debug.debuggable = false
+            project.tasks.matching { it.name.startsWith('createBundle') }.configureEach {
+                inputs.file(new File(sourceRoot, 'vendor/source-lock.json'))
+                inputs.file(new File(sourceRoot, 'package-lock.json'))
+                inputs.files(project.fileTree(new File(sourceRoot, 'src/chat')))
+            }
+        }
         def react = project.extensions.getByName('react')
         react.root.set(sourceRoot)
         react.entryFile = new File(sourceRoot, 'e2e/RequestErrorFixture.tsx')

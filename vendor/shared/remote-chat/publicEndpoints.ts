@@ -17,36 +17,40 @@ export function publicHost(host: string): boolean {
   return candidateMetadata({ candidate: `candidate:0 1 udp 1 ${host} 1 typ host` }).addressKind === 'public';
 }
 
-function endpoint(host: unknown, port: unknown, protocol: unknown): PublicEndpoint[] {
-  if (typeof host !== 'string' || host.length > 45 || !publicHost(host)
+type ObserveCandidate = (candidate: PublicEndpoint) => void;
+
+function endpoint(host: unknown, port: unknown, protocol: unknown, observe?: ObserveCandidate): PublicEndpoint[] {
+  if (typeof host !== 'string' || host.length > 45
     || typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535
     || (protocol !== 'udp' && protocol !== 'tcp')) return [];
-  return [{ host: host.toLowerCase(), port, protocol }];
+  const candidate: PublicEndpoint = { host: host.toLowerCase(), port, protocol };
+  observe?.(candidate);
+  return publicHost(host) ? [candidate] : [];
 }
 
-function iceEndpoint(candidate: string): PublicEndpoint[] {
+function iceEndpoint(candidate: string, observe?: ObserveCandidate): PublicEndpoint[] {
   const parts = candidate.trim().replace(/^a=/, '').split(/\s+/);
   if (!parts[0]?.startsWith('candidate:') || parts[6] !== 'typ'
     || !['host', 'srflx', 'prflx'].includes(parts[7]) || !/^\d+$/.test(parts[5])) return [];
   const protocol = parts[2]?.toLowerCase();
   // Active TCP candidates advertise a placeholder port, while TURN candidates belong to the relay.
   if (protocol === 'tcp' && parts.includes('tcptype') && parts[parts.indexOf('tcptype') + 1] === 'active') return [];
-  return endpoint(parts[4], Number(parts[5]), protocol);
+  return endpoint(parts[4], Number(parts[5]), protocol, observe);
 }
 
 /** Read only addresses already discovered by the active connection; never initiate a separate probe. */
-export function signalPublicEndpoints(value: unknown): PublicEndpoint[] {
+export function signalPublicEndpoints(value: unknown, observe?: ObserveCandidate): PublicEndpoint[] {
   if (!value || typeof value !== 'object') return [];
   const signal = value as Record<string, unknown>;
-  if (signal.kind === 'ice' && typeof signal.candidate === 'string') return iceEndpoint(signal.candidate);
+  if (signal.kind === 'ice' && typeof signal.candidate === 'string') return iceEndpoint(signal.candidate, observe);
   if (signal.kind === 'sdp' && typeof signal.sdp === 'string') {
-    return signal.sdp.split(/\r?\n/).flatMap(iceEndpoint).slice(0, MAX_PUBLIC_ENDPOINTS);
+    return signal.sdp.split(/\r?\n/).flatMap(line => iceEndpoint(line, observe)).slice(0, MAX_PUBLIC_ENDPOINTS);
   }
   if (signal.kind !== 'tcp' || !Array.isArray(signal.addresses)) return [];
   return signal.addresses.slice(0, MAX_PUBLIC_ENDPOINTS).flatMap((address: unknown) => {
     if (!address || typeof address !== 'object') return [];
     const { host, port } = address as Record<string, unknown>;
-    return endpoint(host, port, 'tcp');
+    return endpoint(host, port, 'tcp', observe);
   });
 }
 

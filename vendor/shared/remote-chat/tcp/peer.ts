@@ -123,18 +123,24 @@ export class TcpPeer {
     const attempt = (this.attempts.get(id) ?? 0) + 1;
     this.attempts.set(id, attempt);
     this.dialing.add(id);
+    const target = { host: address.host, port: address.port, protocol: 'tcp' as const };
+    this.options.addressAttempt?.({ kind: 'dial', address: target, attempt });
     this.options.diagnostic?.('tcp-dial', { transport: 'tcp', stage: 'starting', ipv6: address.ipv6, attempt });
+    const retry = () => this.retry(id, attempt, target);
     void this.network.connect(address).then(socket => {
       if (this.closed || this.discoveryStopped) { socket.close(); return; }
       // A connected socket can still fail authentication. Keep one attempt active until it closes.
-      socket.onClose(() => this.retry(id, attempt, address.ipv6));
+      socket.onClose(retry);
       this.acceptSocket(socket);
-    }).catch(() => this.retry(id, attempt, address.ipv6));
+    }).catch(retry);
   }
 
-  private retry(id: string, attempt: number, ipv6: boolean) {
+  private retry(id: string, attempt: number, address: TcpAddress & { protocol: 'tcp' }) {
     if (!this.dialing.delete(id) || this.closed || this.discoveryStopped) return;
-    this.options.diagnostic?.('tcp-dial', { transport: 'tcp', stage: 'failed', ipv6, attempt });
+    this.options.addressAttempt?.({ kind: 'dialFailed', address, attempt });
+    this.options.diagnostic?.('tcp-dial', {
+      transport: 'tcp', stage: 'failed', ipv6: address.host.includes(':'), attempt,
+    });
     if (attempt >= MAX_DIAL_ATTEMPTS) return;
     // Other addresses and trickled candidate updates cannot shorten this address's delay.
     const delay = DIAL_RETRY_MS * 2 ** (attempt - 1);

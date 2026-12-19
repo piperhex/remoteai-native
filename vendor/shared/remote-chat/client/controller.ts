@@ -146,7 +146,7 @@ export class ChatController {
   });
   private readonly connection: Pick<ChatConnection, 'request' | 'start' | 'stop'>
     & Partial<Pick<ChatConnection, 'confirmHostIdentity' | 'reportDiagnostic' | 'retryNow' | 'openNativeMedia'
-      | 'downloadsBulk' | 'setBulkSupport' | 'mappingStreams'>>;
+      | 'downloadsBulk' | 'setBulkSupport' | 'mappingStreams' | 'attempts'>>;
   private readonly queueConnection = new QueueConnection((body) => this.connection.request('request', body));
   private readonly localOutbox = new LocalOutbox({ deliver: message => this.deliverLocalMessage(message),
     changed: localQueue => this.update({ localQueue }) });
@@ -221,7 +221,7 @@ export class ChatController {
 
   constructor(createConnection: (events: ConnectionEvents) => Pick<ChatConnection, 'request' | 'start' | 'stop'>
     & Partial<Pick<ChatConnection, 'confirmHostIdentity' | 'reportDiagnostic' | 'retryNow'
-      | 'downloadsBulk' | 'setBulkSupport'>>,
+      | 'downloadsBulk' | 'setBulkSupport' | 'attempts'>>,
     private readonly offline?: OfflineHistoryStore, versions?: HistoryVersionSource, sshProfiles?: SshProfileStore) {
     if (sshProfiles) this.guiTools.terminal.ssh.profiles = sshProfiles;
     this.historyReader = new HistoryReader((body) => this.connection.request('request', {
@@ -257,6 +257,7 @@ export class ChatController {
     this.downloads.bulk = this.connection.downloadsBulk;
   }
 
+  get connectionAttempts() { return this.connection.attempts; }
   snapshot = () => this.state;
   setWorkspaceBusy = (workspaceBusy: boolean) => this.update({ workspaceBusy });
   suggestNextPrompt: import('../../chat/nextPromptSuggestion').RequestPromptSuggestion = target =>
