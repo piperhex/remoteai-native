@@ -1,5 +1,6 @@
 import { GROUP_ICON_LIMIT, GROUP_LIMIT, GROUP_NAME_LIMIT, emptyGrouping, isDescendant,
   type ChatGroup, type Grouping, type GroupMutation, type GroupTarget } from './model';
+import { projectDisplayPath, projectIdentity } from '../projectPaths';
 
 const invalid = () => new Error('client.groups.invalid');
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -50,12 +51,19 @@ export function mutateGrouping(state: Grouping, input: unknown): Grouping {
   if (mutation.action === 'assign') {
     validateTargets(mutation.targets);
     if (mutation.groupId !== null && !next.groups.some(group => group.id === mutation.groupId)) throw invalid();
-    mutation.targets.forEach(target => {
-      const memberships = next[target.kind === 'project' ? 'projects' : 'threads'];
-      // Remove the override so conversations follow their project again.
-      if (mutation.groupId === null) delete memberships[target.id];
-      else memberships[target.id] = mutation.groupId;
-    });
+    const moved = new Map<string, string>();
+    for (const target of mutation.targets) {
+      if (target.kind === 'project') moved.set(projectIdentity(target.id), projectDisplayPath(target.id));
+      // Removing the override lets the conversation follow its project again.
+      else if (mutation.groupId === null) delete next.threads[target.id];
+      else next.threads[target.id] = mutation.groupId;
+    }
+    if (moved.size) {
+      for (const path of Object.keys(next.projects)) {
+        if (moved.has(projectIdentity(path))) delete next.projects[path];
+      }
+      if (mutation.groupId) for (const path of moved.values()) next.projects[path] = mutation.groupId;
+    }
     return next;
   }
   if (mutation.action === 'create') {
@@ -94,6 +102,12 @@ export function readGrouping(value: unknown): Grouping {
     const memberships = (map: unknown) => Object.fromEntries(Object.entries(record(map) ? map : {})
       .filter((entry): entry is [string, string | null] => entry[1] === null
         || (typeof entry[1] === 'string' && state.groups.some(group => group.id === entry[1]))));
-    return { groups: state.groups, projects: memberships(state.projects), threads: memberships(state.threads) };
+    const projects = new Map<string, [string, string | null]>();
+    for (const [path, group] of Object.entries(memberships(state.projects))) {
+      const key = projectIdentity(path);
+      if (!projects.get(key)?.[1]) projects.set(key, [projectDisplayPath(path), group]);
+    }
+    return { groups: state.groups, projects: Object.fromEntries(projects.values()),
+      threads: memberships(state.threads) };
   } catch { return emptyGrouping(); }
 }

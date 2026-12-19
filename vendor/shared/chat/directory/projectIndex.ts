@@ -1,4 +1,4 @@
-import { PROJECT_PREVIEW, type ProjectRow, type ProjectEntry, type ProjectPage } from './projects';
+import { PROJECT_PREVIEW, sectionId, type ProjectRow, type ProjectEntry, type ProjectPage } from './projects';
 
 export interface IndexedMember extends ProjectRow {
   key: string;
@@ -25,8 +25,26 @@ export class ProjectIndex {
   private readonly sections = new Map<string, Section>();
   private readonly sent = new Set<string>();
   private ordering?: ProjectEntry[];
-  constructor(private readonly labels: Map<string, string>, private readonly pins = new Set<string>()) {
-    for (const key of labels.keys()) this.section(key).keep = true;
+  private readonly keys = new Map<string, string>();
+  private readonly labels = new Map<string, string>();
+  private readonly pins = new Set<string>();
+  constructor(labels: Map<string, string>, pins = new Set<string>()) {
+    for (const [path, label] of labels) {
+      const key = this.headingKey(path);
+      this.section(key).keep = true;
+      if (label) this.labels.set(key, label);
+    }
+    for (const key of pins) this.pins.add(this.headingKey(key));
+  }
+
+  /** Send the first original spelling to every client, including clients that group by exact key. */
+  private headingKey(key: string) {
+    if (!key.startsWith('project:')) return key;
+    const id = sectionId(key);
+    const known = this.keys.get(id);
+    if (known) return known;
+    this.keys.set(id, key);
+    return key;
   }
 
   private section(key: string) {
@@ -41,6 +59,8 @@ export class ProjectIndex {
   get(id: string) { return this.members.get(id); }
 
   upsert(row: IndexedMember) {
+    const key = this.headingKey(row.key);
+    if (row.key !== key) row = { ...row, key };
     const previous = this.members.get(row.id);
     if (previous && previous.key === row.key && previous.cwd === row.cwd && previous.updatedAt === row.updatedAt
       && !!previous.running === !!row.running && !!previous.pinned === !!row.pinned

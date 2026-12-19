@@ -1,4 +1,5 @@
 import type { ChatProject } from './client/types';
+import { groupByProject, projectDisplayPath } from '../chat/projectPaths';
 
 export interface ProjectDirectory {
   name: string; path: string;
@@ -24,6 +25,13 @@ export interface ProjectPickerProps {
 }
 
 export function directoryProject(directory: string): ChatProject {
+  directory = projectDisplayPath(directory);
   const label = directory.replace(/\\/g, '/').split('/').filter(Boolean).at(-1) || directory;
   return { cwd: directory, label };
+}
+
+/** Saved labels take precedence over folder names from the thread list. */
+export function distinctChatProjects(projects: readonly ChatProject[]): ChatProject[] {
+  return groupByProject(projects.filter(item => item.cwd), item => item.cwd)
+    .map(({ cwd, data }) => ({ cwd, label: data[0].label }));
 }

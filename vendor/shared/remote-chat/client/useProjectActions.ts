@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { hasProjectPath } from '../../chat/projectPaths';
 import type { ChatController } from './controller';
 import type { ChatProject, ChatState } from './types';
 import { projectActionReason, type ProjectAction } from './projectActions';
@@ -29,7 +30,7 @@ export function useProjectActions(state: ChatState, controller: {
       setError(failure instanceof Error ? failure.message : 'client.errors.theOperationFailedPleaseTryAgain');
     } finally { inFlight.current = false; setBusy(false); }
   };
-  const pinned = Boolean(target && state.sidebar.pinnedProjects?.includes(target.cwd));
+  const pinned = Boolean(target && hasProjectPath(state.sidebar.pinnedProjects, target.cwd));
   return { target, pinned, confirmRemove, error, busy, reason: projectActionReason(state),
     open, close, confirm, submit };
 }

@@ -1,6 +1,7 @@
 import { defaultText } from '../localization/messages';
 import type { Thread } from './client/types';
 import { orderThreadsByActivity } from '../chat/threadOrder';
+import { groupByProject, projectDisplayPath, projectIdentity } from '../chat/projectPaths';
 
 export const SIDEBAR_EVENT = 'chat/sidebar/updated';
 export type ThreadReadReceipt = import('../conversation/types').ThreadReadState;
@@ -29,7 +30,7 @@ export function unreadConversationCount(sidebar: Pick<SidebarSnapshot, 'readStat
 
 export function threadPresentation(thread: Thread, sidebar: SidebarSnapshot, translate = defaultText) {
   const entry = sidebar.threads[thread.id];
-  const cwd = entry?.cwd ?? thread.cwd;
+  const cwd = projectDisplayPath(entry?.cwd ?? thread.cwd);
   return {
     cwd, title: entry?.title || thread.name || thread.preview || translate("client.chat.newChat"),
     projectName: entry?.projectName || cwd?.split(/[\\/]/).filter(Boolean).at(-1) || translate("client.chat.recent"),
@@ -47,15 +48,9 @@ export function orderSidebarThreads(threads: readonly Thread[], sidebar: Sidebar
 }
 
 export function projectThreadGroups(threads: Thread[], sidebar: SidebarSnapshot) {
-  const groups = new Map<string, { cwd: string; label: string; data: Thread[] }>();
-  for (const thread of threads) {
-    const { cwd, projectName } = threadPresentation(thread, sidebar);
-    const group = groups.get(cwd) ?? { cwd, label: projectName, data: [] };
-    group.data.push(thread);
-    groups.set(cwd, group);
-  }
-  return [...groups.values()].map(group => ({ ...group,
-    data: orderSidebarThreads(group.data, sidebar),
-  })).sort((left, right) => Number(Boolean(sidebar.pinnedProjects?.includes(right.cwd)))
-    - Number(Boolean(sidebar.pinnedProjects?.includes(left.cwd))));
+  const pins = new Set(sidebar.pinnedProjects?.map(projectIdentity));
+  const groups = groupByProject(threads, thread => sidebar.threads[thread.id]?.cwd ?? thread.cwd);
+  return groups.map(({ cwd, data }) => ({
+    cwd, label: threadPresentation(data[0], sidebar).projectName, data: orderSidebarThreads(data, sidebar),
+  })).sort((left, right) => Number(pins.has(projectIdentity(right.cwd))) - Number(pins.has(projectIdentity(left.cwd))));
 }

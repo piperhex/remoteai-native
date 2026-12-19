@@ -3,15 +3,10 @@ import { entryNameError } from '../../project-browser/entryActions';
 import { pathParts } from '../../project-explorer/model';
 import type { ProjectDirectoriesResponse, ProjectDirectory, ProjectPickerProps } from '../projectDirectories';
 import { useProjectDirectories } from './useProjectDirectories';
+import { distinctChatProjects } from '../projectDirectories';
 
 function recentDirectories(projects: ProjectPickerProps['projects']): ProjectDirectory[] {
-  const unique = new Map<string, ProjectDirectory>();
-  for (const project of projects ?? []) {
-    if (project.cwd && !unique.has(project.cwd)) {
-      unique.set(project.cwd, { name: project.label, path: project.cwd, directory: true });
-    }
-  }
-  return [...unique.values()];
+  return distinctChatProjects(projects ?? []).map(({ label, cwd }) => ({ name: label, path: cwd, directory: true }));
 }
 
 /** Shared phone navigation keeps Native and mobile Web on the same host paths. */

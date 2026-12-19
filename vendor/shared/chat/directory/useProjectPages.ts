@@ -17,6 +17,21 @@ interface Options {
   load: Source['fetch'];
 }
 
+/** A cached or older host can advertise multiple wire keys for a single Windows directory.
+ * Keep each independently pageable, just like entries from distinct engines. */
+function projectSources(entries: ProjectEntry[], fetch: Source['fetch']) {
+  const sources: Source[] = [];
+  const offsets = new Map<string, number>();
+  for (const entry of entries) {
+    const id = sectionId(entry.key);
+    const offset = offsets.get(id) ?? 0;
+    const source = sources[offset] ??= { entries: new Map<string, ProjectEntry>(), fetch };
+    source.entries.set(id, entry);
+    offsets.set(id, offset + 1);
+  }
+  return sources;
+}
+
 function combine(sources: Source[]) {
   const entries = new Map<string, ProjectEntry>();
   for (const source of sources) for (const [key, value] of source.entries) {
@@ -41,7 +56,7 @@ export function useProjectPages({ ready, archived, projects, compact, relay, sen
   const sources = useMemo(() => {
     const items: Source[] = [];
     function add(entries: ProjectEntry[] | undefined, fetch: Source['fetch']) {
-      if (entries) items.push({ entries: new Map(entries.map(entry => [sectionId(entry.key), entry])), fetch });
+      if (entries) items.push(...projectSources(entries, fetch));
     }
     add(projects, load);
     if (controller) for (const engine of ['claude', 'gemini'] as const) {
@@ -129,7 +144,9 @@ async function fetchPages({ sources, batch, more, policy, constrained }: {
     const entry = source.entries.get(key);
     return entry && (more ? entry.loaded < entry.count : previewGap(entry));
   }) })).filter(task => task.keys.length);
-  const limit = more ? Math.floor(policy.page / Math.max(1, tasks.length)) : PROJECT_PREVIEW;
+  // The wire protocol reserves the preview size for "fill to five", even when five rows are already loaded.
+  const share = Math.max(1, Math.floor(policy.page / Math.max(1, tasks.length)));
+  const limit = more ? (share === PROJECT_PREVIEW ? share - 1 : share) : PROJECT_PREVIEW;
   const parallel = constrained ? 1 : policy.parallel;
   const failed = new Set<string>();
   for (let i = 0; i < tasks.length; i += parallel) {

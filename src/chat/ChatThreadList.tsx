@@ -7,6 +7,7 @@ import { ActivityIndicator, Pressable, SectionList, Text, View } from 'react-nat
 import Feather from '@expo/vector-icons/Feather';
 import type { ChatProject, ChatState, Thread } from './types';
 import { threadPresentation } from '../../vendor/shared/remote-chat/sidebar';
+import { hasProjectPath } from '../../vendor/shared/chat/projectPaths';
 import { useThreadGroups } from '../../vendor/shared/remote-chat/client/useThreadGroups';
 import { useThreadListScroll } from './useThreadListScroll';
 import type { ChatController } from './controller';
@@ -89,7 +90,7 @@ export function ChatThreadList({ state, newChat, select, controller, bottomInset
           <Feather name={section.collapsed ? 'chevron-right' : 'chevron-down'} size={14} color={color(palette.muted, 'muted')} />
           {section.kind === 'group' && <NativeGroupIcon icon={section.icon} size={16} />}
           <Text numberOfLines={1} style={[listStyles.project, styles.fill]}>{section.label}</Text>
-          {state.sidebar.pinnedProjects?.includes(section.cwd) && <Feather name="bookmark" size={12}
+          {hasProjectPath(state.sidebar.pinnedProjects, section.cwd) && <Feather name="bookmark" size={12}
             accessibilityLabel={t('client.workspaceActions.pinned')} color={color(palette.muted, 'muted')} />}
         </Pressable>
         {!!section.cwd && <Pressable accessibilityRole="button" accessibilityLabel={t("client.chat.startAChatIn", { value1: section.label })}

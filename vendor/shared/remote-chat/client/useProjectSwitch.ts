@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { directoryProject } from '../projectDirectories';
+import { directoryProject, distinctChatProjects } from '../projectDirectories';
+import { projectDisplayPath, projectIdentity } from '../../chat/projectPaths';
 import { canSelectProject } from '../projects';
 import type { ChatController } from './controller';
 import type { ChatProject, ChatState } from './types';
@@ -19,7 +20,7 @@ export function useProjectSwitch({ state, controller, active, workspace }: Proje
   const [error, setError] = useState('');
   const [selectionError, setSelectionError] = useState('');
   const [revision, setRevision] = useState(0);
-  const cwd = workspace?.cwd ?? state.selected?.cwd ?? state.draftProject?.cwd ?? '';
+  const cwd = projectDisplayPath(workspace?.cwd ?? state.selected?.cwd ?? state.draftProject?.cwd ?? '');
   const disabled = !active || !!state.workspaceBusy || (workspace ? workspace.disabled : !canSelectProject(state));
   const branchDisabled = workspace?.branchDisabled ?? (disabled || state.selected?.status?.type === 'active');
   useEffect(() => { if (disabled) setScreen(null); }, [disabled]);
@@ -35,12 +36,11 @@ export function useProjectSwitch({ state, controller, active, workspace }: Proje
   }, [controller, screen, disabled, revision]);
   const projects = useMemo(() => {
     const known = [...saved, ...state.threads.filter(thread => thread.cwd).map(thread => directoryProject(thread.cwd))];
-    if (cwd) known.push(state.draftProject?.cwd === cwd ? state.draftProject : directoryProject(cwd));
-    const unique = new Map<string, ChatProject>();
-    for (const project of known) {
-      if (project.cwd && !unique.has(project.cwd)) unique.set(project.cwd, project);
-    }
-    return [...unique.values()];
+    const activeKey = projectIdentity(cwd);
+    const draft = state.draftProject;
+    if (cwd) known.push(draft && projectIdentity(draft.cwd) === activeKey ? draft : directoryProject(cwd));
+    return distinctChatProjects(known).map(project =>
+      projectIdentity(project.cwd) === activeKey ? { ...project, cwd } : project);
   }, [saved, state.threads, state.draftProject, cwd]);
   const choose = (project: ChatProject | null) => {
     if (disabled) return;

@@ -1,4 +1,5 @@
 import { PROJECT_PIN_OPERATION, PROJECT_REMOVE_OPERATION } from '../projects';
+import { projectIdentity } from '../../chat/projectPaths';
 import type { SidebarSnapshot } from '../sidebar';
 import type { ChatState } from './types';
 
@@ -39,7 +40,8 @@ export class ProjectActions {
         throw new Error('client.errors.connectToYourComputerFirst');
       }
       this.context.complete(sidebar);
-      if (action === 'remove' && this.context.snapshot().draftProject?.cwd === cwd) {
+      const draft = this.context.snapshot().draftProject;
+      if (action === 'remove' && draft && projectIdentity(draft.cwd) === projectIdentity(cwd)) {
         this.context.update({ draftProject: null });
       }
     } finally { this.context.update({ projectActionBusy: undefined }); }
