@@ -1,8 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { ChatController } from '../../vendor/shared/remote-chat/client/controller';
 import type { ChatConnection, ConnectionEvents } from '../../vendor/shared/remote-chat/client/connection';
-import { HISTORY_CHANGED, historyDelta, type HistoryDelta, type HistoryVersion }
+import { HISTORY_CHANGED, type HistoryDelta, type HistoryVersion }
   from '../../vendor/shared/remote-chat/historySync';
+import { pagedHistoryDelta } from '../../vendor/shared/remote-chat/testing/history';
+import { basicChatHandshake } from '../../vendor/shared/remote-chat/testing/handshake';
 import type { Thread } from './types';
 import { INITIAL_TRANSFORM, moveImage } from '../../vendor/shared/chat/imageTransform';
 
@@ -25,11 +27,11 @@ it('repairs an update received during a pending read without overlapping request
   const responses: HistoryDelta[] = [];
   let pending: HistoryDelta;
   const request = async (method: string, body?: { operation: string; known?: HistoryVersion }) => {
-    if (method === 'connect') return [];
+    if (method === 'connect') return basicChatHandshake;
     if (body?.operation !== 'syncHistory') return { data: [], nextCursor: null };
     activeReads++;
     maxReads = Math.max(maxReads, activeReads);
-    const delta = historyDelta(structuredClone(remote), body.known);
+    const delta = pagedHistoryDelta(structuredClone(remote), body.known);
     responses.push(delta);
     if (delay) {
       pending = delta;

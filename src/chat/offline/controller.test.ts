@@ -5,6 +5,7 @@ import { OfflineWriter, type CachedConversation, type OfflineHistoryStore }
 import { offlineImage } from '../../../vendor/shared/remote-chat/client/offlineImages';
 import type { ConnectionEvents } from '../../../vendor/shared/remote-chat/client/connection';
 import { historyDelta } from '../../../vendor/shared/remote-chat/historySync';
+import { basicChatHandshake } from '../../../vendor/shared/remote-chat/testing/handshake';
 import { mergeHistory } from '../../../vendor/shared/remote-chat/client/history';
 import type { Thread } from '../types';
 
@@ -24,7 +25,7 @@ afterEach(async () => {
 function setup(store = cache()) {
   let events!: ConnectionEvents;
   const request = vi.fn(async (_method: string, body?: unknown): Promise<unknown> => {
-    if (_method === 'connect') return [];
+    if (_method === 'connect') return basicChatHandshake;
     const input = body as { operation?: string; threadId?: string } | undefined;
     if (input?.operation === 'syncHistory') {
       const authoritative = thread(input.threadId, 'new server reply');

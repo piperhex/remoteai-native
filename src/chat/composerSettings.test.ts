@@ -9,7 +9,9 @@ import type { AuthSession } from '../types';
 import type { Thread } from './types';
 import type { ConnectionEvents } from '../../vendor/shared/remote-chat/client/connection';
 import { COMPOSER_EVENT, type ComposerSettings, type ComposerSnapshot } from '../../vendor/shared/remote-chat/composer';
-import { historyDelta, type HistoryVersion } from '../../vendor/shared/remote-chat/historySync';
+import type { HistoryVersion } from '../../vendor/shared/remote-chat/historySync';
+import { pagedHistoryDelta } from '../../vendor/shared/remote-chat/testing/history';
+import { basicChatHandshake } from '../../vendor/shared/remote-chat/testing/handshake';
 
 const mocks = vi.hoisted(() => ({ request: vi.fn(), events: null as ConnectionEvents | null }));
 vi.mock('./connection', () => ({ MobileChatConnection: class {
@@ -33,9 +35,9 @@ beforeEach(() => {
   mocks.request.mockImplementation(async (method: string, body?: {
     operation: string; settings?: Partial<ComposerSettings>; known?: HistoryVersion;
   }) => {
-    if (method === 'connect') return [];
+    if (method === 'connect') return basicChatHandshake;
     if (body?.operation === 'models') return { data: pc.models, nextCursor: null, composer: pc };
-    if (body?.operation === 'syncHistory') return historyDelta(thread, body.known);
+    if (body?.operation === 'syncHistory') return pagedHistoryDelta(thread, body.known);
     if (body?.operation === 'composerSet') {
       pc = { ...pc, revision: pc.revision + 1, settings: { ...pc.settings, ...body.settings } };
       return pc;

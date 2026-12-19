@@ -2,7 +2,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ChatController } from '../../vendor/shared/remote-chat/client/controller';
 import type { ChatConnection, ConnectionEvents } from '../../vendor/shared/remote-chat/client/connection';
 import type { ListResponse, Thread } from './types';
-import { HISTORY_CHANGED, historyDelta } from '../../vendor/shared/remote-chat/historySync';
+import { HISTORY_CHANGED } from '../../vendor/shared/remote-chat/historySync';
+import { pagedHistoryDelta } from '../../vendor/shared/remote-chat/testing/history';
+import { basicChatHandshake } from '../../vendor/shared/remote-chat/testing/handshake';
 
 const thread: Thread = { id: 'chat', name: 'Original', preview: '', cwd: '/project', updatedAt: 1 };
 let controller: ChatController;
@@ -11,7 +13,7 @@ const request = vi.fn<ChatConnection['request']>();
 
 beforeEach(async () => {
   request.mockReset().mockImplementation(async (method, body) => {
-    if (method === 'connect') return [];
+    if (method === 'connect') return basicChatHandshake;
     const operation = (body as { operation?: string })?.operation;
     if (operation === 'models') return { data: [{ id: 'model', model: 'model', displayName: 'Model',
       isDefault: true, defaultReasoningEffort: 'high', supportedReasoningEfforts: [] }], nextCursor: null };
@@ -172,7 +174,7 @@ it('discards an older archived page when sending creates a new active chat', asy
   request.mockImplementation(async (_method, body) => {
     const input = body as { operation: string };
     if (input.operation === 'start') return { thread: created };
-    if (input.operation === 'syncHistory') return historyDelta(created);
+    if (input.operation === 'syncHistory') return pagedHistoryDelta(created);
     if (input.operation === 'list') return { data: [created], nextCursor: null };
     return {};
   });

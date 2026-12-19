@@ -2,7 +2,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ChatController } from '../../vendor/shared/remote-chat/client/controller';
 import type { ConnectionEvents } from '../../vendor/shared/remote-chat/client/connection';
 import { useChat } from './useChat';
-import { historyDelta, historyVersion } from '../../vendor/shared/remote-chat/historySync';
+import { historyVersion } from '../../vendor/shared/remote-chat/historySync';
+import { pagedHistoryDelta } from '../../vendor/shared/remote-chat/testing/history';
+import { basicChatHandshake } from '../../vendor/shared/remote-chat/testing/handshake';
 import type { Thread } from './types';
 import { checkFileUploadSize, DEFAULT_CHAT_POLICY, MIB, setChatConnectionMode, setChatPolicy }
   from '../../vendor/shared/remote-chat/policy';
@@ -72,7 +74,7 @@ function mount(healthy = false) {
   const stop = vi.fn(() => { active = false; events.mode('offline'); });
   const retryNow = vi.fn();
   const request = vi.fn(async (method: string, _body?: unknown): Promise<unknown> =>
-    method === 'connect' ? [] : { data: [], nextCursor: null });
+    method === 'connect' ? basicChatHandshake : { data: [], nextCursor: null });
   const controller = new ChatController(callbacks => {
     events = callbacks;
     return {
@@ -111,7 +113,7 @@ it.each(['browser', 'background', 'inactive'])('retains chat and previews withou
     { id: 'turn', status: 'inProgress', startedAt: Date.now(),
       items: [{ id: 'answer', type: 'agentMessage', text: 'Saved reply' }] },
   ] };
-  client.request.mockResolvedValue(historyDelta(thread));
+  client.request.mockResolvedValue(pagedHistoryDelta(thread));
   await client.controller.select(thread);
   const selected = client.controller.snapshot().selected;
   const dispose = vi.fn();
@@ -138,7 +140,7 @@ it.each(['browser', 'background', 'inactive'])('retains chat and previews withou
   expect(client.request).toHaveBeenLastCalledWith('request',
     expect.objectContaining({ operation: 'syncHistory', known }));
   const completed = { ...thread, turns: thread.turns?.map(turn => ({ ...turn, status: 'completed' })) };
-  finish(historyDelta(completed, known));
+  finish(pagedHistoryDelta(completed, known));
   await vi.advanceTimersByTimeAsync(0);
   expect(client.controller.snapshot().historyLoading).toBe(false);
   expect(client.controller.snapshot().selected?.turns).toEqual(completed.turns);

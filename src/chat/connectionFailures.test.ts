@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { ChatController } from '../../vendor/shared/remote-chat/client/controller';
 import { CONNECTION_ERRORS } from '../../vendor/shared/remote-chat/connectionErrors';
 import { chatHandshake } from '../../vendor/shared/remote-chat/handshake';
+import { basicChatHandshake } from '../../vendor/shared/remote-chat/testing/handshake';
 import type { ConnectionEvents } from '../../vendor/shared/remote-chat/client/connection';
 
 afterEach(() => vi.useRealTimers());
@@ -44,7 +45,7 @@ it.each([
 
 it('does not overwrite a disconnected PC reason with a late initialization failure', async () => {
   vi.useFakeTimers();
-  const { controller, events, request } = harness([]);
+  const { controller, events, request } = harness(basicChatHandshake);
   await vi.advanceTimersByTimeAsync(0);
   let reject!: (error: Error) => void;
   request.mockImplementation(() => new Promise((_, fail) => { reject = fail; }));
@@ -86,7 +87,7 @@ it('starts a disconnected transport once and hides the retry action during conne
   const stop = vi.fn(() => events.mode('offline'));
   const controller = new ChatController((callbacks) => {
     events = callbacks;
-    return { start, stop, request: async <T>() => [] as T };
+    return { start, stop, request: vi.fn() };
   });
   controller.start();
   events.mode('offline');

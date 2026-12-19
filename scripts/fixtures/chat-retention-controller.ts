@@ -1,5 +1,8 @@
 import { ChatController as SharedController } from '../../vendor/shared/remote-chat/client/controller';
-import { historyDelta, type HistoryVersion } from '../../vendor/shared/remote-chat/historySync';
+import type { HistoryVersion } from '../../vendor/shared/remote-chat/historySync';
+import type { HistoryWindow } from '../../vendor/shared/remote-chat/historyPage';
+import { pagedHistoryDelta } from '../../vendor/shared/remote-chat/testing/history';
+import { basicChatHandshake } from '../../vendor/shared/remote-chat/testing/handshake';
 import type { Thread } from '../../src/chat/types';
 
 export const thread: Thread = { id: 'retention', cwd: '/project', preview: '', updatedAt: 1, turns: [
@@ -22,12 +25,14 @@ export class ChatController extends SharedController {
         events.ready();
       },
       stop: () => { connected = false; },
-      request: async <T,>(method: string, body?: { operation?: string; known?: HistoryVersion }) => {
+      request: async <T,>(method: string, body?: {
+        operation?: string; known?: HistoryVersion; window?: HistoryWindow;
+      }) => {
         if (body?.operation === 'syncHistory') {
           if (reads++) await new Promise(resolve => setTimeout(resolve, 5000));
-          return historyDelta(thread, body.known) as T;
+          return pagedHistoryDelta(thread, body.known, body.window) as T;
         }
-        return (method === 'connect' ? [] : { data: [], nextCursor: null }) as T;
+        return (method === 'connect' ? basicChatHandshake : { data: [], nextCursor: null }) as T;
       },
     }));
   }

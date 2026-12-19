@@ -3,7 +3,8 @@ import { ChatController } from '../../vendor/shared/remote-chat/client/controlle
 import type { ConnectionEvents } from '../../vendor/shared/remote-chat/client/connection';
 import { initialChatState, type Thread } from './types';
 import { ThreadActions, threadActionReason } from '../../vendor/shared/remote-chat/client/threadActions';
-import { historyDelta } from '../../vendor/shared/remote-chat/historySync';
+import { pagedHistoryDelta } from '../../vendor/shared/remote-chat/testing/history';
+import { basicChatHandshake } from '../../vendor/shared/remote-chat/testing/handshake';
 import type { OfflineHistoryStore } from '../../vendor/shared/remote-chat/client/offline';
 
 const thread: Thread = { id: 'one', name: 'Original', preview: '', cwd: '/project', updatedAt: 1, turns: [] };
@@ -19,10 +20,10 @@ async function setup() {
     save: vi.fn().mockResolvedValue(undefined), remove: vi.fn().mockResolvedValue(undefined),
     updateSummaries: vi.fn().mockResolvedValue(undefined), readImage: vi.fn(), saveImage: vi.fn() };
   const request = vi.fn(async (method: string, body?: unknown): Promise<unknown> => {
-    if (method === 'connect') return [];
+    if (method === 'connect') return basicChatHandshake;
     const input = body as { operation: string; threadId: string; name?: string };
     if (input.operation === 'list') return { data: threads, nextCursor: null };
-    if (input.operation === 'syncHistory') return historyDelta(threads.find(item => item.id === input.threadId)!);
+    if (input.operation === 'syncHistory') return pagedHistoryDelta(threads.find(item => item.id === input.threadId)!);
     if (input.operation === 'rename') threads = threads.map(item => item.id === input.threadId
       ? { ...item, name: input.name } : item);
     if (['archive', 'unarchive', 'delete'].includes(input.operation)) {
@@ -83,7 +84,7 @@ it('does not let a delayed history response restore a deleted conversation', asy
   const selection = controller.select(thread);
   await vi.waitFor(() => expect(resolve).toBeTypeOf('function'));
   events.event({ method: 'thread/deleted', params: { threadId: 'one' } });
-  resolve(historyDelta(thread)); await selection;
+  resolve(pagedHistoryDelta(thread)); await selection;
   expect(controller.snapshot().selected).toBeNull();
   expect(offline.remove).toHaveBeenCalledWith('one');
 });

@@ -16,7 +16,7 @@ export interface HistoryWindow {
   bounded?: boolean;
 }
 export interface HistoryPage { start?: HistoryCursor; hasMore: boolean; hasNewer?: boolean; trimmedOlder?: boolean }
-export type PagedHistoryDelta = HistoryDelta & { page?: HistoryPage };
+export type PagedHistoryDelta = HistoryDelta & { page: HistoryPage };
 
 /** An empty lifecycle turn can follow the last paged item. The renderer may also fold many items into one row. */
 export function historyEndId(turns: Thread['turns']) {

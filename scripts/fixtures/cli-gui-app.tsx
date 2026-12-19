@@ -24,7 +24,9 @@ import { NativeBrowserContext } from '../../src/browser/context';
 import { ChatTools } from '../../src/chat/ChatTools';
 import { ChatConversation } from '../../src/chat/ChatConversation';
 import { useRemoteAgentHub } from '../../vendor/shared/cli-gui/useRemoteAgentHub';
-import { historyDelta, type HistoryVersion } from '../../vendor/shared/remote-chat/historySync';
+import type { HistoryVersion } from '../../vendor/shared/remote-chat/historySync';
+import type { HistoryWindow } from '../../vendor/shared/remote-chat/historyPage';
+import { pagedHistoryDelta } from '../../vendor/shared/remote-chat/testing/history';
 import { visibleUserContent } from '../../vendor/shared/chat/conversationContext';
 import { cliPickerModels } from '../../vendor/shared/cli-gui/modelSelection';
 import { createThemedStyles } from '../../src/theme/styles';
@@ -46,7 +48,7 @@ const codex: Thread = { id: 'codex-history', name: 'Codex 历史对话', preview
 const threads = [codex];
 const host = new ChatController(() => ({ start() {}, stop() {},
   request: async <T,>(_method: string, value?: unknown) => {
-    const body = value as { operation?: string; known?: HistoryVersion; threadId?: string;
+    const body = value as { operation?: string; known?: HistoryVersion; window?: HistoryWindow; threadId?: string;
       text?: string; cwd?: string };
     if (body?.operation === 'start') {
       const thread = { ...codex, id: 'backing-' + threads.length, cwd: body.cwd ?? '', turns: [] };
@@ -56,7 +58,7 @@ const host = new ChatController(() => ({ start() {}, stop() {},
     const thread = threads.find(item => item.id === body?.threadId) ?? codex;
     if (body?.operation === 'contextSettingsRead') return { capacity: thread.id === codex.id ? 64000 : 128000 } as T;
     if (body?.operation === 'list') return { data: [...threads], nextCursor: null } as T;
-    if (body?.operation === 'syncHistory') return historyDelta(thread, body.known) as T;
+    if (body?.operation === 'syncHistory') return pagedHistoryDelta(thread, body.known, body.window) as T;
     if (body?.operation === 'models') return { data: models } as T;
     if (body?.operation === 'send') {
       const id = 'c-' + thread.turns!.length;

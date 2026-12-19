@@ -2,7 +2,9 @@ import { expect, it, vi } from 'vitest';
 import { ChatController } from '../../vendor/shared/remote-chat/client/controller';
 import type { ChatConnection, ConnectionEvents } from '../../vendor/shared/remote-chat/client/connection';
 import { SIDEBAR_EVENT, type SidebarSnapshot } from '../../vendor/shared/remote-chat/sidebar';
-import { historyDelta, type HistoryVersion } from '../../vendor/shared/remote-chat/historySync';
+import type { HistoryVersion } from '../../vendor/shared/remote-chat/historySync';
+import { pagedHistoryDelta } from '../../vendor/shared/remote-chat/testing/history';
+import { basicChatHandshake } from '../../vendor/shared/remote-chat/testing/handshake';
 
 it('acknowledges loaded visible replies and keeps newer PC read state ahead of stale responses', async () => {
   const thread = { id: 'one', cwd: '', preview: '', updatedAt: 1,
@@ -10,9 +12,9 @@ it('acknowledges loaded visible replies and keeps newer PC read state ahead of s
   const sidebar: SidebarSnapshot = { revision: 1, threads: {}, readState: { one: { turnId: 'turn', unread: true } } };
   let events: ConnectionEvents;
   const request = vi.fn(async (method: string, body?: { operation: string; known?: HistoryVersion }) => {
-    if (method === 'connect') return [];
+    if (method === 'connect') return basicChatHandshake;
     if (body?.operation === 'list') return { data: [thread], nextCursor: null, sidebar };
-    if (body?.operation === 'syncHistory') return historyDelta(thread, body.known);
+    if (body?.operation === 'syncHistory') return pagedHistoryDelta(thread, body.known);
     if (body?.operation === 'threadRead') return { ...sidebar, revision: 3,
       readState: { one: { turnId: 'turn', unread: false } } };
     return { data: [], nextCursor: null };

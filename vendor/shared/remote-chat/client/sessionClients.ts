@@ -6,7 +6,7 @@ import type { RelayIssue } from '../relayUsage';
 import type { TaskDelivery } from '../taskDelivery';
 import type { TransferProgress, UploadProgress } from '../uploadProgress';
 import { ChatRpc } from '../rpc';
-import { chatHandshake } from '../handshake';
+import { chatHandshake, validateChatHandshake } from '../handshake';
 import { CONNECTION_ERRORS } from '../connectionErrors';
 import { ClientRequests, type InterruptBulk } from './clientRequests';
 
@@ -106,6 +106,7 @@ export class SessionClients {
     const transport = this.transport;
     if (!transport) return Promise.reject(new Error(CONNECTION_ERRORS.interrupted));
     const pending = transport.control.request('connect', chatHandshake).then(value => {
+      validateChatHandshake(value);
       if (this.transport === transport) this.setBulkSupport(value);
       return value;
     }).finally(() => { if (this.handshake === pending) this.handshake = undefined; });

@@ -5,6 +5,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { ChatController } from '../vendor/shared/remote-chat/client/controller';
+import { basicChatHandshake } from '../vendor/shared/remote-chat/testing/handshake';
 import { ChatThreads } from '../src/chat/ChatThreads';
 import type { ChatController as NativeController } from '../src/chat/controller';
 import { setInterfaceLanguage } from '../vendor/shared/localization/interfaceLanguage';
@@ -22,7 +23,7 @@ function createController() {
   return new ChatController(events => ({
     start() { events.mode('relay'); events.ready(); }, stop() {},
     async request<T>(method: string, body?: unknown): Promise<T> {
-      if (method === 'connect') return [] as T;
+      if (method === 'connect') return basicChatHandshake as T;
       const input = body as { operation: string; cwd?: string; pinned?: boolean };
       if (input.operation === 'list') return { data: threads, nextCursor: null, sidebar: sidebar() } as T;
       if (input.operation === 'guiProjectPin') pinnedProjects = input.pinned ? [input.cwd!] : [];

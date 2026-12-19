@@ -9,11 +9,13 @@ export interface ProjectSwitchProps {
   state: ChatState;
   controller: ChatController;
   active: boolean;
+  /** Phones can keep the directory picker mounted while background polling is paused. */
+  pickerActive?: boolean;
   workspace?: { cwd: string; disabled: boolean; branchDisabled?: boolean; choose: (cwd: string) => void };
 }
 
 /** Share project choices and selection guards across the mobile and web composers. */
-export function useProjectSwitch({ state, controller, active, workspace }: ProjectSwitchProps) {
+export function useProjectSwitch({ state, controller, active, pickerActive = active, workspace }: ProjectSwitchProps) {
   const [screen, setScreen] = useState<'projects' | 'create' | null>(null);
   const [saved, setSaved] = useState<ChatProject[]>([]);
   const [loading, setLoading] = useState(false);
@@ -21,7 +23,7 @@ export function useProjectSwitch({ state, controller, active, workspace }: Proje
   const [selectionError, setSelectionError] = useState('');
   const [revision, setRevision] = useState(0);
   const cwd = projectDisplayPath(workspace?.cwd ?? state.selected?.cwd ?? state.draftProject?.cwd ?? '');
-  const disabled = !active || !!state.workspaceBusy || (workspace ? workspace.disabled : !canSelectProject(state));
+  const disabled = !pickerActive || !!state.workspaceBusy || (workspace ? workspace.disabled : !canSelectProject(state));
   const branchDisabled = workspace?.branchDisabled ?? (disabled || state.selected?.status?.type === 'active');
   useEffect(() => { if (disabled) setScreen(null); }, [disabled]);
   useEffect(() => {

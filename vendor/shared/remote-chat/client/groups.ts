@@ -1,4 +1,5 @@
 import { GROUPS_OPERATION, GROUPS_UNSUPPORTED_ERROR, type GroupClient } from '../../chat/groups/model';
+import { UNSUPPORTED_OPERATION } from '../connectionErrors';
 import type { SidebarSnapshot } from '../sidebar';
 import { readMembersPage, readMembersQuery } from '../../chat/groups/memberPaging';
 
@@ -11,7 +12,7 @@ export function createRemoteGroups(context: {
     const generation = context.generation();
     const result = await context.request<T>({ operation: GROUPS_OPERATION, ...body }).catch(failure => {
       // Older hosts return this fixed protocol error before group operations were introduced.
-      if (failure instanceof Error && failure.message === '当前手机端暂不支持此操作。') {
+      if (failure instanceof Error && failure.message === UNSUPPORTED_OPERATION) {
         throw new Error(GROUPS_UNSUPPORTED_ERROR);
       }
       throw failure;

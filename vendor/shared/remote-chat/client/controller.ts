@@ -20,7 +20,7 @@ import { HISTORY_CHANGED } from '../historySync';
 import { contentStringHash } from '../stringHash';
 import type { HistoryPage } from '../historyPage';
 import { ThreadScrollPositions, type ThreadReadingPosition } from '../../chat/threadScrollPosition';
-import { HistoryReader, UNSUPPORTED_OPERATION } from './historyReader';
+import { HistoryReader } from './historyReader';
 import { residentHistory, residentPage } from './residentHistory';
 import { readNewerHistory } from './newerHistory';
 import type { HistoryVersionSource } from './historyPreparation';
@@ -46,7 +46,7 @@ import { hasUpload } from '../uploadProgress';
 import { compactUnavailableReason } from './composerCommands';
 import type { ConnectionMode } from '../protocol';
 import { chatApprovals, chatHandshake } from '../handshake';
-import { CONNECTION_ERRORS, guiConnectionError } from '../connectionErrors';
+import { CONNECTION_ERRORS, guiConnectionError, UNSUPPORTED_OPERATION } from '../connectionErrors';
 import { COMPOSER_EVENT, type ComposerSettings, type ComposerSnapshot } from '../composer';
 import { RemoteComposerSettings } from './composerSettings';
 import { RemoteGoals } from './goals';
@@ -227,9 +227,7 @@ export class ChatController {
     this.historyReader = new HistoryReader((body) => this.connection.request('request', {
       ...body, ...(this.deferToolDetails ? { deferToolDetails: true } : {}),
       ...(this.pagedTurnReviews ? { pagedTurnReviews: true } : {}),
-      ...(this.deferProcessDetails ? { window: {
-        deferProcesses: true, ...('window' in body ? body.window : {}),
-      } } : {}),
+      ...(this.deferProcessDetails ? { window: { deferProcesses: true, ...body.window } } : {}),
     }), versions);
     if (offline) this.offlineWriter = new OfflineWriter(offline, this.cacheFailure);
     this.connection = createConnection({
@@ -738,9 +736,7 @@ export class ChatController {
 
   private async loadQueue(generation: number) {
     const queue = await this.queueConnection.read();
-    if (generation !== this.synchronization) return;
-    if (queue) this.applyQueue(queue);
-    else this.update({ queue: emptyQueue() });
+    if (generation === this.synchronization) this.applyQueue(queue);
   }
 
   async queueAction(operation: QueueAction, id?: string) {
@@ -1051,7 +1047,7 @@ export class ChatController {
         if (result.page.trimmedOlder && this.expandedHistory && !this.state.olderView) {
           this.update({ olderView: { thread: selected, page: residentPage(selected, this.state.historyHasMore) } });
         }
-        if (result.page) this.historyPages.set(selected.id, result.page);
+        this.historyPages.set(selected.id, result.page);
         const live = this.state.selected;
         // Records omitted by the wire budget must not reappear after a disjoint live tail in the same turn.
         const authoritative = this.state.historyOffline || result.page.trimmedOlder;

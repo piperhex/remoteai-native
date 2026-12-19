@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { ChatController } from '../vendor/shared/remote-chat/client/controller';
+import { basicChatHandshake } from '../vendor/shared/remote-chat/testing/handshake';
 import { emptyGrouping, type Grouping, type GroupMutation } from '../vendor/shared/chat/groups/model';
 import { mutateGrouping } from '../vendor/shared/chat/groups/mutations';
 import { ChatThreads } from '../src/chat/ChatThreads';
@@ -32,7 +33,7 @@ function createController(failure: FailureMode) {
   return new ChatController(events => ({
     start() { events.mode('relay'); events.ready(); }, stop() {},
     async request<T>(method: string, body?: unknown): Promise<T> {
-      if (method === 'connect') return [] as T;
+      if (method === 'connect') return basicChatHandshake as T;
       const input = body as { operation: string; action?: string; mutation: GroupMutation };
       if (input.operation === 'list') return { data: threads, nextCursor: null, sidebar: sidebar() } as T;
       if (input.operation === 'guiGroups') {

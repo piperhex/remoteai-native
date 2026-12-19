@@ -2,13 +2,14 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createMappingConnection } from '../../vendor/shared/port-mapping/connection';
 import type { ChatConnection, ConnectionEvents } from '../../vendor/shared/remote-chat/client/connection';
 import { chatHandshake } from '../../vendor/shared/remote-chat/handshake';
+import { basicChatHandshake } from '../../vendor/shared/remote-chat/testing/handshake';
 
 afterEach(() => vi.useRealTimers());
 const flush = async () => { for (let index = 0; index < 10; index++) await Promise.resolve(); };
 function fixture() {
   let events!: ConnectionEvents;
   const transport = { start: vi.fn(), stop: vi.fn(), retryNow: vi.fn(),
-    request: vi.fn(async () => ({ portStreamsV1: true })), setBulkSupport: vi.fn(),
+    request: vi.fn(async () => ({ ...basicChatHandshake, portStreamsV1: true })), setBulkSupport: vi.fn(),
     mappingStreams: { open: vi.fn() } };
   const connection = createMappingConnection(value => {
     events = value;
@@ -21,7 +22,7 @@ it('negotiates capabilities once and resumes when transport v2 reconnects withou
   const { connection, transport, events } = fixture();
   connection.start(); events.mode('relay'); events.ready(); await flush();
   expect(transport.request).toHaveBeenCalledExactlyOnceWith('connect', chatHandshake);
-  expect(transport.setBulkSupport).toHaveBeenCalledWith({ portStreamsV1: true });
+  expect(transport.setBulkSupport).toHaveBeenCalledWith({ ...basicChatHandshake, portStreamsV1: true });
   expect(connection.snapshot().ready).toBe(true);
   events.mode('connecting'); expect(connection.snapshot().ready).toBe(false);
   events.mode('direct'); await flush();

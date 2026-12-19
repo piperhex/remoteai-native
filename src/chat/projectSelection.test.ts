@@ -1,12 +1,15 @@
 import { expect, it, vi } from 'vitest';
 import { ChatController } from '../../vendor/shared/remote-chat/client/controller';
 import { directoryProject } from '../../vendor/shared/remote-chat/projectDirectories';
+import { basicChatHandshake } from '../../vendor/shared/remote-chat/testing/handshake';
+import { pagedHistoryDelta } from '../../vendor/shared/remote-chat/testing/history';
 import type { ConnectionEvents } from '../../vendor/shared/remote-chat/client/connection';
 
 async function setup() {
   const thread = { id: 'chosen', cwd: 'F:/projects/demo', preview: '', updatedAt: 1, turns: [] };
   const request = vi.fn(async (_method: string, body?: { operation?: string }) => {
-    if (_method === 'connect') return [];
+    if (_method === 'connect') return basicChatHandshake;
+    if (body?.operation === 'syncHistory') return pagedHistoryDelta(thread);
     if (body?.operation === 'models') return { data: [{ id: 'model', model: 'model', displayName: 'Model',
       isDefault: true, defaultReasoningEffort: 'high', supportedReasoningEfforts: [] }], nextCursor: null };
     if (body?.operation === 'start' || body?.operation === 'read') return { thread };

@@ -3,6 +3,7 @@ import { ChatMessages } from '../src/chat/ChatMessages';
 import { NativeDetailContext } from '../src/chat/ChatDeferredDetails';
 import { ChatQuotesProvider } from '../src/chat/ChatQuotes';
 import { ChatController } from '../vendor/shared/remote-chat/client/controller';
+import { basicChatHandshake } from '../vendor/shared/remote-chat/testing/handshake';
 import { residentHistory } from '../vendor/shared/remote-chat/client/residentHistory';
 import { historyDelta, type HistoryVersion } from '../vendor/shared/remote-chat/historySync';
 import type { Item, Thread } from '../src/chat/types';
@@ -21,7 +22,7 @@ function createController() {
     stop() {},
     request: async <T,>(method: string, value?: unknown) => {
       const request = value as { operation?: string; known?: HistoryVersion; window?: { older?: boolean } };
-      if (method === 'connect') return [] as T;
+      if (method === 'connect') return basicChatHandshake as T;
       if (request.operation === 'historyItem') return { item: body() } as T;
       if (request.operation !== 'syncHistory') return { data: [], nextCursor: null } as T;
       const older = request.window?.older;

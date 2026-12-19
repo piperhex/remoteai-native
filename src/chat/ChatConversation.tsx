@@ -145,7 +145,7 @@ export function ChatConversation({ chat, hub, active, selected, error = '', scop
       sshProfiles={controller.guiTools.terminal.ssh.profiles}
       dictation={controller.dictation}
       projectPicker={<ChatProjectSwitch state={state} controller={controller} active={active && foreground}
-        workspace={hub.workspace} />} connection={connection}
+        pickerActive={active} workspace={hub.workspace} />} connection={connection}
       goals={codexActions ? controller.goals : undefined}
       goal={codexActions && state.selected ? state.goals?.[state.selected.id] : null} goalBusy={state.goalBusy}
       contextSettings={controller.contextSettings}

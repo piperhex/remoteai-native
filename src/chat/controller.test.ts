@@ -4,8 +4,10 @@ import type { AuthSession } from '../types';
 import type { Thread } from './types';
 import type { ConnectionEvents } from '../../vendor/shared/remote-chat/client/connection';
 import { COMPOSER_EVENT, type ComposerSnapshot } from '../../vendor/shared/remote-chat/composer';
-import { historyDelta, type HistoryVersion } from '../../vendor/shared/remote-chat/historySync';
-import { sliceHistory, type HistoryWindow } from '../../vendor/shared/remote-chat/historyPage';
+import type { HistoryVersion } from '../../vendor/shared/remote-chat/historySync';
+import type { HistoryWindow } from '../../vendor/shared/remote-chat/historyPage';
+import { pagedHistoryDelta } from '../../vendor/shared/remote-chat/testing/history';
+import { basicChatHandshake } from '../../vendor/shared/remote-chat/testing/handshake';
 
 const mocks = vi.hoisted(() => ({ request: vi.fn(), events: null as ConnectionEvents | null }));
 vi.mock('react-native', () => ({ Platform: { OS: 'android' }, NativeModules: {} }));
@@ -17,9 +19,10 @@ vi.mock('./connection', () => ({ MobileChatConnection: class {
   constructor(events: ConnectionEvents) { mocks.events = events; }
   start() { mocks.events!.mode('relay'); mocks.events!.ready(); }
   stop() {}
-  async request(method: string, body?: { operation: string; known?: HistoryVersion }) {
+  async request(method: string, body?: { operation: string; known?: HistoryVersion; window?: HistoryWindow }) {
     const result = await mocks.request(method, body);
-    return body?.operation === 'syncHistory' && result?.thread ? historyDelta(result.thread, body.known) : result;
+    return body?.operation === 'syncHistory' && result?.thread
+      ? pagedHistoryDelta(result.thread, body.known, body.window) : result;
   }
 } }));
 const session: AuthSession = { baseUrl: 'https://test', accessToken: 'test', refreshToken: 'test', email: 'test' };
@@ -31,7 +34,7 @@ beforeEach(() => { mocks.request.mockReset(); });
 afterEach(() => vi.useRealTimers());
 
 async function connectedController() {
-  mocks.request.mockImplementation(async (method, body) => method === 'connect' ? []
+  mocks.request.mockImplementation(async (method, body) => method === 'connect' ? basicChatHandshake
     : { data: body?.operation === 'models' ? models : [], nextCursor: null });
   const controller = new ChatController(session, 'computer');
   controller.start();
@@ -45,7 +48,7 @@ describe('mobile chat actions', () => {
     const complete = { ...thread, turns: [{ id: 'turn', status: 'completed',
       items: [{ id: 'answer', type: 'agentMessage', text: 'done' }] }] };
     mocks.request.mockImplementation(async (method, body) => {
-      if (method === 'connect') return { protocolVersion: 1, approvals: [], conversationViewsV1: true };
+      if (method === 'connect') return { ...basicChatHandshake, conversationViewsV1: true };
       if (body?.operation === 'syncHistory') return { thread: complete };
       return { data: [], nextCursor: null };
     });
@@ -110,13 +113,8 @@ describe('mobile chat actions', () => {
         id: `message-${index}`, type: 'userMessage', text: 'Question',
       })) }] };
     const other = { ...thread, id: 'other' };
-    mocks.request.mockImplementation(async (_method, body: {
-      operation: string; threadId: string; window?: HistoryWindow; known?: HistoryVersion;
-    }) => {
-      if (body.operation !== 'syncHistory') return { data: [], nextCursor: null };
-      const page = sliceHistory(body.threadId === thread.id ? history : other, body.window);
-      return { ...historyDelta(page.thread, body.known), page: page.page };
-    });
+    mocks.request.mockImplementation(async (_method, body) => body.operation === 'syncHistory'
+      ? { thread: body.threadId === thread.id ? history : other } : { data: [], nextCursor: null });
     await controller.select(thread);
     await controller.loadOlder();
     await controller.loadOlder();
@@ -169,17 +167,6 @@ describe('mobile chat actions', () => {
     controller.stop();
   });
 
-  it('sends photos without text when creating a chat', async () => {
-    const controller = await connectedController();
-    mocks.request.mockResolvedValue({ thread });
-    const images = ['data:image/jpeg;base64,/9j/photo'];
-    expect(await controller.send({ text: '', images, access: 'workspace-write' })).toBe(true);
-    expect(mocks.request).toHaveBeenCalledWith('request', {
-      operation: 'send', threadId: 'chat', text: '', images, access: 'workspace-write',
-      model: 'astra', effort: 'xhigh',
-    });
-  });
-
   it('includes photos when supplementing a running turn', async () => {
     const controller = await connectedController();
     const running = { ...thread, turns: [{ id: 'turn', status: 'inProgress', items: [] }] };
@@ -209,7 +196,6 @@ describe('mobile chat actions', () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
-
   it.each(['new', 'existing', 'running'])('sends image-only input in a %s chat', async (mode) => {
     const controller = await connectedController();
     const selected = mode === 'running'
@@ -218,9 +204,11 @@ describe('mobile chat actions', () => {
     if (mode !== 'new') await controller.select(selected);
     const images = ['data:image/jpeg;base64,aW1hZ2U='];
     expect(await controller.send({ text: '', images, access: 'workspace-write' })).toBe(true);
-    expect(mocks.request).toHaveBeenCalledWith('request', expect.objectContaining({
-      operation: mode === 'new' ? 'send' : 'queueEnqueue', text: '', images,
-    }));
+    expect(mocks.request).toHaveBeenCalledWith('request', {
+      operation: mode === 'new' ? 'send' : 'queueEnqueue', threadId: thread.id, text: '', images,
+      access: 'workspace-write', model: 'astra', effort: 'xhigh',
+    });
+    controller.stop();
   });
 
   it('rejects invalid, excessive and oversized images before creating a PC thread', async () => {
@@ -368,7 +356,7 @@ describe('mobile chat actions', () => {
   it('blocks sending until PC initialization finishes and retries a failed initialization', async () => {
     vi.useFakeTimers();
     mocks.request.mockRejectedValueOnce(new Error('电脑暂未就绪'))
-      .mockImplementation(async (method) => method === 'connect' ? [] : { data: [], nextCursor: null });
+      .mockImplementation(async method => method === 'connect' ? basicChatHandshake : { data: [], nextCursor: null });
     const controller = new ChatController(session, 'computer');
     controller.start();
     expect(await controller.send({ text: 'test', access: 'read-only' })).toBe(false);
@@ -395,7 +383,8 @@ describe('mobile chat actions', () => {
   it('recovers a stopped PC process through the existing connection', async () => {
     const controller = await connectedController();
     vi.useFakeTimers();
-    mocks.request.mockImplementation(async (method) => method === 'connect' ? [] : { data: [], nextCursor: null });
+    mocks.request.mockImplementation(async method => method === 'connect'
+      ? basicChatHandshake : { data: [], nextCursor: null });
     mocks.events!.event({ method: 'connection/closed', params: {} });
     expect(controller.snapshot().ready).toBe(false);
     await vi.advanceTimersByTimeAsync(3000);

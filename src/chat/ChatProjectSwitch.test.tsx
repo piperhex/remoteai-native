@@ -2,6 +2,7 @@ import React, { Children, isValidElement, type ReactElement, type ReactNode } fr
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ChatProjectSwitch } from './ChatProjectSwitch';
 import { ChatProjectPicker } from './ChatProjectPicker';
+import { ChatProjectBranch } from './ChatProjectBranch';
 import { SheetFlatList } from '../components/SheetScrollView';
 import { ChatController } from '../../vendor/shared/remote-chat/client/controller';
 import type { ChatProject } from '../../vendor/shared/remote-chat/client/types';
@@ -56,9 +57,11 @@ const request = vi.fn(async (_method: string, input?: unknown): Promise<unknown>
 });
 let controller: ChatController;
 let workspace: ProjectSwitchProps['workspace'];
-function render() {
+function render(foreground = true) {
   hooks.cursor = 0; hooks.effectCursor = 0;
-  const nodes = descendants(ChatProjectSwitch({ state: controller.snapshot(), controller, active: true, workspace }));
+  const nodes = descendants(ChatProjectSwitch({
+    state: controller.snapshot(), controller, active: foreground, pickerActive: true, workspace,
+  }));
   hooks.pending.splice(0).forEach(effect => effect());
   return nodes;
 }
@@ -96,11 +99,16 @@ it('offers saved projects once and applies the choice without starting a convers
   expect(request.mock.calls.some(([, input]) => (input as { operation: string }).operation === 'start')).toBe(false);
 });
 
-it('opens new project folder selection and leaves the current project intact when cancelled', async () => {
+it('keeps folder selection across backgrounding, pauses branch polling and respects cancellation', async () => {
   Object.assign(controller.snapshot(), { draftProject: saved });
   const sheet = (await open()).find(node => node.props.actions)!;
   sheet.props.actions!.find(action => action.label === '新建项目')!.onPress();
-  const directory = render().find(node => node.type === ChatProjectPicker)!;
+  const background = render(false);
+  expect(background.some(node => node.type === ChatProjectPicker)).toBe(true);
+  expect(background.some(node => node.type === ChatProjectBranch)).toBe(false);
+  const resumed = render();
+  expect(resumed.some(node => node.type === ChatProjectBranch)).toBe(true);
+  const directory = resumed.find(node => node.type === ChatProjectPicker)!;
   const props = directory.props as React.ComponentProps<typeof ChatProjectPicker>;
   expect(props.title).toBe('新建项目');
   expect(props.cwd).toBe(saved.cwd);

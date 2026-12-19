@@ -4,7 +4,9 @@ import type { ChatConnection, ConnectionEvents } from '../../vendor/shared/remot
 import { historyLoadResult } from '../../vendor/shared/remote-chat/client/historyLoad';
 import type { OfflineHistoryStore } from '../../vendor/shared/remote-chat/client/offline';
 import { sliceHistory, type HistoryWindow } from '../../vendor/shared/remote-chat/historyPage';
-import { historyDelta, type HistoryVersion } from '../../vendor/shared/remote-chat/historySync';
+import type { HistoryVersion } from '../../vendor/shared/remote-chat/historySync';
+import { pagedHistoryDelta } from '../../vendor/shared/remote-chat/testing/history';
+import { basicChatHandshake } from '../../vendor/shared/remote-chat/testing/handshake';
 import type { Thread } from './types';
 
 const history: Thread = { id: 'chat', cwd: '', preview: '', updatedAt: 1, turns: [
@@ -25,12 +27,11 @@ beforeEach(async () => {
   vi.spyOn(Date, 'now').mockImplementation(() => clock);
   request.mockReset().mockImplementation(async (method, body) => {
     const input = body as { operation?: string; threadId?: string; window?: HistoryWindow; known?: HistoryVersion };
-    if (method === 'connect') return [];
+    if (method === 'connect') return basicChatHandshake;
     if (input?.operation !== 'syncHistory') return { data: [], nextCursor: null };
     if (pause) await new Promise<void>(resolve => { resume = resolve; });
     if (fail) throw new Error('History unavailable');
-    const page = sliceHistory({ ...history, id: input.threadId! }, input.window);
-    return { ...historyDelta(page.thread, input.known), page: page.page };
+    return pagedHistoryDelta({ ...history, id: input.threadId! }, input.known, input.window);
   });
   controller = new ChatController(callbacks => {
     events = callbacks;

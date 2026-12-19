@@ -2,6 +2,8 @@ import { ChatController } from '../client/controller';
 import type { ConnectionEvents } from '../client/connection';
 import type { Thread } from '../client/types';
 import { QUEUE_EVENT, type QueueSnapshot } from '../queue';
+import { basicChatHandshake } from './handshake';
+import { pagedHistoryDelta } from './history';
 
 /** Deliberately held acknowledgements exercise the production composer and controller on every host. */
 export function createLocalOutboxFixture() {
@@ -20,12 +22,11 @@ export function createLocalOutboxFixture() {
     return { start: () => { events.mode('relay'); events.ready(); }, stop: () => {},
       request: async <T>(method: string, input?: unknown): Promise<T> => {
         const body = input as Record<string, unknown> | undefined;
-        if (method === 'connect') return [] as T;
+        if (method === 'connect') return basicChatHandshake as T;
         if (body?.operation === 'models') return { data: [{ id: 'gpt-test', model: 'gpt-test',
           displayName: 'GPT-6', isDefault: true, defaultReasoningEffort: 'high',
           supportedReasoningEfforts: [{ reasoningEffort: 'high', description: '' }] }] } as T;
-        if (body?.operation === 'syncHistory') throw new Error('当前手机端暂不支持此操作。');
-        if (body?.operation === 'read') return { thread } as T;
+        if (body?.operation === 'syncHistory') return pagedHistoryDelta(thread) as T;
         if (body?.operation === 'queueRead') return queue as T;
         if (body && ['queueEnqueue', 'send', 'start'].includes(String(body.operation))) {
           return new Promise<T>((resolve, reject) => pending.push({ body, resolve: value => resolve(value as T), reject }));

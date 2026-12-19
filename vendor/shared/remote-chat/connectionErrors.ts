@@ -1,6 +1,7 @@
 import canonicalCopy from '@remoteai/i18n/copy/client/connectionErrors';
 export const CONNECTION_ERRORS = canonicalCopy;
 export const HOST_KEYRING_REQUIRED = 'client.keyring.remote';
+export const UNSUPPORTED_OPERATION = '当前手机端暂不支持此操作。';
 
 export function socketConnectionError(code: number) {
   switch (code) {
@@ -32,7 +33,7 @@ const GUI_ERRORS = new Map<string, string>([
   ['Codex 已断开连接，请重新连接后继续。', CONNECTION_ERRORS.guiDisconnected],
   ['暂时无法准备对话，请稍后重试。', CONNECTION_ERRORS.workspace],
   ['Codex 未能完成操作，请检查当前账户、模型和 Codex 配置。', CONNECTION_ERRORS.configuration],
-  ['当前手机端暂不支持此操作。', CONNECTION_ERRORS.incompatible],
+  [UNSUPPORTED_OPERATION, CONNECTION_ERRORS.incompatible],
 ]);
 
 /** Translate known desktop errors without sending paths or raw platform failures to the phone. */

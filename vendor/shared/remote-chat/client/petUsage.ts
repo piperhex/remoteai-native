@@ -1,7 +1,7 @@
 import { basicPetUsage, decodePetUsage, PET_USAGE_READ, PET_USAGE_REFRESH,
   type PetUsageSnapshot, type PetUsageSource } from '../../companionPet/usage';
 import { decodeUsageSummary } from '../usageSummary';
-import { UNSUPPORTED_OPERATION } from './historyReader';
+import { UNSUPPORTED_OPERATION } from '../connectionErrors';
 
 type PetUsageOperation = typeof PET_USAGE_READ | typeof PET_USAGE_REFRESH;
 
