@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "a3a94316a3d1e0beaa055dd3f6407681c548b980",
+  "revision": "bd16f43a7efcce2f154439a121b59106aac8877c",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "deefb9574c95c2ab8dc8dd1a771ad6e94cc34c26"
+    "revision": "2d4ab3362cebc9ff0d6fa07a9ac3743425eca239"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.139/remoteai-i18n-0.1.139.tgz",
   "workbookEditor": {
@@ -638,7 +638,7 @@
     "shared/app-update/useStartupUpdate.ts": "7e04973cf95f390273239a32b3e8d7e91c70a16c820447481f5ae67baa47ea92",
     "shared/library/preferences.ts": "45e150a43f3c47a2c983e2fe6352b6bc4087df2da232d16f1d1a4d7459dd2ce0",
     "shared/notes/preferences.ts": "4af59b59e45e289a7883f7b96a1846dd689e4a26249b9d5e0d7468dcabb4312e",
-    "shared/workbooks/library.ts": "51a906871ba637be941c927f07e57864a70230671b58f991ba3c96dd928a2341",
+    "shared/workbooks/library.ts": "e3d843b64f9713c2e6d55ef2541bb539357841918f925e68518c86a1319ab285",
     "shared/workbooks/sync.ts": "03d21ab6608ba0b8f1994b2a6c42ec64128959bef7d311fa2995086de11a8023",
     "shared/workbooks/transfer.ts": "179905338819f32600b334e6dbd305ff8f7b9018cbd2e3cd27801500d9139197",
     "shared/accounts/expiration.ts": "9e641a55cd646e49e958f883dc3db280cfc13737873b46613000b13a2e0b0619",
@@ -646,6 +646,7 @@
     "shared/workbooks/document.ts": "660d9e25723fb4c4d668958c1d261eed2bed49602af471b8db8301125ae79144",
     "shared/workbooks/editorMessages.ts": "a910891c429ed226912e87755b051a8c72ecbdd7164bcaaf7bcc69425fdb76ae",
     "shared/workbooks/protocol.ts": "12276fa4b99b85dd1de38a6c4c6f741b8bfacb91b0723ac53927634030e86ff9",
+    "shared/workbooks/useEditorStartup.ts": "1b2eb11eaae64fe17978e3b10c1c5da53ee192aaeba7f9ace7701aab8a49ee81",
     "shared/workbooks/useWorkbooks.ts": "464524c21c00ce75c976d7aea2a5abeae3c953a02f032e06006279d156e0089f",
     "shared/workbooks/reconcile.ts": "9ae5cadabcb845b0050426efc047e67ad04b1ba00fe26e1576ebc8510a1e1add",
     "shared/browser/references/page.d.ts": "ae05b1d15f4d934e84ad69120429b0d1e540ce7be5456e0c355e469825be0e0f",
@@ -947,6 +948,7 @@
     "shared/token-usage/dashboardLoader.ts": "501bd69bf7d174f3fe39d6d7809fb89bbc58693040a8e2fd65e4fdb2a590cef3",
     "shared/workbooks/session.ts": "5b47c51361107442fada4ded61998551d13f885085a2a1bd3386096a5c64e48c",
     "shared/replicas/reconcile.ts": "796f6d9538dd8cdcc904a632a3b6610fe6a83ea33c51dafa221bd2e426aa1a9a",
+    "shared/file-preview/useFrameStartup.ts": "a2d2d62da254754bd56426007cd5215c23aa363c366bc8d3f28ba8d997755700",
     "shared/project-browser/ProjectTree.tsx": "c271a59bd1844748e48158b1d64140ee18e3ad3823057e77279fa293ceb4c14e",
     "shared/project-browser/ProjectEditorWorkspace.tsx": "9f317dd121425e7437e37c62786d189cff0619c5a37f2ea8813f7b371bf1316a",
     "shared/project-browser/AutoSaveSettings.tsx": "ceccb6a9e2858e97b85ca58c54be2ad7c080df80f29f4f1c933fcaf98e86d075",
@@ -966,7 +968,6 @@
     "shared/terminal/SshHiddenFilesMenuItem.tsx": "98c31c729403637a3c9d62675c2697eb04afbbaaf33902f1c3d33f18af73b7da",
     "shared/terminal/sshProjectBrowser.css": "bf2be334ca689e3b079561ab5650a114706f6a8c9e44d363985946a93d843703",
     "shared/file-preview/usePreviewFile.ts": "cbf6c53e2723d808081151d9c08e876a94da332ee9eec020db2bb6f6f9dff805",
-    "shared/file-preview/useFrameStartup.ts": "a2d2d62da254754bd56426007cd5215c23aa363c366bc8d3f28ba8d997755700",
     "shared/file-preview/browserFilePreview.css": "836caefa39a6c4129121e09bf91b1c5f8d3e9510965e9cb3630cfd71ecfae024",
     "shared/file-preview/office/office.css": "f00a8c3fe4ffe61ff5c6cd94306faa2964c289bc85102dffaacaf0d358a8bfdf",
     "shared/file-preview/ResourceDownloadCard.tsx": "0b82b12a2fd3c2ac7149abcec77059a6a3b878f5515cc9efd5f890425d6b5387",
@@ -1517,7 +1518,7 @@
     "crates/ssh-mobile/src/service.rs": "fb39b12cc67b9c71e1994da9497b603044d7e344cd189039a87b00fcf6fed9e6",
     "crates/ssh-mobile/src/tests.rs": "26ffe1fde91d27c4fa01c51c762713523f14154cfd319e81dd31ecf035820864",
     "LICENSE": "f567c60d6664328550ea6a212cd3c95473cbf93f973efdf443626de529fef6ce",
-    "packages/xlsx-viewer/editor.txt": "10e1ea2225e5e96850839a81a67957885a612373707d12a10984575a917df16a",
+    "packages/xlsx-viewer/editor.txt": "b1e745612e0c11b8592d9333edf55101249c591e74aecb9db5e974b68ff4be50",
     "packages/excalidraw/editor.txt": "16cc79b88900f3f9e5e42dfa050fe4eb19bc0ed505d9eee795834f16a23cbc41"
   }
 }

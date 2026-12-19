@@ -43,7 +43,8 @@ export async function touchFormula(name) {
 }
 
 function workbookRows(nodes) {
-  return nodes.filter(row => /^(?:Workbook|工作簿)\d+$/.test(row.label));
+  // Android can keep offscreen rows in the accessibility tree with inverted clipped bounds.
+  return nodes.filter(row => row.bounds[3] > row.bounds[1] && /^(?:Workbook|工作簿)\d+$/.test(row.label));
 }
 
 async function scrollList(mode, scale) {

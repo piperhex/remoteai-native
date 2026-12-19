@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, useWindowDimensions } from 'react-native';
+import { AppState, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Asset } from 'expo-asset';
 import { randomUUID } from 'expo-crypto';
 import { readAsStringAsync } from 'expo-file-system';
@@ -8,8 +8,11 @@ import { WebView } from 'react-native-webview';
 import { workbookDocument } from '../../vendor/shared/workbooks/document';
 import { preferences, editorEvent } from '../../vendor/shared/workbooks/editorMessages';
 import type { EditorCommand } from '../../vendor/shared/workbooks/protocol';
+import { useEditorStartup } from '../../vendor/shared/workbooks/useEditorStartup';
 import type { WorkbookView } from '../../vendor/shared/workbooks/useWorkbooks';
-import { useThemeColor, useThemeMode } from '../theme/store';
+import { useLibraryStyles } from '../discovery/libraryStyles';
+import { t } from '../i18n';
+import { useThemeMode } from '../theme/store';
 
 async function loadDocument() {
   const asset = Asset.fromModule(require('../../vendor/packages/xlsx-viewer/editor.txt'));
@@ -30,16 +33,17 @@ export function NativeEditor({ view }: { view: WorkbookView }) {
   const editor = useRef<WebView>(null);
   const [html, setHtml] = useState('');
   const [ready, setReady] = useState(0);
+  const startup = useEditorStartup(library);
   const dark = useThemeMode() === 'dark';
-  const color = useThemeColor();
+  const styles = useLibraryStyles();
   const { fontScale } = useWindowDimensions();
   const source = useMemo(() => ({ html }), [html]);
-  const failed = () => library.editorFailed();
+  const failed = () => ready ? library.editorFailed() : library.editorUnavailable();
 
   useEffect(() => {
     let active = true;
     void loadDocument().then(value => { if (active) setHtml(value); })
-      .catch(() => { if (active) library.editorFailed(); });
+      .catch(() => { if (active) library.editorUnavailable(); });
     return () => { active = false; };
   }, [library]);
 
@@ -60,18 +64,24 @@ export function NativeEditor({ view }: { view: WorkbookView }) {
     if (ready) return library.attach(message => editor.current?.injectJavaScript(script(message)));
   }, [library, ready]);
 
-  if (!html) return <ActivityIndicator color={color('#078762', 'accent')} />;
-  return <WebView ref={editor} source={source} textZoom={100}
-    style={{ flex: 1, backgroundColor: color('#fff', 'surface') }}
+  const webView = html && <WebView ref={editor} source={source} textZoom={100} style={styles.page}
     originWhitelist={['*']} onShouldStartLoadWithRequest={request => request.url === 'about:blank'}
     allowFileAccess={false} allowFileAccessFromFileURLs={false} allowUniversalAccessFromFileURLs={false}
     sharedCookiesEnabled={false} thirdPartyCookiesEnabled={false} setSupportMultipleWindows={false}
-    javaScriptCanOpenWindowsAutomatically={false} onError={failed}
+    javaScriptCanOpenWindowsAutomatically={false} onError={failed} onLoad={startup.waitForReply}
     onMessage={event => {
       let value: unknown;
       try { value = JSON.parse(event.nativeEvent.data); } catch { return; }
       const message = editorEvent(value, toByteArray);
-      if (message?.type === 'ready') setReady(count => count + 1);
-      else if (message) view.receive(message);
+      if (message?.type === 'ready') {
+        startup.ready();
+        setReady(count => count + 1);
+      } else if (message) view.receive(message);
     }} />;
+  return <View style={styles.page}>
+    {webView || null}
+    {!ready && <View style={[styles.page, StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+      <Text accessibilityLiveRegion="polite" style={styles.caption}>{t('client.workbooks.opening')}</Text>
+    </View>}
+  </View>;
 }

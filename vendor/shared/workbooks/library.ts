@@ -89,8 +89,8 @@ export class WorkbookLibrary {
   }
   get attached() { return !!this.channel; }
   get locked() { return this.busy || !!(this.session && !this.session.ready); }
-  notify(issue?: WorkbookIssue) {
-    this.retryRead = undefined;
+  notify(issue?: WorkbookIssue, retryRead?: () => Promise<unknown>) {
+    this.retryRead = retryRead;
     this.issue = issue;
     this.emit();
   }
@@ -102,7 +102,7 @@ export class WorkbookLibrary {
       if (this.loaded && version !== this.version) return;
       this.rows = rows.sort((a, b) => b.updated - a.updated);
       this.loaded = true;
-      if (this.issue === 'loadFailed') this.issue = undefined;
+      if (this.issue === 'loadFailed' && !this.retryRead) this.issue = undefined;
       this.emit();
     } catch { this.notify('loadFailed'); }
   }
@@ -149,6 +149,7 @@ export class WorkbookLibrary {
   }
 
   private start(info: WorkbookInfo, bytes?: Uint8Array, parentId = rootFolder) {
+    this.retryRead = undefined;
     const key = String(++this.generation);
     this.session = new FileSession(key, { info, bytes }, {
       store: this.options.store,
@@ -175,6 +176,23 @@ export class WorkbookLibrary {
     this.channel = send;
     if (this.session) send(this.session.input);
     return () => { if (this.channel === send) this.channel = undefined; };
+  }
+
+  /** The frame never started. Leave the list usable and retain an unvalidated import only for retry. */
+  editorUnavailable() {
+    const pending = this.session;
+    if (!pending || pending.ready || this.attached) return;
+    this.session = undefined;
+    if (pending.info.version) {
+      const { id } = pending.info;
+      return this.notify('loadFailed', () => this.open(id));
+    }
+    this.notify('loadFailed', async () => {
+      if (this.locked || this.session) return;
+      this.session = pending;
+      this.channel?.(pending.input);
+      this.notify();
+    });
   }
 
   editorFailed() {
@@ -259,9 +277,9 @@ export class WorkbookLibrary {
     } catch (error) {
       if (controller.signal.aborted) return;
       if (cached && action === 'open') return cached;
-      this.notify(error instanceof WorkbookCacheError ? 'saveFailed'
-        : error instanceof InvalidWorkbook ? 'invalid' : 'missing');
-      this.retryRead = () => action === 'export' ? this.exportFile(id) : this.open(id, action === 'latest');
+      const issue = error instanceof WorkbookCacheError ? 'saveFailed'
+        : error instanceof InvalidWorkbook ? 'invalid' : 'missing';
+      this.notify(issue, () => action === 'export' ? this.exportFile(id) : this.open(id, action === 'latest'));
     } finally {
       this.transfer = undefined;
       this.emit();
