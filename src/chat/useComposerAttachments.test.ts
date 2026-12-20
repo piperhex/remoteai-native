@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({ slots: [] as unknown[][], index: 0, refs: [] a
   refIndex: 0, pick: vi.fn(), read: vi.fn() }));
 vi.mock('react', async importOriginal => ({
   ...await importOriginal<typeof React>(),
+  useContext: () => null,
   useRef: (current: unknown) => state.refs[state.refIndex++] ??= { current },
   useEffect: () => undefined,
   useState: (initial: unknown) => {

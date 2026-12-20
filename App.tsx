@@ -1,4 +1,5 @@
 import 'react-native-gesture-handler';
+import { chatPhones, isAndroidDevice } from './vendor/shared/remote-chat/devices';
 import { DeviceStatusConnection } from './vendor/shared/realtime/deviceStatusConnection';
 import { createThemedStyles } from './src/theme/styles';
 import { loadTheme, useThemeColor } from './src/theme/preference';
@@ -716,7 +717,9 @@ function AppContent() {
   const [refreshingAccountId, setRefreshingAccountId] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
   const [providers, setProviders] = useState<RemoteProviderSummary[]>([]);
-  const [devices, setDevices] = useState<RemoteDevice[]>([]);
+  const [directory, setDevices] = useState<RemoteDevice[]>([]);
+  const devices = useMemo(() => directory.filter(device => !isAndroidDevice(device)), [directory]);
+  const phones = useMemo(() => chatPhones(directory), [directory]);
   const [devicesLoaded, setDevicesLoaded] = useState(false);
   const [deletingDeviceId, setDeletingDeviceId] = useState<string | null>(null);
   const [switchingAccountId, setSwitchingAccountId] = useState<string | null>(null);
@@ -748,7 +751,7 @@ function AppContent() {
     try {
       const [nextAccounts, nextDevices, nextProviders] = await Promise.all([
         fetchAccountSummary(activeSession),
-        fetchRemoteDevices(activeSession),
+        fetchRemoteDevices(activeSession, true),
         fetchRemoteProviders(activeSession),
       ]);
       setAccounts((current) => mergeServerAccounts(current, nextAccounts));
@@ -867,7 +870,7 @@ function AppContent() {
           setLoading(true);
           const [accountsResult, devicesResult, providersResult, profileResult] = await Promise.allSettled([
             fetchAccountSummary(stored),
-            fetchRemoteDevices(stored),
+            fetchRemoteDevices(stored, true),
             fetchRemoteProviders(stored),
             fetchUserProfile(stored),
           ]);
@@ -944,7 +947,7 @@ function AppContent() {
       subscribe: () => deviceStatusSubscriptionMessage(session),
       connecting: () => { receiveDeviceStatus = createDeviceStatusReceiver(); },
       message: data => {
-        const message = parseDeviceStatusSocketMessage(data);
+        const message = parseDeviceStatusSocketMessage(data, true);
         if (!message) return false;
         setDevices(receiveDeviceStatus(message));
         if (message.type === 'devices-snapshot') setDevicesLoaded(true);
@@ -952,7 +955,7 @@ function AppContent() {
       },
       recoverAuthentication: async () => {
         try {
-          const nextDevices = await fetchRemoteDevices(session);
+          const nextDevices = await fetchRemoteDevices(session, true);
           if (stopped) return;
           setDevices(nextDevices);
           setDevicesLoaded(true);
@@ -1009,7 +1012,7 @@ function AppContent() {
       })
       .catch((error) => Toast.fail(t("client.mobile.couldNotLoadAccounts", { value1: errorMessage(error) })))
       .finally(() => setLoading(false));
-    void fetchRemoteDevices(nextSession)
+    void fetchRemoteDevices(nextSession, true)
       .then((nextDevices) => {
         if (sessionRef.current !== nextSession) return;
         setDevices(nextDevices);
@@ -1054,7 +1057,7 @@ function AppContent() {
         setActivePage(DEFAULT_APP_PAGE);
       } else {
         Toast.fail(t("client.mobile.couldNotDelete", { value1: errorMessage(error) }));
-        void fetchRemoteDevices(session).then(setDevices).catch(() => undefined);
+        void fetchRemoteDevices(session, true).then(setDevices).catch(() => undefined);
       }
     } finally {
       setDeletingDeviceId(null);
@@ -1113,7 +1116,7 @@ function AppContent() {
       return true;
     } catch (error) {
       Toast.fail(t("client.mobile.couldNotSwitch", { value1: errorMessage(error) }));
-      void fetchRemoteDevices(session).then(setDevices).catch(() => undefined);
+      void fetchRemoteDevices(session, true).then(setDevices).catch(() => undefined);
       return false;
     } finally {
       setSwitchingAccountId(null);
@@ -1137,7 +1140,7 @@ function AppContent() {
       return true;
     } catch (error) {
       Toast.fail(t("client.mobile.couldNotSwitch", { value1: errorMessage(error) }));
-      void fetchRemoteDevices(session).then(setDevices).catch(() => undefined);
+      void fetchRemoteDevices(session, true).then(setDevices).catch(() => undefined);
       return false;
     } finally {
       setSwitchingProvider(null);
@@ -1158,7 +1161,7 @@ function AppContent() {
       return true;
     } catch (error) {
       Toast.fail(t("client.mobile.couldNotSwitch", { value1: errorMessage(error) }));
-      void fetchRemoteDevices(session).then(setDevices).catch(() => undefined);
+      void fetchRemoteDevices(session, true).then(setDevices).catch(() => undefined);
       return false;
     } finally {
       setSwitchingProvider(null);
@@ -1200,7 +1203,7 @@ function AppContent() {
         setActivePage(DEFAULT_APP_PAGE);
       } else {
         Toast.fail(t("client.mobile.couldNotUpdateProxySignIn", { value1: errorMessage(error) }));
-        void fetchRemoteDevices(session).then(setDevices).catch(() => undefined);
+        void fetchRemoteDevices(session, true).then(setDevices).catch(() => undefined);
       }
       return false;
     } finally {
@@ -1297,7 +1300,7 @@ function AppContent() {
       chat: ['files', 'ports', 'token-summary'].includes(activePage) ? styles.app : styles.chatCanvas,
       accounts: accountStyles.page, discover: styles.discoveryCanvas, settings: styles.settingsCanvas,
     }} pages={{
-    chat: <ChatPage session={session} devices={devices} reportChatUnread={unreadBadge.reportChatUnread}
+    chat: <ChatPage session={session} devices={devices} phones={phones} reportChatUnread={unreadBadge.reportChatUnread}
       deviceDesktop={activePage === 'devices' && desktopDeviceId
         ? { deviceId: desktopDeviceId, close: () => setDesktopDeviceId(undefined) } : undefined}
       acceptBrowserAnnotation={activePage === 'browser'}

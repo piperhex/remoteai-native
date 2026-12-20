@@ -2,19 +2,21 @@
 gradle.afterProject { project ->
     if (project.path == ':app') {
         def sourceRoot = new File(project.rootDir, '..')
+        def fixture = project.hasProperty('phoneChatFixture') ? 'PhoneChatFixture' : 'AndroidDeviceFixture'
         project.layout.buildDirectory.set(new File(project.projectDir, 'build-android-device'))
         project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.wifidebugtest'
         project.android.buildTypes.debug.debuggable = false
         project.tasks.matching { it.name.startsWith('createBundle') }.configureEach {
             inputs.file(new File(sourceRoot, 'vendor/source-lock.json'))
             inputs.file(new File(sourceRoot, 'package-lock.json'))
+            inputs.file(new File(sourceRoot, "e2e/${fixture}.tsx"))
             inputs.files(project.fileTree(new File(sourceRoot, 'src/androidDevice')))
             inputs.files(project.fileTree(new File(sourceRoot, 'src/chat')))
             inputs.files(project.fileTree(new File(sourceRoot, 'src/settings')))
         }
         def react = project.extensions.getByName('react')
         react.root.set(sourceRoot)
-        react.entryFile = new File(sourceRoot, 'e2e/AndroidDeviceFixture.tsx')
+        react.entryFile = new File(sourceRoot, "e2e/${fixture}.tsx")
         react.debuggableVariants = []
     }
 }

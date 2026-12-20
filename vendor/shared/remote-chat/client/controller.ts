@@ -55,6 +55,7 @@ import { emptyQueue, QUEUE_EVENT, type QueueAction, type QueueSnapshot } from '.
 import { QueueConnection } from './queueConnection';
 import { LocalOutbox, type OutboxMessage } from './localOutbox';
 import { uiText } from '../../localization/uiText';
+import type { ChatComputer } from '../devices';
 import { AsyncAnswers } from './asyncAnswers';
 import { createGuiAccountsClient } from './guiAccounts';
 import { createRemoteDictationClient } from '../dictation';
@@ -78,6 +79,16 @@ const SYNCHRONIZATION_RETRY_MS = 3000;
 type ReadErrorSource = 'list' | 'history';
 
 export class ChatController {
+  private target?: ChatComputer;
+  get phone() { return this.target; }
+  /** A controller, its pending sends and offline stores belong to exactly one host/phone combination. */
+  setPhone(phone?: ChatComputer) {
+    if ((this.active || this.stopped || this.target) && this.target?.deviceId !== phone?.deviceId) {
+      throw new Error(uiText('client.phoneChat.changed'));
+    }
+    this.target = phone;
+    this.directory.phoneId = phone?.deviceId;
+  }
   readonly taskRecovery = createRecoveryClient(body => this.connection.request('request', body),
     listener => this.subscribeEvents(listener));
   openRecoveryThread = async (threadId: string) => {
@@ -123,6 +134,7 @@ export class ChatController {
     },
     generation: () => this.synchronization });
   private state = initialChatState();
+  readonly draftScopes: DraftScopes;
   readonly directory = new RemoteDirectory({ request: body => this.connection.request('request', body),
     apply: (query, projection) => this.applyDirectory(query, projection), failed: () => this.cacheFailure() });
   subscribeDirectory = this.directory.subscribe;
@@ -135,7 +147,6 @@ export class ChatController {
   set directoryStorage(store: DirectoryStorage | undefined) {
     this.directory.storage = store; this.cliGui.directoryStorage = store;
   }
-  private readonly draftScopes = new DraftScopes();
   private readErrorSource?: ReadErrorSource;
   private readonly listeners = new Set<() => void>();
   private readonly eventListeners = new Set<(event: GuiEvent) => void>();
@@ -222,7 +233,10 @@ export class ChatController {
   constructor(createConnection: (events: ConnectionEvents) => Pick<ChatConnection, 'request' | 'start' | 'stop'>
     & Partial<Pick<ChatConnection, 'confirmHostIdentity' | 'reportDiagnostic' | 'retryNow'
       | 'downloadsBulk' | 'setBulkSupport' | 'attempts'>>,
-    private readonly offline?: OfflineHistoryStore, versions?: HistoryVersionSource, sshProfiles?: SshProfileStore) {
+    private readonly offline?: OfflineHistoryStore, versions?: HistoryVersionSource,
+    { sshProfiles, drafts }: { sshProfiles?: SshProfileStore; drafts?: DraftScopes } = {}) {
+    this.draftScopes = drafts ?? new DraftScopes();
+    this.state.draftScope = this.draftScopes.project();
     if (sshProfiles) this.guiTools.terminal.ssh.profiles = sshProfiles;
     this.historyReader = new HistoryReader((body) => this.connection.request('request', {
       ...body, ...(this.deferToolDetails ? { deferToolDetails: true } : {}),
@@ -355,6 +369,8 @@ export class ChatController {
   }
   private request<T>(body: Request) {
     return this.connection.request<T>('request', { ...body,
+      ...(body.operation === 'start' && this.target
+        ? { phone: { deviceId: this.target.deviceId, name: this.target.name } } : {}),
       ...((body.operation === 'read' || body.operation === 'resume') && this.pagedTurnReviews
         ? { pagedTurnReviews: true } : {}),
       ...(body.operation === 'read' && this.deferToolDetails ? { deferToolDetails: true } : {}) });
@@ -411,6 +427,7 @@ export class ChatController {
       return;
     }
     this.transportConnected = mode === 'direct' || mode === 'relay';
+    if (this.target) this.directory.enabled = false;
     this.viewGeneration++;
     this.viewSync = Promise.resolve();
     this.conversationViewsSupported = false;
@@ -443,6 +460,8 @@ export class ChatController {
 
   private receive(event: GuiEvent) {
     if (this.stopped || !event?.params || typeof event.method !== 'string') return;
+    // A legacy host can broadcast its ordinary sidebar before answering the handshake.
+    if (this.target && !this.directory.enabled) return;
     if (this.pagedTurnReviews) event = pagedReviewEvent(event);
     if (!this.historyActive && isTextDelta(event)) return;
     if (!isTextDelta(event)) this.stream.flush();
@@ -618,6 +637,13 @@ export class ChatController {
       const approvals = chatApprovals(response);
       this.directory.enabled = !!response && typeof response === 'object'
         && 'directorySyncV1' in response && response.directorySyncV1 === true;
+      if (this.target && (!this.directory.enabled || !response || typeof response !== 'object'
+        || !('phoneChatsV1' in response) || response.phoneChatsV1 !== true)) {
+        this.directory.enabled = false;
+        const error = uiText('client.phoneChat.upgrade');
+        this.update({ ready: false, connecting: false, retryAt: null, error, connectionIssue: error });
+        return;
+      }
       this.directory.projects = this.directory.enabled && !!response && typeof response === 'object'
         && 'projectDirectoryV1' in response && response.projectDirectoryV1 === true;
       this.directoryNegotiated = true;
@@ -684,7 +710,8 @@ export class ChatController {
   private applyDirectory(query: DirectoryQuery, projection: {
     threads: Thread[]; sidebar: SidebarSnapshot; cursor: string | null; listFallback?: boolean;
   }) {
-    if (query.archived !== this.state.archived || query.search !== this.state.search) return;
+    if (query.phoneId !== this.target?.deviceId
+      || query.archived !== this.state.archived || query.search !== this.state.search) return;
     if (query.projects && this.directoryNegotiated && !this.directory.projects) return;
     if (this.directory.projects && !query.search && !query.projects && !query.groupId) return;
     if (this.directoryViews.get(query.groupId ?? '') === projection) return;
@@ -740,6 +767,10 @@ export class ChatController {
   }
 
   async queueAction(operation: QueueAction, id?: string) {
+    if (this.target && !this.target.online && (operation === 'queueSendNow' || operation === 'queueFlush')) {
+      this.update({ error: uiText('client.phoneChat.offline') });
+      return;
+    }
     if (id && this.localOutbox.has(id)) {
       if (operation === 'queueRemove') this.localOutbox.remove(id);
       return;
@@ -832,6 +863,7 @@ export class ChatController {
 
   /** Search without replacing the sidebar list or its pagination. */
   searchThreads = async (options: { search: string; archived: boolean; cursor?: string }) => {
+    if (this.target && !this.directory.enabled) return { data: [], nextCursor: null };
     if (!this.directory.enabled) return this.threadList.read(options);
     const result = await this.directory.read(options, !!options.cursor);
     return { data: result.threads, nextCursor: result.cursor };
@@ -886,6 +918,7 @@ export class ChatController {
           ...(this.directory.projects && !search ? { projects: true } : {}) }, more, options.force);
         return;
       }
+      if (this.target) return;
       const result = await this.threadList.read({ search, archived, cursor }, options.force);
       if (!this.listRequests.accepts(generation, revision)) return;
       const { threads, summaries } = mergeThreadList({ before, current: this.state.threads,
@@ -1151,10 +1184,11 @@ export class ChatController {
   };
 
   /** Start a Codex backing thread only after the user submits the first Codex turn in a linked chat. */
-  createHubThread = (cwd: string, draftScope: string) => this.createMessageThread({
-    selection: this.state.settings, cwd: cwd || undefined,
-    draftScope, selectionGeneration: this.selectionGeneration,
-    synchronization: this.synchronization });
+  createHubThread = async (cwd: string, draftScope: string) => {
+    if (this.target && !this.target.online) throw new Error('client.phoneChat.offline');
+    return this.createMessageThread({ selection: this.state.settings, cwd: cwd || undefined,
+      draftScope, selectionGeneration: this.selectionGeneration, synchronization: this.synchronization });
+  };
 
   /** Do not put the private handoff into a visible queue entry or retry an ambiguous send. */
   async sendHandoff(input: SendInput, context: string) {
@@ -1178,6 +1212,9 @@ export class ChatController {
   }
 
   async send(input: SendInput, onQueued?: (id: string) => void) {
+    if (this.target && !this.target.online) {
+      this.update({ error: uiText('client.phoneChat.offline') }); return false;
+    }
     if (this.state.desktopOnly) { this.update({ error: '请先登录电脑并打开聊天，再发送消息。' }); return false; }
     if (this.state.threadActionBusy || this.state.workspaceBusy) return false;
     if (input.goalMode) return this.goals.start(input);
@@ -1269,6 +1306,7 @@ export class ChatController {
   }
 
   private prepareMessage(input: SendInput) {
+    if (this.target && !this.target.online) { this.update({ error: uiText('client.phoneChat.offline') }); return; }
     if (this.state.desktopOnly) { this.update({ error: '请先登录电脑并打开聊天，再发送消息。' }); return false; }
     if (this.state.threadActionBusy || this.state.workspaceBusy) return false;
     const images = input.images ?? [];

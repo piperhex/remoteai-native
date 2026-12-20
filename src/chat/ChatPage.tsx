@@ -40,9 +40,14 @@ import type { ChatProject, Thread } from './types';
 import { randomUUID } from 'expo-crypto';
 import { CliGuiProvider, useCliGui } from '../../vendor/shared/cli-gui/context';
 import { cliSidebarThread } from '../../vendor/shared/cli-gui/useCliSidebar';
+import { chatStorageId, currentPhone, type ChatComputer } from '../../vendor/shared/remote-chat/devices';
+import type { ChooseDevice } from '../../vendor/shared/remote-chat/useDeviceMenu';
+import { useChatTarget } from '../../vendor/shared/remote-chat/useChatTarget';
+import { DraftSession } from '../../vendor/shared/chat/useScopedDraft';
 import { ChatConversation } from './ChatConversation';
 
 interface Props {
+  phones?: ChatComputer[]; phone?: ChatComputer;
   reportChatUnread?: ReportChatUnread;
   session: AuthSession; devices: RemoteDevice[]; devicesLoaded: boolean; active: boolean;
   notification: ChatNotificationTarget | null; notificationError: string;
@@ -63,16 +68,19 @@ export function ChatPage(props: Props) {
   useLanguage();
   const { session, active, notification, notificationError, notificationHandled } = props;
   const devices = useOfflineDevices(session, props.devices, props.devicesLoaded);
-  const { device, chooseDevice: selectDevice } = useChatDevice({ session, devices,
+  const { device, chooseDevice: selectDevice, phone: chosen } = useChatDevice({ session, devices,
     devicesLoaded: props.devicesLoaded, requestedDeviceId: notification?.deviceId });
   const scope = JSON.stringify([session.baseUrl, session.email]);
   const retained = useRetainedChatDevices({ scope, devices, selectedId: device?.deviceId,
     requestedId: props.deviceDesktop?.deviceId });
   const chats = device ? retained : [...retained, undefined];
   const backgroundError = useChatBackground(retained.length > 0);
-  const chooseDevice = (id: string) => {
+  const phone = currentPhone(props.phones ?? [], chosen);
+  const chooseDevice: ChooseDevice = (id, target) => {
+    if (target && (!devices.some(item => item.deviceId === id && item.online)
+      || !props.phones?.some(item => item.deviceId === target.deviceId))) return;
     if (notification) notificationHandled(notificationId(notification));
-    selectDevice(id);
+    selectDevice(id, target);
   };
   return <View style={[styles.page, !active && !preview && styles.hidden]}>
     {notification && devices.length > 0 && !device && <Text style={styles.error}>
@@ -84,7 +92,7 @@ export function ChatPage(props: Props) {
       const selected = chatDevice?.deviceId === device?.deviceId;
       return <View key={JSON.stringify([scope, chatDevice?.deviceId])}
         style={[styles.fill, !selected && styles.hidden]}>
-        <ConnectedChat {...props} device={chatDevice} devices={devices} selected={selected}
+        <ConnectedChat {...props} phone={phone} device={chatDevice} devices={devices} selected={selected}
           active={active && selected} chooseDevice={chooseDevice} />
       </View>;
     })}
@@ -92,21 +100,27 @@ export function ChatPage(props: Props) {
 }
 
 type ConnectedProps = Props & {
-  device?: RemoteDevice; selected: boolean; chooseDevice: (id: string) => void;
+  device?: RemoteDevice; selected: boolean; chooseDevice: ChooseDevice;
 };
 
 function ConnectedChat(props: ConnectedProps) {
-  const chat = useChat(props.session, props.device?.deviceId ?? '', props.active, props.selected);
+  const target = useChatTarget(props.selected, props.phone);
+  const { phone } = target;
+  const chat = useChat(props.session, props.device?.deviceId ?? '', props.active, target);
   useReportChatUnread({ deviceId: props.device?.deviceId ?? '', sidebar: chat.state.sidebar,
     report: props.reportChatUnread });
-  return <CliGuiProvider transport={chat.controller.cliGui} createMessageId={randomUUID}
+  return <CliGuiProvider key={phone?.deviceId ?? ''} phone={phone} transport={chat.controller.cliGui}
+    createMessageId={randomUUID}
     enabled={chat.state.ready && props.active && chat.foreground && !props.tokenSummary && !props.filesBack
       && !props.portsBack}>
-    <ConnectedChatContent {...props} chat={chat} />
+    <DraftSession.Provider value={target.drafts}>
+      <ConnectedChatContent {...props} phone={phone} chat={chat} />
+    </DraftSession.Provider>
   </CliGuiProvider>;
 }
 
-function ConnectedChatContent({ session, device, devices, selected, active: pageActive, acceptDownload, acceptBrowserAnnotation, chooseDevice, notification,
+function ConnectedChatContent({ session, device, devices, phones, phone, selected, active: pageActive,
+  acceptDownload, acceptBrowserAnnotation, chooseDevice, notification,
   notificationHandled, filesBack, portsBack, onFilesReferenced, tokenSummary, closeTokenSummary, openAccounts,
   deviceDesktop, chat }: ConnectedProps & {
   chat: ReturnType<typeof useChat>;
@@ -116,6 +130,8 @@ function ConnectedChatContent({ session, device, devices, selected, active: page
   const active = pageActive && !tokenSummary && !filesBack && !portsBack;
   const insets = useSafeAreaInsets();
   const { state, controller, foreground } = chat;
+  const deviceName = phone && device
+    ? t('client.phoneChat.via', { phone: phone.name, computer: device.name }) : device?.name;
   const cli = useCliGui()!;
   const hub = useRemoteAgentHub(state, controller);
   const usage = useChatUsage(controller.readUsage, active && foreground && state.ready,
@@ -210,7 +226,7 @@ function ConnectedChatContent({ session, device, devices, selected, active: page
     onMoving={() => setDrawerMoving(true)} onClose={closed}
     navigation={<ChatThreads state={state} controller={controller} newChat={newChat} active={active}
       openSearch={() => setSearching(true)}
-      profileMenu={<ChatProfileMenu client={controller.guiAccounts} deviceName={device?.name} email={session.email}
+      profileMenu={<ChatProfileMenu client={controller.guiAccounts} deviceName={deviceName} email={session.email}
         guiTools={controller.guiTools}
         running={state.sending || running || Object.values(state.sidebar.threads).some(thread => thread.running)}
         chooseDevice={() => closeDrawer(() => setPickingDevice(true))}
@@ -221,7 +237,7 @@ function ConnectedChatContent({ session, device, devices, selected, active: page
       keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top : 0}>
     <ChatOverlay>
     <ChatConversation chat={chat} hub={hub} active={active} selected={selected} error={error}
-      device={device} openDrawer={openDrawer} drawer={drawer}
+      device={device && deviceName ? { ...device, name: deviceName } : device} openDrawer={openDrawer} drawer={drawer}
       tools={<ChatTools client={controller.guiTools} downloads={controller.downloads}
         closeDeviceDesktop={deviceDesktop && deviceDesktop.deviceId === device?.deviceId
           ? deviceDesktop.close : undefined}
@@ -229,12 +245,13 @@ function ConnectedChatContent({ session, device, devices, selected, active: page
         scope={JSON.stringify([session.baseUrl, session.email, device?.deviceId ?? ''])}
         session={session} deviceName={device?.name} cwd={hub.cwd} />}
       acceptBrowserAnnotation={acceptBrowserAnnotation} acceptDownload={acceptDownload} incoming={!!device}
-      scope={JSON.stringify([session.baseUrl, session.email, device?.deviceId])}
+      scope={chatStorageId(JSON.stringify([session.baseUrl, session.email, device?.deviceId]), phone)}
       swipe={{ enabled: active && !pickingDevice && !searching, ...drawerSwipe }}
       connection={{ client: controller.guiAccounts, images: controller.guiTools.settings.images,
-        deviceName: device?.name, chooseDevice: () => setPickingDevice(true) }} />
-    {active && pickingDevice && <ChatDevices devices={devices} onClose={() => setPickingDevice(false)}
-      choose={(id) => { chooseDevice(id); setPickingDevice(false); }} />}
+        deviceName, chooseDevice: () => setPickingDevice(true) }} />
+    {active && pickingDevice && <ChatDevices devices={devices} phones={phones} phone={phone}
+      onClose={() => setPickingDevice(false)}
+      choose={(id, target) => { chooseDevice(id, target); setPickingDevice(false); }} />}
     {searching && active && <ChatSearch state={state} controller={controller} onClose={() => setSearching(false)}
       select={(thread) => { setSearching(false); closeDrawer(() => selectThread(thread)); }} />}
     </ChatOverlay>

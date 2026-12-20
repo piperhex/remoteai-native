@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import type { ChatTarget } from '../../vendor/shared/remote-chat/useChatTarget';
 import { AppState, DeviceEventEmitter } from 'react-native';
 import type { AuthSession } from '../types';
 import { ChatController } from './controller';
@@ -8,8 +9,12 @@ import { useActiveChatPolicy } from '../../vendor/shared/remote-chat/useActiveCh
 
 const HISTORY_REFRESH_MS = 15_000;
 
-export function useChat(session: AuthSession, deviceId: string, active: boolean, selected = active) {
-  const controller = useMemo(() => new ChatController(session, deviceId), [session, deviceId]);
+export function useChat(session: AuthSession, deviceId: string, active: boolean,
+  options: boolean | ChatTarget = active) {
+  const { selected = active, phone, drafts } = typeof options === 'boolean' ? { selected: options } : options;
+  const controller = useMemo(() => new ChatController(session, deviceId, { phone, drafts }),
+    [session, deviceId, phone?.deviceId, drafts]);
+  useEffect(() => { if (phone) controller.setPhone(phone); }, [controller, phone]);
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot);
   useActiveChatPolicy(active, state.mode);
   const catalog = useChatCatalog({ session, deviceId, controller, state });

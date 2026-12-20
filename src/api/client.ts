@@ -331,15 +331,15 @@ export async function consumeResetCredit(account: AccountSummary): Promise<void>
   throw new ApiError(t("client.mobile.codexDidNotReturnAResetStatus"));
 }
 
-export async function fetchRemoteDevices(session: AuthSession): Promise<RemoteDevice[]> {
+export async function fetchRemoteDevices(session: AuthSession, includePhones = false): Promise<RemoteDevice[]> {
   const response = await authorizedRequest(session, '/devices');
   if (!response.ok) throw new ApiError(await parseError(response), response.status);
   const payload: unknown = await response.json();
   if (!payload || typeof payload !== 'object' || !Array.isArray((payload as { devices?: unknown }).devices)) {
     throw new ApiError(t("client.mobile.theServerReturnedInvalidDeviceData"));
   }
-  const desktops = (payload as { devices: RemoteDevice[] }).devices.filter(device => !isAndroidDevice(device));
-  return desktops.map((device) => ({
+  const entries = (payload as { devices: RemoteDevice[] }).devices;
+  return entries.filter(device => includePhones || !isAndroidDevice(device)).map((device) => ({
     ...device,
     activeProviderId: device.activeProviderId ?? null,
     activeProviderGroup: device.activeProviderGroup ?? null,

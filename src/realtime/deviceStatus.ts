@@ -27,7 +27,8 @@ export function deviceStatusSubscriptionMessage(session: AuthSession) {
   });
 }
 
-export function parseDeviceStatusSocketMessage(value: unknown): DeviceStatusSocketMessage | null {
+export function parseDeviceStatusSocketMessage(value: unknown,
+  includePhones = false): DeviceStatusSocketMessage | null {
   if (typeof value !== 'string') return null;
   let parsed: unknown;
   try {
@@ -38,11 +39,11 @@ export function parseDeviceStatusSocketMessage(value: unknown): DeviceStatusSock
   if (!parsed || typeof parsed !== 'object') return null;
   const message = parsed as Record<string, unknown>;
   if (message.type === 'devices-snapshot' && Array.isArray(message.devices)) {
-    const devices = message.devices.map(remoteDevice).filter((device) => device !== null);
+    const devices = message.devices.map(item => remoteDevice(item, includePhones)).filter((device) => device !== null);
     return { type: 'devices-snapshot', devices };
   }
   if (message.type === 'device-online') {
-    const device = remoteDevice(message.device);
+    const device = remoteDevice(message.device, includePhones);
     return device ? { type: 'device-online', device: { ...device, online: true } } : null;
   }
   if (
@@ -102,14 +103,14 @@ export function createDeviceStatusReceiver() {
   };
 }
 
-function remoteDevice(value: unknown): RemoteDevice | null {
+function remoteDevice(value: unknown, includePhones: boolean): RemoteDevice | null {
   if (!value || typeof value !== 'object') return null;
   const device = value as Record<string, unknown>;
   if (
     typeof device.deviceId !== 'string'
     || typeof device.name !== 'string'
     || typeof device.platform !== 'string'
-    || isAndroidDevice({ platform: device.platform })
+    || (!includePhones && isAndroidDevice({ platform: device.platform }))
     || typeof device.lastSeenAt !== 'string'
     || typeof device.online !== 'boolean'
   ) return null;

@@ -191,6 +191,7 @@ export interface ListResponse<T> { data: T[]; nextCursor: string | null }
 export interface Settings { cwd: string; model: string; effort: string; access: AccessMode }
 export interface ThreadReadState { turnId: string; unread: boolean; failed?: boolean }
 export interface GuiState extends ComputerUseSetup {
+  phone?: import('../remote-chat/devices').ChatComputer;
     groupCursors?: Record<string, string | null>;
     groupLoading?: Record<string, boolean>;
   capacityRetry?: import("./capacityRetry").CapacityRetryState;
@@ -274,7 +275,8 @@ export type Request =
   | { operation: "groupThreadSummaries"; threadIds: string[]; archived: boolean }
   | ({ operation: "groupMembersPage"; projects: { path: string; name: string }[];
       projectOverrides: Record<string, string> } & import('../chat/groups/model').GroupMembersQuery)
-  | { operation: "start"; cwd?: string; model?: string; access: AccessMode }
+  | { operation: "start"; cwd?: string; model?: string; access: AccessMode;
+      phone?: import('../remote-chat/devices').PhoneTarget }
   | { operation: "fork"; threadId: string; turnId: string; access: AccessMode; cwd?: string }
   | { operation: "resume"; threadId: string; access: AccessMode; cwd?: string; summaryOnly?: boolean; pagedTurnReviews?: boolean }
   | { operation: "send"; threadId: string; text: string; images: string[]; access: AccessMode;

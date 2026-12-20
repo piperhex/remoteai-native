@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { AuthSession, RemoteDevice } from '../types';
+import type { ChatComputer } from '../../vendor/shared/remote-chat/devices';
 import { chatAccountKey } from './notificationTarget';
 import { loadLastSelectedDevice, saveLastSelectedDevice } from './lastSelectedDevice';
 
-interface Selection { account: string; rememberedId: string | null; selectedId: string | null }
+interface Selection { account: string; rememberedId: string | null; selectedId: string | null; phone?: ChatComputer }
 interface Options {
   session: AuthSession; devices: RemoteDevice[]; devicesLoaded: boolean; requestedDeviceId?: string;
 }
@@ -31,8 +32,8 @@ export function useChatDevice({ session, devices, devicesLoaded, requestedDevice
     });
     return () => { active = false; };
   }, [account]);
-  const chooseDevice = useCallback((deviceId: string) => {
-    setSelection({ account, rememberedId: deviceId, selectedId: deviceId });
+  const chooseDevice = useCallback((deviceId: string, phone?: ChatComputer) => {
+    setSelection({ account, rememberedId: deviceId, selectedId: deviceId, phone });
     void saveLastSelectedDevice(account, deviceId);
   }, [account]);
   const current = selection?.account === account ? selection : undefined;
@@ -47,5 +48,5 @@ export function useChatDevice({ session, devices, devicesLoaded, requestedDevice
     // Commit only a live initial choice; cached/offline browsing must not replace the preference.
     if (!selectedId && devicesLoaded && device?.online) chooseDevice(device.deviceId);
   }, [selectedId, devicesLoaded, device?.deviceId, device?.online, chooseDevice]);
-  return { device, chooseDevice };
+  return { device, chooseDevice, phone: requestedDeviceId ? undefined : current?.phone };
 }

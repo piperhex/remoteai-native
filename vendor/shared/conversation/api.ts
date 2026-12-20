@@ -6,11 +6,19 @@ import { validateUploadedFiles } from "../remote-chat/composerAttachments";
 import { chatMessageCharLimit } from "../remote-chat/framing";
 import { hasDirectChatInput } from "../remote-chat/uploadMode";
 import { pagedReviewEvent } from './savedReview';
+import { phoneThreads } from './phoneThreads';
 
 export const guiApi = {
   connect: (options?: { reuseExisting: boolean }) => options
     ? invoke<GuiEvent[]>("codex_gui_connect", options) : invoke<GuiEvent[]>("codex_gui_connect"),
   async request<T>(request: Request) {
+    const phone = request.operation === 'start' ? request.phone
+      : request.operation === 'fork' ? phoneThreads.get(request.threadId) : undefined;
+    if (request.operation === 'start' && phone !== undefined) {
+      const { phone: _phone, ...start } = request;
+      request = start;
+    }
+    request = phoneThreads.prepare(request);
     if ((request.operation === 'read' || request.operation === 'resume') && request.pagedTurnReviews === undefined) {
       request = { ...request, pagedTurnReviews: true };
     }
@@ -27,11 +35,11 @@ export const guiApi = {
       .length > chatMessageCharLimit(hasDirectChatInput(request) ? 'direct' : 'relay')) {
       throw new Error("消息太大，请减少图片或缩小图片后再发送。");
     }
-    const response = await invoke<{ data: T }>("codex_gui_request", { request });
-    return response.data;
+    const run = async () => (await invoke<{ data: T }>("codex_gui_request", { request })).data;
+    return phone !== undefined ? phoneThreads.create(phone, run) : run();
   },
   respond: (reply: ApprovalReply) => invoke<void>("codex_gui_respond", { reply }),
   subscribe: (callback: (event: GuiEvent) => void, transport = false) =>
     subscribeGuiEvent<GuiEvent>(transport ? "codex-gui-transport-event" : "codex-gui-event",
-      transport ? callback : event => callback(pagedReviewEvent(event))),
+      event => phoneThreads.announce(transport ? event : pagedReviewEvent(event), callback)),
 };

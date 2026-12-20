@@ -26,6 +26,7 @@ interface View {
 const MAX_CACHED_VIEWS = 8;
 
 export class RemoteDirectory {
+  phoneId?: string;
   private listeners = new Set<(query: DirectoryQuery, projection: Projection) => void>();
   subscribe = (listener: (query: DirectoryQuery, projection: Projection) => void) => {
     this.listeners.add(listener); return () => { this.listeners.delete(listener); };
@@ -65,11 +66,12 @@ export class RemoteDirectory {
     const generation = this.generation;
     this.restored ??= this.restore();
     await this.restored;
-    const view = this.views.get(directoryScope({ archived, search: '', projects: true }));
+    const view = this.views.get(directoryScope({ archived, search: '', projects: true, phoneId: this.phoneId }));
     if (generation === this.generation && view?.replica.snapshot) this.publish(view, false);
   }
 
   async read(query: DirectoryQuery, more = false, force = false, projectPage?: ProjectPage): Promise<Projection> {
+    if (this.phoneId) query = { ...query, phoneId: this.phoneId };
     const generation = this.generation;
     this.restored ??= this.restore();
     await this.restored;
@@ -238,6 +240,7 @@ export class RemoteDirectory {
         snapshot: DirectorySnapshot<ChatDirectoryEntry> }[]; icons: Record<string, string> }>(raw);
       if (!saved || !Array.isArray(saved.views) || saved.views.length > MAX_CACHED_VIEWS) return;
       for (const { query, snapshot } of saved.views) {
+        if (query.phoneId !== this.phoneId) continue;
         const replica = new DirectoryReplica<ChatDirectoryEntry>();
         if (!replica.restore(snapshot, validChatDirectoryEntry) || snapshot.checkpoint.scope !== directoryScope(query)
           || !snapshot.entries.some(entry => entry.kind === 'page')) continue;

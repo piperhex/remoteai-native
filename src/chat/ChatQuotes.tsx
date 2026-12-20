@@ -1,6 +1,6 @@
 import { displayError } from '../i18n/index';
 import { createContext, useContext, useRef, type ReactNode } from 'react';
-import { useScopedDraft } from '../../vendor/shared/chat/useScopedDraft';
+import { draftField, useScopedDraft } from '../../vendor/shared/chat/useScopedDraft';
 import { Toast } from '../components/AppToast';
 
 import { appendQuote, clearSubmittedQuotes, quoteKey, type ChatQuote } from './replyQuotes';
@@ -20,10 +20,12 @@ export const QuoteSourceContext = createContext<{
 } | null>(null);
 
 /** Scope quotes without remounting the composer during the first send of a new conversation. */
+const quoteDraft = draftField<ChatQuote[]>(() => []);
+
 export function ChatQuotesProvider({ children, active, enabled, scope }: {
   children: ReactNode; active: boolean; enabled: boolean; scope: string | null;
 }) {
-  const [quotes, setQuotes] = useScopedDraft<ChatQuote[]>(scope, () => []);
+  const [quotes, setQuotes] = useScopedDraft(scope, quoteDraft);
   const current = useRef(quotes);
   current.current = quotes;
   const add = (quote: ChatQuote) => {

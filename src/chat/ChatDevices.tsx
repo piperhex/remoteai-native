@@ -1,4 +1,8 @@
+import { useRef } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import Feather from '@expo/vector-icons/Feather';
+import { useDeviceMenu, type ChooseDevice } from '../../vendor/shared/remote-chat/useDeviceMenu';
+import type { ChatComputer } from '../../vendor/shared/remote-chat/devices';
 import { computerDetails, onlineComputersFirst } from '../../vendor/shared/remote-chat/devices';
 import { BottomSheet } from '../components/BottomSheet';
 import { IndicatorScrollView } from '../components/IndicatorScrollView';
@@ -10,24 +14,53 @@ import type { RemoteDevice } from '../types';
 import { palette } from './styles';
 
 const SHEET_INSET = 16;
+const BACK_EVENT_WINDOW_MS = 100;
 
-export function ChatDevices({ devices, choose, onClose, requireOnline = false }: {
-  devices: RemoteDevice[]; choose: (id: string) => void; onClose: () => void; requireOnline?: boolean;
+export function ChatDevices({ devices, choose, onClose, requireOnline = false, phones, phone }: {
+  devices: RemoteDevice[]; choose: ChooseDevice; onClose: () => void; requireOnline?: boolean;
+  phones?: ChatComputer[]; phone?: ChatComputer;
 }) {
   useLanguage();
   const styles = useStyles();
   const color = useThemeColor();
-  const title = t('client.settings.chooseAComputer');
+  const menu = useDeviceMenu(phones);
+  const { target } = menu;
+  const returnedAt = useRef(-Infinity);
+  const back = () => {
+    // Android can deliver the same press via both the modal window and the legacy Back key.
+    const now = performance.now();
+    if (now - returnedAt.current < BACK_EVENT_WINDOW_MS) return;
+    if (!target) return onClose();
+    returnedAt.current = now;
+    menu.back();
+  };
+  const title = t(target ? 'client.phoneChat.host' : 'client.settings.chooseAComputer');
+  const items = [...menu.phones, ...onlineComputersFirst(devices)];
   return <BottomSheet fullWidthContent hideHeader horizontalPadding={SHEET_INSET} visible title={title}
-    onClose={onClose}>
-    <IndicatorScrollView label={title} thumbColor={styles.detail.color}>
+    onClose={onClose} onBack={back}>
+    <IndicatorScrollView key={target?.deviceId ?? ''} label={title} thumbColor={styles.detail.color}>
       <View style={styles.list}>
-        {onlineComputersFirst(devices).map(device => {
+        {target && <>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('client.mobile.back')} onPress={menu.back}
+            style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
+            <Feather name="chevron-left" size={18} color={styles.name.color} />
+            <Text style={[styles.name, styles.identity]}>{title}</Text>
+          </Pressable>
+          <Text style={[styles.detail, styles.hint]}>{t('client.phoneChat.hint', { phone: target.name })}</Text>
+        </>}
+        {items.map(device => {
+          const isPhone = menu.phones.includes(device);
+          const selected = isPhone && phone?.deviceId === device.deviceId;
           const details = computerDetails(device);
           const tone = device.online ? color(palette.green, 'accent') : color(palette.danger, 'danger');
-          return <Pressable key={device.deviceId} accessibilityRole="button" disabled={requireOnline && !device.online}
-            onPress={() => choose(device.deviceId)}
+          const disabled = !isPhone && (requireOnline || !!target) && !device.online;
+          return <Pressable key={device.deviceId} accessibilityRole="button" disabled={disabled}
+            accessibilityLabel={isPhone ? t('client.phoneChat.choose', { phone: device.name }) : undefined}
+            accessibilityState={{ disabled, selected }}
+            onPress={() => isPhone ? menu.open(device)
+              : target ? choose(device.deviceId, target) : choose(device.deviceId)}
             style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
+            {isPhone && <Feather name="smartphone" size={18} color={styles.name.color} />}
             <View style={styles.identity}>
               <Text style={styles.name}>{device.name}</Text>
               {!!details && <Text style={styles.detail}>{details}</Text>}
@@ -38,9 +71,13 @@ export function ChatDevices({ devices, choose, onClose, requireOnline = false }:
                 {t(device.online ? 'client.chat.online' : 'client.chat.offline')}
               </Text>
             </View>
+            {selected && <Feather name="check" size={16} color={styles.name.color} />}
+            {isPhone && <Feather name="chevron-right" size={16} color={styles.name.color} />}
           </Pressable>;
         })}
-        {!devices.length && <Text style={styles.detail}>
+        {target && !devices.some(item => item.online)
+          ? <Text style={styles.detail}>{t('client.phoneChat.noHost')}</Text>
+          : !items.length && <Text style={styles.detail}>
           {t('client.chat.openRemoteAiOnYourComputerAndSignInWith')}
         </Text>}
       </View>
@@ -54,6 +91,7 @@ const useStyles = createThemedStyles(color => ({
     borderColor: color(palette.border, 'border'), flexDirection: 'row', alignItems: 'center', gap: 10 },
   pressed: { backgroundColor: color(palette.pale, 'accentSoft') },
   identity: { flex: 1, minWidth: 0 },
+  hint: { marginHorizontal: 12, marginBottom: 6 },
   name: { ...textMetrics(16, 22), color: color(palette.ink, 'ink'), fontWeight: '700' },
   detail: { ...textMetrics(13, 18), color: color(palette.muted, 'muted') },
   status: { flexDirection: 'row', alignItems: 'center', gap: 5 },

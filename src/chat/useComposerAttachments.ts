@@ -1,6 +1,6 @@
 import { t } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
-import { useScopedDraft } from '../../vendor/shared/chat/useScopedDraft';
+import { draftField, useScopedDraft } from '../../vendor/shared/chat/useScopedDraft';
 import { appendDownloadedFile } from '../../vendor/shared/chat/DownloadedFileContext';
 import * as DocumentPicker from 'expo-document-picker';
 import { readAsStringAsync, EncodingType } from 'expo-file-system';
@@ -17,8 +17,10 @@ export function attachmentErrorMessage(cause: unknown) {
   return cause instanceof UploadPolicyError ? cause.message : t("client.chat.couldNotAddTheFilePleaseChooseItAgain");
 }
 
+const attachmentDraft = draftField<AttachmentReference[]>(() => []);
+
 export function useComposerAttachments({ threadId, sending }: { threadId: string | null; sending: boolean }) {
-  const [items, setItems] = useScopedDraft<AttachmentReference[]>(threadId, () => [], sending);
+  const [items, setItems] = useScopedDraft(threadId, attachmentDraft, sending);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const picking = useRef(false);

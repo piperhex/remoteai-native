@@ -1,11 +1,14 @@
 import type { Thread } from '../../conversation/types';
+import { isPhoneId } from '../../remote-chat/devices';
 import { emptySidebar, unreadConversationCount, type SidebarSnapshot,
   type SidebarThread, type ThreadReadReceipt } from '../../remote-chat/sidebar';
 import { emptyGrouping, type ChatGroup } from '../groups/model';
 import { threadSummary } from './summary';
 import { isProjectEntry, type ProjectEntry } from './projects';
 
-export interface DirectoryQuery { archived: boolean; search: string; groupId?: string; projects?: boolean }
+export interface DirectoryQuery {
+  archived: boolean; search: string; groupId?: string; projects?: boolean; phoneId?: string;
+}
 export type ChatDirectoryEntry =
   | ProjectEntry
   | { key: '@metadata'; kind: 'metadata'; revision: number; unreadCount?: number }
@@ -18,13 +21,15 @@ export type ChatDirectoryEntry =
   | { key: '@page'; kind: 'page'; cursor: string | null; complete: boolean; listFallback?: boolean };
 
 export const directoryScope = (query: DirectoryQuery) => JSON.stringify(['codex', query.archived,
-  query.search, query.groupId ?? null, ...(query.projects ? ['projects'] : [])]);
+  query.search, query.groupId ?? null, ...(query.projects ? ['projects'] : []),
+  ...(query.phoneId ? ['phone', query.phoneId] : [])]);
 export const summaryEntry = (thread: Thread): ChatDirectoryEntry =>
   ({ key: `thread:${thread.id}`, kind: 'thread', value: threadSummary(thread) });
 
 export function readDirectoryQuery(input: unknown): DirectoryQuery {
   if (!input || typeof input !== 'object') throw new Error('Invalid request');
   const query = input as DirectoryQuery;
+  if (query.phoneId !== undefined && !isPhoneId(query.phoneId)) throw new Error('Invalid request');
   if (typeof query.archived !== 'boolean' || typeof query.search !== 'string' || query.search.length > 1000
     || (query.groupId !== undefined && (typeof query.groupId !== 'string' || query.groupId.length > 200))) {
     throw new Error('Invalid request');
@@ -32,7 +37,7 @@ export function readDirectoryQuery(input: unknown): DirectoryQuery {
   if (query.projects !== undefined && (typeof query.projects !== 'boolean'
     || query.projects && (query.groupId || query.search))) throw new Error('Invalid request');
   return { archived: query.archived, search: query.search, ...(query.groupId ? { groupId: query.groupId } : {}),
-    ...(query.projects ? { projects: true } : {}) };
+    ...(query.projects ? { projects: true } : {}), ...(query.phoneId && { phoneId: query.phoneId }) };
 }
 
 /** Per-thread metadata is independent of global group definitions and pin order. */

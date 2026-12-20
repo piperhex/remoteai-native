@@ -3,14 +3,16 @@ import { t } from '../i18n';
 import { ImagePolicyError } from '../../vendor/shared/remote-chat/compressImage';
 import { validateChatImages } from '../../vendor/shared/remote-chat/attachments';
 import { useEffect, useRef, useState } from 'react';
-import { useScopedDraft } from '../../vendor/shared/chat/useScopedDraft';
+import { draftField, useScopedDraft } from '../../vendor/shared/chat/useScopedDraft';
 import { Linking } from 'react-native';
 import { getPendingResultAsync, type ImagePickerResult, type ImagePickerErrorResult } from 'expo-image-picker';
 import { MAX_CHAT_PHOTOS, PhotoPermissionError, preparePhoto, selectPhotos, validatePhotos,
   type ChatPhoto, type PhotoSource } from './chatPhotos';
 
+const photoDraft = draftField<ChatPhoto[]>(() => []);
+
 export function useChatPhotos({ threadId, sending }: { threadId: string | null; sending: boolean }) {
-  const [photos, setPhotos] = useScopedDraft<ChatPhoto[]>(threadId, () => [], sending);
+  const [photos, setPhotos] = useScopedDraft(threadId, photoDraft, sending);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [settingsRequired, setSettingsRequired] = useState(false);

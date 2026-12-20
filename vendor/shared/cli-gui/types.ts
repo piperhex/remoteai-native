@@ -40,6 +40,7 @@ export interface CliPermission {
   questions?: { question: string; options: string[]; multiple?: boolean }[];
 }
 export interface CliSession {
+  phoneId?: string;
   /** Created as a backing session of another conversation. It never owns a separate sidebar row. */
   backing?: boolean;
   fixedModel?: boolean;
@@ -85,7 +86,7 @@ export interface ThreadLink {
 export interface ThreadSwitch {
   source: AgentSession; target: AgentSession; revision: number; codexTurnId?: string;
 }
-export type CliRequest = { engine: ExternalEngine } & (
+export type CliRequest = { engine: ExternalEngine; phone?: import('../remote-chat/devices').PhoneTarget } & (
   | { action: 'status' | 'install' }
   | { action: 'threadLinks' }
   | ({ action: 'switchThread' } & ThreadSwitch)
@@ -107,6 +108,7 @@ export type CliRequest = { engine: ExternalEngine } & (
       answers?: Record<string, string> }
 );
 export interface CliTransport {
+  phoneId?: string;
   compactDirectory?: boolean;
   request<T>(request: CliRequest): Promise<T>;
   subscribe(listener: (change?: CliChange) => void): Promise<() => void> | (() => void);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useScopedDraft } from '../../chat/useScopedDraft';
+import { draftField, useScopedDraft } from '../../chat/useScopedDraft';
 import { ChatImageError, MAX_CHAT_IMAGES, validateChatImages, type DraftImage } from '../attachments';
 import type { SendInput } from './types';
 import { submittedAttachment, type AttachmentReference } from '../../conversation/attachmentTypes';
@@ -11,6 +11,10 @@ import { draftImage } from '../attachments';
 import type { QueueDraft } from '../queue';
 import { getInterfaceLanguage } from "../../localization/interfaceLanguage";
 import { translateMessage } from "../../localization/messages";
+
+const message = draftField(emptySkillDraft);
+const draftImages = draftField<DraftImage[]>(() => []);
+const draftReferences = draftField<AttachmentReference[]>(() => []);
 
 interface Options {
   threadId: string | null;
@@ -24,7 +28,7 @@ interface Options {
 
 export function useChatDraft({ threadId, sending, disabled, selection, send, recovered, consumeRecovered }: Options) {
   const submitting = useRef(false);
-  const [content, setContent] = useScopedDraft(threadId, emptySkillDraft, submitting.current);
+  const [content, setContent] = useScopedDraft(threadId, message, submitting.current);
   const { text } = content;
   const setText = (value: string) => setContent((draft) => editSkillDraft(draft, value));
   const appendDictation = (value: string) => {
@@ -36,8 +40,8 @@ export function useChatDraft({ threadId, sending, disabled, selection, send, rec
     setContent((draft) => insertDraftSkill(draft, range, skill));
   const removeText = (range: TextSelection, expected: string) => setContent((draft) => draft.text === expected
     ? editSkillDraft(draft, expected.slice(0, range.start) + expected.slice(range.end)) : draft);
-  const [images, setImages] = useScopedDraft<DraftImage[]>(threadId, () => [], submitting.current);
-  const [references, setReferences] = useScopedDraft<AttachmentReference[]>(threadId, () => [], submitting.current);
+  const [images, setImages] = useScopedDraft(threadId, draftImages, submitting.current);
+  const [references, setReferences] = useScopedDraft(threadId, draftReferences, submitting.current);
   const restore = (message: QueueDraft) => {
     setContent(queuedMessageText(message)); setImages(message.images.map(url => draftImage(url)));
     setReferences(message.attachments ?? []); setError('');

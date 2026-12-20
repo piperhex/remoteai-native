@@ -1,11 +1,11 @@
 import { DirectoryReplica } from '../chat/directory/replica';
 import { DirectoryWriter, readDirectoryValue } from '../chat/directory/storage';
 import { sameDirectory, type DirectoryReply, type DirectorySnapshot } from '../chat/directory/protocol';
-import { cliKey, cliScope } from './summary';
+import { cliKey, cliDirectoryScope } from './summary';
 import { continueProjectIndex, isProjectEntry, type ProjectPage, type ProjectEntry } from '../chat/directory/projects';
 import type { CliChange, CliDirectoryEntry, CliSession, CliTransport, ExternalEngine } from './types';
 
-interface Query { engine: ExternalEngine; archived: boolean; search: string; projects?: boolean }
+interface Query { phoneId?: string; engine: ExternalEngine; archived: boolean; search: string; projects?: boolean }
 interface View { query: Query; replica: DirectoryReplica<CliDirectoryEntry>;
   cancelContinuation?: () => void;
   projected?: { snapshot: DirectorySnapshot<CliDirectoryEntry>; sessions: CliSession[];
@@ -33,10 +33,11 @@ export class CliListDirectory {
   }
 
   async read(query: Query, more = false, projectPage?: ProjectPage): Promise<void> {
+    if (this.context.transport.phoneId) query = { ...query, phoneId: this.context.transport.phoneId };
     const generation = this.generation;
     this.restored ??= this.restore(); await this.restored;
     if (generation !== this.generation) return;
-    const scope = cliScope(query.engine, query.archived, query.search, query.projects);
+    const scope = cliDirectoryScope(query);
     let view = this.views.get(scope);
     if (!view) {
       view = { query, replica: new DirectoryReplica(), buffered: [] };
@@ -143,8 +144,9 @@ export class CliListDirectory {
       const saved = readDirectoryValue<{ query: Query; snapshot: DirectorySnapshot<CliDirectoryEntry> }[]>(raw);
       if (!Array.isArray(saved) || saved.length > 8) return;
       for (const { query, snapshot } of saved) {
+        if (query.phoneId !== this.context.transport.phoneId) continue;
         const replica = new DirectoryReplica<CliDirectoryEntry>();
-        const scope = cliScope(query.engine, query.archived, query.search, query.projects);
+        const scope = cliDirectoryScope(query);
         if (!replica.restore(snapshot, validEntry) || !snapshot.entries.some(entry => entry.kind === 'page')
           || snapshot.checkpoint.scope !== scope) continue;
         this.views.set(snapshot.checkpoint.scope, { query, replica, buffered: [] });
