@@ -15,7 +15,7 @@ export function useComputerCandidates(options: {
       if (current) setResult({ source: load, items, loading: false, error: '' });
     }).catch(() => {
       if (current) setResult({ source: load, items: [], loading: false,
-        error: 'client.workspaceActions.couldNotLoadTheComputerListPleaseTryAgain' });
+        error: 'client.wifiDebug.loadFailed' });
     });
     return () => { current = false; };
   }, [active, connected, load]);

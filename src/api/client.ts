@@ -1,5 +1,6 @@
 import { t } from '../i18n';
 import { remoteControlCapabilities } from '../../vendor/shared/realtime/remoteControlCapabilities';
+import { isAndroidDevice } from '../../vendor/shared/remote-chat/devices';
 import { authorizedRequest } from './adminSession';
 import { persistSession } from './sessionStore';
 import { ApiError, parseError } from './responseError';
@@ -337,7 +338,8 @@ export async function fetchRemoteDevices(session: AuthSession): Promise<RemoteDe
   if (!payload || typeof payload !== 'object' || !Array.isArray((payload as { devices?: unknown }).devices)) {
     throw new ApiError(t("client.mobile.theServerReturnedInvalidDeviceData"));
   }
-  return (payload as { devices: RemoteDevice[] }).devices.map((device) => ({
+  const desktops = (payload as { devices: RemoteDevice[] }).devices.filter(device => !isAndroidDevice(device));
+  return desktops.map((device) => ({
     ...device,
     activeProviderId: device.activeProviderId ?? null,
     activeProviderGroup: device.activeProviderGroup ?? null,

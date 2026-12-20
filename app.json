@@ -61,6 +61,7 @@
       "expo-secure-store",
       "./plugins/withChatTransport.cjs",
       "./plugins/withDirectSsh.cjs",
+      "./plugins/withAndroidDevice.cjs",
       [
         "@config-plugins/react-native-webrtc",
         {

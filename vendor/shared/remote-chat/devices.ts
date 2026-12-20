@@ -13,7 +13,13 @@ export function onlineComputersFirst(devices: readonly ChatComputer[]) {
 
 const platformNames: ReadonlyMap<string, string> = new Map([
   ['windows', 'Windows'], ['win32', 'Windows'], ['darwin', 'macOS'], ['macos', 'macOS'], ['linux', 'Linux'],
+  ['android', 'Android'],
 ]);
+
+/** Android command targets cannot host a desktop, AgentHub workspace or desktop update. */
+export function isAndroidDevice(device: ComputerSystem) {
+  return typeof device?.platform === 'string' && device.platform.trim().toLowerCase() === 'android';
+}
 
 export function computerDetails(device?: ComputerSystem, unknownPlatform = '') {
   if (!device) return '';

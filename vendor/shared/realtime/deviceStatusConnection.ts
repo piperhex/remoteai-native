@@ -7,7 +7,8 @@ interface Options {
   url: string | (() => string);
   subscribe: () => string;
   connecting?: () => void;
-  /** Returns true only for the authenticated devices snapshot. */
+  disconnected?: () => void;
+  /** Returns true only for an authenticated snapshot or a device registration acknowledgement. */
   message: (data: unknown) => boolean;
   recoverAuthentication?: () => Promise<void>;
   createSocket?: (url: string) => StatusSocket;
@@ -31,6 +32,11 @@ export class DeviceStatusConnection {
 
   start() { if (!this.active) { this.active = true; this.connect(); } }
   stop() { this.active = false; this.disconnect(); }
+  /** Never buffer device replies across reconnects. A request belongs to one authenticated socket. */
+  send(data: string) {
+    if (!this.socket) return false;
+    try { this.socket.send(data); return true; } catch { this.failed(); return false; }
+  }
   setForeground(value: boolean) {
     if (this.foreground === value) return;
     this.foreground = value;
@@ -93,6 +99,7 @@ export class DeviceStatusConnection {
     const socket = this.socket; this.socket = undefined;
     if (socket) {
       socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
+      this.options.disconnected?.();
       socket.close(1000);
     }
   }

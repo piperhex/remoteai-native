@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useScopedDraft } from '../../chat/useScopedDraft';
 import { ChatImageError, MAX_CHAT_IMAGES, validateChatImages, type DraftImage } from '../attachments';
 import type { SendInput } from './types';
-import type { AttachmentReference } from '../../conversation/attachmentTypes';
+import { submittedAttachment, type AttachmentReference } from '../../conversation/attachmentTypes';
 import type { ComposerSettings } from '../composer';
 import type { Skill } from './types';
 import { draftSkills, editSkillDraft, emptySkillDraft, insertDraftSkill, type TextSelection } from './skillDraft';
@@ -109,7 +109,7 @@ export function useChatDraft({ threadId, sending, disabled, selection, send, rec
       const sent = await send({ text: submittedText, images: submittedImages, ...selection,
         ...(override.continueInterrupted && { continueInterrupted: true }),
         ...(override.goalMode ? { goalMode: true } : {}),
-        ...(submittedReferences.length ? { attachments: submittedReferences } : {}),
+        ...(submittedReferences.length ? { attachments: submittedReferences.map(submittedAttachment) } : {}),
         ...(skills.length ? { skills } : {}) });
       if (!sent) return false;
       setContent((value) => value === content ? emptySkillDraft() : value);

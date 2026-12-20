@@ -2,10 +2,17 @@ export interface AttachmentReference {
   kind: "file" | "folder" | "plugin" | "conversation" | "coze" | "ssh" | "computer";
   name: string;
   path: string;
+  /** Draft presentation only. Permission and device identity are always resolved again by ID. */
+  devicePlatform?: 'android';
   /** Uploaded file bytes; materialized on the target computer before sending. */
   data?: string;
 }
 export const MAX_ATTACHMENTS = 32;
+
+export function submittedAttachment(item: AttachmentReference): AttachmentReference {
+  if (item.kind !== 'computer' || !item.devicePlatform) return item;
+  return { kind: 'computer', name: item.name, path: item.path };
+}
 
 /** Uploaded files have no host path until sent; their generated names identify draft chips. */
 export function attachmentKey(item: AttachmentReference): string {

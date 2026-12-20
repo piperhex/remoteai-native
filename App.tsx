@@ -113,6 +113,7 @@ import { PrimaryPagePager } from './src/navigation/PrimaryPagePager';
 import { palette as chatPalette } from './src/chat/styles';
 import { useChatNotificationNavigation } from './src/chat/useChatNotificationNavigation';
 import { SettingsPage } from './src/settings/SettingsPage';
+import { AndroidDeviceProvider } from './src/androidDevice/AndroidDeviceProvider';
 import { DownloadManagerPage } from './src/downloads/DownloadManagerPage';
 import { DownloadedFileProvider } from './vendor/shared/chat/DownloadedFileContext';
 import { useTotpVault } from './src/totp/useTotpVault';
@@ -1250,6 +1251,7 @@ function AppContent() {
     <ThemeStatusBar /><LoginScreen initialBaseUrl={DEFAULT_CLOUD_BASE_URL} onLoggedIn={handleLogin} />
   </View>;
   return <MappingProvider key={JSON.stringify([session.baseUrl, session.email])} session={session} devices={devices}>
+    <AndroidDeviceProvider session={session}>
     <DownloadedFileProvider owner={downloadOwner(session)}>
     <NativeBrowserProvider baseUrl={session.baseUrl} session={session} scope={JSON.stringify([session.baseUrl, session.email])}
       channel={lounge.controller.bookmarks} devices={devices}
@@ -1366,7 +1368,7 @@ function AppContent() {
     {totpBinding.prompt && !totpManager.syncing && !syncingServer &&
       <AccountBindingSheet key={totpBinding.prompt.key} prompt={totpBinding.prompt} />}
     </IncomingShareProvider>
-  </SafeAreaView></NativeBrowserProvider></DownloadedFileProvider></MappingProvider>;
+  </SafeAreaView></NativeBrowserProvider></DownloadedFileProvider></AndroidDeviceProvider></MappingProvider>;
 }
 
 export default function App() {

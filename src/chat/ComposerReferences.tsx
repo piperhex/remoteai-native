@@ -30,7 +30,8 @@ export function ComposerReferences({ items, disabled, remove, upload, reconnecti
     contentContainerStyle={referenceStyles.list}>
     {items.map((item, index) => <View key={`${item.path}:${index}`} style={referenceStyles.item}>
       {item.kind === 'ssh' ? <SshIcon size={18} color={color('#555', 'ink')} />
-        : <Feather name={referenceIcons[item.kind]} size={18} color={color('#555', 'ink')} />}
+        : <Feather name={item.devicePlatform === 'android' ? 'smartphone' : referenceIcons[item.kind]}
+          size={18} color={color('#555', 'ink')} />}
       <Text numberOfLines={1} style={referenceStyles.name}>{referencePrefix[item.kind]}{item.name}</Text>
       {!!item.data && <ComposerUploadProgress inline progress={itemUploadProgress(upload, 'attachment', index)}
         reconnecting={reconnecting} />}

@@ -28,6 +28,13 @@ const device: RemoteDevice = {
 };
 
 describe('mobile device status WebSocket protocol', () => {
+  it('keeps command-only Android phones out of desktop workspace pickers', () => {
+    const phone = { ...device, deviceId: 'phone', platform: 'android', capabilities: ['remote-command'] };
+    expect(parseDeviceStatusSocketMessage(JSON.stringify({ type: 'device-online', device: phone }))).toBeNull();
+    expect(parseDeviceStatusSocketMessage(JSON.stringify({ type: 'devices-snapshot', devices: [phone, device] })))
+      .toEqual({ type: 'devices-snapshot', devices: [device] });
+  });
+
   it('builds the WebSocket URL and subscription login message', () => {
     const session: AuthSession = {
       baseUrl: 'https://switch.example.com/api/',

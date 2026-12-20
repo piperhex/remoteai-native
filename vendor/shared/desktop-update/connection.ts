@@ -1,6 +1,7 @@
 import { DESKTOP_UPDATE_CAPABILITY, parseUpdateStatus, UPDATE_MESSAGES,
   type DesktopUpdateStatus, type UpdateAction, type UpdateDevice } from './protocol';
 import { ReconnectBackoff } from '../realtime/reconnectBackoff';
+import { isAndroidDevice } from '../remote-chat/devices';
 
 const REQUEST_TIMEOUT_MS = 45_000;
 export interface UpdateSession { baseUrl: string; accessToken: string }
@@ -204,6 +205,7 @@ function parseDevice(value: unknown): UpdateDevice | null {
   const device = value as Partial<UpdateDevice>;
   if (typeof device.deviceId !== 'string' || typeof device.name !== 'string'
     || typeof device.platform !== 'string' || typeof device.online !== 'boolean') return null;
+  if (isAndroidDevice({ platform: device.platform })) return null;
   return { deviceId: device.deviceId, name: device.name, platform: device.platform, online: device.online,
     appVersion: typeof device.appVersion === 'string' ? device.appVersion : null,
     capabilities: Array.isArray(device.capabilities)

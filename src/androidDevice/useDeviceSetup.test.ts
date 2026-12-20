@@ -1,0 +1,135 @@
+// @vitest-environment jsdom
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { checkAccess, disconnect, executeApproved, type AccessStatus } from './bridge';
+import type { DevicePanel } from './panels';
+import { useDeviceSetup, type DeviceSetup } from './useDeviceSetup';
+
+const api = vi.hoisted(() => ({
+  status: vi.fn(), pair: vi.fn(), connect: vi.fn(), enableRoot: vi.fn(), disconnect: vi.fn(),
+  execute: vi.fn(), info: vi.fn(), settings: vi.fn(), prepareNotification: vi.fn(),
+  dismissNotification: vi.fn(), permission: vi.fn(),
+}));
+vi.mock('react-native', () => ({
+  NativeModules: { AndroidDevice: api }, Keyboard: { dismiss: vi.fn() }, Platform: { OS: 'android', Version: 35 },
+  PermissionsAndroid: {
+    PERMISSIONS: { POST_NOTIFICATIONS: 'notifications' }, RESULTS: { GRANTED: 'granted' }, request: api.permission,
+  },
+}));
+vi.mock('../i18n', () => ({ t: (key: string) => key }));
+
+const basic: AccessStatus = { mode: 'basic', paired: false, port: 0, pairing: false, pairingError: null };
+const root: AccessStatus = { ...basic, mode: 'root' };
+const adb: AccessStatus = { ...basic, mode: 'adb', paired: true, port: 45000 };
+let view: Root;
+let state: DeviceSetup;
+function Setup({ panel }: { panel: DevicePanel }) {
+  state = useDeviceSetup(panel);
+  return null;
+}
+const mount = (panel: DevicePanel) => act(() => { view.render(createElement(Setup, { panel, key: panel })); });
+
+beforeEach(async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.resetAllMocks();
+  api.status.mockResolvedValue(basic);
+  api.disconnect.mockResolvedValue(basic);
+  await disconnect();
+  view = createRoot(document.createElement('div'));
+});
+afterEach(() => {
+  act(() => view.unmount());
+  vi.unstubAllGlobals();
+});
+
+it('never asks for Root on mount, device discovery or a failed wireless connection', async () => {
+  await mount('wifi');
+  await act(async () => { await checkAccess(); });
+  expect(state.step).toBe('start');
+  act(() => state.navigate('connect'));
+  api.connect.mockRejectedValueOnce({ code: 'ADB_ROOT' });
+  await act(async () => { state.connect(); });
+  expect(api.connect).toHaveBeenCalledWith(0);
+  expect(state.message).toBe('client.wifiDebug.adbRoot');
+  expect(state.mode).toBe('basic');
+  expect(api.enableRoot).not.toHaveBeenCalled();
+  expect(api.execute).not.toHaveBeenCalled();
+});
+
+it('keeps notification pairing optional, validates the port and clears the one-time code on failure', async () => {
+  await mount('required');
+  api.permission.mockResolvedValueOnce('denied');
+  await act(async () => { await state.begin(); });
+  expect(api.prepareNotification).not.toHaveBeenCalled();
+  expect(state.step).toBe('manual');
+  expect(state.message).toBe('client.wifiDebug.noNotifications');
+  act(() => { state.setPairPort('65536'); state.setCode('123456'); });
+  act(() => state.pair());
+  expect(api.pair).not.toHaveBeenCalled();
+  act(() => state.setPairPort('12345'));
+  api.pair.mockRejectedValueOnce({ code: 'PAIR' });
+  await act(async () => { state.pair(); });
+  expect(api.pair).toHaveBeenCalledExactlyOnceWith(12345, '123456');
+  expect(state.code).toBe('');
+  expect(state.message).toBe('client.wifiDebug.pairFailed');
+});
+
+it('opens settings after preparing the notification and returns to the saved connection on failure', async () => {
+  await mount('wifi');
+  api.permission.mockResolvedValueOnce('granted');
+  api.prepareNotification.mockResolvedValueOnce(true);
+  await act(async () => { await state.begin(); });
+  expect(api.settings).toHaveBeenCalledWith('developer');
+  expect(api.prepareNotification).toHaveBeenCalledBefore(api.settings);
+  api.status.mockResolvedValue({ ...basic, paired: true, pairingError: 'CONNECT' });
+  await act(async () => { await checkAccess(); });
+  expect(state.step).toBe('connect');
+  expect(state.message).toBe('client.wifiDebug.connectFailed');
+  act(() => state.navigate('start'));
+  expect(state.message).toBeUndefined();
+  api.status.mockResolvedValue(adb);
+  await act(async () => { await checkAccess(); });
+  expect(state.connected).toBe(true);
+  await mount('root');
+  expect(state.blocked).toBe(true);
+  expect(api.enableRoot).not.toHaveBeenCalled();
+});
+
+it('requires local opt-in, never falls back to ADB and drops Root when permission is lost', async () => {
+  await mount('root');
+  expect(api.enableRoot).not.toHaveBeenCalled();
+  api.enableRoot.mockRejectedValueOnce({ code: 'ROOT' });
+  await act(async () => { await state.enableRoot(); });
+  expect(state.message).toBe('client.wifiDebug.rootDenied');
+  expect(api.connect).not.toHaveBeenCalled();
+  api.enableRoot.mockResolvedValueOnce(root);
+  api.status.mockResolvedValue(root);
+  await act(async () => { await state.enableRoot(); });
+  expect(state.connected).toBe(true);
+  await mount('wifi');
+  expect(state.blocked).toBe(true);
+  api.execute.mockRejectedValueOnce({ code: 'ROOT' });
+  await act(async () => {
+    await expect(executeApproved({ mode: 'root', id: 'command', command: 'pwd', action: 'shell',
+      cwd: null, timeoutSeconds: 5 })).rejects.toMatchObject({ code: 'ROOT' });
+  });
+  expect(state.mode).toBe('basic');
+  expect(api.connect).not.toHaveBeenCalled();
+});
+
+it('deduplicates simultaneous polls and ignores a late response after disconnecting', async () => {
+  await mount('wifi');
+  let resolve!: (status: AccessStatus) => void;
+  api.status.mockReturnValueOnce(new Promise<AccessStatus>(done => { resolve = done; }));
+  await act(async () => {
+    const read = checkAccess();
+    expect(checkAccess()).toBe(read);
+    await Promise.resolve();
+    await disconnect();
+    resolve(adb);
+    expect((await read).mode).toBe('basic');
+  });
+  expect(state.mode).toBe('basic');
+  expect(api.status).toHaveBeenCalledTimes(2);
+});

@@ -22,6 +22,7 @@ import { useFilePreferences } from './filePreferences';
 import { AUTO_SAVE_OPTIONS } from '../../vendor/shared/project-browser/preferences';
 import type { LoungeController } from '../../vendor/shared/lounge/controller';
 import { SettingsAvatar } from './SettingsAvatar';
+import { DeviceSettingsRows } from '../androidDevice/DeviceSettingsRows';
 
 interface SettingsPageProps {
   session: AuthSession;
@@ -93,6 +94,7 @@ export function SettingsPage({ session, profile, globalRefreshMinutes, onGlobalR
           icon="shield-checkmark-outline" color={color(settingsColors.green, 'accent')} background="#e5fbf3"
           onPress={() => setPanel('totp')} />
       </View>
+      <DeviceSettingsRows />
       {activeProfile?.role === 'admin' && <View style={styles.group}>
         <SettingsRow label={t("client.settings.adminConsole")} icon="grid-outline" color={color(settingsColors.green, 'accent')}
           background="#e5fbf3" onPress={onOpenAdmin} />

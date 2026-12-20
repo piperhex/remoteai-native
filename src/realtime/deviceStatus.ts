@@ -1,4 +1,5 @@
 import { remoteControlCapabilities } from '../../vendor/shared/realtime/remoteControlCapabilities';
+import { isAndroidDevice } from '../../vendor/shared/remote-chat/devices';
 import { t } from '../i18n';
 import type { AuthSession, RemoteDevice } from '../types';
 
@@ -108,6 +109,7 @@ function remoteDevice(value: unknown): RemoteDevice | null {
     typeof device.deviceId !== 'string'
     || typeof device.name !== 'string'
     || typeof device.platform !== 'string'
+    || isAndroidDevice({ platform: device.platform })
     || typeof device.lastSeenAt !== 'string'
     || typeof device.online !== 'boolean'
   ) return null;
