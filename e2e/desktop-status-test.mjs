@@ -51,6 +51,10 @@ async function waitForTree(check, label) {
   assert.fail(`Native layout did not settle: ${label}`);
 }
 
+function waitForFixture() {
+  return waitForTree(tree => tree.some(node => node['resource-id'] === 'status-line-reference'), 'fixture');
+}
+
 function screenBounds(tree) {
   return { right: Math.max(...tree.map(node => bounds(node).right)),
     bottom: Math.max(...tree.map(node => bounds(node).bottom)) };
@@ -80,8 +84,8 @@ async function tap(label) {
   assert.fail(`Control not found: ${label}`);
 }
 
-async function verify({ scenario, orientation, fontScale, density, minimumHeight }) {
-  const name = `${scenario}-${orientation}-${fontScale}`;
+async function verify({ scenario, orientation, fontScale, density, minimumHeight, retried = false }) {
+  const name = `${scenario}-${orientation}-${fontScale}${retried ? '-retried' : ''}`;
   const messages = { connecting: '正在连接桌面…', reconnecting: '连接已断开，正在重连…', permission: '请在 Mac 上允许屏幕录制',
     locked: '电脑已锁屏', privacy: '使用隐私屏需要先开启无人值守', privacyFailed: '隐私屏切换失败',
     security: '使用隐私屏需要先开启无人值守' };
@@ -102,6 +106,12 @@ async function verify({ scenario, orientation, fontScale, density, minimumHeight
   if (scenario !== 'security') {
     assert.ok(messageBox.height >= minimumHeight, `${name}: connection text has line and font padding`);
     assert.ok(retryBox.height >= minimumHeight, `${name}: retry text has line and font padding`);
+    const stage = bounds(tree.find(node => node['content-desc'] === '远程桌面触控区域'));
+    assert.ok(messageBox.left >= stage.left && messageBox.right <= stage.right
+      && messageBox.top >= stage.top && retryBox.bottom <= stage.bottom, `${name}: notice avoids the toolbar`);
+    assert.ok(!tree.some(node => node['content-desc'] === '连接状态'), `${name}: no stats behind the empty viewer`);
+    assert.ok(Math.abs(retryBox.left + retryBox.right - stage.left - stage.right) <= 2,
+      `${name}: action is centered on the desktop`);
   }
   assert.ok(messageBox.width <= 400 * density + 1, `${name}: message stays compact`);
   assert.ok(messageBox.bottom <= retryBox.top, `${name}: action leaves the full message width available`);
@@ -109,15 +119,27 @@ async function verify({ scenario, orientation, fontScale, density, minimumHeight
   const screenRight = Math.max(...tree.map(node => bounds(node).right));
   const screenBottom = Math.max(...tree.map(node => bounds(node).bottom));
   assert.equal(screenRight > screenBottom, orientation === 'landscape', `${name}: expected orientation`);
-  assert.ok(messageBox.bottom < screenBottom && retryBox.right <= screenRight, `${name}: content fits`);
+  assert.ok(messageBox.bottom < screenBottom && retryBox.right <= screenRight && retryBox.bottom <= screenBottom,
+    `${name}: content fits`);
   console.log(`PASS: ${name}`);
+}
+
+function verifyWrapping(fontScale, orientation) {
+  const layout = scenario => results.find(result => result.name === `${scenario}-${orientation}-${fontScale}`);
+  const reconnect = layout('reconnecting');
+  const permission = layout('permission');
+  // A clipped second line still reports the full string and a valid single-line height to accessibility.
+  assert.ok(Math.abs(reconnect.message.width - permission.message.width) <= 1,
+    `${reconnect.name}: short notices use the available column instead of the exact glyph width`);
+  assert.ok(permission.message.height > reconnect.message.height,
+    `${permission.name}: wrapped guidance grows above its action`);
 }
 
 async function runScenarios(fontScale, density) {
   await adb('shell', 'settings', 'put', 'system', 'font_scale', String(fontScale));
   await adb('shell', 'am', 'force-stop', applicationId);
   await adb('shell', 'am', 'start', '-W', '-n', `${applicationId}/com.codexswitch.mobile.MainActivity`);
-  const ready = await waitForTree(tree => tree.some(node => node['resource-id'] === 'status-line-reference'), 'fixture');
+  const ready = await waitForFixture();
   const reference = ready.find(node => node['resource-id'] === 'status-line-reference');
   const minimumHeight = bounds(reference).height - 1;
   const scenarios = accessOnly ? ['locked', 'privacy', 'privacyFailed', 'security']
@@ -127,14 +149,20 @@ async function runScenarios(fontScale, density) {
       ? scenario[0].toUpperCase() + scenario.slice(1) : scenario;
     await tap(`${label} status`);
     if (scenario === 'security') await tap('启用');
-    await verify({ scenario, orientation: 'landscape', fontScale, density, minimumHeight });
-    if (scenario === 'connecting') {
+    const options = { scenario, fontScale, density, minimumHeight };
+    await verify({ ...options, orientation: 'landscape' });
+    if (scenario === 'connecting' || scenario === 'reconnecting') {
       await tap('重新连接');
-      await verify({ scenario, orientation: 'landscape', fontScale, density, minimumHeight });
+      await verify({ ...options, orientation: 'landscape', retried: true });
     }
     await tap('旋转');
-    await verify({ scenario, orientation: 'portrait', fontScale, density, minimumHeight });
+    await verify({ ...options, orientation: 'portrait' });
     await tap(scenario === 'security' ? '关闭安全选项' : '关闭');
+    await waitForFixture();
+  }
+  if (!baseline && !accessOnly) {
+    verifyWrapping(fontScale, 'landscape');
+    verifyWrapping(fontScale, 'portrait');
   }
 }
 

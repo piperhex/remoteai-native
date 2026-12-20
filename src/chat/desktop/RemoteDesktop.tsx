@@ -138,17 +138,18 @@ export function RemoteDesktop({ client, active, close, hide, keepAlive = false, 
               }} />}
             <View key={direct ? 'direct' : 'trackpad'} style={s.fill} {...trackpad.panHandlers}
               accessibilityLabel={t("client.remoteDesktop.remoteDesktopTouchpad")} />
-            {session.stats && statsVisible && !keyboard
+            {session.stream && session.stats && statsVisible && !keyboard
               && <DesktopStats stats={session.stats} close={() => setStatsVisible(false)} />}
             {session.stream && <DesktopMouse pointer={session.pointer} viewport={viewport} panel={panel}
               visible={panelVisible} wheel={wheel}
               horizontal={!!session.capabilities.horizontalScroll} />}
             {!security && !session.takeover.pending && !!(session.status || orientation.error)
-              && <View pointerEvents="box-none" style={s.messageLayer}>
-              <View style={s.message}>
-                <Text accessibilityRole="alert" style={[s.text, s.messageText]}>
+              && <View pointerEvents="box-none" style={[s.messageLayer, !session.stream && s.emptyLayer]}>
+              <View style={[s.message, !session.stream && s.emptyCard]}>
+                <Text accessibilityRole="alert" style={[s.text, s.messageText, !session.stream && s.centered]}>
                   {displayError(session.status || orientation.error)}</Text>
-                <Pressable accessibilityRole="button" style={s.retry} disabled={session.saving} onPress={statusAction.run}>
+                <Pressable accessibilityRole="button" style={[s.retry, !session.stream && s.emptyAction]}
+                  disabled={session.saving} onPress={statusAction.run}>
                   <Text style={s.text}>{displayText(statusAction.label)}</Text></Pressable>
               </View></View>}
             {viewOnly && !session.status && <View pointerEvents="none" style={s.messageLayer}>

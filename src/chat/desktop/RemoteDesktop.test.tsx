@@ -5,6 +5,7 @@ import { Modal } from '../../components/Modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RTCView } from 'react-native-webrtc';
 import { RemoteDesktop } from './RemoteDesktop';
+import { DesktopStats } from './DesktopStats';
 import { DesktopTakeover } from './DesktopTakeover';
 import { resources } from '@remoteai/i18n/client';
 import { setInterfaceLanguage } from '../../../vendor/shared/localization/interfaceLanguage';
@@ -12,7 +13,7 @@ import type { DesktopClient } from '../../../vendor/shared/remote-desktop/protoc
 
 const runtime = vi.hoisted(() => ({ landscape: false, viewOnly: false, input: vi.fn(), rotate: vi.fn(),
   status: '', waitingForPermission: false, retry: vi.fn(), privacy: false, privacyAvailable: true, togglePrivacy: vi.fn(),
-  orientation: vi.fn(), onShow: vi.fn(), frameRendered: vi.fn(), takeover: false,
+  orientation: vi.fn(), onShow: vi.fn(), frameRendered: vi.fn(), takeover: false, hasStream: true,
   session: vi.fn(), dimensions: vi.fn(), createPeer: vi.fn(), immersive: vi.fn(), mute: vi.fn(),
   stream: { toURL: vi.fn(() => 'native-ios-stream') } }));
 vi.mock('react', async () => ({ ...await vi.importActual<typeof import('react')>('react'),
@@ -39,7 +40,8 @@ vi.mock('../terminal/useTerminalOrientation', () => ({ useTerminalOrientation: (
 } }));
 vi.mock('../../../vendor/shared/remote-desktop/useDesktopSession', () => ({ useDesktopSession: (options: unknown) => {
   runtime.session(options);
-  return { stream: runtime.stream, pointer: {}, input: runtime.input, hasAudio: true, muted: false, mute: runtime.mute,
+  return { stream: runtime.hasStream ? runtime.stream : undefined, stats: {},
+    pointer: {}, input: runtime.input, hasAudio: true, muted: false, mute: runtime.mute,
     security: { clipboardSync: true }, clipboard: {}, takeover: { pending: runtime.takeover },
     status: runtime.status, waitingForPermission: runtime.waitingForPermission, retry: runtime.retry,
     privacyScreen: runtime.privacy, togglePrivacy: runtime.togglePrivacy, frameRendered: runtime.frameRendered,
@@ -75,9 +77,15 @@ function nodes(tree: ReactNode): ReactElement<Props>[] {
 }
 const client: DesktopClient = { open: vi.fn(), signal: vi.fn(), settings: vi.fn(), close: vi.fn() };
 const render = (active = true, close = vi.fn()) => nodes(RemoteDesktop({ client, active, close }));
+function statusCardStyle(elements: ReactElement<Props>[]) {
+  const card = elements.find(node => Children.toArray(node.props.children).some(child =>
+    isValidElement<Props>(child) && child.props.accessibilityRole === 'alert'))!;
+  return StyleSheet.flatten([card.props.style].flat());
+}
+
 beforeEach(() => {
   vi.clearAllMocks(); vi.stubGlobal('React', React); runtime.landscape = false; runtime.viewOnly = false; Platform.OS = 'ios';
-  runtime.status = ''; runtime.waitingForPermission = false; runtime.takeover = false;
+  runtime.status = ''; runtime.waitingForPermission = false; runtime.takeover = false; runtime.hasStream = true;
   runtime.privacy = false; runtime.privacyAvailable = true;
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -127,6 +135,26 @@ it.each(['ios', 'android'] as const)('leaves room below connection and retry tex
   }
 });
 
+it.each([false, true])('measures the full reconnect notice in a bounded column (landscape=%s)', landscape => {
+  Platform.OS = 'android';
+  runtime.landscape = landscape;
+  runtime.hasStream = false;
+  runtime.status = 'client.remoteDesktop.connectionLostReconnecting';
+  const elements = render();
+  expect(elements.some(node => node.type === DesktopStats)).toBe(false);
+  const message = elements.find(node => node.props.accessibilityRole === 'alert')!;
+  expect(message.props.children).toBe(resources.zh['client.remoteDesktop.connectionLostReconnecting']);
+  expect(StyleSheet.flatten(message.props.style)).toMatchObject({ textAlign: 'center' });
+  const style = statusCardStyle(elements);
+  expect(style).toMatchObject({ width: '100%', maxWidth: 400, alignItems: 'stretch' });
+  expect(style).not.toHaveProperty('height');
+  expect(message.props).not.toHaveProperty('numberOfLines');
+  const retry = elements.find(node => node.type === Pressable && nodes(node.props.children)
+    .some(child => child.type === Text && child.props.children === '重新连接'))!;
+  retry.props.onPress!();
+  expect(runtime.retry).toHaveBeenCalledOnce();
+});
+
 it.each(['ios', 'android'] as const)('shows compact permission guidance and a check action on %s', platform => {
   Platform.OS = platform;
   runtime.status = '请在 Mac 上允许屏幕录制，必要时重启 Remote AI，随后将自动连接。已开启仍无效？请在 Mac 的远程设置中修复权限。';
@@ -168,6 +196,9 @@ it.each(['ios', 'android'] as const)('keeps video and privacy retry available wh
     expect(alert.props.children).toBe(runtime.status);
     expect(StyleSheet.flatten(alert.props.style)).toMatchObject({ maxWidth: 400 });
     expect(elements.some(node => node.type === RTCView)).toBe(true);
+    expect(elements.some(node => node.type === DesktopStats)).toBe(true);
+    expect(StyleSheet.flatten(alert.props.style)).not.toHaveProperty('textAlign');
+    expect(statusCardStyle(elements)).not.toHaveProperty('width');
     const button = elements.find(node => node.props.accessibilityLabel === '安全选项')!;
     expect(button.props.disabled).toBeFalsy();
     expect(button.props.accessibilityState?.selected).toBe(false);

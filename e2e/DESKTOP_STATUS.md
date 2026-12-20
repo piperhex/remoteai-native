@@ -24,9 +24,11 @@ Use `--access` to run only locked-session, unattended-access and privacy-failure
 notice in the production security panel after scrolling to and enabling privacy mode.
 
 The runner checks connection and reconnection messages, the retry action and multiline permission
-guidance in portrait and landscape at system font scales 1.0 and 1.3. It verifies
-minimum text height, compact width, nonoverlap and screen containment, and taps
-retry before repeating the connection check. Minimum height comes from a native
+guidance in portrait and landscape at system font scales 1.0 and 1.3. It checks
+that reconnection and permission messages use the same bounded text column,
+that longer text increases the height, and that the action stays below the text
+and on screen. It taps retry in both connection states and verifies the return
+to the fixture after closing the viewer. Minimum height comes from a native
 reference label using `textMetrics`, allowing Android's nonlinear font scaling rather than assuming
 that scaled pixels are proportional to the font-scale setting. The original font scale is restored
 in `finally`, and the installed production app is reopened.
@@ -35,10 +37,10 @@ Inspect the PNGs in `.codex-tmp/desktop-status/fixed/` for complete bottom strok
 view bounds alone cannot establish that every glyph renders correctly. The same
 directory contains `result.json` with device and layout measurements. Use
 `--baseline` before applying a style fix to capture the original measurements
-without enforcing the new minimum text height.
+without enforcing the layout assertions.
 
 Web coverage for narrow portrait, landscape and desktop layouts:
 
 ```powershell
-npm run test:remote-desktop:e2e -w @codex-switch/web -- remote-desktop-status.pw.ts --project=portrait --project=landscape --project=desktop
+npm --prefix apps/web run test:remote-desktop:e2e -- remote-desktop-status.pw.ts
 ```

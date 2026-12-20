@@ -26,6 +26,11 @@ export const useDesktopStyles = createThemedStyles((color) => ({
     borderRadius: 12, padding: 12, gap: 12 },
   messageText: { minWidth: 0, maxWidth: 400 },
   retry: { alignSelf: 'flex-end', maxWidth: '100%', paddingVertical: 6, paddingHorizontal: 12 },
+  emptyLayer: { bottom: 12, justifyContent: 'center' },
+  // Android can wrap the last glyphs after measuring a shrink-to-fit card at single-line height.
+  emptyCard: { width: '100%', maxWidth: 400, padding: 24 },
+  centered: { textAlign: 'center' },
+  emptyAction: { alignSelf: 'center', backgroundColor: '#333d50', borderRadius: 9, paddingVertical: 10 },
   text: { color: color('#e7edf8', 'faint'), ...textMetrics(14, 22) },
   hint: { color: color('#aebad0', 'faint'), fontSize: 12, lineHeight: 18 },
   cursor: { position: 'absolute', ...CURSOR_SIZE, zIndex: 2 },
