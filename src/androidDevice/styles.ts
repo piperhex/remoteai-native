@@ -5,6 +5,11 @@ import { textMetrics } from '../theme/text';
 export const useDeviceStyles = createThemedStyles(color => ({
   inset: { gap: 12, paddingBottom: 12 },
   group: { gap: 6 },
+  choices: { backgroundColor: color(settingsColors.canvas, 'canvas'), borderRadius: 14, paddingHorizontal: 14 },
+  choice: { gap: 10, minHeight: 48 },
+  nextChoice: { borderTopWidth: 1, borderTopColor: color('#e5e9eb', 'border') },
+  choiceLabel: { ...textMetrics(15, 23), color: color(settingsColors.ink, 'ink') },
+  choiceText: { flex: 1, minWidth: 0 },
   caution: { ...textMetrics(15, 23), fontWeight: '700', color: color('#b73c27', 'danger') },
   code: { ...textMetrics(14, 22), color: color(settingsColors.ink, 'ink'), fontFamily: 'monospace',
     textAlign: 'left', backgroundColor: color(settingsColors.canvas, 'canvas'), padding: 12, borderRadius: 12 },

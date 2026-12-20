@@ -10,16 +10,17 @@ export function DeviceSettingsRows() {
   const styles = useStyles();
   const color = useThemeColor();
   const show = useDevicePanel();
-  const { mode } = useDeviceAccess();
+  const { mode, approval } = useDeviceAccess();
   useLanguage();
   if (!isAndroid) return null;
+  const automatic = approval?.allowAll ? t('client.wifiDebug.allowAllActive') : undefined;
   return <View style={styles.group}>
     <SettingsRow label={t('client.wifiDebug.entry')} icon="wifi-outline"
-      value={mode === 'adb' ? t('client.mobile.connected') : t('client.mobile.notConnected')}
+      value={mode === 'adb' ? automatic ?? t('client.mobile.connected') : t('client.mobile.notConnected')}
       color={color(settingsColors.blue, 'info')} background="#e7f3ff" divider={canUseRoot}
       onPress={() => show('wifi')} />
     {canUseRoot && <SettingsRow label={t('client.wifiDebug.root')} icon="key-outline"
-      value={mode === 'root' ? t('client.settings.on') : t('client.settings.off')}
+      value={mode === 'root' ? automatic ?? t('client.settings.on') : t('client.settings.off')}
       color={color(settingsColors.orange, 'warning')} background="#fff6e6"
       onPress={() => show('root')} />}
   </View>;

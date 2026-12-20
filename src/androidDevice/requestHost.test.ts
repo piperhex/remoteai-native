@@ -9,22 +9,26 @@ function fixture(initial: AndroidAccess = 'basic') {
   const execute = vi.fn<RequestHandler['execute']>(async () => successfulResult('ok'));
   const cancel = vi.fn();
   const hint = vi.fn();
+  const policy = vi.fn<RequestHandler['approvalPolicy']>(() => undefined);
+  const readMode = vi.fn(async () => mode);
+  const confirm = vi.fn<RequestHandler['confirm']>(request => { pending = request; });
   const host = new AndroidRequestHost({
-    mode: async () => mode, confirm: request => { pending = request; }, send, execute, cancel,
+    mode: readMode, approvalPolicy: policy, confirm, send, execute, cancel,
     needsDebugging: hint, error: reason => reason,
   });
   const receive = async (command: string, commandId = 'one', options = {}) => {
     host.receive(JSON.stringify({ type: 'remote-command', commandId, request: { command, ...options } }));
     await Promise.resolve();
   };
-  return { host, receive, pending: () => pending, setMode: (value: AndroidAccess) => { mode = value; },
+  return { host, receive, policy, confirm, readMode, pending: () => pending,
+    setMode: (value: AndroidAccess) => { mode = value; },
     replies: () => send.mock.calls.map(([data]) => JSON.parse(data)), execute, cancel, hint };
 }
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
-it.each(['basic', 'adb', 'root'] as const)('reports %s without executing commands or asking for privileges', async mode => {
+it.each(['basic', 'adb', 'root'] as const)('reports %s without executing or requesting privileges', async mode => {
   const f = fixture(mode);
   await f.receive(ACCESS_QUERY);
   expect(f.pending()).toBeUndefined();
@@ -115,4 +119,77 @@ it('does not retry privileged ADB as Root', async () => {
   await f.host.decide(f.pending()!, true);
   expect(f.replies()[0].error).toBe('adbRoot');
   expect(f.execute).toHaveBeenCalledOnce();
+});
+
+it.each(['root', 'adb'] as const)('uses only local consent for subsequent %s requests', async mode => {
+  const f = fixture(mode);
+  await f.receive('pwd', 'first', { allowAll: true, approval: { mode, allowAll: true } });
+  const first = f.pending()!;
+  expect(first).toMatchObject({ command: 'pwd', mode });
+  f.policy.mockReturnValue({ mode, allowAll: true });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(f.execute).not.toHaveBeenCalled();
+  await f.host.decide(first, false);
+  f.confirm.mockClear();
+  for (const [id, command] of [['second', 'id'], ['third', 'pwd'], ['third', 'pwd']]) {
+    await f.receive(command, id);
+    await vi.advanceTimersByTimeAsync(0);
+  }
+  expect(f.execute).toHaveBeenCalledTimes(2);
+  expect(f.execute.mock.calls.map(([op]) => [op.mode, op.command])).toEqual([[mode, 'id'], [mode, 'pwd']]);
+  expect(f.confirm).not.toHaveBeenCalled();
+  expect(f.replies().map(result => result.commandId)).toEqual(['first', 'second', 'third']);
+  f.policy.mockReturnValue({ mode, allowAll: false });
+  await f.receive('pwd', 'fourth');
+  expect(f.pending()?.id).toBe('fourth');
+});
+
+it('requires matching consent before the request arrives and throughout the access check', async () => {
+  const f = fixture('adb');
+  const start = f.receive('pwd', 'first');
+  f.policy.mockReturnValue({ mode: 'adb', allowAll: true });
+  await start;
+  await f.host.decide(f.pending()!, false);
+  f.setMode('root');
+  await f.receive('pwd', 'second');
+  expect(f.pending()?.mode).toBe('root');
+  await f.host.decide(f.pending()!, false);
+  f.setMode('basic');
+  await f.receive('remoteai device-info', 'third');
+  expect(f.pending()?.mode).toBe('basic');
+  await f.host.decide(f.pending()!, false);
+  await f.receive('pwd', 'fourth');
+  expect(f.replies().map(result => result.error)).toEqual(['denied', 'denied', 'denied', 'required']);
+  expect(f.execute).not.toHaveBeenCalled();
+});
+
+it('rejects an automatic request if consent is revoked and granted again during final validation', async () => {
+  const f = fixture('root');
+  f.policy.mockReturnValue({ mode: 'root', allowAll: true });
+  let complete!: (mode: AndroidAccess) => void;
+  f.readMode.mockResolvedValueOnce('root').mockReturnValueOnce(new Promise(done => { complete = done; }));
+  await f.receive('id');
+  expect(f.readMode).toHaveBeenCalledTimes(2);
+  f.policy.mockReturnValue({ mode: 'root', allowAll: true });
+  complete('root');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(f.execute).not.toHaveBeenCalled();
+  expect(f.replies()[0].error).toBe('denied');
+});
+
+it('keeps single-flight, cancellation, validation and timeouts when all commands are allowed', async () => {
+  const f = fixture('adb');
+  f.policy.mockReturnValue({ mode: 'adb', allowAll: true });
+  await f.receive('id', 'invalid', { timeoutSeconds: 61 });
+  let finish!: (result: DeviceResult) => void;
+  f.execute.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  await f.receive('pwd', 'slow', { timeoutSeconds: 5 });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(f.execute).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ timeoutSeconds: 5, mode: 'adb' }));
+  await f.receive('id', 'busy');
+  f.host.receive(JSON.stringify({ type: 'remote-command-cancel', commandId: 'slow' }));
+  expect(f.cancel).toHaveBeenCalledWith('slow');
+  finish(successfulResult('discarded'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(f.replies().map(result => result.error)).toEqual(['invalidCommand', 'busy']);
 });

@@ -18,6 +18,7 @@ vi.mock('../api/sessionStore', () => ({
   onSessionChange: (change: () => void) => { mocks.change = change; return () => { mocks.change = undefined; }; },
 }));
 vi.mock('./bridge', () => ({
+  approvalPolicy: () => undefined,
   checkAccess: mocks.access, executeApproved: mocks.execute, setPresence: mocks.presence,
   cancelOperation: mocks.cancel, disconnect: mocks.disconnect,
 }));

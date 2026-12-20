@@ -1,3 +1,4 @@
+import type { ApprovalPolicy } from './bridge';
 import {
   ACCESS_QUERY, deviceAction, parseMessage, parseRequest, successfulResult,
   type AndroidAccess, type DeviceApproval, type DeviceRequest, type DeviceResult,
@@ -11,6 +12,7 @@ type Failure = 'invalidCommand' | 'denied' | 'required' | 'rootDenied' | 'adbRoo
   | 'interrupted' | 'settingsError' | 'busy';
 export interface RequestHandler {
   mode: () => Promise<AndroidAccess>;
+  approvalPolicy: () => ApprovalPolicy | undefined;
   confirm: (request?: DeviceApproval) => void;
   execute: (request: DeviceApproval) => Promise<DeviceResult>;
   cancel: (id: string) => void;
@@ -27,7 +29,7 @@ interface Pending {
   executing?: boolean;
 }
 
-/** One foreground approval at a time. No queued commands, automatic approvals or retries after reconnect. */
+/** A single foreground request. Never queue requests or carry consent across reconnects. */
 export class AndroidRequestHost {
   private active = true;
   private pending?: Pending;
@@ -62,6 +64,7 @@ export class AndroidRequestHost {
 
   private async ask(task: Pending, request: DeviceRequest) {
     try {
+      const policy = this.handler.approvalPolicy();
       const mode = await this.handler.mode();
       if (this.pending !== task) return;
       const action = deviceAction(request);
@@ -70,8 +73,13 @@ export class AndroidRequestHost {
         this.handler.needsDebugging();
         return;
       }
-      task.approval = { ...request, id: task.id, action, mode };
-      this.handler.confirm(task.approval);
+      const operation = { ...request, id: task.id, action, mode };
+      // Only requests received after a local grant may use it. Remote fields cannot supply a grant.
+      if (policy?.allowAll && policy.mode === mode && this.handler.approvalPolicy() === policy) {
+        return this.execute(task, operation, policy);
+      }
+      task.approval = operation;
+      this.handler.confirm(operation);
     } catch {
       this.finish(task, 'interrupted');
     }
@@ -81,12 +89,18 @@ export class AndroidRequestHost {
     const task = this.pending;
     if (!task || task.approval !== approval || task.executing) return;
     if (!allow) return this.finish(task, 'denied');
+    task.approval = undefined;
+    this.handler.confirm();
+    return this.execute(task, approval);
+  };
+
+  private async execute(task: Pending, approval: DeviceApproval, grant?: ApprovalPolicy) {
     task.executing = true;
     clearTimeout(task.timer);
-    this.handler.confirm();
     try {
       const mode = await this.handler.mode();
       if (this.pending !== task) return;
+      if (grant && this.handler.approvalPolicy() !== grant) return this.finish(task, 'denied');
       const remaining = Math.floor((task.deadline - Date.now()) / 1000);
       if (mode !== approval.mode || remaining < 1) return this.finish(task, 'denied');
       const result = await this.handler.execute({ ...approval,
@@ -98,7 +112,7 @@ export class AndroidRequestHost {
       else if (code === 'ADB_ROOT') this.finish(task, 'adbRoot');
       else this.finish(task, code === 'SETTINGS' ? 'settingsError' : 'interrupted');
     }
-  };
+  }
 
   stop() {
     this.active = false;
@@ -111,7 +125,7 @@ export class AndroidRequestHost {
     if (!task) return;
     clearTimeout(task.timer);
     if (task.executing) this.handler.cancel(task.id);
-    this.handler.confirm();
+    if (task.approval) this.handler.confirm();
   }
 
   private finish(task: Pending, result: DeviceResult | Failure) {

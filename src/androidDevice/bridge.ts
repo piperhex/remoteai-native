@@ -11,6 +11,19 @@ export interface AccessStatus {
   pairingError?: string | null;
 }
 
+/** Each foreground connection and access mode gets a new, local-only choice. */
+export interface ApprovalPolicy {
+  readonly mode: Exclude<AndroidAccess, 'basic'>;
+  readonly allowAll: boolean;
+}
+
+interface DeviceState extends AccessStatus {
+  deviceId: string;
+  online: boolean;
+  secure: boolean;
+  approval?: ApprovalPolicy;
+}
+
 interface AndroidDeviceApi {
   status(): Promise<AccessStatus>;
   pair(port: number, code: string): Promise<AccessStatus>;
@@ -31,19 +44,34 @@ export const canUseRoot = isAndroid && Number(Platform.Version) >= 26;
 const nativeApi = (): AndroidDeviceApi | undefined => isAndroid ? NativeModules.AndroidDevice : undefined;
 const initial: AccessStatus = { mode: 'basic', port: 0, paired: false, pairing: false };
 const listeners = new Set<() => void>();
-let state = { ...initial, deviceId: '', online: false, secure: true };
+let state: DeviceState = { ...initial, deviceId: '', online: false, secure: true };
 let revision = 0;
 let pending: Promise<AccessStatus> | undefined;
 
-function update(patch: Partial<typeof state>) {
+function update(patch: Partial<DeviceState>) {
   const next = { ...state, ...patch };
+  if (!next.online || !next.secure || next.mode === 'basic') {
+    next.approval = undefined;
+  } else if (next.approval?.mode !== next.mode || next.port !== state.port) {
+    next.approval = { mode: next.mode, allowAll: false };
+  }
   if (Object.keys(next).every(key => next[key as keyof typeof next] === state[key as keyof typeof next])) return;
   state = next;
   listeners.forEach(listener => listener());
 }
 
 export function setPresence(deviceId: string, online: boolean, secure = true) {
-  update({ deviceId, online, secure });
+  // A fresh authentication never inherits consent, even on the same phone and account.
+  update({ deviceId, online, secure, approval: undefined });
+}
+
+export function approvalPolicy() {
+  return state.approval;
+}
+
+export function setAllowAll(expected: ApprovalPolicy, allowAll: boolean) {
+  if (state.approval !== expected || expected.allowAll === allowAll) return;
+  update({ approval: { mode: expected.mode, allowAll } });
 }
 
 function subscribe(listener: () => void) {
@@ -64,6 +92,7 @@ function requiredApi() {
 async function commit(action: (native: AndroidDeviceApi) => Promise<AccessStatus>) {
   const request = ++revision;
   pending = undefined;
+  update({ approval: undefined });
   const next = await action(requiredApi());
   if (request === revision) {
     // A poll started while the permission dialog was open may still hold the old mode.

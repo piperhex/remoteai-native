@@ -7,7 +7,7 @@ import { refreshSession } from '../api/adminSession';
 import { isCurrentSession, onSessionChange } from '../api/sessionStore';
 import { t } from '../i18n';
 import type { AuthSession } from '../types';
-import { cancelOperation, checkAccess, disconnect, executeApproved, setPresence } from './bridge';
+import { approvalPolicy, cancelOperation, checkAccess, disconnect, executeApproved, setPresence } from './bridge';
 import { parseMessage, type DeviceApproval } from './protocol';
 import { commandSocketUrl, registration } from './registration';
 import { AndroidRequestHost, type RequestHandler } from './requestHost';
@@ -73,6 +73,7 @@ export function registerDevice(session: AuthSession, prompts: Prompts) {
         if (message?.type !== 'authenticated' || message.deviceId !== id) return false;
         host = new AndroidRequestHost({
           ...prompts,
+          approvalPolicy,
           mode: async () => (await checkAccess()).mode,
           execute: executeApproved,
           cancel: cancelOperation,

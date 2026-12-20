@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { Text } from 'react-native';
 import { BottomSheet } from '../components/BottomSheet';
 import { IndicatorScrollView } from '../components/IndicatorScrollView';
@@ -8,6 +7,7 @@ import { settingsColors, useStyles } from '../settings/styles';
 import { useThemeColor } from '../theme/store';
 import type { DeviceApproval } from './protocol';
 import { useDeviceStyles } from './styles';
+import { useApprovalReady } from './useApprovalReady';
 
 const actionLabels = {
   info: 'client.wifiDebug.inspect', settings: 'client.wifiDebug.openSystem',
@@ -19,12 +19,7 @@ export function ApprovalSheet({ request, decide }: { request: DeviceApproval; de
   const color = useThemeColor();
   const styles = useStyles();
   const device = useDeviceStyles();
-  const [ready, setReady] = useState(false);
-  // A request can arrive while the user is tapping another control.
-  useEffect(() => {
-    const timer = setTimeout(() => setReady(true), 900);
-    return () => clearTimeout(timer);
-  }, [request]);
+  const ready = useApprovalReady(request);
   const shell = request.action === 'shell';
   const root = shell && request.mode === 'root';
   const title = t(shell ? 'client.wifiDebug.approveTitle' : 'client.wifiDebug.actionTitle');

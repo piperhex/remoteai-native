@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { BottomSheet, type BottomSheetAction } from '../components/BottomSheet';
 import { IndicatorScrollView } from '../components/IndicatorScrollView';
@@ -6,7 +7,8 @@ import { SheetInset, SHEET_READABLE_WIDTH } from '../components/SheetScrollView'
 import { t, useLanguage } from '../i18n';
 import { settingsColors, useStyles } from '../settings/styles';
 import { useThemeColor } from '../theme/store';
-import { canPair } from './bridge';
+import { canPair, type ApprovalPolicy } from './bridge';
+import { AllowAllConfirmation, CommandApproval } from './CommandApproval';
 import type { DevicePanel } from './panels';
 import { useDeviceStyles } from './styles';
 import { useDeviceSetup, type DeviceSetup } from './useDeviceSetup';
@@ -75,7 +77,11 @@ export function DeviceSettingsSheet({ panel, onClose }: { panel: DevicePanel; on
   const device = useDeviceStyles();
   const color = useThemeColor();
   const state = useDeviceSetup(panel);
+  const [review, setReview] = useState<ApprovalPolicy>();
   const { root, connected, blocked, mode, step, port, message, online, secure } = state;
+  if (connected && review && review === state.approval && !state.working) {
+    return <AllowAllConfirmation policy={review} close={() => setReview(undefined)} />;
+  }
   const title = t(root ? 'client.wifiDebug.root' : 'client.wifiDebug.title');
   const button = primaryAction(state);
   return <BottomSheet visible title={title} onClose={onClose} dismissible={!state.busy}
@@ -91,7 +97,8 @@ export function DeviceSettingsSheet({ panel, onClose }: { panel: DevicePanel; on
             <Text style={device.statusLabel}>{root ? t('client.wifiDebug.root')
               : t('client.wifiDebug.connected', { port })}</Text>
           </View>
-          <Text style={styles.detailLabel}>{t('client.wifiDebug.ready')}</Text>
+          <CommandApproval policy={state.approval} disabled={state.working} review={setReview} />
+          <Text style={styles.hint}>{t('client.wifiDebug.ready')}</Text>
         </>}
         {blocked && <Text style={styles.detailLabel}>
           {t(root ? 'client.wifiDebug.adbActive' : 'client.wifiDebug.rootActive')}</Text>}
