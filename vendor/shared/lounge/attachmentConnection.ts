@@ -20,7 +20,7 @@ interface Pending {
   cleanup: () => void;
 }
 
-/** Existing transport v2 starts on relay, upgrades to P2P and keeps relay heartbeats alive as fallback. */
+/** Transport v2 keeps a relay available while each lounge attachment negotiates a direct path. */
 export class AttachmentConnection {
   private readonly backoff: ReconnectBackoff;
   private socket?: ChatSocket;
@@ -120,8 +120,10 @@ export class AttachmentConnection {
     peer.exchange = new AttachmentExchange({ fileId, source: () => this.options.source(fileId),
       send: message => peer.link.send(message) });
     if (frame.desktop) peer.exchange.claimSource();
+    const accountFile = !!accountAttachmentRequest(fileId);
     peer.link = new ChatLink({ ...this.options.transport, sessionId: id, secret: this.keys.secret,
-      publicKey: frame.publicKey, desktop: frame.desktop, transportVersion: 2, startOnRelay: true,
+      publicKey: frame.publicKey, desktop: frame.desktop, transportVersion: 2,
+      startOnRelay: accountFile, raceDirectOnStart: !accountFile,
       iceServers: frame.iceServers as IceServer[], signal: message => this.send(message),
       relayBuffered: () => this.socket?.bufferedAmount ?? 0, error: () => this.failed(),
       reconnectRelay: () => this.failed(), message: message => peer.exchange.receive(message), mode: () => {} });

@@ -5,6 +5,8 @@ export interface LinkOptions {
   attempts?: import('./connectionAttempts').ConnectionAttempts;
   /** Prefer relay on startup while allowing a verified direct path to take over if relay is silent. */
   startOnRelay?: boolean;
+  /** Short transfers can use the first verified path and promote a faster direct path on its first reply. */
+  raceDirectOnStart?: boolean;
   binaryBulk?: boolean;
   /** Adapters requiring an independent ICE peer can keep the fileConnectionV1 behavior. */
   sharedBulk?: boolean;

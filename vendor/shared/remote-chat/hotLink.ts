@@ -12,20 +12,16 @@ import { HotPeer } from './hotPeer';
 import { FilePeer } from './filePeer';
 import { DirectPackets, directPackets } from './directPackets';
 import { connectionDiagnostic } from './diagnostics';
-import { getChatPolicy } from './policy';
+import { LinkHealth, probeExpired, type LinkPath as Path } from './linkHealth';
 import type { LinkOptions } from './linkOptions';
 import type { ConnectionEndpoints } from './connectionEndpoints';
 import { PeerEndpointObservation } from './peerEndpointObservation';
 import { ChannelBackpressureError } from './channelBackpressure';
 import { MAX_BUFFER_BYTES, type Channel, type ConnectionMode, type RpcMessage, type Signal } from './protocol';
 
-type Path = 'direct' | 'relay';
 const TICK_MS = 250;
 const PROBE_MS = 1000;
-const DIRECT_TIMEOUT_SECONDS = 3;
-const MILLISECONDS_PER_SECOND = 1000;
 const MAX_PENDING_PROBES = 128;
-const DIRECT_STABLE_MS = 3000;
 const OUTAGE_TIMEOUT_MS = 60_000;
 const TIMER_STALL_MS = 5000;
 
@@ -56,7 +52,7 @@ export class HotLink {
   private closed = false;
   private mode: ConnectionMode = 'connecting';
   private selected?: Path;
-  private directSince = 0;
+  private readonly health: LinkHealth;
   private outageSince = Date.now();
   private lastTick = Date.now();
   private expiresAt = 0;
@@ -66,11 +62,11 @@ export class HotLink {
   private peerDirectProbe = 0;
   private confirmedDirectProbe = 0;
   private relaySince = Date.now();
-  private readonly lastPong = { direct: 0, relay: 0 };
   private readonly probes = new Map<number, { path: Path; at: number;
     route?: ReturnType<PeerEndpointObservation['capture']> }>();
 
   constructor(private readonly options: LinkOptions) {
+    this.health = new LinkHealth(options.raceDirectOnStart);
     this.bulk = new BulkTransport(options.bulkRelay);
     this.diagnostic = connectionDiagnostic(options.sessionId, options.desktop, (event, fields) => {
       if (!this.closed && this.relay && options.diagnosticsEnabled?.() && options.relayBuffered() < MAX_BUFFER_BYTES) {
@@ -194,7 +190,6 @@ export class HotLink {
     this.channel = channel;
     previous?.close();
     this.resetProbes('direct');
-    this.directSince = 0;
     channel.onOpen(() => { if (this.channel === channel) this.probe('direct'); });
     channel.onClose(() => { if (this.channel === channel) this.fallback(); });
     channel.onMessage((payload, endpoints) => {
@@ -241,7 +236,7 @@ export class HotLink {
       this.directPackets.send(payload, data);
       return true;
     } catch (error) {
-      if (!(path === 'direct' && error instanceof ChannelBackpressureError)) this.lastPong[path] = 0;
+      if (!(path === 'direct' && error instanceof ChannelBackpressureError)) this.health.reset(path);
       return false;
     }
   }
@@ -334,17 +329,16 @@ export class HotLink {
   private pong(frame: Record<string, unknown>, path: Path) {
     const id = Number(frame.id);
     const probe = this.probes.get(id);
-    if (!probe || probe.path !== path || this.timedOut(path, probe.at)) return;
+    if (!probe || probe.path !== path || probeExpired(path, probe.at)) return;
     this.probes.delete(id);
     const firstReply = !this.healthy(path);
     if (path === 'direct') {
       this.confirmedDirectProbe = Math.max(this.confirmedDirectProbe, id);
       this.endpointObservation.confirm({ channel: this.channel, route: probe.route,
         id, endpoint: frame.observedEndpoint });
-      if (firstReply) this.directSince = Date.now();
     }
-    this.lastPong[path] = Date.now();
-    if (firstReply) this.options.attempts?.available(path, this.lastPong[path] - probe.at,
+    const roundTrip = this.health.record(path, probe.at, firstReply);
+    if (firstReply) this.options.attempts?.available(path, roundTrip,
       path === 'direct' ? this.endpointObservation.read(this.channel) : undefined);
     if (path === 'relay') this.relayTimedOut = false;
     this.choose();
@@ -352,12 +346,7 @@ export class HotLink {
 
   private healthy(path: Path) {
     const open = path === 'relay' ? this.relay && !this.quotaBlocked : this.channel?.readyState === 'open';
-    return Boolean(open && this.lastPong[path] && !this.timedOut(path, this.lastPong[path]));
-  }
-
-  private timedOut(path: Path, since: number, now = Date.now()) {
-    const seconds = path === 'direct' ? DIRECT_TIMEOUT_SECONDS : getChatPolicy().relayHeartbeatTimeoutSeconds;
-    return (now - since) / MILLISECONDS_PER_SECOND >= seconds;
+    return open && this.health.fresh(path);
   }
 
   private choose() {
@@ -366,7 +355,7 @@ export class HotLink {
     const direct = this.healthy('direct');
     const relay = this.healthy('relay');
     const now = Date.now();
-    const stable = now - this.directSince >= DIRECT_STABLE_MS;
+    const stable = this.health.directReady(now);
     // Give the first relay round trip a head start, never wait for a dead or quota-blocked relay.
     const starting = this.options.startOnRelay && !this.established && this.relay && !this.quotaBlocked
       && now - this.relaySince < TICK_MS;
@@ -398,7 +387,7 @@ export class HotLink {
       if (now - this.lastProbe >= PROBE_MS) {
         this.lastProbe = now;
         for (const [id, probe] of this.probes) {
-          if (this.timedOut(probe.path, probe.at, now)) this.probes.delete(id);
+          if (probeExpired(probe.path, probe.at, now)) this.probes.delete(id);
         }
         this.probe('direct');
         this.probe('relay');
@@ -408,12 +397,11 @@ export class HotLink {
       this.peer.recover(this.healthy('direct'), this.relay);
       this.filePeer?.tick(this.relay);
       // Relay probes traverse the coordinator and the remote UI; brief stalls must not reset that socket.
-      const relaySilence = now - Math.max(this.relaySince, this.lastPong.relay);
-      if (this.relay && !this.quotaBlocked && !this.relayTimedOut
-        && this.timedOut('relay', Math.max(this.relaySince, this.lastPong.relay), now)) {
+      const lastRelay = Math.max(this.relaySince, this.health.lastRelay);
+      if (this.relay && !this.quotaBlocked && !this.relayTimedOut && probeExpired('relay', lastRelay, now)) {
         this.relayTimedOut = true;
         this.options.attempts?.relay('timeout');
-        this.diagnostic('relay-timeout', { elapsedMs: relaySilence });
+        this.diagnostic('relay-timeout', { elapsedMs: now - lastRelay });
         // A silent viewer does not prove the host's shared coordinator socket is broken.
         // Keep probing it; native WebSocket heartbeats recover an actual host socket outage.
         this.reconnectViewer();
@@ -435,14 +423,14 @@ export class HotLink {
 
   private resetProbes(path: Path) {
     // A late authenticated reply only proves the socket/channel that carried its probe.
-    this.lastPong[path] = 0;
+    this.health.reset(path);
     for (const [id, probe] of this.probes) if (probe.path === path) this.probes.delete(id);
   }
 
   fallback(notify = true) {
     const lost = notify && this.selected === 'direct' && this.healthy('relay') && this.peerDirectProbe;
     this.endpointObservation.clear();
-    this.resetProbes('direct'); this.directSince = 0;
+    this.resetProbes('direct');
     this.choose();
     if (lost) this.probe('relay', lost);
   }
