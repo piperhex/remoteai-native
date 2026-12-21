@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { defaultText } from '../localization/messages';
+import type { CliUpdatePolicy } from '../cli/installerState';
 import type { CliRelease, GuiToolsClient, RemoteCliStatus } from './guiTools';
 
 const STATUS_REFRESH_MS = 15_000;
@@ -9,6 +11,7 @@ export function useRemoteCliInstaller(client: GuiToolsClient, active: boolean) {
   const [status, setStatus] = useState(EMPTY_STATUS);
   const [release, setRelease] = useState<CliRelease | null>(null);
   const [checking, setChecking] = useState(false);
+  const [savingPolicy, setSavingPolicy] = useState(false);
   const [checked, setChecked] = useState(false);
   const [error, setError] = useState('');
   const [readError, setReadError] = useState('');
@@ -19,7 +22,7 @@ export function useRemoteCliInstaller(client: GuiToolsClient, active: boolean) {
     setStatus(EMPTY_STATUS); setRelease(null); setError(''); setReadError('');
   }, [client]);
   useEffect(() => {
-    scope.active = active; setChecked(false); setChecking(false);
+    scope.active = active; setChecked(false); setChecking(false); setSavingPolicy(false);
     return () => { scope.active = false; scope.epoch += 1; };
   }, [scope, active]);
   useEffect(() => {
@@ -39,12 +42,13 @@ export function useRemoteCliInstaller(client: GuiToolsClient, active: boolean) {
         setStatus(next); setReadError('');
         // Status only lists pending updates. Retain a checked release matching the installed version
         // so a successful check (or completed installation) stays visible after status refreshes.
-        if (next.release !== undefined) setRelease(previous =>
+        if (next.policy?.mode === 'pinned') setRelease(null);
+        else if (next.release !== undefined) setRelease(previous =>
           next.release ?? (previous?.version === next.version ? previous : null));
         if (next.installing) delay = INSTALL_REFRESH_MS;
       } catch {
         if (!cancelled && revision === scope.mutation) {
-          setReadError('无法读取远程 Codex 版本，请确认远程电脑已更新 Remote AI。');
+          setReadError('client.app.couldNotReadTheCodexVersionMakeSureRemoteAi');
         }
       }
       finally {
@@ -56,7 +60,7 @@ export function useRemoteCliInstaller(client: GuiToolsClient, active: boolean) {
   }, [client, active, revision, scope]);
 
   const check = async () => {
-    if (!scope.active || scope.busy || status.installing) return;
+    if (!scope.active || scope.busy || status.installing || status.policy?.mode === 'pinned') return;
     const epoch = scope.epoch;
     const current = () => scope.active && scope.epoch === epoch;
     scope.mutation += 1;
@@ -65,7 +69,7 @@ export function useRemoteCliInstaller(client: GuiToolsClient, active: boolean) {
       const next = await client.release();
       if (current()) { scope.mutation += 1; setRelease(next); }
     }
-    catch { if (current()) setError('未能检查远程 Codex 版本，请稍后重试。'); }
+    catch { if (current()) setError(defaultText('client.app.couldNotCheckForCodexUpdatesTryAgainLater')); }
     finally {
       scope.busy = false;
       if (current()) { setChecking(false); setRevision(value => value + 1); }
@@ -73,22 +77,47 @@ export function useRemoteCliInstaller(client: GuiToolsClient, active: boolean) {
   };
   const install = async () => {
     if (!scope.active || !checked || readError || !release || release.version === status.version
+      || status.policy?.mode === 'pinned'
       || scope.busy || status.installing) return;
     const epoch = scope.epoch;
     const current = () => scope.active && scope.epoch === epoch;
     scope.mutation += 1;
     scope.busy = true; setStatus(value => ({ ...value, installing: true, progress: null })); setError('');
-    try { const next = await client.install(release.version); if (current()) setStatus(next); }
+    try {
+      const next = await client.install(release.version);
+      if (current()) { scope.mutation += 1; setStatus(next); }
+    }
     catch (reason) {
       if (current()) {
         setStatus(value => ({ ...value, installing: false }));
-        setError(reason instanceof Error ? reason.message : '远程 Codex 更新未完成，请稍后重试。');
+        setError(reason instanceof Error ? reason.message : 'client.app.theCodexUpdateDidNotFinishTryAgainLater');
       }
     } finally {
       scope.busy = false;
       if (current()) setRevision(value => value + 1);
     }
   };
+  const setPolicy = async (policy: CliUpdatePolicy) => {
+    if (!scope.active || !checked || readError || !status.policy || scope.busy || status.installing) return false;
+    const epoch = scope.epoch;
+    const current = () => scope.active && scope.epoch === epoch;
+    scope.mutation += 1;
+    scope.busy = true; setSavingPolicy(true); setError('');
+    try {
+      const next = await client.setPolicy(policy);
+      if (!current()) return false;
+      scope.mutation += 1;
+      setStatus(next);
+      setRelease(next.release ?? null);
+      return !next.error;
+    } catch (reason) {
+      if (current()) setError(reason instanceof Error ? reason.message : 'client.cliVersions.saveFailed');
+      return false;
+    } finally {
+      scope.busy = false;
+      if (current()) { setSavingPolicy(false); setRevision(value => value + 1); }
+    }
+  };
   return { ...status, error: error || status.error || readError, release, checking, checked,
-    readable: checked && !readError, check, install };
+    readable: checked && !readError, check, install, setPolicy, versions: client.versions, savingPolicy };
 }

@@ -12,6 +12,8 @@ const SMALL_REQUEST_CHARS = 1024 * 1024;
 const MAX_TIMER_MS = 2_147_483_647;
 const GIT_ACTION_TIMEOUT_MS = 5 * 60_000;
 const GIT_MESSAGE_TIMEOUT_MS = 120_000;
+// The host allows 90 seconds for the platform-specific release list on slow connections.
+const CLI_VERSIONS_TIMEOUT_MS = 105_000;
 // Source switches also await the host's 140-second catalog recovery before replying.
 const MODEL_CATALOG_TIMEOUT_MS = 150_000;
 function requestTimeout(body: unknown) {
@@ -19,6 +21,7 @@ function requestTimeout(body: unknown) {
   if (operation === 'conversationSync') return GIT_ACTION_TIMEOUT_MS;
   if (operation === DICTATION_OPERATION) return DICTATION_TIMEOUT_MS;
   if (operation === 'guiGitGenerateMessage') return GIT_MESSAGE_TIMEOUT_MS;
+  if (operation === 'guiCliVersions') return CLI_VERSIONS_TIMEOUT_MS;
   if (operation === 'guiGitAction' || operation === 'guiGitWorkspace'
     || operation === 'guiGitRevision' || operation === 'guiGitContinueIntegration'
     || operation === 'guiGitResolveConflict') return GIT_ACTION_TIMEOUT_MS;

@@ -1,5 +1,5 @@
 import updateCopy from '@remoteai/i18n/copy/client/guiUpdate';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { GuiToolsClient } from './guiTools';
 import { useRemoteCliInstaller } from './useRemoteCliInstaller';
 
@@ -14,11 +14,13 @@ export interface GuiUpdateOptions {
 export function useGuiUpdate({ client, active, connected, running }: GuiUpdateOptions) {
   const installer = useRemoteCliInstaller(client, active && connected);
   const [pending, setPending] = useState<{ client: GuiToolsClient; version: string } | null>(null);
-  const confirmation = pending?.client === client ? pending.version : null;
-  const available = !!installer.release && installer.release.version !== installer.version;
-  const upToDate = installer.readable && !!installer.release && !available
+  const pinned = installer.policy?.mode === 'pinned';
+  useEffect(() => { if (pinned) setPending(null); }, [pinned]);
+  const confirmation = !pinned && pending?.client === client ? pending.version : null;
+  const available = !pinned && !!installer.release && installer.release.version !== installer.version;
+  const upToDate = !pinned && installer.readable && !!installer.release && !available
     && !installer.checking && !installer.installing && !installer.error;
-  const canCheck = active && connected && !installer.checking && !installer.installing;
+  const canCheck = active && connected && !pinned && !installer.checking && !installer.installing;
   const canInstall = canCheck && installer.readable && available && !running;
   const canConfirm = canInstall && confirmation === installer.release?.version;
   const confirm = () => {
@@ -26,9 +28,10 @@ export function useGuiUpdate({ client, active, connected, running }: GuiUpdateOp
     setPending(null);
     void installer.install();
   };
-  let message = updateCopy.idle;
+  let message: string = updateCopy.idle;
   if (available) message = updateCopy.available;
   if (upToDate) message = updateCopy.latest;
+  if (pinned) message = 'client.cliVersions.locked';
   if (!installer.checked) message = updateCopy.reading;
   if (installer.checking) message = updateCopy.checking;
   if (running && available && !installer.checking) message = updateCopy.busy;

@@ -1,0 +1,18 @@
+// Keep the mobile version-menu test entirely separate from the installed Remote AI application.
+gradle.afterProject { project ->
+    if (project.path == ':app') {
+        def sourceRoot = new File(project.rootDir, '..')
+        project.layout.buildDirectory.set(new File(project.projectDir, 'build-gui-update'))
+        project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.guiupdatetest'
+        project.android.buildTypes.debug.debuggable = false
+        project.tasks.matching { it.name.startsWith('createBundle') }.configureEach {
+            inputs.file(new File(sourceRoot, 'vendor/source-lock.json'))
+            inputs.file(new File(sourceRoot, 'package-lock.json'))
+            inputs.file(new File(sourceRoot, 'e2e/GuiUpdateFixture.tsx'))
+        }
+        def react = project.extensions.getByName('react')
+        react.root.set(sourceRoot)
+        react.entryFile = new File(sourceRoot, 'e2e/GuiUpdateFixture.tsx')
+        react.debuggableVariants = []
+    }
+}

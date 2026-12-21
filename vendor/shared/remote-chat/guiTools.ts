@@ -17,7 +17,8 @@ import type { GitActionRequest, GitChanges, GitCommitFile, GitCommitRequest, Git
   GitFileActionRequest, GitRepository, GitRevisionRequest, GitMessageRequest, GitSettings,
   GitConflict, GitResolution, GitReviewScope } from './gitTypes';
 
-export interface CliRelease { version: string; size: number; ready?: boolean }
+import type { CliRelease, CliUpdatePolicy, CliVersionPage } from '../cli/installerState';
+export type { CliRelease } from '../cli/installerState';
 const unavailableProfiles: SshProfileStore = {
   list: async () => { throw new Error('client.ssh.updateRequired'); },
   save: async () => { throw new Error('client.ssh.updateRequired'); },
@@ -27,6 +28,8 @@ export interface CliProgress { downloaded: number; total: number; phase: 'downlo
 export interface RemoteCliStatus {
   version: string | null;
   release?: CliRelease | null;
+  policy?: CliUpdatePolicy;
+  targetVersion?: string;
   installing: boolean;
   progress: CliProgress | null;
   error: string;
@@ -38,6 +41,7 @@ export const GUI_TOOL_OPERATIONS = new Set([
   'guiBrowser',
   PROJECT_LIST_OPERATION, PROJECT_SELECT_OPERATION,
   'guiCliStatus', 'guiCliRelease', 'guiCliInstall', 'guiReconnect',
+  'guiCliVersions', 'guiCliSetPolicy',
   'guiTerminalList', 'guiTerminalOpen', 'guiTerminalRead', 'guiTerminalWrite', 'guiTerminalResize', 'guiTerminalClose',
   'guiTerminalLink', 'guiTerminalWriteBinary', 'guiTerminalBinaryMode',
   'guiTerminalSshProbe', 'guiTerminalSshOpen', 'guiTerminalSshFiles',
@@ -96,6 +100,8 @@ export function createGuiToolsClient(request: <T>(body: object) => Promise<T>,
     desktop: desktopClient(request, diagnostic, nativeMedia),
     status: () => request<RemoteCliStatus>({ operation: 'guiCliStatus' }),
     release: () => request<CliRelease>({ operation: 'guiCliRelease' }),
+    versions: (page: number) => request<CliVersionPage>({ operation: 'guiCliVersions', page }),
+    setPolicy: (policy: CliUpdatePolicy) => request<RemoteCliStatus>({ operation: 'guiCliSetPolicy', policy }),
     install: (version: string) => request<RemoteCliStatus>({ operation: 'guiCliInstall', version }),
     reconnect: () => request<void>({ operation: 'guiReconnect' }),
     workspace: (input: GitRequest) => request<GitStatus>({ operation: 'guiGitWorkspace', request: input }),
