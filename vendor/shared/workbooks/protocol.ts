@@ -23,11 +23,14 @@ export type WorkbookInput = {
   bytes?: Uint8Array;
   sheet?: number;
   preview?: 'embedded' | 'recent';
+  /** The project file tab provides the title and saves to the source file. */
+  project?: boolean;
 };
 export type EditorCommand = WorkbookInput
   | { type: 'close' }
   | { type: 'settings'; settings: EditorPreferences }
   | { type: 'rename'; key: string; name: string }
+  | { type: 'editable'; key: string; enabled: boolean }
   | { type: 'saved'; key: string; revision: number }
   | { type: 'flush'; key: string; request: number };
 

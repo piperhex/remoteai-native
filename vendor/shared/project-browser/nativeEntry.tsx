@@ -21,6 +21,7 @@ import { checkPreviewSize, filePreviewKind, type PreviewLoader } from '../file-p
 import { setChatPolicy, setChatConnectionMode } from '../remote-chat/policy';
 import { createNativeSnapshots } from './nativeSnapshots';
 import { ProjectDownloadCard } from './views/ProjectDownloadCard';
+import { ProjectWorkbookHost } from './ProjectWorkbookEditor';
 
 declare global {
   interface Window {
@@ -54,6 +55,7 @@ const client: ProjectBrowserClient = {
   release: target => request('release', target),
   save: target => request('save', target),
   saveCells: target => request('save', target),
+  saveWorkbook: target => request('save', target),
   mutate: target => request('mutate', target),
 };
 const blameClient: ProjectBrowserClient = { ...client, blame: target => request('blame', target) };
@@ -69,6 +71,11 @@ const loadBinary: PreviewLoader = async (path, { signal, progress }) => {
 };
 const nativeOfficeFrame = async (format: OfficeFormat) => frameDocument({
   inline: await request<string>('officeScript', { format }), nonce: projectRequestToken(),
+});
+let workbookScript: Promise<string> | undefined;
+const loadScript = () => workbookScript ??= request<string>('workbookScript', {}).catch(error => {
+  workbookScript = undefined;
+  throw error;
 });
 const host: BrowserHost = {
   copyPath: path => request('copyPath', { path }),
@@ -87,6 +94,10 @@ window.addEventListener('pagehide', () => checkpoints?.publisher.dispose());
 async function close() {
   if (closing) return;
   closing = true;
+  if (browser.current && !await browser.current.flushWorkbooks()) {
+    closing = false;
+    return;
+  }
   if (currentSettings) render(currentSettings);
   // Finish writes before disposing the WebView so its saved revisions remain accurate on reopen.
   await Promise.all([...pending.values()].filter(task => ['save', 'mutate'].includes(task.action))
@@ -121,6 +132,7 @@ function render(input: BrowserSettings) {
     reference: capabilities.reference ? host.reference : undefined,
     quoteSelection: capabilities.quoteSelection ? host.quoteSelection : undefined } : host;
   root.render(<TerminalWorkspaceProvider panel={nativeScriptPanel(settings.scripts, send)}>
+    <ProjectWorkbookHost.Provider value={{ loadScript, fontScale: settings.fontScale }}>
     <ProjectBrowser key={settings.cwd} ref={browser}
       client={capabilities?.blame ? blameClient : client} cwd={settings.cwd} host={actionsHost}
       renderPreview={props => {
@@ -141,6 +153,7 @@ function render(input: BrowserSettings) {
       preferences={{ delay: autoSaveDelay(settings.autoSaveDelay),
         change: delay => { send({ type: 'preferences', delay }); render({ ...settings, autoSaveDelay: delay }); } }}
       onClose={() => { void close(); }} />
+    </ProjectWorkbookHost.Provider>
   </TerminalWorkspaceProvider>);
 }
 window.projectBrowserMessage = message => {

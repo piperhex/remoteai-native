@@ -7,7 +7,7 @@ import { readBrowserSession } from './projectBrowserSessions';
 
 const runtime = vi.hoisted(() => ({
   cursor: 0, state: [] as unknown[], refs: [] as { current: unknown }[], refCursor: 0,
-  inject: vi.fn(),
+  inject: vi.fn(), fontScale: 1,
 }));
 vi.mock('react', async original => ({ ...await original<typeof React>(),
   useEffect: vi.fn(), useMemo: <T,>(create: () => T) => create(),
@@ -26,6 +26,7 @@ vi.mock('react', async original => ({ ...await original<typeof React>(),
   },
 }));
 vi.mock('react-native', () => ({ ActivityIndicator: 'Spinner', KeyboardAvoidingView: 'View',
+  useWindowDimensions: () => ({ fontScale: runtime.fontScale }),
   Modal: 'Modal', Platform: { OS: 'android' }, Pressable: 'Button', Text: 'Text', View: 'View' }));
 vi.mock('react-native-safe-area-context', () => ({ SafeAreaProvider: 'View', SafeAreaView: 'View' }));
 vi.mock('react-native-webview', () => ({ WebView: 'WebView' }));
@@ -66,6 +67,7 @@ const client = (): ProjectBrowserClient => ({ list: vi.fn(), read: vi.fn(), save
 beforeEach(() => {
   vi.stubGlobal('React', React); vi.clearAllMocks();
   runtime.refs = []; runtime.state = ['<html/>', '', 'mounted', false, 0];
+  runtime.fontScale = 1;
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -86,6 +88,17 @@ function updateEffects(api: ProjectBrowserClient, active: boolean) {
   }
   return view;
 }
+
+it('updates the spreadsheet scale without remounting the browser or replacing a draft', () => {
+  const api = client();
+  const view = render(api);
+  receive(view, { type: 'ready' });
+  expect(runtime.inject).toHaveBeenLastCalledWith(expect.stringContaining('"fontScale":1'));
+  runtime.fontScale = 1.3;
+  updateEffects(api, true);
+  expect(runtime.inject).toHaveBeenLastCalledWith(expect.stringContaining('"fontScale":1.3'));
+  expect(runtime.inject).not.toHaveBeenLastCalledWith(expect.stringContaining('"snapshot"'));
+});
 
 it('does not resend checkpoints or unchanged settings when a retained chat rerenders', () => {
   const api = client();

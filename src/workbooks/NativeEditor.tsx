@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { Asset } from 'expo-asset';
 import { randomUUID } from 'expo-crypto';
-import { readAsStringAsync } from 'expo-file-system';
+import { readWorkbookScript } from './editorScript';
 import { fromByteArray, toByteArray } from 'base64-js';
 import { WebView } from 'react-native-webview';
 import { workbookDocument } from '../../vendor/shared/workbooks/document';
@@ -15,10 +14,7 @@ import { t } from '../i18n';
 import { useThemeMode } from '../theme/store';
 
 async function loadDocument() {
-  const asset = Asset.fromModule(require('../../vendor/packages/xlsx-viewer/editor.txt'));
-  await asset.downloadAsync();
-  if (!asset.localUri) throw new Error('missing');
-  const source = await readAsStringAsync(asset.localUri);
+  const source = await readWorkbookScript();
   return workbookDocument(randomUUID().replaceAll('-', ''), { source });
 }
 

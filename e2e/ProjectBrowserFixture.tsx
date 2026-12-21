@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react';
 import { AppState, Pressable, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { setInterfaceLanguage } from "../vendor/shared/localization/interfaceLanguage";
-import { createProjectBrowserClient } from '../vendor/shared/project-browser/protocol';
-import { browserRequest, browserRoot, seedLargeText } from '../vendor/apps/desktop/e2e/project-browser-fixture';
+import { browserRoot, seedLargeText } from '../vendor/apps/desktop/e2e/project-browser-fixture';
+import { workbookFixtureClient } from './projectWorkbookFixture';
 import { ProjectBrowser } from '../src/chat/ProjectBrowser';
 import { setFileAutoSave } from '../src/settings/filePreferences';
 import { ChatFileReferencesProvider, useComposerFileReferences } from '../vendor/shared/chat/ChatFileReferences';
@@ -14,7 +14,7 @@ import type { ReplyQuote } from '../vendor/shared/conversation/replyQuotes';
 setInterfaceLanguage('zh');
 seedLargeText();
 void setFileAutoSave(0);
-const client = createProjectBrowserClient(browserRequest);
+const client = workbookFixtureClient();
 
 function QuoteReceiver() {
   const [quote, setQuote] = useState<ReplyQuote>();

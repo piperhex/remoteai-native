@@ -5,6 +5,7 @@ import { validFileSelection } from './fileSelection';
 import { displayText } from '../localization/messages';
 import { windowRequest } from './windowRequest';
 import { validCellEdits } from './workbook';
+import { projectSaveError, projectWorkbookLimit } from './fileTransfer';
 import { filePreviewKind } from '../file-preview/kinds';
 import { readNativeBinaryPreview } from './nativePdfPreview';
 import { officeFormat, type OfficeFormat } from '../file-preview/office/format';
@@ -24,6 +25,7 @@ export interface BrowserSettings {
   type: 'settings'; cwd: string; connected: boolean; labels: Record<string, string>; theme: Record<string, string>;
   language?: import('@remoteai/i18n').EnabledLanguage;
   themeMode?: import('../theme/mode').ThemeMode;
+  fontScale?: number;
   autoSaveDelay?: number; snapshot?: DocumentsSnapshot;
   scripts?: import('./nativeScripts').NativeScriptState;
   capabilities?: Pick<BrowserHost, 'entryActions' | 'downloadDirectory'> & {
@@ -54,12 +56,17 @@ async function referenceEntry(target: Record<string, unknown>, path: string, hos
 export async function handleBrowserRequest(raw: string, options: {
   client: ProjectBrowserClient; cwd: string; connected: boolean; host?: BrowserHost; signal?: AbortSignal;
   officeScript?: (format: OfficeFormat) => Promise<string>;
+  workbookScript?: () => Promise<string>;
 }): Promise<BrowserReply | null> {
   let message: Record<string, unknown>;
   try { message = object(JSON.parse(raw)); } catch { return null; }
   if (message.type !== 'request' || !Number.isSafeInteger(message.id)) return null;
   const id = message.id as number;
   try {
+    // A restored draft must remain viewable offline. This is a bundled asset with no caller-selected path.
+    if (message.action === 'workbookScript' && options.workbookScript) {
+      return { type: 'reply', id, data: await options.workbookScript() };
+    }
     if (!options.connected) throw new Error('连接已断开，重新连接后即可继续。');
     const target = object(message.body);
     if (message.action === 'officeScript' && options.officeScript
@@ -119,6 +126,18 @@ export async function handleBrowserRequest(raw: string, options: {
       return { type: 'reply', id };
     }
     if (message.action === 'read') return { type: 'reply', id, data: await options.client.read(readTarget) };
+    if (message.action === 'save' && target.workbookData !== undefined) {
+      if (!options.client.saveWorkbook || typeof target.workbookData !== 'string'
+        || !target.workbookData.startsWith('UEsDB') || target.workbookData.length % 4 !== 0
+        || target.workbookData.length > Math.ceil(projectWorkbookLimit / 3) * 4
+        || typeof target.revision !== 'string' || !/^[a-f0-9]{64}$/.test(target.revision)
+        || window || !/\.xlsx$/i.test(file.path) || !withinPath(file.path, file.cwd)
+        || file.path.replace(/\\/g, '/').split('/').includes('..')) {
+        throw new Error(projectSaveError);
+      }
+      return { type: 'reply', id, data: await options.client.saveWorkbook({
+        ...file, revision: target.revision, workbookData: target.workbookData }) };
+    }
     if (message.action === 'save' && target.edits !== undefined) {
       if (!options.client.saveCells || !validCellEdits(target.edits) || typeof target.revision !== 'string'
         || !/\.xlsx$/i.test(file.path) || !withinPath(file.path, file.cwd)

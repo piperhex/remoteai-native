@@ -22,6 +22,7 @@ import { BrowserFullscreenButton, BrowserFullscreenContext, useBrowserFullscreen
 
 export interface ProjectBrowserHandle {
   requestClose: () => void; saveActive: () => void; snapshot: () => DocumentsSnapshot;
+  flushWorkbooks: () => Promise<boolean>;
 }
 interface Props {
   client: ProjectBrowserClient; cwd: string; connected: boolean; t: BrowserTranslate; onClose: () => void;
@@ -69,7 +70,7 @@ export const ProjectBrowser = forwardRef<ProjectBrowserHandle, Props>(function P
   };
   const save = () => { if (connected && !actions.pending && !actions.rename) void file.save(); };
   useImperativeHandle(ref, () => ({ requestClose: fullscreen.active ? fullscreen.exit : onClose,
-    saveActive: save, snapshot: file.store.getSnapshot }));
+    saveActive: save, snapshot: file.store.getSnapshot, flushWorkbooks: file.store.flushWorkbooks }));
   const pendingPath = actions.pending?.paths[0];
   const pendingTab = file.store.get(pendingPath);
   return <BrowserFullscreenContext.Provider value={fullscreen}>

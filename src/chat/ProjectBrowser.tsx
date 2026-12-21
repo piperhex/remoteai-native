@@ -1,7 +1,8 @@
 import { messageKeys } from '../../vendor/shared/project-browser/messageKeys';
 import { displayText, displayError } from '../i18n/index';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, useWindowDimensions,
+  View } from 'react-native';
 import { ProjectBrowserWindow } from './ProjectBrowserWindow';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -25,6 +26,7 @@ import { readBrowserSession, saveBrowserSession } from './projectBrowserSessions
 import type { DocumentsSnapshot } from '../../vendor/shared/project-browser/documents';
 import { projectBrowserHost } from './projectBrowserHost';
 import { readOfficeScript } from './officeScript';
+import { readWorkbookScript } from '../workbooks/editorScript';
 import type { ScriptPanel } from '../../vendor/shared/terminal/TerminalWorkspaceProvider';
 import { handleNativeScriptAction, nativeScriptState } from '../../vendor/shared/project-browser/nativeScripts';
 import { useChatFileReference, useChatFileSelection } from '../../vendor/shared/chat/ChatFileReferences';
@@ -45,6 +47,7 @@ export function ProjectBrowser({ client, cwd, connected, active, onClose, onHide
     initialView?: ReactNode };
 }) {
   const language = useLanguage();
+  const { fontScale } = useWindowDimensions();
   const color = useThemeColor();
   const styles = useStyles();
   const preferences = useFilePreferences();
@@ -97,7 +100,7 @@ export function ProjectBrowser({ client, cwd, connected, active, onClose, onHide
     return () => { cancelled = true; };
   }, []);
   const update = (restore = false) => {
-    const settings: BrowserSettings = { type: 'settings', language, cwd, themeMode: mode,
+    const settings: BrowserSettings = { type: 'settings', language, cwd, themeMode: mode, fontScale,
       pdfPreview: { policy, mode: previewMode },
       connected: browserConnected && preferences.ready,
       autoSaveDelay: active ? preferences.delay : 0,
@@ -118,7 +121,8 @@ export function ProjectBrowser({ client, cwd, connected, active, onClose, onHide
     emit(restore ? { ...settings, snapshot: readBrowserSession(client, cwd) } : settings);
   };
   useEffect(() => { if (ready) update(); },
-    [ready, active, browserConnected, cwd, language, color, mode, preferences, host, ssh, scripts, policy, previewMode]);
+    [ready, active, browserConnected, cwd, language, fontScale, color, mode, preferences, host, ssh, scripts, policy,
+      previewMode]);
   const preparing = !!onPrepared;
   useEffect(() => {
     if (preparing && renderState === 'mounted' && preferences.ready) webview.current?.injectJavaScript(notifyAfterPaint);
@@ -169,7 +173,7 @@ export function ProjectBrowser({ client, cwd, connected, active, onClose, onHide
       return;
     }
     void handleBrowserRequest(raw, { client, cwd, host, connected: browserConnected, officeScript: readOfficeScript,
-      signal: transfer.signal })
+      workbookScript: readWorkbookScript, signal: transfer.signal })
       .then(reply => { if (reply) emit(reply); });
   };
   return <ProjectBrowserWindow active={active} preparing={preparing} onHide={onHide} onClose={close}>

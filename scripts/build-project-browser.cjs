@@ -42,7 +42,9 @@ async function build() {
     supported: { 'template-literal': false },
     write: false, outfile: 'project-browser.js', jsx: 'automatic', legalComments: 'inline',
     plugins: [offlinePdfPlugin(root)],
-    define: { 'process.env.NODE_ENV': '"production"' },
+    // Native supplies the bundled workbook script over the host bridge, without a Vite asset URL.
+    define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env.BASE_URL': '""',
+      'import.meta.env.WORKBOOK_EDITOR_ASSET': 'undefined' },
     alias: webviewReactAliases,
   });
   const script = result.outputFiles.find(file => file.path.endsWith('.js')).text.replace(/<\/script/gi, '<\\/script');

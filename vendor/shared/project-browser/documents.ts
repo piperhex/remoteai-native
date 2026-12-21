@@ -2,12 +2,15 @@ import type { ProjectBrowserClient, ProjectDocument, ProjectWindowRequest } from
 import { browserError } from './useProjectTree';
 import { projectRequestToken } from './requestToken';
 import { differs, lockedCell, type CellEdit } from './workbook';
+import { ProjectWorkbook, type WorkbookDraft } from './workbookSession';
+import { projectSaveError } from './fileTransfer';
 import { normalizedPath, withinPath, type EntryRequest } from './entryActions';
 import { editorGroups, editorLayoutIds, emptyGroup, mapEditorGroups, rebaseGroupPaths, removeGroupPaths,
   resizeEditorSplit, splitEditorGroup, type EditorLayout, type SplitDirection } from './editorGroups';
 
 export interface DocumentTab {
   edits?: CellEdit[];
+  workbook?: WorkbookDraft;
   path: string;
   document?: ProjectDocument;
   text: string;
@@ -20,7 +23,8 @@ export interface DocumentTab {
 }
 
 export const isDirty = (tab: DocumentTab) => tab.document?.kind === 'workbook'
-  ? !!tab.edits?.length : tab.document?.kind === 'text' && tab.text !== tab.document.text;
+  ? !!(tab.workbook?.dirty || tab.workbook?.pending || tab.workbook?.editing || tab.edits?.length)
+  : tab.document?.kind === 'text' && tab.text !== tab.document.text;
 export const canSave = (tab: DocumentTab) =>
   isDirty(tab) && !tab.loading && !tab.saving && !tab.document?.readOnly;
 
@@ -31,16 +35,25 @@ export interface DocumentsSnapshot {
 interface WorkspaceSnapshot extends DocumentsSnapshot { layout: EditorLayout; activeGroupId: string }
 interface EntryMutation { request: EntryRequest; path: string; failed?: boolean }
 
+function restoreTab(tab: DocumentTab): DocumentTab {
+  const { workbook } = tab;
+  if (!workbook?.pending && !workbook?.editing) return { ...tab, saving: false };
+  // An interrupted WebView cannot finish serializing its live input. Retain the last complete draft.
+  return { ...tab, saving: false, saved: false, error: tab.error || projectSaveError,
+    workbook: { ...workbook, pending: false, editing: false } };
+}
+
 /** Owns independent drafts and request identities for one project browser. */
 export class ProjectDocuments {
   private snapshot: WorkspaceSnapshot = { tabs: [], layout: emptyGroup(), activeGroupId: 'main' };
   private listeners = new Set<() => void>();
   private entryListeners = new Set<(change: EntryMutation) => Promise<void>>();
   private reads = new Map<string, AbortController>();
+  private workbooks = new Map<string, ProjectWorkbook>();
 
   constructor(private client: ProjectBrowserClient, private cwd: string, initial?: DocumentsSnapshot) {
     if (initial) this.snapshot = {
-      ...initial, mutationPath: undefined, tabs: initial.tabs.map(tab => ({ ...tab, saving: false })),
+      ...initial, mutationPath: undefined, tabs: initial.tabs.map(restoreTab),
       layout: initial.layout ?? { ...emptyGroup(), paths: initial.tabs.map(tab => tab.path),
         activePath: initial.activePath },
       activeGroupId: initial.activeGroupId ?? 'main',
@@ -67,6 +80,23 @@ export class ProjectDocuments {
       tabs: this.snapshot.tabs.map(tab => tab.path === path ? { ...tab, ...changes } : tab) });
   }
   get = (path?: string) => this.snapshot.tabs.find(tab => tab.path === path);
+  workbook = (path: string) => {
+    const tab = this.get(path);
+    if (!tab?.workbook || !tab.document) return;
+    const existing = this.workbooks.get(path);
+    if (existing) return existing;
+    const session = new ProjectWorkbook(tab.workbook, tab.document.readOnly, (workbook, error) => {
+      if (this.workbooks.get(path) !== session) return;
+      this.update(path, { workbook, ...(error ? { error } : {}),
+        ...(workbook.pending || workbook.editing ? { editedAt: Date.now(), saved: false } : {}) });
+    });
+    this.workbooks.set(path, session);
+    return session;
+  };
+  flushWorkbooks = async () => {
+    const results = await Promise.all([...this.workbooks.values()].map(session => session.flush()));
+    return results.every(Boolean);
+  };
   resumeReads = () => {
     for (const tab of this.snapshot.tabs) {
       const needsRead = tab.loading || (!tab.document && !tab.error);
@@ -118,10 +148,13 @@ export class ProjectDocuments {
     this.reads.set(path, request);
     this.update(path, { loading: true, error: '' });
     try {
-      const document = await this.client.read({ cwd: this.cwd, path, ...(window ? { window } : {}) }, request.signal);
+      const { workbookData, ...document } = await this.client.read({ cwd: this.cwd, path,
+        ...(window ? { window } : {}) }, request.signal);
       if (this.reads.get(path) !== request) return;
       if (!window) this.release(tab.document);
-      this.update(path, { document, edits: undefined, text: document.text ?? '', saved: false,
+      this.workbooks.delete(path);
+      const workbook = document.kind === 'workbook' && workbookData ? { data: workbookData, dirty: false } : undefined;
+      this.update(path, { document, workbook, edits: undefined, text: document.text ?? '', saved: false,
         editorVersion: tab.editorVersion + 1, editedAt: 0 });
     } catch (failure) {
       if (this.reads.get(path) === request) this.update(path, { error: browserError(failure) });
@@ -133,6 +166,17 @@ export class ProjectDocuments {
     const tab = this.get(path);
     if (tab && !tab.loading && !tab.document?.readOnly) this.update(path, { text, saved: false, editedAt: Date.now() });
   };
+  private async saveWorkbook(path: string, source: ProjectDocument) {
+    const snapshot = await this.workbook(path)?.prepareSave();
+    if (!snapshot) return !isDirty(this.get(path)!);
+    if (!this.client.saveWorkbook) throw new Error(projectSaveError);
+    const document = await this.client.saveWorkbook({ cwd: this.cwd, path: source.path,
+      revision: source.revision, workbookData: snapshot.data });
+    if (document.kind !== 'workbook' || !document.revision) throw new Error(projectSaveError);
+    snapshot.saved();
+    this.update(path, { document, saved: true });
+    return true;
+  }
   save = async (path: string): Promise<boolean> => {
     if (this.snapshot.mutationPath) return false;
     const tab = this.get(path);
@@ -140,11 +184,11 @@ export class ProjectDocuments {
     this.update(path, { saving: true, error: '', saved: false });
     try {
       if (tab.document.kind === 'workbook') {
+        if (tab.workbook) return await this.saveWorkbook(path, tab.document);
         if (!this.client.saveCells || !tab.edits?.length) return false;
         const document = await this.client.saveCells({ cwd: this.cwd, path: tab.document.path,
           revision: tab.document.revision, edits: tab.edits });
-        if (document.kind !== 'workbook' || !document.sheets) throw new Error(
-          'client.projectBrowser.unableToSaveCheckThatTheFileIsWritableAnd');
+        if (document.kind !== 'workbook' || !document.sheets) throw new Error(projectSaveError);
         const edits = this.get(path)?.edits?.filter(edit => differs(document.sheets!, edit));
         this.update(path, { document, edits, saved: true });
         return true;
@@ -185,8 +229,13 @@ export class ProjectDocuments {
     if (this.snapshot.mutationPath || paths.some(path => this.get(path)?.saving)) return;
     const layout = removeGroupPaths(this.snapshot.layout, groupId, paths);
     const visible = new Set(editorGroups(layout).flatMap(group => group.paths));
+    if (paths.some(path => visible.has(path) && this.needsCheckpoint(path))) {
+      void this.flushWorkbooks().then(ok => { if (ok) this.closeTabs(groupId, paths); });
+      return;
+    }
     for (const path of paths) {
       if (!visible.has(path)) {
+        this.workbooks.delete(path);
         this.reads.get(path)?.abort(); this.reads.delete(path); this.release(this.get(path)?.document);
       }
     }
@@ -197,8 +246,16 @@ export class ProjectDocuments {
       .flatMap(group => group.paths));
     return paths.filter(path => !elsewhere.has(path));
   };
+  private needsCheckpoint(path: string) {
+    const book = this.get(path)?.workbook;
+    return book?.editing || book?.pending;
+  }
   split = (options: { groupId: string; path: string; direction: SplitDirection; move: boolean }) => {
     if (this.snapshot.mutationPath || !this.get(options.path)) return;
+    if (options.move && this.needsCheckpoint(options.path)) {
+      void this.workbook(options.path)?.flush().then(ok => { if (ok) this.split(options); });
+      return;
+    }
     const groups = editorGroups(this.snapshot.layout);
     if (!groups.some(group => group.id === options.groupId && group.paths.includes(options.path))) return;
     const ids = new Set(editorLayoutIds(this.snapshot.layout));
@@ -225,6 +282,11 @@ export class ProjectDocuments {
     }
     this.publish({ ...this.snapshot, mutationPath: request.path });
     try {
+      if (request.action === 'rename' || request.action === 'move') {
+        for (const [path, session] of this.workbooks) {
+          if (withinPath(path, request.path) && !await session.flush()) throw new Error('client.workbooks.blocked');
+        }
+      }
       const result = await this.requestMutation(request);
       if (request.action === 'rename' || request.action === 'move' || request.action === 'delete') {
         await this.applyEntryChange(request, result.path);
@@ -249,6 +311,7 @@ export class ProjectDocuments {
     const rebase = (path: string) => affected(path)
       ? normalizedPath(destination) + normalizedPath(path).slice(normalizedPath(request.path).length) : path;
     let tabs = this.snapshot.tabs;
+    for (const path of this.workbooks.keys()) if (affected(path)) this.workbooks.delete(path);
     const moved = tabs.filter(tab => affected(tab.path) && tab.document?.window);
     for (const tab of moved) this.release(tab.document);
     if (request.action === 'delete') tabs = tabs.filter(tab => !affected(tab.path));

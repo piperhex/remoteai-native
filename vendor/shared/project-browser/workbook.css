@@ -1,4 +1,6 @@
 .pf-workbook { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+.pf-workbook .workbook-editor { flex: 1; min-height: 0; min-width: 0; width: 100%; border: 0; }
+.pf-workbook .notes-welcome { margin: auto; color: var(--pf-muted); }
 .pf-cell-bar, .pf-sheet-nav { display: flex; align-items: center; min-width: 0; color: var(--pf-muted);
   border-block: 1px solid var(--pf-border); background: var(--pf-subtle); }
 .pf-cell-bar { gap: .55em; padding: .4em .65em; }

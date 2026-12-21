@@ -1,7 +1,7 @@
 import type { ProjectFilesResponse } from '../remote-chat/projectFiles';
 import type { DownloadClient } from '../remote-chat/downloads';
 import type { EntryChange, EntryRequest } from './entryActions';
-import { readProjectDocument, saveProjectDocument } from './fileTransfer';
+import { readProjectDocument, saveProjectDocument, saveProjectWorkbook } from './fileTransfer';
 import type { WorkbookSave, WorkbookSheet } from './workbook';
 
 export const PROJECT_PLAIN_TEXT_THRESHOLD = 5 * 1024 * 1024;
@@ -13,6 +13,7 @@ export interface ProjectFileWindow { token: string; offset: number; end: number;
 export interface ProjectWindowRequest { token: string; offset?: number; end?: number; open?: boolean; cancel?: boolean }
 export interface ProjectFileRead extends ProjectFileTarget { window?: ProjectWindowRequest }
 export interface ProjectFileSave extends ProjectFileRead { text: string; revision: string }
+export interface ProjectWorkbookSave extends ProjectFileTarget { workbookData: string; revision: string }
 export interface ProjectBlameCommit { hash: string; author: string; time: number; timezone: string; summary: string }
 export interface ProjectBlame {
   status: 'ready' | 'notRepository' | 'untracked' | 'changed' | 'unavailable';
@@ -24,6 +25,8 @@ export interface ProjectDocument {
   path: string;
   kind: 'text' | 'image' | 'binary' | 'large' | 'workbook';
   sheets?: WorkbookSheet[];
+  /** Original XLSX, encoded for the native checkpoint and bridge. Older hosts return sheets instead. */
+  workbookData?: string;
   size: number;
   text?: string;
   image?: string;
@@ -37,7 +40,8 @@ export interface ProjectDocument {
 export type ProjectBrowserRequest =
   | ({ operation: 'projectFiles'; directory?: string; query?: string;
     searchAllDirectories?: boolean; searchCursor?: string } & Pick<ProjectFileTarget, 'cwd'>)
-  | ({ operation: 'projectFileRead'; workbook?: boolean; chunk?: { offset: number; length: number } } & ProjectFileRead)
+  | ({ operation: 'projectFileRead'; workbook?: boolean; workbookPackage?: boolean;
+    chunk?: { offset: number; length: number } } & ProjectFileRead)
   | ({ operation: 'projectFileBlame'; revision: string } & ProjectFileTarget)
   | ({ operation: 'projectEntryAction' } & EntryRequest)
   | ({ operation: 'projectFileWrite' } & ProjectFileSave)
@@ -46,6 +50,7 @@ export type ProjectBrowserRequest =
 
 export interface ProjectFileUpload {
   token: string; offset: number; size: number; data: string; finish?: boolean; cancel?: boolean;
+  workbook?: boolean;
 }
 
 export interface ProjectBrowserClient {
@@ -55,6 +60,7 @@ export interface ProjectBrowserClient {
   release?: (target: ProjectFileRead) => Promise<void>;
   save: (target: ProjectFileSave) => Promise<ProjectDocument>;
   saveCells?: (target: WorkbookSave) => Promise<ProjectDocument>;
+  saveWorkbook?: (target: ProjectWorkbookSave) => Promise<ProjectDocument>;
   mutate: (request: EntryRequest) => Promise<EntryChange>;
   blame?: (target: ProjectFileTarget & { revision: string }) => Promise<ProjectBlame>;
   transfer?: DownloadClient;
@@ -74,6 +80,7 @@ export function createProjectBrowserClient(request: <T>(request: ProjectBrowserR
     blame: target => request<ProjectBlame>({ operation: 'projectFileBlame', ...target }),
     save: target => saveProjectDocument(request, target),
     saveCells: target => request<ProjectDocument>({ operation: 'projectFileWrite', ...target }),
+    saveWorkbook: target => saveProjectWorkbook(request, target),
     mutate: (target: EntryRequest) => request<EntryChange>({ operation: 'projectEntryAction', ...target }),
   };
 }
