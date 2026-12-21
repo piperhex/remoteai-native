@@ -136,8 +136,8 @@ export function useDeviceSetup(panel: DevicePanel) {
     openSettings: () => run(() => openSetupSettings('wireless')),
     openWifi: () => run(() => openSetupSettings('wifi')),
     openNotifications: () => run(() => {
-      returnToGuide.current = true;
-      return openSetupSettings('notifications');
+      returnToGuide.current = !root;
+      return openSetupSettings(root ? 'rootNotifications' : 'notifications');
     }),
     stopSearch: () => navigate('start'),
     pair: () => { if (validPort !== null && code.length === 6) void run(() => pair(validPort, code)); },

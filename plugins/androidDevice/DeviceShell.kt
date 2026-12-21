@@ -5,7 +5,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
-/** Only a locally approved, foreground operation can own the single execution slot. */
+/** The caller rechecks the current grant and device state before any command reaches the shell. */
 internal class DeviceShell {
     private val worker = Executors.newSingleThreadExecutor()
     private val timer = Executors.newSingleThreadScheduledExecutor()

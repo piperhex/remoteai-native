@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AppState } from 'react-native';
+import { AppRegistry, AppState } from 'react-native';
+import { useLanguage } from '../i18n';
 import type { AuthSession } from '../types';
-import { checkAccess, isAndroid, useDeviceAccess } from './bridge';
+import { checkAccess, isAndroid, refreshRootNotification, useDeviceAccess } from './bridge';
 import { registerDevice } from './deviceConnection';
 import { DevicePanelContext, type DevicePanel } from './panels';
 import type { DeviceApproval } from './protocol';
@@ -9,6 +10,11 @@ import { ApprovalSheet } from './ApprovalSheet';
 import { DeviceSettingsSheet } from './DeviceSettingsSheet';
 
 type Props = { children: ReactNode; session: AuthSession };
+
+if (isAndroid) {
+  // Native owns the task ID and finishes it with the visible Root service, including on React teardown.
+  AppRegistry.registerHeadlessTask('RemoteAIRootCommands', () => () => new Promise<void>(() => {}));
+}
 
 export function AndroidDeviceProvider(props: Props) {
   return isAndroid ? <DeviceHost {...props} /> : props.children;
@@ -19,6 +25,8 @@ function DeviceHost({ children, session }: Props) {
   const [request, setRequest] = useState<DeviceApproval>();
   const connection = useRef<ReturnType<typeof registerDevice> | undefined>(undefined);
   const { mode, pairing } = useDeviceAccess();
+  const language = useLanguage();
+  useEffect(() => { refreshRootNotification(); }, [language]);
 
   useEffect(() => {
     const device = registerDevice(session, {

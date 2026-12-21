@@ -8,19 +8,21 @@ function fixture(initial: AndroidAccess = 'basic') {
   const send = vi.fn();
   const execute = vi.fn<RequestHandler['execute']>(async () => successfulResult('ok'));
   const cancel = vi.fn();
+  const revoke = vi.fn();
   const hint = vi.fn();
+  const foreground = vi.fn(() => true);
   const policy = vi.fn<RequestHandler['approvalPolicy']>(() => undefined);
   const readMode = vi.fn(async () => mode);
   const confirm = vi.fn<RequestHandler['confirm']>(request => { pending = request; });
   const host = new AndroidRequestHost({
-    mode: readMode, approvalPolicy: policy, confirm, send, execute, cancel,
+    mode: readMode, approvalPolicy: policy, confirm, send, execute, cancel, foreground, revoke,
     needsDebugging: hint, error: reason => reason,
   });
   const receive = async (command: string, commandId = 'one', options = {}) => {
     host.receive(JSON.stringify({ type: 'remote-command', commandId, request: { command, ...options } }));
     await Promise.resolve();
   };
-  return { host, receive, policy, confirm, readMode, pending: () => pending,
+  return { host, receive, policy, confirm, foreground, readMode, revoke, pending: () => pending,
     setMode: (value: AndroidAccess) => { mode = value; },
     replies: () => send.mock.calls.map(([data]) => JSON.parse(data)), execute, cancel, hint };
 }
@@ -109,7 +111,43 @@ it('never retries a rejected Root request with ADB', async () => {
   await f.receive('id');
   await f.host.decide(f.pending()!, true);
   expect(f.replies()[0].error).toBe('rootDenied');
+  expect(f.revoke).toHaveBeenCalledOnce();
   expect(f.execute).toHaveBeenCalledOnce();
+});
+
+it('allows background Root shell and device details but never opens settings or a permission review', async () => {
+  const f = fixture('root');
+  f.foreground.mockReturnValue(false);
+  for (const choice of ['ask', 'session', 'always'] as const) {
+    f.policy.mockReturnValue({ mode: 'root', choice });
+    await f.receive('pwd', choice);
+    await vi.advanceTimersByTimeAsync(0);
+  }
+  await f.receive('remoteai device-info', 'info');
+  await vi.advanceTimersByTimeAsync(0);
+  await f.receive('remoteai open-settings', 'settings');
+  f.foreground.mockReturnValueOnce(true);
+  await f.receive('remoteai open-wifi', 'during-pause');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(f.execute.mock.calls.map(([op]) => op.action)).toEqual(['shell', 'info']);
+  expect(f.replies().map(result => result.error)).toEqual([
+    'denied', 'denied', undefined, undefined, 'foregroundSettings', 'foregroundSettings',
+  ]);
+  expect(f.confirm).not.toHaveBeenCalled();
+  expect(f.hint).not.toHaveBeenCalled();
+});
+
+it('dismisses an existing review on Home even if the socket remains connected', async () => {
+  const f = fixture('root');
+  await f.receive('pwd');
+  const review = f.pending()!;
+  f.policy.mockReturnValue({ mode: 'root', choice: 'always' });
+  f.foreground.mockReturnValue(false);
+  f.host.dismissReview();
+  await f.host.decide(review, true);
+  expect(f.replies()[0].error).toBe('denied');
+  expect(f.pending()).toBeUndefined();
+  expect(f.execute).not.toHaveBeenCalled();
 });
 
 it('does not retry privileged ADB as Root', async () => {
@@ -118,6 +156,7 @@ it('does not retry privileged ADB as Root', async () => {
   await f.receive('pwd');
   await f.host.decide(f.pending()!, true);
   expect(f.replies()[0].error).toBe('adbRoot');
+  expect(f.revoke).toHaveBeenCalledOnce();
   expect(f.execute).toHaveBeenCalledOnce();
 });
 

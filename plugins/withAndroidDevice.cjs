@@ -6,6 +6,7 @@ const path = require('node:path');
 
 const registration = 'packages.add(com.codexswitch.device.AndroidDevicePackage())';
 const pairingService = 'com.codexswitch.device.PairingService';
+const commandService = 'com.codexswitch.device.RootCommandService';
 const dependencies = `
 // Android wireless debugging
 dependencies {
@@ -15,25 +16,30 @@ dependencies {
 }
 `;
 
-function addPairingService(result) {
+function addDeviceServices(result) {
   const manifest = result.modResults.manifest;
-  const permission = 'android.permission.FOREGROUND_SERVICE';
   manifest['uses-permission'] ??= [];
-  if (!manifest['uses-permission'].some(entry => entry.$['android:name'] === permission)) {
-    manifest['uses-permission'].push({ $: { 'android:name': permission } });
+  for (const name of ['FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_CONNECTED_DEVICE',
+    'CHANGE_NETWORK_STATE', 'POST_NOTIFICATIONS']) {
+    const permission = 'android.permission.' + name;
+    if (!manifest['uses-permission'].some(entry => entry.$['android:name'] === permission)) {
+      manifest['uses-permission'].push({ $: { 'android:name': permission } });
+    }
   }
   const application = manifest.application[0];
   application.service ??= [];
-  const service = application.service.find(entry => entry.$['android:name'] === pairingService);
-  const attributes = { 'android:name': pairingService, 'android:exported': 'false',
-    'android:foregroundServiceType': 'shortService', 'android:stopWithTask': 'true' };
-  if (service) Object.assign(service.$, attributes);
-  else application.service.push({ $: attributes });
+  for (const [name, type] of [[pairingService, 'shortService'], [commandService, 'connectedDevice']]) {
+    const service = application.service.find(entry => entry.$['android:name'] === name);
+    const attributes = { 'android:name': name, 'android:exported': 'false',
+      'android:foregroundServiceType': type, 'android:stopWithTask': 'true' };
+    if (service) Object.assign(service.$, attributes);
+    else application.service.push({ $: attributes });
+  }
   return result;
 }
 
 module.exports = function withAndroidDevice(config) {
-  config = withAndroidManifest(config, addPairingService);
+  config = withAndroidManifest(config, addDeviceServices);
   config = withMainApplication(config, result => {
     const source = result.modResults.contents;
     if (!source.includes('return packages')) throw new Error('Cannot register Android device access');
@@ -59,4 +65,4 @@ module.exports = function withAndroidDevice(config) {
   }]);
 };
 
-module.exports.addPairingService = addPairingService;
+module.exports.addDeviceServices = addDeviceServices;

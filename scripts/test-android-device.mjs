@@ -1,6 +1,7 @@
 // Use only with the isolated APK from android-device-fixture.init.gradle.
 // ANDROID_SERIAL selects a USB device with adb reverse tcp:15437 tcp:15437.
 // Launch the fixture first. The adb phase requires an existing manual wireless pairing.
+// For root-background, choose Allow all on the phone after the fixture connects to this script.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -13,7 +14,7 @@ import { WebSocketServer } from 'ws';
 const serial = process.env.ANDROID_SERIAL;
 assert.ok(serial, 'Select an Android test device with ANDROID_SERIAL');
 const phase = process.argv[2] || 'basic';
-assert.ok(['basic', 'settings', 'adb', 'root'].includes(phase));
+assert.ok(['basic', 'settings', 'adb', 'root', 'root-background'].includes(phase));
 const app = 'com.codexswitch.mobile.wifidebugtest';
 const output = path.resolve(process.env.DEVICE_OUTPUT ?? '.codex-tmp/android-device');
 const exec = promisify(execFile);
@@ -102,10 +103,56 @@ function coordinator() {
         request: { command, cwd: null, shell: 'auto', timeoutSeconds: 10, ...options } }));
     });
   }
-  return { ready, request, close: () => {
+  async function reconnect() {
+    assert.ok(device);
+    const previous = device;
+    device = undefined;
+    previous.close(1001);
+    await ready();
+    assert.notEqual(device, previous);
+  }
+  return { ready, request, reconnect, close: () => {
     for (const socket of server.clients) socket.terminate();
     server.close();
   } };
+}
+
+async function waitForRootService(host) {
+  // Approval can only be granted locally while online. Keep the test server running during setup.
+  console.log('Enable Root, select Allow all and allow notifications on the test phone.');
+  const deadline = Date.now() + 120_000;
+  while (Date.now() < deadline) {
+    const services = await shell('dumpsys', 'activity', 'services', app + '/com.codexswitch.device.RootCommandService');
+    if (services.includes('isForeground=true')) {
+      await host.ready();
+      return;
+    }
+    await delay(750);
+  }
+  throw new Error('Root command notification did not start on the test device');
+}
+
+async function backgroundRoot(host) {
+  const check = async () => {
+    const focus = (await shell('dumpsys', 'window')).split('\n').find(line => line.includes('mCurrentFocus='));
+    assert.ok(focus?.includes('Window{') && !focus.includes(app + '/'), 'Fixture must remain in the background');
+    assert.equal((await host.request(': remoteai-android-access-v1')).data?.stdout, 'root');
+    const result = await host.request('id -u');
+    assert.equal(result.data?.exitCode, 0, result.error);
+    assert.equal(result.data.stdout.trim(), '0');
+    const info = await host.request('remoteai device-info');
+    assert.ok(JSON.parse(info.data.stdout).apiLevel > 0);
+  };
+  await foreground();
+  await shell('input', 'keyevent', 'HOME');
+  try {
+    await delay(1000);
+    await check();
+    await host.reconnect();
+    await check();
+  } finally {
+    await shell('am', 'start', '-W', '-n', app + '/com.codexswitch.mobile.MainActivity');
+  }
 }
 
 async function basic(request) {
@@ -172,10 +219,13 @@ await foreground();
 const host = coordinator();
 try {
   await host.ready();
+  if (phase === 'root-background') await waitForRootService(host);
   const access = await host.request(': remoteai-android-access-v1');
-  assert.equal(access.data.stdout, phase === 'settings' ? 'basic' : phase);
+  const mode = { settings: 'basic', 'root-background': 'root' }[phase] ?? phase;
+  assert.equal(access.data.stdout, mode);
   if (phase === 'basic') await basic(host.request);
   else if (phase === 'settings') await settings(host);
+  else if (phase === 'root-background') await backgroundRoot(host);
   else await privileged(host.request);
   console.log('Verified Android ' + phase + ' consent and responses.');
 } finally {

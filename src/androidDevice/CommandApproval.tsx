@@ -36,8 +36,8 @@ export function CommandApproval({ policy, root, online, disabled, review }: {
   const choices: Choice[] = root ? ['ask', 'session', 'always'] : ['ask', 'session'];
   const selected = policy?.choice ?? 'ask';
   const choose = (choice: Choice) => {
-    if (!policy || disabled || selected === choice) return;
-    if (choice === 'ask') setApprovalChoice(policy, choice);
+    if (!policy || disabled) return;
+    if (choice === 'ask' || selected === choice) setApprovalChoice(policy, choice);
     else review({ policy, choice });
   };
 
@@ -58,7 +58,7 @@ export function CommandApproval({ policy, root, online, disabled, review }: {
         </Pressable>;
       })}
     </View>
-    {selected !== 'ask' && <Text accessibilityLiveRegion="polite" style={styles.hint}>
+    {selected === 'session' && <Text accessibilityLiveRegion="polite" style={styles.hint}>
       {approvalDurationHint(selected)}
     </Text>}
   </View>;

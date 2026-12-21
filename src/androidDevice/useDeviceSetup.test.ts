@@ -2,7 +2,7 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { approvalPolicy, checkAccess, disconnect, executeApproved, setApprovalChoice, setPresence,
+import { approvalPolicy, checkAccess, disconnect, setApprovalChoice, setPresence,
   type AccessStatus } from './bridge';
 import type { DevicePanel } from './panels';
 import { useDeviceSetup, type DeviceSetup } from './useDeviceSetup';
@@ -11,11 +11,13 @@ const api = vi.hoisted(() => ({
   status: vi.fn(), pair: vi.fn(), connect: vi.fn(), enableRoot: vi.fn(), disconnect: vi.fn(),
   execute: vi.fn(), info: vi.fn(), settings: vi.fn(), prepareNotification: vi.fn(),
   dismissNotification: vi.fn(), permission: vi.fn(), setKeepRootOnPause: vi.fn(),
+  configureRootBackground: vi.fn(), check: vi.fn(),
 }));
 vi.mock('react-native', () => ({
   NativeModules: { AndroidDevice: api }, Keyboard: { dismiss: vi.fn() }, Platform: { OS: 'android', Version: 35 },
   PermissionsAndroid: {
-    PERMISSIONS: { POST_NOTIFICATIONS: 'notifications' }, RESULTS: { GRANTED: 'granted' }, request: api.permission,
+    PERMISSIONS: { POST_NOTIFICATIONS: 'notifications' }, RESULTS: { GRANTED: 'granted' },
+    request: api.permission, check: api.check,
   },
 }));
 vi.mock('../i18n', () => ({ t: (key: string) => key }));
@@ -135,6 +137,30 @@ it('keeps explicit manual pairing selected when a previous search ends on an alr
   expect(api.connect).not.toHaveBeenCalled();
 });
 
+it('requests notifications only after lasting Root consent and opens the Root channel settings', async () => {
+  api.status.mockResolvedValue(root);
+  api.check.mockResolvedValue(false);
+  api.permission.mockResolvedValue('denied');
+  await checkAccess();
+  setPresence('phone', true);
+  await mount('root');
+  act(() => setApprovalChoice(approvalPolicy()!, 'session'));
+  expect(api.permission).not.toHaveBeenCalled();
+  expect(api.configureRootBackground).not.toHaveBeenCalled();
+  await act(async () => setApprovalChoice(approvalPolicy()!, 'always'));
+  expect(api.permission).toHaveBeenCalledExactlyOnceWith('notifications');
+  expect(api.configureRootBackground).toHaveBeenLastCalledWith({
+    title: 'client.wifiDebug.rootCommandChannel', message: 'client.wifiDebug.rootCommandNotification',
+    stop: 'client.wifiDebug.rootOff',
+  });
+  api.status.mockResolvedValue({ ...root, rootBackground: 'notifications' });
+  await act(async () => { await state.openNotifications(); });
+  expect(api.settings).toHaveBeenCalledExactlyOnceWith('rootNotifications');
+  expect(state.rootBackground).toBe('notifications');
+  expect(state.approval?.choice).toBe('always');
+  expect(api.prepareNotification).not.toHaveBeenCalled();
+});
+
 it('clears a rejected notification code when stopping the search and reopening the panel', async () => {
   api.status.mockResolvedValue({ ...basic, pairingStage: 'searching', pairingError: 'PAIR' });
   await checkAccess();
@@ -230,11 +256,8 @@ it('requires local opt-in, never falls back to ADB and drops Root when permissio
   expect(state.connected).toBe(true);
   await mount('wifi');
   expect(state.blocked).toBe(true);
-  api.execute.mockRejectedValueOnce({ code: 'ROOT' });
-  await act(async () => {
-    await expect(executeApproved({ mode: 'root', id: 'command', command: 'pwd', action: 'shell',
-      cwd: null, timeoutSeconds: 5 })).rejects.toMatchObject({ code: 'ROOT' });
-  });
+  api.status.mockResolvedValue(basic);
+  await act(async () => { await checkAccess(); });
   expect(state.mode).toBe('basic');
   expect(api.connect).not.toHaveBeenCalled();
 });

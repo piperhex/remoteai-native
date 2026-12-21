@@ -9,12 +9,14 @@ const RESULT_BUDGET_MS = 67_000;
 const RECENT_LIMIT = 128;
 
 type Failure = 'invalidCommand' | 'denied' | 'required' | 'rootDenied' | 'adbRoot'
-  | 'interrupted' | 'settingsError' | 'busy';
+  | 'interrupted' | 'settingsError' | 'foregroundSettings' | 'busy';
 export interface RequestHandler {
+  foreground: () => boolean;
   mode: () => Promise<AndroidAccess>;
   approvalPolicy: () => ApprovalPolicy | undefined;
   confirm: (request?: DeviceApproval) => void;
   execute: (request: DeviceApproval) => Promise<DeviceResult>;
+  revoke: () => void;
   cancel: (id: string) => void;
   send: (message: string) => void;
   error: (reason: Failure) => string;
@@ -29,7 +31,7 @@ interface Pending {
   executing?: boolean;
 }
 
-/** A single foreground request. A reconnect always gets a new host and drops pending decisions. */
+/** A single request. A reconnect always gets a new host and drops pending decisions. */
 export class AndroidRequestHost {
   private active = true;
   private pending?: Pending;
@@ -68,6 +70,12 @@ export class AndroidRequestHost {
       const mode = await this.handler.mode();
       if (this.pending !== task) return;
       const action = deviceAction(request);
+      if (!this.handler.foreground()) {
+        if (policy?.choice !== 'always' || policy !== this.handler.approvalPolicy() || mode !== 'root') {
+          return this.finish(task, 'denied');
+        }
+        if (action !== 'shell' && action !== 'info') return this.finish(task, 'foregroundSettings');
+      }
       if (mode === 'basic' && action === 'shell') {
         this.finish(task, 'required');
         this.handler.needsDebugging();
@@ -102,6 +110,10 @@ export class AndroidRequestHost {
       const mode = await this.handler.mode();
       if (this.pending !== task) return;
       if (grant && this.handler.approvalPolicy() !== grant) return this.finish(task, 'denied');
+      if (!this.handler.foreground()) {
+        if (grant?.choice !== 'always') return this.finish(task, 'denied');
+        if (approval.action !== 'shell' && approval.action !== 'info') return this.finish(task, 'foregroundSettings');
+      }
       const remaining = Math.floor((task.deadline - Date.now()) / 1000);
       if (mode !== approval.mode || remaining < 1) return this.finish(task, 'denied');
       const result = await this.handler.execute({ ...approval,
@@ -109,10 +121,20 @@ export class AndroidRequestHost {
       this.finish(task, result);
     } catch (error) {
       const code = (error as { code?: string } | undefined)?.code;
-      if (code === 'ROOT') this.finish(task, 'rootDenied');
-      else if (code === 'ADB_ROOT') this.finish(task, 'adbRoot');
-      else this.finish(task, code === 'SETTINGS' ? 'settingsError' : 'interrupted');
+      if (this.pending !== task) return;
+      if (code === 'ROOT' || code === 'ADB_ROOT') {
+        // Revoking Root also closes a background socket. Report the denial on that socket first.
+        this.finish(task, code === 'ROOT' ? 'rootDenied' : 'adbRoot');
+        this.handler.revoke();
+        return;
+      }
+      this.finish(task, code === 'SETTINGS' ? 'settingsError' : 'interrupted');
     }
+  }
+
+  dismissReview() {
+    const task = this.pending;
+    if (task?.approval) this.finish(task, 'denied');
   }
 
   stop() {

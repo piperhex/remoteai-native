@@ -44,7 +44,7 @@ internal fun openSettings(activity: Activity, destination: String) {
     val action = when (destination) {
         "developer" -> Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS
         "wireless" -> Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS
-        "notifications" -> Settings.ACTION_APP_NOTIFICATION_SETTINGS
+        "notifications", "rootNotifications" -> Settings.ACTION_APP_NOTIFICATION_SETTINGS
         "wifi" -> Settings.ACTION_WIFI_SETTINGS
         "settings" -> Settings.ACTION_SETTINGS
         else -> throw IllegalArgumentException()
@@ -57,13 +57,14 @@ internal fun openSettings(activity: Activity, destination: String) {
         intent.putExtra(key, preference)
         intent.putExtra(":settings:show_fragment_args", Bundle().apply { putString(key, preference) })
     }
-    if (destination == "notifications" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+    if (action == Settings.ACTION_APP_NOTIFICATION_SETTINGS && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         intent.putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
         val manager = activity.getSystemService(NotificationManager::class.java)
+        val channel = if (destination == "rootNotifications") ROOT_CHANNEL else PAIRING_CHANNEL
         if (manager.areNotificationsEnabled() &&
-            manager.getNotificationChannel(PAIRING_CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) {
+            manager.getNotificationChannel(channel)?.importance == NotificationManager.IMPORTANCE_NONE) {
             intent.action = Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS
-            intent.putExtra(Settings.EXTRA_CHANNEL_ID, PAIRING_CHANNEL)
+            intent.putExtra(Settings.EXTRA_CHANNEL_ID, channel)
         }
     }
     activity.startActivity(intent)

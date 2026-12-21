@@ -55,9 +55,14 @@ internal class DeviceSession(private val context: Context) {
 
     @Synchronized fun ticket(): Long = generation
 
-    @Synchronized fun setKeepRootOnPause(keep: Boolean) {
+    @Synchronized fun setKeepRootOnPause(keep: Boolean): Boolean {
+        val previous = retainRootOnPause
         retainRootOnPause = keep && access.get() === DeviceAccess.Root
+        if (previous && !retainRootOnPause) generation++
+        return previous && !retainRootOnPause
     }
+
+    @Synchronized fun keepsRoot(): Boolean = retainRootOnPause && access.get() === DeviceAccess.Root
 
     @Synchronized fun pause() {
         // Keep the mode, but invalidate any execution ticket issued before the pause.

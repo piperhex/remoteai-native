@@ -1,6 +1,5 @@
 package com.codexswitch.device
 
-import android.app.KeyguardManager
 import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -15,6 +14,7 @@ class AndroidDeviceModule(private val context: ReactApplicationContext) :
     ReactContextBaseJavaModule(context), LifecycleEventListener {
     private val access = DeviceSession(context)
     private val shell = DeviceShell()
+    private val background = RootBackground(context, access, shell)
     private val notice = PairingNotice(context)
     private val setup = Executors.newSingleThreadExecutor()
     private val checks = Executors.newSingleThreadExecutor()
@@ -27,12 +27,13 @@ class AndroidDeviceModule(private val context: ReactApplicationContext) :
 
     override fun getName() = "AndroidDevice"
 
-    private fun unlocked() = foreground && !context.getSystemService(KeyguardManager::class.java).isDeviceLocked
+    private fun unlocked() = foreground && context.screenUnlocked()
 
     @ReactMethod
     fun status(promise: Promise) {
         checks.execute {
             val status = access.status()
+            status.putString("rootBackground", background.state)
             if (foreground) status.addWirelessHints(context, notice)
             promise.resolve(status)
         }
@@ -62,7 +63,18 @@ class AndroidDeviceModule(private val context: ReactApplicationContext) :
 
     @ReactMethod
     fun setKeepRootOnPause(keep: Boolean) {
-        access.setKeepRootOnPause(keep && unlocked())
+        if (access.setKeepRootOnPause(keep && unlocked())) shell.cancel()
+        if (!keep) context.runOnUiQueueThread { background.stop() }
+    }
+
+    @ReactMethod
+    fun configureRootBackground(labels: ReadableMap) {
+        val copy = RootLabels(
+            requireNotNull(labels.getString("title")),
+            requireNotNull(labels.getString("message")),
+            requireNotNull(labels.getString("stop")),
+        )
+        context.runOnUiQueueThread { background.configure(copy) }
     }
 
     private fun change(code: String, promise: Promise, work: (Long) -> Unit) {
@@ -141,6 +153,7 @@ class AndroidDeviceModule(private val context: ReactApplicationContext) :
         dismissNotification()
         shell.cancel()
         access.revoke()
+        context.runOnUiQueueThread { background.stop() }
         access.pairingError = null
         status(promise)
     }
@@ -149,7 +162,7 @@ class AndroidDeviceModule(private val context: ReactApplicationContext) :
     fun info(promise: Promise) {
         checks.execute {
             try {
-                check(unlocked())
+                check(unlocked() || background.permitted())
                 promise.resolve(deviceInfo(context))
             } catch (_: Exception) {
                 promise.reject("INFO", "client.wifiDebug.interrupted")
@@ -178,7 +191,8 @@ class AndroidDeviceModule(private val context: ReactApplicationContext) :
             val ticket = access.ticket()
             shell.run(id, request.shellCommand(), promise) {
                 val current = access.current()
-                check(unlocked() && current.mode == mode && ticket == access.ticket())
+                check(unlocked() || (current === DeviceAccess.Root && background.permitted()))
+                check(current.mode == mode && ticket == access.ticket())
                 current
             }
         } catch (_: Exception) {
@@ -189,22 +203,29 @@ class AndroidDeviceModule(private val context: ReactApplicationContext) :
     @ReactMethod
     fun cancel(id: String) = shell.cancel(id)
 
-    override fun onHostResume() { foreground = true }
+    override fun onHostResume() {
+        foreground = true
+        background.resume()
+    }
 
     override fun onHostPause() {
         foreground = false
+        if (background.permitted()) return
         shell.cancel()
         access.pause()
     }
 
     override fun onHostDestroy() {
-        onHostPause()
+        foreground = false
+        shell.cancel()
+        background.stop()
         notice.dismiss()
         access.revoke()
     }
 
     override fun invalidate() {
         context.removeLifecycleEventListener(this)
+        context.runOnUiQueueThread { background.stop() }
         dismissNotification()
         shell.close()
         access.shutdown()

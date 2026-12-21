@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
 import type { BottomSheetAction } from '../components/BottomSheet';
 import { t } from '../i18n';
 import { settingsColors, useStyles } from '../settings/styles';
 import { useThemeColor } from '../theme/store';
+import { DeviceSettingsAction as Action } from './DeviceSettingsAction';
 import { useDeviceStyles } from './styles';
 import type { DeviceSetup } from './useDeviceSetup';
 
@@ -21,17 +22,6 @@ export function wirelessAction(state: DeviceSetup): BottomSheetAction {
     label: t(state.notificationsEnabled ? 'client.wifiDebug.openWireless' : 'client.wifiDebug.allowNotifications'),
     onPress: state.begin,
   };
-}
-
-interface ActionProps { label: string; onPress: () => void; disabled: boolean }
-
-function Action({ label, onPress, disabled }: ActionProps) {
-  const styles = useStyles();
-  const device = useDeviceStyles();
-  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
-    style={({ pressed }) => [device.secondary, (pressed || disabled) && styles.pressed]}>
-    <Text style={device.secondaryText}>{label}</Text>
-  </Pressable>;
 }
 
 function GuideStep({ index, title, detail, done }: {

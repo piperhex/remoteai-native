@@ -8,6 +8,7 @@ import { DeviceSettingsSheet } from './DeviceSettingsSheet';
 
 const api = vi.hoisted(() => ({
   status: vi.fn(), dismissNotification: vi.fn(), execute: vi.fn(), setKeepRootOnPause: vi.fn(),
+  configureRootBackground: vi.fn(), settings: vi.fn(), request: vi.fn(),
 }));
 interface Control extends PropsWithChildren {
   accessibilityState?: { checked: boolean };
@@ -16,7 +17,10 @@ interface Control extends PropsWithChildren {
 }
 vi.mock('react-native', () => ({
   NativeModules: { AndroidDevice: api }, Platform: { OS: 'android', Version: 35 },
-  Text: 'span', View: 'div', TextInput: 'input',
+  Text: 'span', View: 'div', TextInput: 'input', Keyboard: { dismiss: vi.fn() },
+  PermissionsAndroid: {
+    PERMISSIONS: { POST_NOTIFICATIONS: 'notifications' }, check: async () => true, request: api.request,
+  },
   Pressable: ({ accessibilityState, children, onPress, disabled }: Control) =>
     <button role="radio" aria-checked={accessibilityState?.checked} disabled={disabled}
       onClick={onPress}>{children}</button>,
@@ -130,7 +134,7 @@ it('requires a separate review for lasting Root consent and lets the user revoke
   act(() => setPresence('phone', true));
   expect(approvalPolicy()).toEqual({ mode: 'root', choice: 'always' });
   expect(button(always).getAttribute('aria-checked')).toBe('true');
-  expect(container.textContent).toContain('client.wifiDebug.ready');
+  expect(container.textContent).toContain('client.wifiDebug.selectDevice');
   expect(container.textContent).not.toContain('client.wifiDebug.offline');
   act(() => setPresence('phone', false));
   click(manual);
@@ -138,6 +142,32 @@ it('requires a separate review for lasting Root consent and lets the user revoke
   act(() => setPresence('phone', true));
   expect(approvalPolicy()?.choice).toBe('ask');
   expect(container.textContent).toContain('client.wifiDebug.rootSession');
+});
+
+it('shows service availability, a notification settings action and a retry after startup failure', async () => {
+  await open('root');
+  click(always);
+  act(() => { vi.advanceTimersByTime(1000); });
+  click(always);
+  expect(container.textContent).toContain('client.wifiDebug.rootBackgroundStarting');
+  const background = async (rootBackground: string) => {
+    api.status.mockResolvedValue({ mode: 'root', port: 0, paired: true, pairing: false, rootBackground });
+    await act(async () => { await checkAccess(); });
+  };
+  await background('notifications');
+  expect(container.textContent).toContain('client.wifiDebug.rootBackgroundNotifications');
+  await act(async () => { button('client.wifiDebug.openNotifications').click(); });
+  expect(api.settings).toHaveBeenCalledExactlyOnceWith('rootNotifications');
+  await background('unavailable');
+  expect(container.textContent).toContain('client.wifiDebug.rootBackgroundUnavailable');
+  expect(button('client.wifiDebug.openNotifications')).toBeUndefined();
+  click(always);
+  expect(api.configureRootBackground).toHaveBeenCalledTimes(2);
+  await background('active');
+  expect(container.textContent).toContain('client.wifiDebug.rootBackgroundReady');
+  expect(api.request).not.toHaveBeenCalled();
+  click(manual);
+  expect(container.textContent).not.toContain('client.wifiDebug.rootBackgroundReady');
 });
 
 it('distinguishes session-only and lasting grants when changing the selection', async () => {

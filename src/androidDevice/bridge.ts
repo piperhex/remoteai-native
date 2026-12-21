@@ -13,6 +13,7 @@ export interface AccessStatus {
   wifiActive?: boolean | null;
   notificationsEnabled?: boolean;
   pairingStage?: 'searching' | 'ready' | 'pairing' | 'connecting' | null;
+  rootBackground?: 'starting' | 'active' | 'locked' | 'notifications' | 'unavailable' | null;
 }
 
 /** A local choice. Only the current Root session can outlive a foreground connection. */
@@ -33,11 +34,13 @@ interface AndroidDeviceApi {
   connect(port: number): Promise<AccessStatus>;
   enableRoot(): Promise<AccessStatus>;
   setKeepRootOnPause(keep: boolean): void;
+  configureRootBackground(labels: Record<string, string>): void;
   disconnect(): Promise<AccessStatus>;
   prepareNotification(labels: Record<string, string>): Promise<boolean>;
   dismissNotification(): void;
   info(): Promise<string>;
-  settings(destination: 'settings' | 'wifi' | 'developer' | 'wireless' | 'notifications'): Promise<void>;
+  settings(destination: 'settings' | 'wifi' | 'developer' | 'wireless' | 'notifications' | 'rootNotifications'):
+    Promise<void>;
   execute(id: string, request: DeviceApproval): Promise<DeviceResult>;
   cancel(id: string): void;
 }
@@ -50,6 +53,7 @@ const initial: AccessStatus = { mode: 'basic', port: 0, paired: false, pairing: 
 const listeners = new Set<() => void>();
 let state: DeviceState = { ...initial, deviceId: '', online: false, secure: true };
 let revision = 0;
+let statusChange = 0;
 let pending: Promise<AccessStatus> | undefined;
 
 function update(patch: Partial<DeviceState>) {
@@ -63,6 +67,7 @@ function update(patch: Partial<DeviceState>) {
   }
   const keepRoot = next.approval?.choice === 'always';
   if (keepRoot !== (state.approval?.choice === 'always')) {
+    next.rootBackground = keepRoot ? 'starting' : null;
     requiredApi().setKeepRootOnPause(keepRoot);
   }
   if (Object.keys(next).every(key => next[key as keyof typeof next] === state[key as keyof typeof next])) return;
@@ -81,23 +86,54 @@ export function approvalPolicy() {
   return state.online ? state.approval : undefined;
 }
 
+// Connection eligibility must survive a network outage, while approvalPolicy stays offline until authentication.
+export function canReceiveCommands(foreground: boolean) {
+  if (state.approval?.choice !== 'always') return foreground;
+  return state.rootBackground !== 'locked' && (foreground || state.rootBackground === 'active');
+}
+
+export function refreshRootNotification() {
+  if (state.approval?.choice !== 'always') return;
+  requiredApi().configureRootBackground({
+    title: t('client.wifiDebug.rootCommandChannel'), message: t('client.wifiDebug.rootCommandNotification'),
+    stop: t('client.wifiDebug.rootOff'),
+  });
+}
+
+async function requestRootNotifications() {
+  refreshRootNotification();
+  if (Number(Platform.Version) < 33) return;
+  const permission = PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS;
+  if (await PermissionsAndroid.check(permission) || state.approval?.choice !== 'always') return;
+  await PermissionsAndroid.request(permission);
+  refreshRootNotification();
+}
+
 export function setApprovalChoice(expected: ApprovalPolicy, choice: ApprovalPolicy['choice']) {
-  if (state.approval !== expected || expected.choice === choice) return;
+  if (state.approval !== expected) return;
+  if (expected.choice === choice) {
+    if (choice === 'always' && state.rootBackground === 'unavailable') refreshRootNotification();
+    return;
+  }
   if (!state.online && choice !== 'ask') return;
   if (choice === 'always') {
-    if (expected.mode === 'root') update({ approval: { mode: 'root', choice } });
+    if (expected.mode !== 'root') return;
+    update({ approval: { mode: 'root', choice } });
+    void requestRootNotifications().catch(() => {
+      if (state.approval?.choice === 'always') update({ rootBackground: 'unavailable' });
+    });
     return;
   }
   update({ approval: { mode: expected.mode, choice } });
 }
 
-function subscribe(listener: () => void) {
+export function subscribeDeviceAccess(listener: () => void) {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 }
 
 export function useDeviceAccess() {
-  return useSyncExternalStore(subscribe, () => state, () => state);
+  return useSyncExternalStore(subscribeDeviceAccess, () => state, () => state);
 }
 
 function requiredApi() {
@@ -120,14 +156,25 @@ async function commit(action: (native: AndroidDeviceApi) => Promise<AccessStatus
   return next;
 }
 
-export function checkAccess(): Promise<AccessStatus> {
+// A native event can arrive while a poll is reading the old service or lock state.
+export function checkAccess(changed = false): Promise<AccessStatus> {
+  if (changed) statusChange++;
   if (pending) return pending;
   const version = revision;
-  const check = Promise.resolve().then(() => requiredApi().status()).then(status => {
-    if (version !== revision) return checkAccess();
-    update(status);
-    return status;
-  }).finally(() => { if (pending === check) pending = undefined; });
+  const check = Promise.resolve().then(async () => {
+    try {
+      for (;;) {
+        const snapshot = statusChange;
+        const status = await requiredApi().status();
+        if (version !== revision) return checkAccess();
+        if (snapshot !== statusChange) continue;
+        update(status);
+        return status;
+      }
+    } finally {
+      if (pending === check) pending = undefined;
+    }
+  });
   pending = check;
   return check;
 }
@@ -135,7 +182,8 @@ export function checkAccess(): Promise<AccessStatus> {
 export const pair = (port: number, code: string) => commit(native => native.pair(port, code));
 export const connect = (port: number) => commit(native => native.connect(port));
 export const enableRoot = () => commit(native => native.enableRoot());
-export const openSetupSettings = (target: 'wireless' | 'wifi' | 'notifications') => requiredApi().settings(target);
+export const openSetupSettings = (target: 'wireless' | 'wifi' | 'notifications' | 'rootNotifications') =>
+  requiredApi().settings(target);
 export const cancelOperation = (id: string) => nativeApi()?.cancel(id);
 export function dismissNotification() {
   nativeApi()?.dismissNotification();
@@ -173,11 +221,5 @@ export async function executeApproved(request: DeviceApproval) {
     await native.settings(request.action);
     return successfulResult('OK', Date.now() - started);
   }
-  try {
-    return await native.execute(request.id, request);
-  } catch (error) {
-    const code = (error as { code?: string })?.code;
-    if (code === 'ROOT' || code === 'ADB_ROOT') await disconnect();
-    throw error;
-  }
+  return native.execute(request.id, request);
 }

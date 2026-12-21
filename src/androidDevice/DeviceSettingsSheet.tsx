@@ -9,6 +9,7 @@ import { settingsColors, useStyles } from '../settings/styles';
 import { useThemeColor } from '../theme/store';
 import { canPair } from './bridge';
 import { AllowAllConfirmation, CommandApproval, type ApprovalReview } from './CommandApproval';
+import { DeviceSettingsAction } from './DeviceSettingsAction';
 import type { DevicePanel } from './panels';
 import { useDeviceStyles } from './styles';
 import { useDeviceSetup, type DeviceSetup } from './useDeviceSetup';
@@ -23,6 +24,27 @@ function primaryAction(state: DeviceSetup): BottomSheetAction | undefined {
   if (state.root) return { label: t('client.wifiDebug.rootOn'), tone: 'danger', onPress: state.enableRoot };
   if (!canPair) return;
   return wirelessAction(state);
+}
+
+function ConnectionHint({ state }: { state: DeviceSetup }) {
+  const styles = useStyles();
+  if (state.approval?.choice !== 'always') {
+    return state.online ? <Text style={styles.hint}>{t('client.wifiDebug.ready')}</Text> : null;
+  }
+  const background = state.rootBackground;
+  const messages = {
+    starting: 'client.wifiDebug.rootBackgroundStarting',
+    active: 'client.wifiDebug.rootBackgroundReady',
+    locked: 'client.wifiDebug.rootBackgroundReady',
+    notifications: 'client.wifiDebug.rootBackgroundNotifications',
+    unavailable: 'client.wifiDebug.rootBackgroundUnavailable',
+  } as const;
+  return <>
+    <Text style={styles.hint} accessibilityLiveRegion="polite">{t(messages[background ?? 'unavailable'])}</Text>
+    {background === 'notifications' && <DeviceSettingsAction label={t('client.wifiDebug.openNotifications')}
+      onPress={state.openNotifications} disabled={state.working} />}
+    {state.online && <Text style={styles.hint}>{t('client.wifiDebug.selectDevice')}</Text>}
+  </>;
 }
 
 export function DeviceSettingsSheet({ panel, onClose }: { panel: DevicePanel; onClose: () => void }) {
@@ -54,7 +76,7 @@ export function DeviceSettingsSheet({ panel, onClose }: { panel: DevicePanel; on
           </View>
           <CommandApproval policy={state.approval} root={root} online={online}
             disabled={state.working} review={setReview} />
-          {online && <Text style={styles.hint}>{t('client.wifiDebug.ready')}</Text>}
+          <ConnectionHint state={state} />
         </>}
         {blocked && <Text style={styles.detailLabel}>
           {t(root ? 'client.wifiDebug.adbActive' : 'client.wifiDebug.rootActive')}</Text>}
