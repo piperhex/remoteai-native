@@ -3,7 +3,7 @@
   "revision": "d54959cb3927acc9d06d7d4a8c8d2ad2ad8f808f",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "9180c7027013c294f0492c12a04c0994c5f0b667"
+    "revision": "1c2d896caa7c6bd056a795381e31abd912c507f8"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.145/remoteai-i18n-0.1.145.tgz",
   "workbookEditor": {
@@ -420,7 +420,7 @@
     "shared/remote-chat/attachments.ts": "aa4fa3fede04c4ae10baac73eca5c1218f04daa2168976298f7fb50a4b99f512",
     "shared/chat/imageTransform.ts": "74f2ecfab93b8005cb27817818eab25fb1bcbb59b3c2538fd1da61374ff6f23c",
     "shared/chat/lineBreakFixture.json": "390828eac12b27093426ac3766b54991995c5e23f0852e5a0aa37fbed15fb174",
-    "shared/chat/mathMarkdown.ts": "8c02442fbd0b4933273ca7bff39fca49a1f9fd9f8fbce8e24ef404327dcc4164",
+    "shared/chat/mathMarkdown.ts": "4cc9032b1855cdd616afb593a77a250b8bd5888d604413766c13d0020e912778",
     "shared/remote-chat/rpc.ts": "5450384ba3591fd7c88a8676bde55366411281f124cad788e6d16f42da7da99b",
     "shared/remote-chat/client/guiAccounts.ts": "9245de5e69895c57c305639d33b9cacb9d866243f7db1a8aec226e4332492262",
     "shared/remote-chat/client/useModelRefresh.ts": "5e877b79dd9182f4a5140acb21e7764b461c24e9eb98d569154043c4221b31fe",
@@ -864,6 +864,7 @@
     "shared/remote-chat/useGitConflicts.ts": "6708185fd4ebc1c6744f377e1bc48f751bec5864c6150f44af31c5c2379e1cde",
     "shared/remote-chat/gitWorkspaceModel.ts": "63e0acad4f88838ab6d4f8b1176fbafd5a6714294b46da28d7acbad34ba0cf14",
     "shared/remote-chat/gitWorkspaceCommit.ts": "9be84ad54909250f87bf1f4aa5e7c1e8cb4dd4bb9b3417be18ee426a43151cb0",
+    "shared/chat/fileCitation.ts": "091219def487aeaef4e39977272f2b8021870df97a2e4d7557542d20473544ea",
     "shared/remote-chat/framing.ts": "643d1303d7588fa983e8870b5f2d17834a9ff4603c80e197d60664e9ec5ddf86",
     "shared/remote-chat/downloadMetrics.ts": "d1ee62329723b3821a98e4a0f72a9eddbf2d296fd32051ede1b5221061628129",
     "shared/project-browser/windowRequest.ts": "d3a2be1f4f8d1fb6eb1f2a723fbe287cdedd9cd6f439751bb257f58a9d6bc0b3",

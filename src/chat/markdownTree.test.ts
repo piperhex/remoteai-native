@@ -2,10 +2,31 @@ import { expect, it } from 'vitest';
 import { parseMarkdown, renderMathParagraph, type MarkdownNode } from './markdownTree';
 import { answer } from '../../vendor/shared/chat/lineBreakFixture.json';
 import { localImageSource } from '../../vendor/shared/chat/imageSources';
+import { parseFileReference } from '../../vendor/shared/chat/fileReference';
 
 function descendants(nodes: MarkdownNode[]): MarkdownNode[] {
   return nodes.flatMap((node) => [node, ...descendants(node.children)]);
 }
+
+it('renders Codex output citations as ordinary file links, preserving the complete host path', () => {
+  const filename = '月度绩效系数打分表（2025版） -12月.xlsx';
+  const path = `D:/项目资料/周报/1.绩效/${filename}`;
+  const citation = `:codex-file-citation{path="${path}" artifact_kind="workbook" purpose="output"}`;
+  const code = String.raw`:codex-file-citation{path="C:\项目\文件 [1].ts:12:3"}`;
+  const reply = (text: string) => descendants(parseMarkdown(text, false, { fileCitations: true }));
+  const nodes = reply(`已生成!${citation}。\n\n参考 ${code}。`);
+  expect(nodes.some(node => node.token.type === 'image')).toBe(false);
+  expect(nodes.some(node => node.token.content === '已生成!')).toBe(true);
+  const links = nodes.filter(node => node.token.type === 'link_open');
+  expect(links.map(node => node.children.map(child => child.token.content).join('')))
+    .toEqual([filename, '文件 [1].ts']);
+  expect(links.map(node => parseFileReference(String(node.token.attrGet('href')))))
+    .toEqual([{ path }, { path: String.raw`C:\项目\文件 [1].ts`, line: 12, column: 3 }]);
+  for (const text of ['`' + citation + '`', citation.slice(0, -1), ':codex-file-citation{path="javascript:alert(1)"}']) {
+    expect(reply(text).some(node => node.token.type === 'link_open')).toBe(false);
+  }
+  expect(descendants(parseMarkdown(citation)).some(node => node.token.type === 'link_open')).toBe(false);
+});
 
 it('resolves Windows screenshots in native Markdown tables to readable image paths', () => {
   const directory = 'F:/projects/codex-switch/.codex-tmp/lightning-vm';

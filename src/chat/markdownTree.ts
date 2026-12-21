@@ -2,7 +2,7 @@ import MarkdownIt from 'markdown-it';
 import texmath from 'markdown-it-texmath';
 import katex from 'katex';
 import { parseFileReference } from '../../vendor/shared/chat/fileReference';
-import { mathOptions, normalizeMathDelimiters } from '../../vendor/shared/chat/mathMarkdown';
+import { mathOptions, normalizeMarkdownSource } from '../../vendor/shared/chat/mathMarkdown';
 
 function createParser(html: boolean) {
   const result = new MarkdownIt({ html, breaks: true, linkify: true, typographer: false, maxNesting: 20 });
@@ -51,8 +51,9 @@ function markTasks(nodes: MarkdownNode[]) {
 }
 
 /** Keep complete blocks intact so large fenced code stays formatted and copies in full. */
-export function parseMarkdown(text: string, user = false): MarkdownNode[] {
-  const nodes = tree((user ? userParser : parser).parse(normalizeMathDelimiters(text), {}));
+export function parseMarkdown(text: string, user = false, { fileCitations = false } = {}): MarkdownNode[] {
+  const source = normalizeMarkdownSource(text, { fileCitations });
+  const nodes = tree((user ? userParser : parser).parse(source, {}));
   markTasks(nodes);
   return nodes;
 }

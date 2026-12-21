@@ -125,13 +125,14 @@ function Block({ node, context = {} }: { node: MarkdownNode; context?: MarkdownC
 }
 
 export const ChatMarkdown = memo(function ChatMarkdown({
-  text, documentPath, tone = 'default', copy, user = false, compact = false,
+  text, documentPath, tone = 'default', copy, user = false, compact = false, fileCitations = !documentPath,
 }: {
   text: string; documentPath?: string; tone?: 'default' | 'process'; copy?: CopyAction; user?: boolean; compact?: boolean;
+  fileCitations?: boolean;
 }) {
   const markdownStyles = useMarkdownStyles();
   useLanguage();
-  const content = useMemo(() => markdownContent(text, user), [text, user]);
+  const content = useMemo(() => markdownContent(text, user, fileCitations), [text, user, fileCitations]);
   return <View style={compact && markdownStyles.compactContent}>
     <MarkdownPage nodes={content} render={(entry, index) => {
       if (entry.type === 'review') return <ChatCodeReview key={index} comment={entry.comment}

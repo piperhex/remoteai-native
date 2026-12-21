@@ -59,6 +59,14 @@ it.each(Object.entries(userMessages))('preserves every character of the %s user 
   expect(textContent(<ChatMarkdown text={text} user />)).toBe(text);
 });
 
+it('only renders file citations in replies, leaving user messages and documents intact', () => {
+  const text = ':codex-file-citation{path="D:/项目资料/填写说明.md" purpose="output"}';
+  expect(textContent(<ChatMarkdown text={text} />)).toBe('填写说明.md');
+  expect(textContent(<ChatMarkdown text={text} user />)).toBe(text);
+  expect(textContent(<ChatMarkdown text={text} documentPath="/docs/usage.md" />)).toBe(text);
+  expect(textContent(<ChatMarkdown text={text} fileCitations={false} />)).toBe(text);
+});
+
 it('keeps the corrected layout of unchanged rich text across new JSX renders', () => {
   const nodes = parseMarkdown(userMessages.flicker)[0].children.flatMap(node => node.children);
   const paragraph = (source = nodes) => {

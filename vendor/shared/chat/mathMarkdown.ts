@@ -1,4 +1,5 @@
 import type { KatexOptions } from 'katex';
+import { FILE_CITATION, readFileCitation } from './fileCitation';
 
 export const mathOptions: KatexOptions = {
   throwOnError: false, strict: 'ignore', trust: false, maxExpand: 1000, maxSize: 20,
@@ -6,9 +7,16 @@ export const mathOptions: KatexOptions = {
 
 /** Convert TeX delimiters before Markdown consumes their backslashes; leave code examples intact. */
 export function normalizeMathDelimiters(text: string): string {
+  return normalizeMarkdownSource(text, { fileCitations: false });
+}
+
+/** Both Markdown engines need the same protection for inline, indented and fenced code. */
+export function normalizeMarkdownSource(text: string, { fileCitations }: { fileCitations: boolean }): string {
+  const citations = fileCitations && text.includes(FILE_CITATION);
   const protectedCode = new RegExp(
     '(^[ \\t]*(?:>[ \\t]*)*(?:[-+*] |\\d+[.)] )?)(`{3,}|~{3,})[^\\n]*(?:\\n|$)'
-      + '|(`+)|\\\\[\\\\()[\\]]|^(?: {4}|\\t)[^\\n]*(?:\\n|$)', 'gm');
+      + '|(`+)|\\\\[\\\\()[\\]]|^(?: {4}|\\t)[^\\n]*(?:\\n|$)'
+      + (citations ? '|\\\\[:!]|(!?)' + FILE_CITATION : ''), 'gm');
   let result = '';
   let cursor = 0;
   const unclosed = new Set<string>();
@@ -22,6 +30,13 @@ export function normalizeMathDelimiters(text: string): string {
     if (marker) {
       end = findCodeEnd(end, marker, Boolean(match[2]));
       replacement = text.slice(start, end);
+    } else if (match[4] !== undefined) {
+      // Escape adjacent punctuation so a generated link cannot become Markdown image syntax.
+      const citation = readFileCitation(text, start + match[4].length);
+      if (citation) {
+        replacement = (match[4] ? '\\!' : '') + citation.markdown;
+        end = citation.end;
+      }
     } else if (match[0] === '\\(' || match[0] === '\\[') {
       const close = match[0] === '\\(' ? '\\)' : '\\]';
       // A missing closer cannot appear later in this immutable string. Do not rescan its suffix.

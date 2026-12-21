@@ -35,7 +35,7 @@ export function ChatMarkdownPreview({ text, documentPath, line, source: controll
       {source && <ChatCodeBlock text={text} label={t("client.chat.source")} language="markdown"
         lineNumbers copyLabel={t("client.chat.copySource")} />}
       {!source && (text.trim()
-        ? <ChatMarkdown text={text} documentPath={documentPath} />
+        ? <ChatMarkdown text={text} documentPath={documentPath} fileCitations={false} />
         : <Text style={styles.subtitle}>{t("client.chat.emptyFile")}</Text>)}
     </SheetScrollView>
   </View>;
