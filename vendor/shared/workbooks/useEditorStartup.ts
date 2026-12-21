@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef } from 'react';
 import { useFrameStartup } from '../file-preview/useFrameStartup';
-import type { WorkbookLibrary } from './library';
+import type { WorkbookEditorView } from './useWorkbookPreview';
 
 /** Time out the editor handshake separately from parsing a potentially large workbook. */
-export function useEditorStartup(library: WorkbookLibrary) {
+export function useEditorStartup(library: WorkbookEditorView['library']) {
   const { phase, ready, waitForReply, retry } = useFrameStartup();
   const preloadFailed = useRef(false);
   const current = library.current;

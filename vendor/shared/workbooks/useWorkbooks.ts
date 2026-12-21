@@ -10,6 +10,8 @@ import { useReplicaRefresh } from '../replicas/useRefresh';
 import { maxNameLength, maxWorkbookMiB, outdated, workbookName, type WorkbookInfo } from './model';
 import type { WorkbookLibrary } from './library';
 import type { EditorEvent, WorkbookAction } from './protocol';
+import { isRecent } from './recent';
+import { useRecentTree } from './useRecentTree';
 
 type Dialog = { type: 'rename' | 'delete'; info: WorkbookInfo };
 
@@ -79,15 +81,19 @@ export function useWorkbooks(library: WorkbookLibrary, onBack: () => void) {
   const date = useMemo(() => new Intl.DateTimeFormat(localeForLanguage(language), {
     month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
   }), [language]);
-  const tree = useLibraryTree(library, library.rows.map(row => ({
+  const base = useLibraryTree(library, library.rows.map(row => ({
     id: row.id, title: row.name, date: date.format(row.updated), selected: row.id === current?.id,
     local: !library.signedIn || !!row.sync?.local || !row.sync?.remote,
     status: t('client.workbooks.' + fileStatus(library, row)),
   })), { active, locale: localeForLanguage(language), create: id => void library.create(id),
     open: id => void library.open(id) });
+  const recent = useRecentTree(library, base, date, active);
+  const { tree } = recent;
   const notice = useNotice(library, exported, () => setExported(false));
   const privacy = library.signedIn ? t('client.workbooks.privacy') : t('client.workbooks.localOnly');
-  const hint = library.offline ? t('client.workbooks.offline') : privacy;
+  const showRecentHint = current ? isRecent(current.id) : !!library.recents?.rows.length && !library.rows.length;
+  const hint = showRecentHint ? t('client.workbooks.recentHint')
+    : library.offline ? t('client.workbooks.offline') : privacy;
   const deleting = request?.type === 'delete';
   const disabled = !deleting && !workbookName(name);
   const dialog: LibraryDialogModel | undefined = request ? {
@@ -103,7 +109,7 @@ export function useWorkbooks(library: WorkbookLibrary, onBack: () => void) {
       else void library.rename(request.info, name);
       cancel();
     },
-  } : tree.dialog;
+  } : recent.dialog ?? tree.dialog;
   const back = () => {
     if (library.fetching) library.cancelFetch();
     else if (dialog) dialog.cancel();
@@ -113,6 +119,11 @@ export function useWorkbooks(library: WorkbookLibrary, onBack: () => void) {
   const run = (action: WorkbookAction, info = current) => {
     if (!active || library.locked) return;
     if (action === 'back') return back();
+    if (info && isRecent(info.id)) {
+      if (action === 'saveCopy') void library.saveRecentCopy();
+      if (action === 'export') void library.exportFile(info.id).then(setExported);
+      return;
+    }
     if (action === 'create' || action === 'import') {
       tree.clear();
       void (action === 'create' ? library.create() : library.importFile());
@@ -151,6 +162,7 @@ export function useWorkbooks(library: WorkbookLibrary, onBack: () => void) {
       run: () => void library.refresh(),
     } : undefined,
     actions({ kind, id }) {
+      if (isRecent(id)) return recent.actions(id);
       if (kind === 'folder') return folderActions(tree, id, { create: createLabel, importFile });
       const row = records.get(id)!;
       return (['rename', 'import', 'export', 'delete'] as const).map(key => ({

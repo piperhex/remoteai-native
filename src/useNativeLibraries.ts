@@ -8,6 +8,7 @@ import { directoryPath, type NoteOptions, type NoteBody } from '../vendor/shared
 import { folderPreferences, type PreferenceStorage } from '../vendor/shared/library/preferences';
 import { notePreferences } from '../vendor/shared/notes/preferences';
 import { createWorkbookLibrary } from '../vendor/shared/workbooks/library';
+import { recentScope } from '../vendor/shared/workbooks/recent';
 import { workbooksPath } from '../vendor/shared/workbooks/sync';
 import type { WorkbookPeers } from '../vendor/shared/workbooks/transfer';
 import { nativeWorkbookDatabase } from './workbooks/database';
@@ -47,6 +48,7 @@ export function useNativeLibraries(session: AuthSession | null,
     const options = { scope, peers, newId: randomUUID };
     return {
       workbooks: createWorkbookLibrary({ peers, randomId: randomUUID, db: nativeWorkbookDatabase(scope),
+        recentDb: nativeWorkbookDatabase(recentScope(scope)),
         scope, preferences: folderPreferences('workbooks', storage),
         files: nativeWorkbookFiles(owner), directory: directory(workbooksPath) }),
       notes: new NoteLibrary({ ...options, preferences, store: nativeReplicaStore<NoteBody>(Storage, 'notes', scope),

@@ -34,5 +34,5 @@ export function useMobileFilePreview(client: ProjectBrowserClient, entry: Explor
     }).catch(() => { if (!transfer.signal.aborted) setFailed(true); });
     return () => transfer.abort();
   }, [client, entry, uuid]);
-  return { result, failed };
+  return { result: result && { ...result, source: 'project:' + entry.path }, failed };
 }

@@ -94,6 +94,7 @@ import { BoardsPage } from './src/boards/BoardsPage';
 import { useNativeLibraries } from './src/useNativeLibraries';
 import { RetainedView } from './vendor/shared/RetainedView';
 import { WorkbooksPage } from './src/workbooks/WorkbooksPage';
+import { RecentWorkbooksContext } from './vendor/shared/workbooks/useWorkbookPreview';
 import { MindMapPage } from './src/discovery/MindMapPage';
 import { useNativeMap } from './src/discovery/nativeMindMap';
 import { LoungePage } from './src/lounge/LoungePage';
@@ -1255,6 +1256,7 @@ function AppContent() {
   </View>;
   return <MappingProvider key={JSON.stringify([session.baseUrl, session.email])} session={session} devices={devices}>
     <AndroidDeviceProvider session={session}>
+    <RecentWorkbooksContext.Provider value={workbooks?.recents}>
     <DownloadedFileProvider owner={downloadOwner(session)}>
     <NativeBrowserProvider baseUrl={session.baseUrl} session={session} scope={JSON.stringify([session.baseUrl, session.email])}
       channel={lounge.controller.bookmarks} devices={devices}
@@ -1371,7 +1373,8 @@ function AppContent() {
     {totpBinding.prompt && !totpManager.syncing && !syncingServer &&
       <AccountBindingSheet key={totpBinding.prompt.key} prompt={totpBinding.prompt} />}
     </IncomingShareProvider>
-  </SafeAreaView></NativeBrowserProvider></DownloadedFileProvider></AndroidDeviceProvider></MappingProvider>;
+  </SafeAreaView></NativeBrowserProvider></DownloadedFileProvider></RecentWorkbooksContext.Provider>
+  </AndroidDeviceProvider></MappingProvider>;
 }
 
 export default function App() {

@@ -16,7 +16,9 @@ require('./scripts/build-note-editor.cjs');
 const projectRoot = __dirname;
 const workspaceRoot = path.join(projectRoot, 'vendor');
 const config = getDefaultConfig(projectRoot);
-if (!config.resolver.assetExts.includes('txt')) config.resolver.assetExts.push('txt');
+for (const extension of ['txt', 'xlsx']) {
+  if (!config.resolver.assetExts.includes(extension)) config.resolver.assetExts.push(extension);
+}
 
 // Keep bundle entries relative to this app while retaining access to packages
 // hoisted by npm workspaces.

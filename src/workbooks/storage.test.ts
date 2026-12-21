@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { checkFile, maxWorkbookBytes, workbookMime } from '../../vendor/shared/workbooks/model';
 import { reconcileWorkbook } from '../../vendor/shared/workbooks/reconcile';
 import { localStore } from '../../vendor/shared/workbooks/store';
+import { RecentWorkbooks, recentScope } from '../../vendor/shared/workbooks/recent';
 import { nativeWorkbookFiles } from './storage';
 import { nativeWorkbookDatabase } from './database';
 
@@ -35,6 +36,26 @@ vi.mock('expo-sqlite', async () => {
 
 const original = new Uint8Array([80, 75, 3, 4, 0, 128, 255]);
 const changed = new Uint8Array([80, 75, 3, 4, 1, 0, 2]);
+
+it('keeps preview history on the device per account, separate from editable workbooks', async () => {
+  const db = nativeWorkbookDatabase(recentScope('preview-a'));
+  const other = nativeWorkbookDatabase(recentScope('preview-b'));
+  const library = nativeWorkbookDatabase('preview-a');
+  const recents = new RecentWorkbooks(db, vi.fn());
+  const file = { name: '账单.xlsx', path: 'C:/账单.xlsx', bytes: original, source: 'host' };
+  await recents.remember(file, 1);
+  await recents.remember({ ...file, bytes: changed }, 0);
+  expect(recents.rows).toHaveLength(1);
+  const [row] = recents.rows;
+  expect(row).toMatchObject({ size: changed.length, version: 2, sheet: 0 });
+  expect((await recents.read(row.id))?.bytes).toEqual(changed);
+  expect(await other.list()).toEqual([]);
+  expect(await library.list()).toEqual([]);
+  await library.mutate('a', () => ({ info: { ...row, id: 'a' }, bytes: original }));
+  await recents.remove();
+  expect(await db.read(row.id)).toBeUndefined();
+  expect((await library.read('a'))?.bytes).toEqual(original);
+});
 
 it('migrates the old schema in place and atomically moves a conflicting blob to a new row', async () => {
   const db = nativeWorkbookDatabase('legacy');

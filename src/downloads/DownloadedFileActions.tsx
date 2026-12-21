@@ -35,7 +35,8 @@ function DownloadPreview({ task }: { task: DownloadTask }) {
     return <DocumentPreview file={downloadedDocument(task)} bytes={bytes} download="saved" />;
   }
   return <View style={styles.preview}>
-    {accessible && bytes ? <LoungeFilePreviewContent file={downloadedDocument(task)} bytes={bytes} />
+    {accessible && bytes ? <LoungeFilePreviewContent file={downloadedDocument(task)} bytes={bytes}
+      source={'download:' + task.id} />
       : <Text style={styles.text} accessibilityRole="alert">
         {t(failed || !accessible ? 'client.filePreview.unavailable' : 'client.projectBrowser.loading')}</Text>}
   </View>;

@@ -1,12 +1,13 @@
 /** The host owns file identity and durable storage. The editor only receives the active workbook. */
-export const workbookActions = ['back', 'create', 'import', 'export', 'rename', 'delete', 'save'] as const;
+export const workbookActions = ['back', 'create', 'import', 'export', 'rename', 'delete', 'save', 'saveCopy'] as const;
 export type WorkbookAction = typeof workbookActions[number];
 export const formulaNames = [
   'SUBSTITUTE', 'SUBTOTAL', 'MAX', 'MIN', 'COUNT', 'COUNTA', 'COUNTIFS', 'TODAY',
   'SUM', 'SUMIF', 'SUMIFS', 'SUMPRODUCT', 'AVERAGE', 'IF', 'IFERROR', 'COUNTIF', 'VLOOKUP', 'XLOOKUP',
   'INDEX', 'MATCH', 'ROUND', 'LET', 'YEAR', 'DATE', 'TEXTJOIN', 'FILTER', 'UNIQUE', 'SORT', 'SEQUENCE',
 ] as const;
-export type EditorLabel = WorkbookAction | 'undo' | 'redo' | 'saved' | 'saving' | 'more' | 'file' | 'opening' | 'menu';
+export type EditorLabel = WorkbookAction | 'undo' | 'redo' | 'saved' | 'saving' | 'more' | 'file' | 'opening'
+  | 'menu' | 'preview';
 export interface EditorPreferences {
   locale: string;
   mobile: boolean;
@@ -15,7 +16,14 @@ export interface EditorPreferences {
   labels: Record<EditorLabel, string>;
   functions: Record<string, string>;
 }
-export type WorkbookInput = { type: 'open'; key: string; name: string; bytes?: Uint8Array; sheet?: number };
+export type WorkbookInput = {
+  type: 'open';
+  key: string;
+  name: string;
+  bytes?: Uint8Array;
+  sheet?: number;
+  preview?: 'embedded' | 'recent';
+};
 export type EditorCommand = WorkbookInput
   | { type: 'close' }
   | { type: 'settings'; settings: EditorPreferences }

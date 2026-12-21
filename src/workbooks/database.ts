@@ -1,5 +1,6 @@
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import type { WorkbookInfo } from '../../vendor/shared/workbooks/model';
+import { isRecent } from '../../vendor/shared/workbooks/recent';
 import type { Mutation, Update, WorkbookDatabase } from '../../vendor/shared/workbooks/store';
 
 const columns = 'id, name, version, updated, sheet, sync';
@@ -80,7 +81,8 @@ async function mutateBatch(db: SQLiteDatabase, scope: string, updates: ReadonlyM
 export function nativeWorkbookDatabase(scope: string): WorkbookDatabase {
   return {
     list: () => access(async db => {
-      const rows = await db.getAllAsync<Row>(`SELECT ${columns} FROM workbooks WHERE scope=?`, scope);
+      const fields = isRecent(scope) ? columns + ', length(bytes) AS size' : columns;
+      const rows = await db.getAllAsync<Row>(`SELECT ${fields} FROM workbooks WHERE scope=?`, scope);
       return rows.map(decode);
     }),
     read: id => access(async db => {

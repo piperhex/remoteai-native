@@ -6,13 +6,16 @@ gradle.afterProject { project ->
     project.android.buildTypes.debug.debuggable = false
     def react = project.extensions.getByName('react')
     def root = project.rootDir.parentFile
-    react.entryFile = new File(root, 'e2e/WorkbooksFixture.ts')
+    def preview = project.hasProperty('workbookPreview')
+    def entry = new File(root, preview ? 'e2e/WorkbookPreviewFixture.tsx' : 'e2e/WorkbooksFixture.ts')
+    react.entryFile = entry
     react.debuggableVariants = []
     project.tasks.matching { it.name.startsWith('createBundle') }.configureEach {
         inputs.file(new File(root, 'vendor/source-lock.json'))
         inputs.file(new File(root, 'package-lock.json'))
         inputs.file(new File(root, 'App.tsx'))
-        inputs.file(new File(root, 'e2e/WorkbooksFixture.ts'))
+        inputs.file(entry)
+        inputs.file(new File(root, 'metro.config.js'))
         inputs.files(project.fileTree(new File(root, 'src/workbooks')))
         inputs.files(project.fileTree(new File(root, 'src/downloads')))
         inputs.file(new File(root, 'src/discovery/DiscoveryPage.tsx'))

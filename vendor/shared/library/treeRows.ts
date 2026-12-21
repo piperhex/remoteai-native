@@ -10,7 +10,8 @@ export interface FileItem {
 }
 
 export interface FolderRow extends LibraryFolder { kind: 'folder'; depth: number; count: number; expanded: boolean }
-export type TreeRow = FolderRow | (FileItem & { kind: 'file'; depth: number });
+export type TreeRow = (FolderRow | (FileItem & { kind: 'file'; depth: number; parentId?: string }))
+  & { virtual?: boolean };
 export interface FolderChoice { id: string; title: string; depth: number }
 
 export function folderOrder(index: FolderIndex, locale: string) {

@@ -1,6 +1,6 @@
 const DOWNLOAD_ONLY_EXTENSIONS = new Set([
   'exe', 'msi', 'msix', 'apk', 'aab', 'dmg', 'pkg', 'deb', 'rpm', 'zip', '7z', 'rar', 'gz', 'tar', 'bz2', 'xz',
-  'iso', 'bin', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx',
+  'iso', 'bin', 'doc', 'docx', 'xls', 'ppt', 'pptx',
 ]);
 const MEDIA_PREVIEW_EXTENSIONS = new Set(['pdf', 'mp3', 'wav', 'flac', 'ogg']);
 

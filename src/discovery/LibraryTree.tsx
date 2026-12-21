@@ -70,6 +70,7 @@ function TreeNode({ item, view, menu, drag, enabled, preview, thumbnail, offset 
   const folder = item.kind === 'folder';
   const move = view.tree.movable(item);
   const options = view.kind === 'mind-map' && !folder;
+  const clear = item.virtual && view.actions(item).find(action => action.key === 'clear');
   const { width, height } = useWindowDimensions();
   const [top, setTop] = useState(-Infinity);
   const visible = view.active && top >= offset - height && top < offset + height * 1.5;
@@ -86,9 +87,13 @@ function TreeNode({ item, view, menu, drag, enabled, preview, thumbnail, offset 
       select={() => menu.select(item)}
       openMenu={open}
       style={({ pressed }) => [styles.row, styles.flexible, folder && styles.folderRow, pressed && styles.pressed,
-        { paddingStart: inset, paddingEnd: move || options ? 2 : 18 }]}>
+        { paddingStart: inset, paddingEnd: move || options || clear ? 2 : 18 }]}>
       <RowContents item={item} kind={view.kind} image={!folder ? thumbnail?.(item.id, visible) : undefined} />
     </ContextPressable>
+    {clear && <Pressable accessibilityRole="button" style={styles.more} accessibilityLabel={clear.label}
+      disabled={!enabled} onPress={clear.run}>
+      <MaterialCommunityIcons name={folder ? 'eraser' : 'close'} size={18} color={styles.status.color} />
+    </Pressable>}
     {move && <GestureDetector gesture={treeGesture(drag, item, enabled)}>
       <Pressable accessibilityRole="button" accessibilityLabel={view.tree.moveLabel(item)}
         style={[styles.grip, options && { marginEnd: 0 }]} disabled={!enabled} onPress={() => view.tree.askMove(item)}>

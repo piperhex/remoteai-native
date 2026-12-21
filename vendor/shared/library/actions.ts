@@ -36,7 +36,7 @@ export interface FolderOwner {
 }
 
 export interface LibraryAction {
-  key: 'create' | 'folder' | 'rename' | 'delete' | 'duplicate' | 'import' | 'export' | 'archive';
+  key: 'create' | 'folder' | 'rename' | 'delete' | 'duplicate' | 'import' | 'export' | 'archive' | 'clear';
   label: string;
   run(): void;
   disabled?: boolean;

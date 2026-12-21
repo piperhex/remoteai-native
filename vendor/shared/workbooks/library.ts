@@ -8,7 +8,8 @@ import { checkFile, copyName, exportName, isPackage, outdated, workbookName, typ
 import type { EditorCommand, EditorEvent } from './protocol';
 import { FileSession } from './session';
 import type { Reconciliation } from './reconcile';
-import { localStore } from './store';
+import { localStore, type WorkbookDatabase } from './store';
+import { isRecent, RecentWorkbooks } from './recent';
 import { WorkbookCacheError, WorkbookSync, type WorkbookAccount } from './sync';
 import { InvalidWorkbook } from './transfer';
 
@@ -16,13 +17,14 @@ export interface LibraryOptions {
   scope?: string;
   preferences?: FolderPreferences;
   store: WorkbookStore;
+  recentDb?: WorkbookDatabase;
   account?: WorkbookAccount;
   files: WorkbookFiles;
   randomId(): string;
 }
 
 type Options = Omit<WorkbookAccount, 'directory'> & Partial<Pick<WorkbookAccount, 'directory'>>
-  & Pick<LibraryOptions, 'scope' | 'preferences' | 'files'>;
+  & Pick<LibraryOptions, 'scope' | 'preferences' | 'files' | 'recentDb'>;
 
 export function createWorkbookLibrary({ db, peers, directory, randomId, ...options }: Options) {
   const account = directory && { db, peers, directory, randomId };
@@ -39,6 +41,7 @@ export class WorkbookLibrary {
   private readGeneration = 0;
   private retryRead?: () => Promise<unknown>;
   readonly folders: LibraryFolders;
+  readonly recents?: RecentWorkbooks;
   rows: WorkbookInfo[] = [];
   loaded = false;
   busy = false;
@@ -46,6 +49,11 @@ export class WorkbookLibrary {
   session?: FileSession;
 
   constructor(private options: LibraryOptions) {
+    if (options.recentDb) this.recents = new RecentWorkbooks(options.recentDb, failed => {
+      if (failed && !this.issue) this.notify('recentFailed');
+      else if (!failed && this.issue === 'recentFailed') this.notify();
+      else this.emit();
+    });
     this.folders = new LibraryFolders({
       scope: options.scope ?? 'local', newId: options.randomId, directory: options.account?.directory,
       preferences: options.preferences ?? folderPreferences('workbooks'),
@@ -82,7 +90,7 @@ export class WorkbookLibrary {
   get fetching() { return !!this.transfer; }
   get stale() {
     const current = this.current;
-    if (!this.signedIn || !current?.version) return;
+    if (!this.signedIn || !current?.version || isRecent(current.id)) return;
     const row = this.rows.find(item => item.id === current.id);
     if (!row) return 'removed';
     if (row.version !== current.version || outdated(row)) return 'newer';
@@ -96,10 +104,11 @@ export class WorkbookLibrary {
   }
 
   private async load() {
-    const version = this.version;
+    // A recent preview can finish during this read without changing the editable collection.
+    const previous = this.rows;
     try {
       const rows = await this.options.store.list();
-      if (this.loaded && version !== this.version) return;
+      if (this.rows !== previous) return;
       this.rows = rows.sort((a, b) => b.updated - a.updated);
       this.loaded = true;
       if (this.issue === 'loadFailed' && !this.retryRead) this.issue = undefined;
@@ -108,7 +117,7 @@ export class WorkbookLibrary {
   }
 
   async refresh() {
-    await this.load();
+    await Promise.all([this.load(), this.recents?.refresh()]);
     if (this.loaded) await this.sync?.refresh();
   }
 
@@ -208,7 +217,9 @@ export class WorkbookLibrary {
     if (event.type === 'failed' && event.reason === 'importFailed') {
       return this.editorFailed();
     }
+    const { info, ready } = this.session;
     this.session.receive(event);
+    if (event.type === 'opened' && !ready && isRecent(info.id)) void this.recents?.reopened(info);
     this.emit();
   }
 
@@ -288,11 +299,38 @@ export class WorkbookLibrary {
 
   open(id: string, latest = false) {
     return this.run('loadFailed', async () => {
+      if (isRecent(id)) {
+        const generation = this.readGeneration;
+        const data = await this.recents?.read(id);
+        if (generation !== this.readGeneration) return;
+        if (!data) {
+          await this.recents?.refresh();
+          return this.notify('changed');
+        }
+        if (await this.flush()) this.start(data.info, data.bytes);
+        return;
+      }
       if (id === this.current?.id && !latest) return;
       const data = await this.read(id, latest ? 'latest' : 'open');
       if (!data) return;
       // Finish the read before flushing so any typing during a slow lookup also reaches disk.
       if (await this.flush() && (!latest || this.current?.id === id)) this.start(data.info, data.bytes);
+    });
+  }
+
+  saveRecentCopy() {
+    const preview = this.session;
+    if (!preview || !isRecent(preview.info.id) || !preview.backup) return;
+    const bytes = preview.backup;
+    const name = copyName(workbookName(preview.info.name)) + '.xlsx';
+    return this.importFile(async () => ({ name, size: bytes.length, read: async () => bytes }));
+  }
+
+  removeRecent(id?: string) {
+    return this.run('recentFailed', async () => {
+      await this.recents?.remove(id);
+      const current = this.current?.id;
+      if (current && isRecent(current) && !this.recents?.rows.some(row => row.id === current)) this.close();
     });
   }
 
@@ -319,7 +357,7 @@ export class WorkbookLibrary {
         if (!this.session.backup) return this.notify('saveFailed');
         return save(this.session.info.name, this.session.backup);
       }
-      const data = await this.read(id, 'export');
+      const data = isRecent(id) ? await this.recents?.read(id) : await this.read(id, 'export');
       if (!data) return;
       await save(data.info.name, data.bytes);
     });
@@ -327,6 +365,7 @@ export class WorkbookLibrary {
   }
 
   rename(row: WorkbookInfo, input: string) {
+    if (isRecent(row.id)) return Promise.resolve();
     return this.run('saveFailed', async () => {
       const name = workbookName(input);
       if (!name || name === row.name) return;
@@ -369,6 +408,7 @@ export class WorkbookLibrary {
   }
 
   remove(row: WorkbookInfo) {
+    if (isRecent(row.id)) return this.removeRecent(row.id);
     return this.run('saveFailed', async () => {
       const current = row.id === this.current?.id;
       if (current && !await this.flush()) return;

@@ -5,7 +5,8 @@ import { formulaNames, workbookActions, type EditorPreferences, type EditorEvent
 
 export function preferences(language: Language, mobile: boolean, dark: boolean, scale: number): EditorPreferences {
   const labels = {} as Record<EditorLabel, string>;
-  const keys = [...workbookActions, 'more', 'file', 'undo', 'redo', 'saved', 'saving', 'opening', 'menu'] as const;
+  const keys = [...workbookActions, 'more', 'file', 'undo', 'redo', 'saved', 'saving', 'opening', 'menu',
+    'preview'] as const;
   for (const id of keys) {
     labels[id] = t('client.workbooks.' + id, undefined, language);
   }

@@ -29,6 +29,7 @@ import { ChatBinaryFilePreview } from './ChatBinaryFilePreview';
 
 export const ChatFileContext = createContext<((file: FileReference) => void) | null>(null);
 interface Props {
+  deviceId?: string;
   active?: boolean;
   threadId: string | null;
   ready: boolean;
@@ -130,7 +131,8 @@ export function FilePreviewContent(props: PreviewProps) {
     close={close} embedded={embedded} active={active} />;
   if (isVideoPath(file.path)) return <VideoViewer path={file.path} threadId={threadId}
     ready={ready} client={videos} files={files} close={close} embedded={embedded} active={active} />;
-  if (kind === 'pdf' || kind === 'audio' || kind === 'video' || kind === 'image') return <ChatBinaryFilePreview path={file.path}
+  if (kind && kind !== 'html' && kind !== 'markdown') return <ChatBinaryFilePreview
+    key={JSON.stringify([threadId, file.path])} path={file.path} deviceId={props.deviceId}
     threadId={threadId} ready={ready} files={files} close={close} embedded={embedded} active={active} />;
   return <FilePreview {...props} />;
 }

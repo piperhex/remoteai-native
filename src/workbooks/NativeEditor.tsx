@@ -9,7 +9,7 @@ import { workbookDocument } from '../../vendor/shared/workbooks/document';
 import { preferences, editorEvent } from '../../vendor/shared/workbooks/editorMessages';
 import type { EditorCommand } from '../../vendor/shared/workbooks/protocol';
 import { useEditorStartup } from '../../vendor/shared/workbooks/useEditorStartup';
-import type { WorkbookView } from '../../vendor/shared/workbooks/useWorkbooks';
+import type { WorkbookEditorView } from '../../vendor/shared/workbooks/useWorkbookPreview';
 import { useLibraryStyles } from '../discovery/libraryStyles';
 import { t } from '../i18n';
 import { useThemeMode } from '../theme/store';
@@ -28,7 +28,7 @@ function script(message: EditorCommand) {
   return 'window.receiveWorkbook?.(' + JSON.stringify(body) + ');true;';
 }
 
-export function NativeEditor({ view }: { view: WorkbookView }) {
+export function NativeEditor({ view }: { view: WorkbookEditorView }) {
   const { library, language } = view;
   const editor = useRef<WebView>(null);
   const [html, setHtml] = useState('');

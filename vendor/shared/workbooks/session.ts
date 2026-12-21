@@ -1,6 +1,7 @@
 import type { WorkbookData, WorkbookInfo, WorkbookIssue, WorkbookStore } from './model';
 import { isPackage, maxWorkbookBytes } from './model';
 import type { EditorCommand, EditorEvent, EditorSnapshot, WorkbookInput } from './protocol';
+import { isRecent } from './recent';
 
 export interface SessionHost {
   store: WorkbookStore;
@@ -37,7 +38,7 @@ export class FileSession {
   get input(): WorkbookInput {
     const { name, sheet } = this.info;
     return { type: 'open', key: this.key, bytes: this.bytes, name: name + '.xlsx',
-      sheet: this.info.version ? sheet : undefined };
+      sheet: this.info.version ? sheet : undefined, preview: isRecent(this.info.id) ? 'recent' : undefined };
   }
 
   // A failed disk write can still be exported. Never present an earlier revision as the latest edit.
@@ -50,6 +51,10 @@ export class FileSession {
 
   receive(event: Exclude<EditorEvent, { type: 'ready' | 'action' }>) {
     if (event.key !== this.key) return;
+    if (isRecent(this.info.id)) {
+      if (event.type === 'opened') this.ready = true;
+      return;
+    }
     if (event.type === 'opened') {
       this.ready = true;
       this.info.sheet = event.sheet;
@@ -130,6 +135,7 @@ export class FileSession {
   /** An explicit request commits the current draft, then waits for the exact snapshot to reach disk. */
   flush() {
     if (!this.ready) return Promise.resolve(false);
+    if (isRecent(this.info.id)) return Promise.resolve(true);
     if (this.pending) return this.pending;
     const id = ++this.sequence;
     this.pending = new Promise<boolean>(resolve => {

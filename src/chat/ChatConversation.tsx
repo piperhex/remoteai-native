@@ -48,6 +48,7 @@ interface Props {
   acceptBrowserAnnotation?: boolean;
   acceptDownload?: boolean;
   device?: RemoteDevice;
+  fileDeviceId?: string;
   drawer: boolean;
   openDrawer: () => void;
   tools: ReactNode;
@@ -56,7 +57,7 @@ interface Props {
 }
 
 export function ChatConversation({ chat, hub, active, selected, error = '', scope, incoming, acceptBrowserAnnotation,
-  acceptDownload, connection, swipe, device, drawer, openDrawer, tools }: Props) {
+  acceptDownload, connection, swipe, device, fileDeviceId, drawer, openDrawer, tools }: Props) {
   const styles = useStyles();
   const { controller, state, foreground, catalog } = chat;
   const { ready } = state;
@@ -94,7 +95,7 @@ export function ChatConversation({ chat, hub, active, selected, error = '', scop
         && !state.sending && !state.settingsBusy && !state.workspaceBusy && !state.compacting,
         send: imageAiSender({ snapshot: controller.snapshot, send: hub.send }, prepareImageEdit) }}>
       <ChatImagePreviewProvider key={hub.id ?? 'new'} active={active} turns={thread?.turns}>
-      <ChatFileProvider key={hub.id ?? 'new'} threadId={state.selected?.id ?? null}
+      <ChatFileProvider key={hub.id ?? 'new'} threadId={state.selected?.id ?? null} deviceId={fileDeviceId}
         active={active} ready={ready} load={controller.textPreview} videos={controller.videos} files={controller.files}>
       <ChatAttachmentMetadata controller={controller} ready={ready} threadId={state.selected?.id ?? null}>
       <TaskReviewProvider controller={controller} state={state} active={active && foreground}>

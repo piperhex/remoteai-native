@@ -11,7 +11,7 @@ export type LibraryAnchor = MenuPoint & TreeItem & { title: string };
 
 const icons = {
   create: 'file-plus', folder: 'folder-plus', rename: 'edit-2', import: 'upload',
-  export: 'download', archive: 'archive', delete: 'trash-2', duplicate: 'copy',
+  export: 'download', archive: 'archive', delete: 'trash-2', duplicate: 'copy', clear: 'x-circle',
 } as const;
 
 export function LibraryMenu({ anchor, view, close }: { anchor: LibraryAnchor; view: LibraryList; close(): void }) {

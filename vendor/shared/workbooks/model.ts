@@ -3,14 +3,13 @@ import { portableFilename } from '../downloads/portableFilename';
 import { workbookExportId } from '../downloads/exportSource';
 import { displayText as t } from '../localization/messages';
 import type { ReplicaChange, ReplicaEntry } from '../replicas/model';
+import { maxWorkbookBytes } from './format';
 
-export const workbookMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-export const maxWorkbookMiB = 50;
-export const maxWorkbookBytes = maxWorkbookMiB * 1024 * 1024;
+export { maxWorkbookBytes, maxWorkbookMiB, workbookMime } from './format';
 export const maxNameLength = 120;
 
 export type WorkbookIssue = FolderNotice | 'loadFailed' | 'importFailed' | 'fileType' | 'tooLarge' | 'saveFailed'
-  | 'exportFailed' | 'blocked' | 'changed' | 'conflict' | 'missing' | 'invalid';
+  | 'exportFailed' | 'blocked' | 'changed' | 'conflict' | 'missing' | 'invalid' | 'recentFailed';
 
 /** The local edit counter is independent of the account revision. An acknowledgement
  * must never invalidate an open editor or make its next snapshot conflict with itself. */
@@ -27,6 +26,7 @@ export interface WorkbookInfo {
   updated: number;
   version: number;
   sheet: number;
+  size?: number;
   sync?: WorkbookSyncState;
 }
 export interface WorkbookData { info: WorkbookInfo; bytes: Uint8Array }

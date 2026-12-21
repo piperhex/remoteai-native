@@ -11,11 +11,12 @@ export interface FileMetadata {
 }
 export interface FileActionResult { path: string; text?: string; saved: boolean; metadata?: FileMetadata }
 export interface MappingConsumer { deviceId: string; name?: string }
-export type PreviewKind = 'html' | 'markdown' | 'text' | 'image' | 'pdf' | 'video' | 'audio';
+export type PreviewKind = import('../file-preview/kinds').FilePreviewKind | 'text';
 export interface FilePreviewData extends FileReference {
   sessionId: string; name: string; kind: PreviewKind; text: string | null; url: string;
   size?: number;
   remote?: boolean;
+  sourceId?: string;
 }
 export const GUI_FILE_OPERATIONS = new Set([
   'guiFileApplications', 'guiFileAction', 'guiFilePreviewOpen', 'guiFilePreviewClose', 'guiFilePreviewHost',

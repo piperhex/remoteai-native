@@ -5,6 +5,8 @@ import { fromByteArray } from 'base64-js';
 import type { FileClient } from '../../vendor/shared/remote-chat/fileDownload';
 import { filePreviewKind, previewMimeType } from '../../vendor/shared/file-preview/kinds';
 import { DocumentPreview } from '../components/DocumentPreview';
+import { NativeWorkbookPreview } from '../workbooks/NativeWorkbookPreview';
+import { remoteWorkbookSource } from '../../vendor/shared/workbooks/recent';
 import { useManagedDownload } from '../downloads/useManagedDownload';
 import { displayError, t, useLanguage } from '../i18n';
 import { FilePreviewSheet } from './FilePreviewSheet';
@@ -33,15 +35,18 @@ function MediaPreview({ bytes, path, active }: { bytes: Uint8Array; path: string
     javaScriptCanOpenWindowsAutomatically={false} setSupportMultipleWindows={false} />;
 }
 
-function BinaryContent({ path, data, active }: {
-  path: string; data: Awaited<ReturnType<typeof loadBinaryPreview>>; active: boolean;
+function BinaryContent({ path, data, active, source }: {
+  path: string; data: Awaited<ReturnType<typeof loadBinaryPreview>>; active: boolean; source: string;
 }) {
+  if (filePreviewKind(path) === 'workbook') return <NativeWorkbookPreview path={path} bytes={data.bytes}
+    source={source} name={path.split(/[\\/]/).at(-1) ?? path} />;
   if (filePreviewKind(path) === 'pdf') return <DocumentPreview
     file={{ name: path.split(/[\\/]/).at(-1) ?? path, mime: data.mime }} bytes={data.bytes} />;
   return <MediaPreview bytes={data.bytes} path={path} active={active} />;
 }
 
-export function ChatBinaryFilePreview({ path, threadId, ready, files, close, embedded, active = true }: {
+export function ChatBinaryFilePreview({ path, threadId, deviceId, ready, files, close, embedded, active = true }: {
+  deviceId?: string;
   path: string; threadId: string | null; ready: boolean; files: FileClient; close: () => void;
   embedded?: boolean; active?: boolean;
 }) {
@@ -72,7 +77,8 @@ export function ChatBinaryFilePreview({ path, threadId, ready, files, close, emb
     ...(failed ? [{ label: t('client.mobile.retryPreview'), icon: 'reload' as const,
       onPress: () => setAttempt(value => value + 1), disabled: !ready }] : []),
   ]}>
-    {data ? <BinaryContent path={path} data={data} active={active} />
+    {data ? <BinaryContent path={path} data={data} active={active}
+      source={remoteWorkbookSource(path, threadId, deviceId)} />
       : <Text style={styles.subtitle}>{t(status)}
         {ready && !failed ? ` ${Math.round(progress)}%` : ''}</Text>}
     {!!download.message && <Text style={styles.subtitle}>{displayError(download.message)}</Text>}

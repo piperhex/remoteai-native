@@ -15,6 +15,7 @@ export class DownloadOpenError extends Error {}
 function previewType(task: DownloadTask) {
   const mime = task.mimeType?.split(';')[0].toLowerCase() ?? '';
   const kind = filePreviewKind(task.name);
+  if (kind === 'workbook') return previewMimeType(task.name);
   // Active documents (including HTML/SVG) must never execute in this application's origin.
   if (mime.startsWith('text/') || TEXT_EXTENSIONS.test(task.name) || kind === 'html' || kind === 'markdown') {
     return 'text/plain;charset=utf-8';

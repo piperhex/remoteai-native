@@ -16,9 +16,10 @@ import { textMetrics } from '../theme/text';
 import { t } from '../i18n';
 import { LoungeDocumentPreview } from './LoungeDocumentPreview';
 import { useThemeColor } from '../theme/store';
+import { NativeWorkbookPreview } from '../workbooks/NativeWorkbookPreview';
 
-export function LoungeFilePreviewContent({ file, bytes }: {
-  file: Pick<LoungeAttachment, 'name' | 'mime'>; bytes: Uint8Array;
+export function LoungeFilePreviewContent({ file, bytes, source }: {
+  file: Pick<LoungeAttachment, 'name' | 'mime'> & { id?: string }; bytes: Uint8Array; source?: string;
 }) {
   const color = useThemeColor();
   const kind = loungePreviewKind(file, bytes);
@@ -40,6 +41,8 @@ export function LoungeFilePreviewContent({ file, bytes }: {
   if (text === undefined) return <Text style={{ ...textMetrics(14, 22), margin: 20, maxWidth: 400,
     color: color('#708078', 'muted') }}>
     {t('client.filePreview.unavailable')}</Text>;
+  if (kind === 'workbook') return <NativeWorkbookPreview path={file.name} name={file.name} bytes={bytes}
+    source={source ?? 'attachment:' + file.id} />;
   if (kind === 'pdf' || isJsonPath(file.name)) return <LoungeDocumentPreview file={file} bytes={bytes} />;
   if (kind === 'html') return <ChatHtmlPreview text={text} />;
   if (kind === 'markdown') return <ChatImagePreviewProvider>

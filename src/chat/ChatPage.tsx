@@ -237,6 +237,7 @@ function ConnectedChatContent({ session, device, devices, phones, phone, selecte
       keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top : 0}>
     <ChatOverlay>
     <ChatConversation chat={chat} hub={hub} active={active} selected={selected} error={error}
+      fileDeviceId={phone?.deviceId ?? device?.deviceId}
       device={device && deviceName ? { ...device, name: deviceName } : device} openDrawer={openDrawer} drawer={drawer}
       tools={<ChatTools client={controller.guiTools} downloads={controller.downloads}
         closeDeviceDesktop={deviceDesktop && deviceDesktop.deviceId === device?.deviceId
