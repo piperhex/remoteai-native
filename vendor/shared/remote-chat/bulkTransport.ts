@@ -81,7 +81,7 @@ export class BulkTransport {
   get path(): BulkPath | undefined {
     if (this.closed) return undefined;
     if ((this.independent || this.mode === 'direct') && this.channel?.readyState === 'open') return 'direct';
-    // A TCP-only direct path or an older native bridge may have no binary lane.
+    // A direct chat path may have no binary lane on an older native bridge.
     const canRelay = this.independent || this.mode === 'relay' || this.shared && this.mode === 'direct';
     if (canRelay && !this.relayBlocked && this.relay?.available()) return 'relay';
     return undefined;
@@ -149,7 +149,7 @@ export class BulkTransport {
     if (mode === this.mode) return;
     const previous = this.path;
     this.mode = mode;
-    // Upgrading chat to TCP does not change a transfer still using the same binary relay.
+    // Upgrading chat to a direct path does not change a transfer still using the same binary relay.
     if (!this.independent && previous !== this.path) this.invalidate();
     this.notifyStreams();
   }

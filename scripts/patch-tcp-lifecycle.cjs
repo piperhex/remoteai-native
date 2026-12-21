@@ -81,8 +81,9 @@ function patchSocketCreation(source) {
   const creation = normalized.slice(normalized.indexOf(start), normalized.indexOf(end));
   const helper = '    private synchronized Socket createSocket(';
   if (!normalized.includes(helper)) {
-    if (!creation.startsWith(start) || !creation.includes('socket = new Socket();')
-      && !creation.includes('PunchSocket.client()')) throw new Error('TCP socket source changed; review lifecycle patch.');
+    if (!creation.startsWith(start) || !creation.includes('socket = new Socket();')) {
+      throw new Error('TCP socket source changed; review lifecycle patch.');
+    }
     source = replaceOnce(source, creation, '        final Socket socket = createSocket(context, options, tlsOptions);\n');
     const anchor = '    public void startTLS(Context context, ReadableMap tlsOptions)';
     source = replaceOnce(source, anchor, `${helper}

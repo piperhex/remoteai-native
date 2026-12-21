@@ -2,7 +2,7 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { applyTcpPunchPatch } = require('./patch-tcp-punch.cjs');
+const { applyTcpSocketPatch } = require('./patch-tcp-socket.cjs');
 
 const native = path.resolve(__dirname, '..');
 const dependency = path.dirname(require.resolve('react-native-tcp-socket/package.json', { paths: [native] }));
@@ -16,7 +16,7 @@ const run = (name, args) => execFileSync(executable(name), args,
   { stdio: 'inherit', windowsHide: true, timeout: 30_000 });
 
 try {
-  if (!process.argv[2]) applyTcpPunchPatch();
+  if (!process.argv[2]) applyTcpSocketPatch();
   const stubs = require('../e2e/tcp/lifecycleStubs.cjs');
   const sources = Object.entries(stubs).map(([name, content]) => {
     const file = path.join(output, name);
@@ -25,7 +25,7 @@ try {
     return file;
   });
   for (const name of ['TcpSocket', 'TcpSocketModule', 'TcpSocketClient', 'TcpSocketServer',
-    'KeystoreInfo', 'ResolvableOption', 'PunchSocket', 'PunchServer', 'PunchDescriptor']) {
+    'KeystoreInfo', 'ResolvableOption']) {
     sources.push(path.join(source, name + '.java'));
   }
   sources.push(path.join(native, 'e2e/tcp/TcpLifecycleChecks.java'));

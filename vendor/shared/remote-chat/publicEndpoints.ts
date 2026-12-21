@@ -46,12 +46,7 @@ export function signalPublicEndpoints(value: unknown, observe?: ObserveCandidate
   if (signal.kind === 'sdp' && typeof signal.sdp === 'string') {
     return signal.sdp.split(/\r?\n/).flatMap(line => iceEndpoint(line, observe)).slice(0, MAX_PUBLIC_ENDPOINTS);
   }
-  if (signal.kind !== 'tcp' || !Array.isArray(signal.addresses)) return [];
-  return signal.addresses.slice(0, MAX_PUBLIC_ENDPOINTS).flatMap((address: unknown) => {
-    if (!address || typeof address !== 'object') return [];
-    const { host, port } = address as Record<string, unknown>;
-    return endpoint(host, port, 'tcp', observe);
-  });
+  return [];
 }
 
 export function formatPublicEndpoint(value: PublicEndpoint): string {

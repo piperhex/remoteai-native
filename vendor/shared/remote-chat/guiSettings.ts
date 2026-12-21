@@ -1,6 +1,7 @@
 import type { CodexConfigClient } from '../codex-config/client';
 import type { GuiAutoSwitchSettings } from '../conversation/autoSwitchSettings';
 import type { ImageSelection, ImageSettings, ImageSettingsApi } from './imageAccounts';
+import type { P2pClient } from './p2pSettings';
 
 export type HomeMode = 'copy' | 'fresh' | 'restore';
 export interface HomeChange { path: string; mode: HomeMode }
@@ -67,6 +68,7 @@ export interface ModelContextSettingsApi {
 }
 
 export const GUI_SETTINGS_OPERATIONS = new Set([
+  'guiP2pRead', 'guiP2pMappings', 'guiP2pChange',
   'guiHomeRead', 'guiHomeChange', 'guiSettingsAccounts', 'guiAutoSwitchRead', 'guiAutoSwitchWrite',
   'guiImageSettingsRead', 'guiImageAccountWrite', 'guiImageInputAccountWrite', 'guiImageInputModelsRead',
   'guiModelContextRead', 'guiModelContextWrite', 'guiSystemPromptsRead', 'guiSystemPromptsWrite',
@@ -75,6 +77,11 @@ export const GUI_SETTINGS_OPERATIONS = new Set([
 
 export function createGuiSettingsClient(request: <T>(body: object) => Promise<T>) {
   return {
+    p2p: {
+      read: () => request({ operation: 'guiP2pRead' }),
+      mappings: () => request({ operation: 'guiP2pMappings' }),
+      change: change => request({ operation: 'guiP2pChange', change }),
+    } satisfies P2pClient,
     home: {
       read: () => request<HomeLocations>({ operation: 'guiHomeRead' }),
       change: change => request<HomeLocations>({ operation: 'guiHomeChange', change }),

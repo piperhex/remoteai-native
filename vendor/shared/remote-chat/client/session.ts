@@ -22,6 +22,7 @@ import {
 } from '../protocol';
 
 export interface SessionOptions {
+  loadDirectPaths?: () => Promise<import('../p2pSettings').DirectPaths | undefined>;
   retryRandom?: () => number;
   mappingStreamsEnabled?: boolean;
   registerMappingStream?: import('../../port-mapping/streamClient').MappingStreamBridge;
@@ -30,7 +31,6 @@ export interface SessionOptions {
   verifyHostKey?: HostKeyVerifier;
   /** Multi-device clients publish only the visible connection's transfer mode. */
   managePolicyMode?: boolean;
-  tcpPunch?: boolean;
   createNativePath?: import('../nativePath').NativePathFactory;
   clientInfo?: ChatClientInfo;
   createSocket?: (url: string) => ChatSocket;
@@ -72,6 +72,7 @@ export class ChatSession {
   private socketUrl = '';
   private fileRelay?: FileRelay;
   private link?: ChatLink;
+  private directPaths?: import('../p2pSettings').DirectPaths;
   private timer?: ReturnType<typeof setTimeout>;
   private connectTimer?: ReturnType<typeof setTimeout>;
   private socketErrorTimer?: ReturnType<typeof setTimeout>;
@@ -124,6 +125,11 @@ export class ChatSession {
     }, CONNECTION_TIMEOUT_MS);
     try {
       const session = await this.options.authorize();
+      if (!this.link && this.options.loadDirectPaths) {
+        const paths = await this.options.loadDirectPaths();
+        if (!this.active || generation !== this.generation) return;
+        this.directPaths = paths;
+      }
       if (!this.active || generation !== this.generation) return;
       this.clients.stage('computer');
       const keys = this.options.createKeyPair ? await this.options.createKeyPair() : keyPair(this.options.randomBytes);
@@ -149,7 +155,7 @@ export class ChatSession {
       socket.send(JSON.stringify({ type: 'authenticate', role: 'mobile',
         accessToken, deviceId: this.options.deviceId, publicKey: keys.publicKey,
         transportVersion: 2, binaryRelay: true, fileBulkV1: true, fileConnectionV1: true,
-        tcpPunch: this.options.tcpPunch === true, resume: this.resume,
+        resume: this.resume,
         nativeTraversal: Boolean(this.options.createNativePath),
         clientInfo: this.options.clientInfo ?? browserClientInfo() }));
     };
@@ -269,7 +275,6 @@ export class ChatSession {
       }
       this.paired({ id: message.sessionId, iceServers: message.iceServers as IceServer[], keys,
         fileRelay: message.fileRelay,
-        tcp: message.tcpPunch as import('../tcp/types').TcpPunchConfig | undefined,
         nativeTraversal: message.nativeTraversal as import('../nativePath').NativeTraversalConfig | undefined,
         transportVersion: Number(message.transportVersion) });
       if (this.resume) this.lease(message.expiresAt);
@@ -318,7 +323,6 @@ export class ChatSession {
 
   private paired(input: {
     fileRelay?: unknown;
-    tcp?: import('../tcp/types').TcpPunchConfig;
     nativeTraversal?: import('../nativePath').NativeTraversalConfig;
     id: string; iceServers: IceServer[]; keys: ReturnType<typeof keyPair>; transportVersion: number;
   }) {
@@ -338,7 +342,7 @@ export class ChatSession {
       startOnRelay: true,
       binaryBulk: this.options.binaryBulk ?? typeof document !== 'undefined',
       bulkRelay: this.fileRelay,
-      sessionId: input.id, desktop: false, secret: input.keys.secret, iceServers: input.iceServers, tcp: input.tcp,
+      sessionId: input.id, desktop: false, secret: input.keys.secret, iceServers: input.iceServers,
       transportVersion: input.transportVersion,
       reconnectRelay: () => { if (current()) this.fail(CONNECTION_ERRORS.network, true); },
       diagnosticsEnabled: () => this.diagnosticsEnabled,
@@ -348,6 +352,7 @@ export class ChatSession {
         this.clients.directEndpoints(value);
       },
       createPeer: this.publicEndpoints.wrap(this.options.createPeer),
+      directPaths: this.directPaths,
       nativeTraversal: input.nativeTraversal, createNativePath: this.options.createNativePath,
       createPacketCipher: this.options.createPacketCipher,
       createSessionCipher: this.options.createSessionCipher,

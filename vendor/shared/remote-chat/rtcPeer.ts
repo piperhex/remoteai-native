@@ -73,7 +73,6 @@ export class RtcPeer implements Peer {
 
   private async apply(signal: Exclude<Signal, { kind: 'key' }>) {
     if (this.closed) return;
-    if (signal.kind === 'tcp') return;
     if (signal.kind === 'ice') {
       this.observer?.candidate(signal, 'remote');
       if (this.pc.remoteDescription) await this.addCandidate(signal);
@@ -81,6 +80,7 @@ export class RtcPeer implements Peer {
       else this.options.diagnostic?.('candidate-rejected', { transport: 'rtc', reason: 'candidate-limit' });
       return;
     }
+    if (signal.kind !== 'sdp') return;
     await this.pc.setRemoteDescription({ type: signal.type, sdp: signal.sdp });
     this.options.diagnostic?.('sdp-state', { transport: 'rtc', stage: signal.type, direction: 'remote' });
     for (const candidate of this.candidates.splice(0)) await this.addCandidate(candidate);

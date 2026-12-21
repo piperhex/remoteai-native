@@ -5,9 +5,8 @@ import type { AuthSession } from '../types';
 import { getChatPolicy, setChatConnectionMode } from '../../vendor/shared/remote-chat/policy';
 
 const platform = vi.hoisted(() => ({ OS: 'ios', constants: { Model: 'Test phone' } }));
-vi.mock('react-native', () => ({ Platform: platform, NativeModules: {} }));
+vi.mock('react-native', () => ({ Platform: platform, NativeModules: { ChatConnectivity: { call: vi.fn() } } }));
 vi.mock('react-native-webrtc', () => ({ RTCPeerConnection: class {} }));
-vi.mock('react-native-tcp-socket', () => ({ default: {} }));
 vi.mock('expo-crypto', () => ({ getRandomBytes: (length: number) => new Uint8Array(length).fill(7) }));
 vi.mock('expo-secure-store', () => ({ getItemAsync: vi.fn(async () => null), setItemAsync: vi.fn(async () => {}) }));
 vi.mock('../api/client', () => ({ fetchUserProfile: vi.fn(async () => ({})) }));
@@ -78,7 +77,7 @@ it.each(['android', 'ios'])('uses shared backoff and cancels retries in the %s c
   } finally { connection.stop(); }
 });
 
-it.each(['android', 'ios'])('advertises native TCP support in the authenticated %s wire handshake', async os => {
+it.each(['android', 'ios'])('negotiates EasyTier without a separate TCP path in the authenticated %s handshake', async os => {
   platform.OS = os;
   vi.stubGlobal('WebSocket', Socket);
   const session = { baseUrl: 'https://example.test', accessToken: 'test-only-token' } as AuthSession;
@@ -91,8 +90,10 @@ it.each(['android', 'ios'])('advertises native TCP support in the authenticated 
     await vi.waitFor(() => expect(Socket.latest?.onopen).toBeTypeOf('function'));
     const socket = Socket.latest!;
     socket.onopen?.();
-    expect(JSON.parse(socket.send.mock.calls[0][0])).toMatchObject({
-      deviceId: 'target-pc', tcpPunch: true, transportVersion: 2,
+    const auth = JSON.parse(socket.send.mock.calls[0][0]);
+    expect(auth).not.toHaveProperty('tcpPunch');
+    expect(auth).toMatchObject({
+      deviceId: 'target-pc', nativeTraversal: true, transportVersion: 2,
       clientInfo: { platform: os === 'ios' ? 'iOS' : 'Android' },
     });
   } finally { connection.stop(); }

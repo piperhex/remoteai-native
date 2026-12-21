@@ -15,7 +15,7 @@ export class FilePeer {
   private lastPing = 0;
   constructor(options: LinkOptions, bulk: BulkTransport) {
     this.peer = new HotPeer({ desktop: options.desktop, iceServers: options.iceServers,
-      createPeer: options.createPeer,
+      createPeer: options.createPeer, directPaths: options.directPaths,
       signal: signal => options.signal({ type: 'signal', sessionId: options.sessionId,
         payload: { ...signal, lane: 'file' } }),
       bulkChannel: channel => {

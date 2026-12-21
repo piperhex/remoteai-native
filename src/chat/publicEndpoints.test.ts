@@ -19,7 +19,10 @@ it('extracts both IP families and preserves the observed port and protocol', () 
   expect(formatPublicEndpoint(ipv6)).toBe('[2001:db8::8]:42123 · UDP');
   expect(signalPublicEndpoints({ kind: 'tcp', addresses: [
     { host: '192.168.1.4', port: 42000 }, { host: ipv6.host, port: 42001 },
-  ] })).toEqual([{ host: ipv6.host, port: 42001, protocol: 'tcp' }]);
+  ] })).toEqual([]);
+  const passive = 'candidate:2 1 tcp 1 2001:db8::8 42001 typ host tcptype passive';
+  expect(signalPublicEndpoints({ kind: 'ice', candidate: passive }))
+    .toEqual([{ host: ipv6.host, port: 42001, protocol: 'tcp' }]);
 });
 
 it.each(['10.1.2.3', '172.16.1.1', '192.168.1.1', '100.64.1.1', '127.0.0.1', '169.254.1.1',

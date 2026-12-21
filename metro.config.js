@@ -8,7 +8,7 @@ const { applyListRenderRangePatch } = require('./scripts/patch-list-render-range
 // Cover direct Metro/Gradle builds, including installations made with --ignore-scripts.
 applyDrawerTapPatch();
 applyListRenderRangePatch();
-require('./scripts/patch-tcp-punch.cjs').applyTcpPunchPatch();
+require('./scripts/patch-tcp-socket.cjs').applyTcpSocketPatch();
 require('./scripts/build-desktop-ime.cjs');
 require('./scripts/build-text-selection.cjs');
 require('./scripts/build-note-editor.cjs');

@@ -17,9 +17,8 @@ function addBouncyCastle(result) {
 module.exports = function withChatTransport(config) {
   config = require('./withChatConnectivity.cjs')(config);
   config = withProjectBuildGradle(config, addBouncyCastle);
-  require('../scripts/patch-tcp-punch.cjs').applyTcpPunchPatch();
+  require('../scripts/patch-tcp-socket.cjs').applyTcpSocketPatch();
   require('../scripts/patch-webrtc-audio.cjs').applyWebrtcAudioPatch();
-  config = require('./withIosTcpPunch.cjs')(config);
   config = require('./withIosUdp.cjs')(config);
   config = withAndroidManifest(config, (result) => {
     // Incremental prebuilds retain old manifest-merger removals after blockedPermissions changes.

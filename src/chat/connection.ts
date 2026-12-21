@@ -11,8 +11,6 @@ import { ChatConnection, type ConnectionEvents } from '../../vendor/shared/remot
 import { RtcPeer } from '../../vendor/shared/remote-chat/rtcPeer';
 import { createNativePacketCipher } from './packetCipher';
 import { createMobilePacketCompression } from './packetCompression';
-import { MultipathPeer } from '../../vendor/shared/remote-chat/multipathPeer';
-import { NativeTcpNetwork } from './tcpNetwork';
 import { createMobileNativePath } from './nativePath';
 import type { PeerFactory } from '../../vendor/shared/remote-chat/protocol';
 
@@ -35,7 +33,6 @@ export class MobileChatConnection extends ChatConnection {
       bulkFailure: (id, epoch, code) => { void NativeModules.FileDownloads?.failBulk(id, epoch, code); },
       verifyHostKey: trustedHost({ read: SecureStore.getItemAsync, save: SecureStore.setItemAsync },
         trustScope(session.baseUrl, options.deviceId)),
-      tcpPunch: Platform.OS === 'android' || Platform.OS === 'ios',
       createNativePath: createMobileNativePath,
       createPacketCipher: createNativePacketCipher,
       createPacketCompression: createMobilePacketCompression,
@@ -43,9 +40,7 @@ export class MobileChatConnection extends ChatConnection {
         platform: Platform.OS === 'android' ? 'Android' : 'iOS' },
       authorize: async () => { await fetchUserProfile(session); return session; },
       renewAuthorization: async () => { await refreshSession(session); },
-      // Native WebRTC implements the browser subset, but ships independent TypeScript declarations.
-      createPeer: peer => peer.tcp ? new MultipathPeer(peer,
-        { rtc, network: new NativeTcpNetwork(), random: getRandomBytes }) : rtc(peer),
+      createPeer: rtc,
     });
   }
 }

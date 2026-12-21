@@ -11,7 +11,7 @@ const MIN_SWITCH_GAIN_RATIO = 0.2;
 const SWITCH_SAMPLES = 3;
 const MIN_SWITCH_INTERVAL_MS = 5000;
 interface Path { channel: Channel; priority: number; pong?: number; probe: number; lastReply: number;
-  rtt?: number; recent: number[]; transport: 'rtc' | 'tcp' | 'mesh'; pending: Map<number, number> }
+  rtt?: number; recent: number[]; transport: 'rtc' | 'mesh'; pending: Map<number, number> }
 
 function healthy(path: Path, now: number) {
   return path.channel.readyState === 'open' && path.pong !== undefined && now - path.pong < PATH_TIMEOUT_MS;
@@ -66,7 +66,7 @@ export class MultipathChannel implements Channel {
   onClose(callback: () => void) { this.closed.add(callback); }
   onMessage(callback: (text: string, endpoints?: ConnectionEndpoints) => void) { this.messages.add(callback); }
 
-  add(channel: Channel, priority: number, transport: Path['transport'] = priority === 0 ? 'rtc' : 'tcp') {
+  add(channel: Channel, priority: number, transport: Path['transport']) {
     if (this.state === 'closed') { channel.close(); return; }
     const path: Path = { channel, priority, transport, probe: 0, lastReply: 0, recent: [], pending: new Map() };
     this.paths.add(path);

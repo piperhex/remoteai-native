@@ -44,11 +44,13 @@ class LegacyChatLink {
   private readonly fallbackTimer: ReturnType<typeof setTimeout>;
 
   constructor(private readonly options: LinkOptions) {
-    options.attempts?.beginDirect();
     if (options.publicKey) this.setKey(options.publicKey);
     this.fallbackTimer = setTimeout(() => this.fallback(), DIRECT_TIMEOUT_MS + RELAY_START_GRACE_MS);
+    if (options.directPaths?.webRtc === false) return;
+    options.attempts?.beginDirect();
     try {
       this.peer = options.createPeer({
+        directPaths: options.directPaths,
         addressAttempt: options.attempts && (event => {
           if (!this.closed && !this.relay) options.attempts?.addressAttempt(event);
         }),
@@ -136,7 +138,7 @@ class LegacyChatLink {
     } else if (Date.now() - this.startedAt >= DIRECT_TIMEOUT_MS + RELAY_START_GRACE_MS
       && this.channel?.readyState !== 'open') {
       // Early ICE failures keep the initial timer so both endpoints give direct discovery its full budget.
-      this.options.attempts?.direct('timeout');
+      if (this.options.directPaths?.webRtc !== false) this.options.attempts?.direct('timeout');
       this.options.attempts?.relay('requesting');
       this.signal({ type: 'relay-request', reason: 'timeout' });
     }

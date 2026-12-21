@@ -13,8 +13,7 @@ type RelayEvent = Outcome | RelayIssue | 'opening' | 'requesting' | 'offline' | 
 type DirectEvent = Outcome | 'connecting' | 'negotiationFailed' | 'changed';
 export type AddressAttempt =
   | { kind: 'found'; side: 'local' | 'remote'; address: PublicEndpoint }
-  | { kind: 'checking' | 'unreachable'; endpoints: ConnectionEndpoints }
-  | { kind: 'dial' | 'dialFailed'; address: PublicEndpoint; attempt: number };
+  | { kind: 'checking' | 'unreachable'; endpoints: ConnectionEndpoints };
 
 export interface ConnectionAttempt {
   readonly id: number;
@@ -22,7 +21,7 @@ export interface ConnectionAttempt {
   readonly path: AttemptPath;
   readonly kind: DirectEvent | RelayEvent | AddressAttempt['kind'] | 'available';
   readonly addresses: readonly AttemptAddress[];
-  readonly values?: { ms: number } | { attempt: number };
+  readonly values?: { ms: number };
 }
 export type AttemptSource = Pick<ConnectionAttempts, 'snapshot' | 'subscribe'>;
 
@@ -122,12 +121,9 @@ export class ConnectionAttempts {
       if (seen.length >= MAX_PUBLIC_ENDPOINTS || seen.some(item => item.value === candidate.value)) return;
       this.candidates = [...this.candidates, candidate];
       this.record({ path: 'direct', kind, addresses: [candidate] });
-    } else if ('endpoints' in attempt) {
+    } else {
       const addresses = pair(attempt.endpoints);
       if (addresses.length) this.record({ path: 'direct', kind, addresses });
-    } else {
-      this.record({ path: 'direct', kind, addresses: address('remote', attempt.address),
-        values: { attempt: attempt.attempt } });
     }
   };
 

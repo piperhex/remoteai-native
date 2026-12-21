@@ -83,12 +83,12 @@ it('renders the attempt contents and captured addresses even after switching rou
   expect(render()).toContain('暂无连接尝试记录');
   source.openRelay('wss://relay.example.test:8443/device-chat');
   source.beginDirect();
-  source.addressAttempt({ kind: 'dialFailed', address: { host: '2001:db8::8', port: 42123, protocol: 'tcp' },
-    attempt: 3 });
+  source.addressAttempt({ kind: 'unreachable',
+    endpoints: { remote: { host: '2001:db8::8', port: 42123, protocol: 'tcp' } } });
   source.mode('relay');
   const content = render();
   expect(content).toContain('wss://relay.example.test:8443');
-  expect(content).toContain('第 3 次连接此地址失败');
+  expect(content).toContain('此地址连接失败');
   expect(content).toContain('[2001:db8::8]:42123 · TCP');
   expect(content).toContain('暂未获取地址');
 });

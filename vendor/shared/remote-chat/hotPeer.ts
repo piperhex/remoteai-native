@@ -22,25 +22,33 @@ export class HotPeer {
   private closed = false;
   private readonly sessionPaths?: MultipathChannel;
   private readonly nativePath?: NativePathRecovery;
+  private readonly negotiatePeer: boolean;
   get nativeSyncHandle() { return this.peer?.nativeSyncHandle; }
   constructor(private readonly options: {
+    directPaths?: import('./p2pSettings').DirectPaths;
     attempts?: import('./connectionAttempts').ConnectionAttempts;
     bulkChannel?: import('./protocol').PeerOptions['bulkChannel'];
     desktop: boolean; iceServers: IceServer[]; createPeer: PeerFactory;
-    sessionId?: string; tcp?: import('./tcp/types').TcpPunchConfig;
+    sessionId?: string;
     nativeTraversal?: import('./nativePath').NativeTraversalConfig;
     createNativePath?: import('./nativePath').NativePathFactory;
     signal: (signal: RecoverySignal) => void; channel: (channel: Channel) => void; disconnected: () => void;
     diagnostic?: ConnectionDiagnostic;
   }) {
+    const paths = options.directPaths;
+    this.negotiatePeer = paths?.webRtc !== false;
     if (options.sessionId && options.nativeTraversal && options.createNativePath) {
+      // Negotiated path layers are part of the wire format even with only one enabled transport.
+      if (!this.negotiatePeer && paths?.easyTier === false) return;
       this.sessionPaths = new MultipathChannel({ disconnected: options.disconnected, diagnostic: options.diagnostic });
       options.channel(this.sessionPaths);
-      this.nativePath = new NativePathRecovery({ sessionId: options.sessionId, desktop: options.desktop,
-        config: options.nativeTraversal, diagnostic: options.diagnostic, bulkChannel: options.bulkChannel },
-      options.createNativePath, channel => this.sessionPaths!.add(channel, 1, 'mesh'));
+      if (paths?.easyTier !== false) {
+        this.nativePath = new NativePathRecovery({ sessionId: options.sessionId, desktop: options.desktop,
+          config: options.nativeTraversal, diagnostic: options.diagnostic, bulkChannel: options.bulkChannel },
+        options.createNativePath, channel => this.sessionPaths!.add(channel, 1, 'mesh'));
+      }
     }
-    this.create();
+    if (this.negotiatePeer) this.create();
   }
 
   private create() {
@@ -58,8 +66,7 @@ export class HotPeer {
           if (this.isCurrent(generation)) this.options.attempts?.addressAttempt(event);
         }),
         bulkChannel: this.options.bulkChannel,
-        sessionId: this.options.sessionId, desktop: this.options.desktop, generation,
-        tcp: this.options.tcp,
+        directPaths: this.options.directPaths,
         iceServers: this.options.iceServers,
         diagnostic: (event, fields) => {
           if (this.isCurrent(generation)) this.options.diagnostic?.(event, { ...fields, generation });
@@ -92,7 +99,7 @@ export class HotPeer {
   private attach(channel: Channel, generation: number) {
     if (!this.isCurrent(generation)) { channel.close(); return; }
     channel.onClose(() => this.failed(generation, 'channel-closed'));
-    if (this.sessionPaths) this.sessionPaths.add(channel, 0);
+    if (this.sessionPaths) this.sessionPaths.add(channel, 0, 'rtc');
     else this.options.channel(channel);
   }
 
@@ -121,9 +128,10 @@ export class HotPeer {
 
   /** Keep negotiation ordered per generation without holding up encrypted relay or session control frames. */
   accept(signal: RecoverySignal) {
+    if (signal.kind !== 'ice' && signal.kind !== 'sdp') return;
     const generation = signal.generation ?? 0;
     if (!Number.isSafeInteger(generation) || generation < 0) throw new Error('Invalid ICE generation');
-    if (generation < this.generation || this.closed) return;
+    if (generation < this.generation || this.closed || !this.negotiatePeer) return;
     if (generation > this.generation) {
       if (!this.options.desktop) return;
       this.generation = generation;
@@ -150,7 +158,7 @@ export class HotPeer {
 
   recover(healthy: boolean, signaling: boolean) {
     this.nativePath?.recover(signaling);
-    if (this.options.desktop || this.closed) return;
+    if (this.options.desktop || this.closed || !this.negotiatePeer) return;
     if (healthy) {
       this.established = true;
       this.unhealthySince = undefined;
