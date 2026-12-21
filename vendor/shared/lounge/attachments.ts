@@ -16,10 +16,12 @@ export interface LoungeAttachment {
 export interface AttachmentSource {
   name: string; size: number; mime: string;
   read: (offset: number, length: number) => Promise<string>;
+  readBytes?: (offset: number, length: number) => Promise<Uint8Array>;
   mapThumbnail?: () => Promise<string | null>;
 }
 export interface AttachmentSink {
   write: (base64: string) => Promise<void>;
+  writeBytes?: (bytes: Uint8Array) => Promise<void>;
   finish: () => Promise<string>;
   abort: () => Promise<void>;
 }

@@ -41,7 +41,7 @@ export interface BulkRelay {
   close?: () => void;
   available: () => boolean;
   send: (bytes: Uint8Array) => Promise<void>;
-  sendBatch?: (records: readonly Uint8Array[]) => Promise<void>;
+  sendBatch?: (records: readonly Uint8Array[], signal?: AbortSignal) => Promise<void>;
 }
 
 /** Bulk bypasses chat delivery. Files renegotiate on path changes; port streams retain their byte offsets. */
@@ -61,6 +61,7 @@ export class BulkTransport {
   constructor(private readonly relay?: BulkRelay) {}
 
   get recordBytes() { return recordLimit(this.path === 'direct' ? this.channel : undefined); }
+  get streamCount() { return this.streams.size; }
 
   // Mesh may win the race to open. A new file can still use Rust's direct cipher-to-RTC sender
   // without moving port streams or an active transfer off their existing binary channel.
@@ -167,6 +168,14 @@ export class BulkTransport {
   /** One authenticated port multiplexer shares the binary path without invalidating sockets on a path change. */
   listenStream(transferId: string, receiver: StreamReceiver) {
     bulkAssert(!this.streams.size && !this.receivers.has(transferId), 'RESOURCE_LIMIT');
+    return this.registerStream(transferId, receiver);
+  }
+  /** Dedicated lounge links multiplex a bounded set of independently authorized image streams. */
+  listenImage(transferId: string, receiver: StreamReceiver) {
+    bulkAssert(this.streams.size < 8 && !this.receivers.size && !this.streams.has(transferId), 'RESOURCE_LIMIT');
+    return this.registerStream(transferId, receiver);
+  }
+  private registerStream(transferId: string, receiver: StreamReceiver) {
     this.streams.set(transferId, receiver);
     return () => { if (this.streams.get(transferId) === receiver) this.streams.delete(transferId); };
   }
@@ -205,7 +214,7 @@ export class BulkTransport {
         bulkAssert(record.length <= this.recordBytes, 'INVALID_RECORD');
         decodeBulkRecord(record);
       }
-      if (path === 'relay' && this.relay?.sendBatch) { await this.relay.sendBatch(records); return; }
+      if (path === 'relay' && this.relay?.sendBatch) { await this.relay.sendBatch(records, signal); return; }
       if (path === 'direct' && this.channel?.sendBatch) { await this.channel.sendBatch(records); return; }
       for (const record of records) {
         bulkAssert(generation === this.generation, 'PATH_UNAVAILABLE');

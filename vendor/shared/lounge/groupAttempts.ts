@@ -2,6 +2,7 @@ import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
 import type { LoungeDraft } from './types';
 import type { LoungeAttachmentManager } from './attachmentManager';
+import type { ImagePreviewPacket } from './imagePreviewCipher';
 
 export interface GroupAttempt { id: string; device: string; imageIds: string[] }
 export interface GroupAttemptStore {
@@ -23,7 +24,7 @@ export class LoungeGroupSender {
   private readonly sending = new Set<string>();
   constructor(private readonly host: {
     store?: GroupAttemptStore; attachments: LoungeAttachmentManager; randomId(): string;
-    submit(draft: LoungeDraft, id: string, retry: boolean): Promise<void>;
+    submit(draft: LoungeDraft, id: string, retry: boolean, preview?: ImagePreviewPacket): Promise<void>;
   }) {}
 
   async send(input: LoungeDraft, current: () => boolean) {
@@ -45,9 +46,9 @@ export class LoungeGroupSender {
     try {
       if (!current()) throw new Error('client.lounge.sendFailed');
       const draft = attachments.prepare(input, attempt);
-      if (draft.attachments?.length) await attachments.persistImages(draft.attachments);
+      const preview = draft.attachments?.length ? await attachments.publishImages(input, draft, attempt.id) : undefined;
       if (!current()) throw new Error('client.lounge.sendFailed');
-      await this.host.submit(draft, attempt.id, retry);
+      await this.host.submit(draft, attempt.id, retry, preview);
     } catch (error) {
       // A rejected retry cannot establish whether the original copy reached other clients.
       if (!retry && !(error instanceof UnconfirmedGroupSend)) await finish();

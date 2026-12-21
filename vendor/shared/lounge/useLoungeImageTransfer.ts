@@ -75,5 +75,7 @@ export function useLoungeImageTransfer(file: LoungeAttachment, message: LoungeMe
     return controller.attachments.watchStoredImage(file.id, received);
   }, [controller, status, connection, stored, file.id, file.grant]);
   const label = progress ? 'client.lounge.fileProgress' : 'client.lounge.connecting';
-  return { uri, busy: status === 'receiving', failed: status === 'failed', progress, label, download, cancel } as const;
+  const thumbnail = controller.attachments.previews?.thumbnail(file, message);
+  return { uri, thumbnail, busy: status === 'receiving', failed: status === 'failed',
+    progress, label, download, cancel } as const;
 }

@@ -100,10 +100,12 @@ export class LoungeController {
     this.deletions = new LoungeDeletions(session?.history);
     this.historyRemovals = new LoungeHistoryRemovals({ store: session?.history, flush: () => this.writes,
       lifecycle: () => this.lifecycle, removed: entries => this.historyRemoved(entries) });
-    this.attachments = new LoungeAttachmentManager({ session, randomId: runtime.randomId, renewal: this.imageGrants });
+    this.attachments = new LoungeAttachmentManager({ session, randomId: runtime.randomId, renewal: this.imageGrants,
+      send: frame => this.state.status === 'connected' && this.transport.send(this.socket, frame) });
     this.groupSender = new LoungeGroupSender({ store: session?.history?.groupAttempts,
       attachments: this.attachments, randomId: runtime.randomId,
-      submit: (draft, id, retry) => this.submit({ type: 'message', ...draft, ...(retry && { groupRetry: true }) }, draft, id) });
+      submit: (draft, id, retry, imagePreview) => this.submit(
+        { type: 'message', ...draft, imagePreview, ...(retry && { groupRetry: true }) }, draft, id) });
     this.state = { status: session ? 'connecting' : 'signed-out', messages: [], unread: 0,
       policy: { moderator: false, mutedUntil: null }, historyRevision: 0, historyError: false,
       contacts: [], blocked: [], directAvailable: false, conversation: '', unreadByConversation: {} };
@@ -136,6 +138,7 @@ export class LoungeController {
       generation: peer => this.directState.generation(peer), ready: peer => this.directState.ready(peer),
       createdAt: peer => Math.max(Date.now(), this.deletions.time(peer) + 1, this.historyRemovals.cutoff(peer) + 1),
       publish: (message, fresh) => this.publishDirect(message, fresh),
+      preview: message => this.attachments.previews.prepare(message.id, message.recipient?.id, message.attachments),
       fetchImages: async message => {
         await Promise.all(message.attachments?.filter(file => file.kind === 'image')
           .map(file => this.attachments.image(file, message)) ?? []);
@@ -308,6 +311,8 @@ export class LoungeController {
       socket.onopen = () => {
         if (this.socket === socket) socket.send(JSON.stringify({
           type: 'authenticate', ticket: credentials.ticket, direct: true, receipts: true,
+          imageKeyV1: this.attachments.previews.publicKey(),
+          groupImageKeyV1: this.attachments.previews.publicKey(true),
           groupAcks: true, groupReads: true, avatarCache: true,
           clientVersion: parseClientVersion(this.session?.clientVersion),
           clientPlatform: this.session?.clientPlatform }));
@@ -326,6 +331,8 @@ export class LoungeController {
       const credentials = await authorize(this.session);
       if (socket !== this.socket || !this.running) return;
       socket.send(JSON.stringify({ type: 'authenticate', ticket: credentials.ticket,
+        imageKeyV1: this.attachments.previews.publicKey(),
+        groupImageKeyV1: this.attachments.previews.publicKey(true),
         direct: true, receipts: true, groupAcks: true, groupReads: true, avatarCache: true,
         clientVersion: parseClientVersion(this.session.clientVersion), clientPlatform: this.session.clientPlatform }));
       this.renewalStarted = Date.now();
@@ -333,6 +340,7 @@ export class LoungeController {
     finally { this.renewing = false; }
   }
   private disconnect() {
+    this.attachments.previews.disconnect();
     this.imageGrants.disconnect();
     this.contactSync.disconnect();
     this.accountLookup.disconnect();
@@ -359,11 +367,15 @@ export class LoungeController {
     this.received = Date.now();
     if (this.bookmarks.receive(frame)) return;
     if (this.imageGrants.receive(frame)) return;
+    if (this.attachments.previews.receive(frame)) return;
     const notifications = notificationSettingsUpdate(this.state, frame);
     if (notifications) this.update(notifications);
     if (frame.type === 'accepted') {
       const message = this.submissions.accepted(frame);
-      if (message && this.state.status === 'connected') this.append(message);
+      if (message && this.state.status === 'connected') {
+        this.attachments.confirmed(message);
+        this.append(message);
+      }
       return;
     }
     if (this.accountLookup.receive(frame)) return;
@@ -404,6 +416,7 @@ export class LoungeController {
       this.imageReceipts = frame.imageReceipts === true;
       this.authorized = Date.now(); this.backoff.reset(); this.renewalStarted = 0;
       this.attachments.ready(frame.attachments === true);
+      this.attachments.previews.ready(user.id, frame);
       this.profiles.ready(user, frame.profiles === true, frame.names === true, frame.avatarCache === true);
       this.directState.resetAvailable = frame.directReset === true;
       this.update({ status: 'connected', user, historyRevision: this.state.historyRevision + 1,
@@ -419,10 +432,13 @@ export class LoungeController {
       this.deviceSync.ready(user.id, frame.deviceSync === true);
       this.syncWatch(); return;
     }
-    const message = parseMessage(frame);
+    const { imagePreview, ...content } = frame;
+    const message = parseMessage(content);
     if (!message || this.state.status !== 'connected') return;
     if (message.recipient && !this.directState.accept(message,
       messageConversation(message, this.state.user?.id ?? ''))) return;
+    if (!this.state.blocked.includes(message.sender.id)) this.attachments.previews.accept(message, imagePreview);
+    if (message.sender.id === this.state.user?.id) this.attachments.confirmed(message);
     if (message.recipient && message.receipts || message.groupReceipt && this.state.groupReadsAvailable) {
       const own = message.sender.id === this.state.user?.id;
       if (this.state.blocked.includes(message.sender.id)
@@ -664,16 +680,17 @@ export class LoungeController {
     const lifecycle = this.lifecycle;
     if (!draft.to) return this.groupSender.send(draft, () => this.lifecycle === lifecycle);
     const existing = draft.attachments?.length ?? 0;
-    draft = this.attachments.prepare(draft);
+    const input = draft;
+    draft = this.attachments.prepare(input);
     const created = draft.attachments?.slice(existing) ?? [];
     try {
-      if (draft.attachments?.some(file => file.kind === 'image')) {
-        await this.attachments.persistImages(draft.attachments, created);
-      }
+      const id = this.runtime.randomId();
+      const preview = draft.attachments?.length
+        ? await this.attachments.publishImages(input, draft, id, created) : undefined;
       if (lifecycle !== this.lifecycle) throw new Error('client.lounge.sendFailed');
       const recipient = this.state.contacts.find(contact => contact.user.id === draft.to)?.user;
       if (!recipient) throw new Error('client.lounge.directUnavailable');
-      await this.delivery.send(draft, this.runtime.randomId(), recipient);
+      await this.delivery.send(draft, id, recipient, preview);
     } catch (error) {
       this.attachments.discardUnpublished(created);
       throw error;

@@ -1,6 +1,7 @@
 import { historyKey, type HistoryPage, type HistoryQuery } from './archive';
 import { DIRECT_RETRY_MS, isReceiptStatus, needsDeliveryWork, receiptRank, type ReceiptStatus } from './delivery';
 import type { LoungeAccount, LoungeDraft, LoungeMessage } from './types';
+import type { ImagePreviewPacket } from './imagePreviewCipher';
 import { AWAITING_REPLY, checkDirectPermission, type DirectPermission } from './directPermission';
 import { applyGroupReceipt, initialGroupDelivery } from './groupReceipts';
 
@@ -16,6 +17,7 @@ interface DeliveryHost {
   page(query: HistoryQuery): Promise<HistoryPage>;
   publish(message: LoungeMessage, fresh: boolean): Promise<void>;
   fetchImages?(message: LoungeMessage): Promise<void>;
+  preview?(message: LoungeMessage): Promise<ImagePreviewPacket | undefined>;
   transmit(frame: Record<string, unknown>): boolean;
   error(): void;
   permission?(peer: string): DirectPermission | undefined;
@@ -96,7 +98,7 @@ export class LoungeDirectDelivery {
       due: (message.delivery?.attemptedAt ?? 0) + DIRECT_RETRY_MS });
   }
 
-  async send(draft: LoungeDraft, id: string, recipient: LoungeAccount) {
+  async send(draft: LoungeDraft, id: string, recipient: LoungeAccount, preview?: ImagePreviewPacket) {
     const sender = this.host.self();
     if (!sender || !this.host.enabled() || this.host.ready?.(recipient.id) === false) {
       throw new Error('client.lounge.directUnavailable');
@@ -115,7 +117,7 @@ export class LoungeDirectDelivery {
         receipts: true, delivery: { direction: 'outgoing', status: 'pending', retry: true, attemptedAt: Date.now() } };
       await this.host.publish(message, true);
       if (!current()) return;
-      this.track(message); this.transmitMessage(message);
+      this.track(message); this.transmitMessage(message, preview);
     });
   }
 
@@ -275,13 +277,21 @@ export class LoungeDirectDelivery {
       await this.host.publish(message, false);
       if (!current()) return;
       this.track(message);
-      if (message.delivery.direction === 'outgoing') this.transmitMessage(message);
-      else this.transmitReceipt(message);
+      if (message.delivery.direction !== 'outgoing') { this.transmitReceipt(message); continue; }
+      if (!needsImages(message) || !this.host.preview) { this.transmitMessage(message); continue; }
+      const attempt = this.jobs.get(key);
+      // Keep network and thumbnail work outside the receipt queue. A receipt, deletion or reset
+      // can retire this attempt before the recipient keys arrive.
+      void this.host.preview(message).catch(() => undefined).then(preview => {
+        if (current() && this.jobs.get(key) === attempt && this.host.enabled() && this.host.allowed(message)) {
+          this.transmitMessage(message, preview);
+        }
+      }).catch(() => this.host.error());
     }
   }
-  private transmitMessage(message: LoungeMessage) {
+  private transmitMessage(message: LoungeMessage, imagePreview?: ImagePreviewPacket) {
     this.host.transmit({ type: 'message', id: message.id, to: message.recipient!.id, receipts: true,
-      text: message.text, images: message.images, attachments: message.attachments,
+      text: message.text, images: message.images, attachments: message.attachments, imagePreview,
       reply: message.reply,
       generation: message.generation ?? 0 });
   }

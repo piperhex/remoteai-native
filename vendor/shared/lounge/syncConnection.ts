@@ -7,12 +7,15 @@ import { RelayQuota } from '../remote-chat/relayUsage';
 import { setChatPolicy } from '../remote-chat/policy';
 import { HistoryExchange } from './syncExchange';
 import { HistoryAccess } from './syncAccess';
+import type { SealImageBoxes } from './imagePreviewCipher';
 import type { SyncArchive } from './syncArchive';
 import { ReconnectBackoff } from '../realtime/reconnectBackoff';
 
 const RENEW_MS = 4 * 60_000;
 const CONNECT_MS = 15_000;
 export interface LoungeSyncTransport {
+  thumbnail?: (uri: string) => Promise<Uint8Array | undefined>;
+  sealImageBoxes?: SealImageBoxes;
   retryRandom?: () => number;
   randomBytes: (length: number) => Uint8Array;
   createPeer: LinkOptions['createPeer'];

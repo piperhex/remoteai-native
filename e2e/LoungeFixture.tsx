@@ -35,6 +35,13 @@ function LoungeFixture() {
   const [sessionReady, setSessionReady] = useState(false);
   useEffect(() => { void activateSession(session, sessionEpoch()).then(() => setSessionReady(true)); }, []);
   const lounge = useNativeLounge(signedIn && sessionReady ? session : null);
+  const sendFixtureImage = async () => {
+    const response = await fetch(session.baseUrl + '/fixture-image');
+    const { uri, group } = await response.json();
+    if (typeof uri === 'string' && uri.startsWith('data:image/png;base64,')) {
+      await lounge.controller.send({ to: group ? undefined : 'bob', text: '', images: [uri] });
+    }
+  };
   useEffect(() => {
     const listener = BackHandler.addEventListener('hardwareBackPress', () => { setPage('discover'); return true; });
     return () => listener.remove();
@@ -51,6 +58,9 @@ function LoungeFixture() {
         <DiscoveryPage loungeUnread={lounge.state.unread} onOpen={setPage} />
         <Pressable onPress={() => setInterfaceLanguage('en')}><Text style={textMetrics(14, 22)}>English</Text></Pressable>
         <Pressable onPress={() => updateThemeMode('light')}><Text style={textMetrics(14, 22)}>Light fixture</Text></Pressable>
+        <Pressable onPress={sendFixtureImage}>
+          <Text style={textMetrics(14, 22)}>Send fixture image</Text>
+        </Pressable>
         <Pressable onPress={() => setSignedIn(false)}><Text style={textMetrics(14, 22)}>Sign out fixture</Text></Pressable>
       </View>}
       {page !== 'lounge' && <BottomNavigation activePage={page} loungeUnread={lounge.state.unread} onChange={setPage} />}

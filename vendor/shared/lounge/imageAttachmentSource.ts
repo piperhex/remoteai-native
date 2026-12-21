@@ -5,12 +5,11 @@ import type { AttachmentSource } from './attachments';
 export function imageAttachmentSource(data: string): AttachmentSource {
   const comma = data.indexOf(',');
   const mime = data.slice(5, data.indexOf(';'));
-  return { name: `image.${mime.split('/')[1]}`, mime, size: base64Bytes(data),
-    // Unaligned range reads also occur when resuming downloads.
-    read: async (offset, length) => {
-      const start = Math.floor(offset / 3) * 4;
-      const end = Math.ceil((offset + length) / 3) * 4;
-      return fromByteArray(toByteArray(data.slice(comma + 1 + start, comma + 1 + end))
-        .subarray(offset % 3, offset % 3 + length));
-    } };
+  const readBytes = async (offset: number, length: number) => {
+    const start = Math.floor(offset / 3) * 4;
+    const end = Math.ceil((offset + length) / 3) * 4;
+    return toByteArray(data.slice(comma + 1 + start, comma + 1 + end)).subarray(offset % 3, offset % 3 + length);
+  };
+  return { name: `image.${mime.split('/')[1]}`, mime, size: base64Bytes(data), readBytes,
+    read: async (offset, length) => fromByteArray(await readBytes(offset, length)) };
 }

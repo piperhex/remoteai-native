@@ -1,5 +1,5 @@
 import type { LoungeMessage } from '../../vendor/shared/lounge/types';
-import { Pressable, Text, View } from 'react-native';
+import { Image, Pressable, Text, View } from 'react-native';
 import type { LoungeAttachment as Attachment } from '../../vendor/shared/lounge/attachments';
 import type { LoungeController } from '../../vendor/shared/lounge/controller';
 import { attachmentSize } from '../../vendor/shared/lounge/filePresentation';
@@ -21,14 +21,18 @@ function ImageAttachment({ file, message, controller, preview, onLoad, onLongPre
   onLongPress?: () => void;
 }) {
   const styles = useLoungeStyles();
-  const { uri, busy, failed, progress, label, download, cancel } = useLoungeImageTransfer(file, message, controller);
+  const { uri, thumbnail, busy, failed, progress, label, download, cancel } =
+    useLoungeImageTransfer(file, message, controller);
   if (uri) return <LoungeImage uri={uri} preview={preview} onLoad={onLoad} onLongPress={onLongPress} />;
   const percent = Math.round(progress * 100);
-  return <View style={{ width: 210, maxWidth: '100%', flexShrink: 1 }}>
-    <Pressable accessibilityRole="button" disabled={busy} onPress={download} onLongPress={onLongPress}>
+  const ratio = thumbnail && thumbnail.width / thumbnail.height;
+  return <View style={{ width: thumbnail ? 180 : 210, maxWidth: '100%', flexShrink: 1 }}>
+    {thumbnail && ratio ? <Image accessibilityLabel={t('client.lounge.image')} source={{ uri: thumbnail.uri }}
+      resizeMode="contain" style={[styles.image, { width: Math.min(180, 140 * ratio), aspectRatio: ratio }]} />
+      : <Pressable accessibilityRole="button" disabled={busy} onPress={download} onLongPress={onLongPress}>
       <Text style={styles.link}>{file.name}</Text>
       <Text style={styles.muted}>{attachmentSize(file.size)}</Text>
-    </Pressable>
+    </Pressable>}
     {busy && progress > 0 && <View accessibilityRole="progressbar" accessibilityLabel={t('client.lounge.receivingFile')}
       accessibilityValue={{ min: 0, max: 100, now: percent }}
       style={{ marginTop: 6, borderRadius: 2, backgroundColor: styles.bubble.backgroundColor }}>

@@ -1,6 +1,7 @@
 import { AttachmentConnection } from './attachmentConnection';
 import { authorize } from './authorize';
-import { ATTACHMENT_CHUNK_BYTES, MAX_ATTACHMENTS, checkAttachmentSize, isMapAttachment, noteAttachmentPattern,
+import { ATTACHMENT_CHUNK_BYTES, AttachmentInterrupted, MAX_ATTACHMENTS,
+  checkAttachmentSize, isMapAttachment, noteAttachmentPattern,
   boardAttachmentPattern, workbookAttachmentPattern, parseAttachments,
   type AttachmentSource,
   type AttachmentSink, type LoungeAttachment } from './attachments';
@@ -8,6 +9,7 @@ import type { LoungeDraft, LoungeMessage, LoungeSession } from './types';
 import { imageAttachmentSource } from './imageAttachmentSource';
 import type { ImageGrantRenewal } from './imageGrantRenewal';
 import { ImageTransfer } from './imageTransfer';
+import { ImagePreviews } from './imagePreviews';
 import type { GroupAttempt } from './groupAttempts';
 
 export class LoungeAttachmentManager {
@@ -15,8 +17,13 @@ export class LoungeAttachmentManager {
   private readonly sources = new Map<string, { source: AttachmentSource; peer?: string; sentAt?: number }>();
   private readonly connection?: AttachmentConnection;
   private available = false;
-  constructor(private readonly options: { session?: LoungeSession; randomId: () => string; renewal?: ImageGrantRenewal }) {
+  readonly previews: ImagePreviews;
+  constructor(private readonly options: {
+    session?: LoungeSession; randomId: () => string; renewal?: ImageGrantRenewal;
+    send?: (frame: Record<string, unknown>) => boolean;
+  }) {
     const { session, randomId } = options;
+    this.previews = new ImagePreviews({ session, randomId, send: options.send ?? (() => false) });
     this.device = randomId();
     if (session?.sync) this.connection = new AttachmentConnection({ baseUrl: session.baseUrl,
       deviceId: this.device, randomId, transport: session.sync, authorize: () => authorize(session),
@@ -85,6 +92,15 @@ export class LoungeAttachmentManager {
     const store = this.options.session?.attachmentImages;
     if (!store) return Promise.reject(new Error('client.lounge.fileUnavailable'));
     const pending = new ImageTransfer({ store, file, message, renewal: this.options.renewal,
+      recover: async image => {
+        if (!this.previews.copy(image, message)) return;
+        const client = await this.connection?.imageCopies();
+        if (client) return async (sink, options) => {
+          const copy = this.previews.copy(image, message);
+          if (!copy) { await sink.abort(); throw new AttachmentInterrupted(); }
+          return client.download(image, copy, sink, options);
+        };
+      },
       download: (image, sink, options) => this.download(image, sink, options) });
     const release = () => {
       // The durable store owns completed images. Browser stores can return a full data URL here.
@@ -168,8 +184,26 @@ export class LoungeAttachmentManager {
       throw failure.reason;
     }
   }
+  async publishImages(input: LoungeDraft, draft: LoungeDraft, id: string, created?: LoungeAttachment[]) {
+    if (!draft.attachments?.some(file => file.kind === 'image')) return;
+    const data = Array<string>(input.attachments?.filter(file => file.kind === 'image').length ?? 0)
+      .concat(input.images);
+    const [preview] = await Promise.all([this.previews.prepare(id, draft.to, draft.attachments, data),
+      this.persistImages(draft.attachments, created)]);
+    return preview;
+  }
   discardUnpublished(files: LoungeAttachment[]) {
     for (const file of files) if (this.sources.get(file.id)?.sentAt === undefined) this.sources.delete(file.id);
+  }
+  confirmed(message: LoungeMessage) {
+    if (!this.connection) return;
+    for (const file of message.attachments ?? []) {
+      const copy = this.previews.claimUpload(file, message);
+      if (!copy) continue;
+      void this.connection.imageCopies().then(client => client?.upload(file, copy, () => this.source(file.id)))
+        .catch(() => { /* A missing optional copy never fails an already accepted chat message. */ })
+        .finally(() => copy.key.fill(0));
+    }
   }
   published(message: Pick<LoungeMessage, 'attachments' | 'conversation' | 'sentAt'>) {
     for (const file of message.attachments ?? []) {
@@ -185,7 +219,7 @@ export class LoungeAttachmentManager {
     }
   }
   async download(file: LoungeAttachment, sink: AttachmentSink, options: {
-    signal?: AbortSignal; progress?: (fraction: number) => void;
+    signal?: AbortSignal; progress?: (fraction: number) => void; legacy?: boolean;
   } = {}) {
     const source = await this.source(file.id).catch(async error => { await sink.abort(); throw error; });
     if (source) {
@@ -201,11 +235,10 @@ export class LoungeAttachmentManager {
       } catch (error) { await sink.abort(); throw error; }
     }
     if (!this.connection) { await sink.abort(); throw new Error('client.lounge.fileUnavailable'); }
-    const peer = await this.connection.open(file, options.signal).catch(async error => { await sink.abort(); throw error; });
-    try { return await peer.exchange.download(file, sink, options); }
-    finally { this.connection.release(peer); }
+    return this.connection.download(file, sink, options);
   }
   stop() {
+    this.previews.stop();
     for (const transfer of this.pendingImages.values()) transfer.cancel();
     this.pendingImages.clear();
     this.connection?.stop(); this.available = false; this.sources.clear();

@@ -5,13 +5,15 @@ import type { LoungeMessage } from './types';
 
 const RETRY_MS = 1000;
 type Progress = (fraction: number) => void;
+type CopyReader = (sink: AttachmentSink, options: { signal: AbortSignal; progress: Progress }) => Promise<string>;
 interface Options {
   file: LoungeAttachment;
   message?: LoungeMessage;
   store: AttachmentImageStore;
   renewal?: ImageGrantRenewal;
+  recover?(file: LoungeAttachment): Promise<CopyReader | undefined>;
   download(file: LoungeAttachment, sink: AttachmentSink, options: {
-    signal: AbortSignal; progress: Progress;
+    signal: AbortSignal; progress: Progress; legacy?: boolean;
   }): Promise<string>;
 }
 
@@ -65,7 +67,7 @@ export class ImageTransfer {
     let canRetry = !!file.grant;
     // A grant expiry and a transport failure can occur in either order. Consume each recovery at most once.
     while (!signal.aborted) {
-      try { return await this.save(file); }
+      try { return await this.save(file, !canRetry); }
       catch (error) {
         if (signal.aborted) throw error;
         if (error instanceof InvalidImageGrant && message && renewal) {
@@ -76,8 +78,17 @@ export class ImageTransfer {
         if (!canRetry || !(error instanceof AttachmentInterrupted)) throw error;
         canRetry = false;
       }
-      // The message can arrive just before the sender registers its attachment connection.
       this.report(0);
+      // A completed copy can be read immediately after the sender disconnects.
+      const copy = await this.options.recover?.(file);
+      if (copy && !signal.aborted) {
+        try { return await this.save(file, false, copy); }
+        catch (error) {
+          if (signal.aborted) throw error;
+          this.report(0); // A cache miss cannot suppress the legacy rediscovery attempt.
+        }
+      }
+      // The message can arrive just before the sender registers its attachment connection.
       await retryDelay(signal);
       const cached = await store.get(file.id);
       if (cached) return cached;
@@ -85,11 +96,12 @@ export class ImageTransfer {
     throw new AttachmentInterrupted();
   }
 
-  private async save(file: LoungeAttachment) {
+  private async save(file: LoungeAttachment, legacy: boolean, copy?: CopyReader) {
     const { signal } = this.abort;
     const sink = await this.options.store.sink(file);
     if (signal.aborted) { await sink.abort(); throw new AttachmentInterrupted(); }
-    const uri = await this.options.download(file, sink, { signal, progress: this.report });
+    const options = { signal, progress: this.report, legacy };
+    const uri = copy ? await copy(sink, options) : await this.options.download(file, sink, options);
     try {
       if (signal.aborted) throw new AttachmentInterrupted();
       await this.options.store.put(file.id, uri);
