@@ -6,8 +6,8 @@ import { RelayQuota } from '../remote-chat/relayUsage';
 import { setChatPolicy } from '../remote-chat/policy';
 import { AttachmentExchange } from './attachmentExchange';
 import { InvalidImageGrant } from './imageGrantRenewal';
-import { boardAttachmentPattern, isMapAttachment, noteAttachmentPattern, workbookAttachmentPattern,
-  type AttachmentSource, type LoungeAttachment } from './attachments';
+import { AttachmentInterrupted, boardAttachmentPattern, isMapAttachment, noteAttachmentPattern,
+  workbookAttachmentPattern, type AttachmentSource, type LoungeAttachment } from './attachments';
 import type { LoungeSyncTransport } from './syncConnection';
 import { ReconnectBackoff } from '../realtime/reconnectBackoff';
 
@@ -15,6 +15,7 @@ const CONNECT_MS = 20_000;
 const RENEW_MS = 4 * 60_000;
 interface TransferPeer { link: ChatLink; exchange: AttachmentExchange }
 interface Pending {
+  fileId: string;
   resolve: (value: TransferPeer) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout>;
   cleanup: () => void;
 }
@@ -33,8 +34,10 @@ export class AttachmentConnection {
   private quota = new RelayQuota();
   private readonly peers = new Map<string, TransferPeer>();
   private readonly pending = new Map<string, Pending>();
+  private readonly waiting = new Set<() => void>();
   constructor(private readonly options: {
     baseUrl: string; deviceId: string; transport: LoungeSyncTransport;
+    randomId: () => string;
     authorize: () => Promise<{ ticket: string }>;
     source: (id: string) => Promise<AttachmentSource | undefined>;
   }) { this.backoff = new ReconnectBackoff({ initialMs: 2000, random: options.transport.retryRandom }); }
@@ -81,6 +84,7 @@ export class AttachmentConnection {
     if (frame.type === 'sync-registered' || frame.type === 'auth-renewed') {
       clearTimeout(this.deadline); clearTimeout(this.renewal); this.ready = true;
       this.backoff.reset();
+      for (const resume of this.waiting) resume();
       this.renewal = setTimeout(() => void this.renew(), RENEW_MS); return;
     }
     if (frame.type === 'attachment-peer') { this.pair(frame); return; }
@@ -106,7 +110,9 @@ export class AttachmentConnection {
   private pair(frame: Record<string, unknown>) {
     const id = String(frame.sessionId), fileId = String(frame.fileId);
     const pending = this.pending.get(String(frame.id));
-    if (frame.desktop === false && !pending) { this.send({ type: 'peer-close', sessionId: id }); return; }
+    if (frame.desktop === false && pending?.fileId !== fileId) {
+      this.send({ type: 'peer-close', sessionId: id }); return;
+    }
     if (this.peers.has(id) || this.peers.size >= 16 || !this.keys || typeof frame.publicKey !== 'string'
       || typeof frame.desktop !== 'boolean' || !Array.isArray(frame.iceServers)
       || typeof frame.expiresAt !== 'number') throw new Error('invalid-peer');
@@ -124,27 +130,41 @@ export class AttachmentConnection {
     if (!frame.desktop && pending) {
       clearTimeout(pending.timer); pending.cleanup(); this.pending.delete(String(frame.id)); pending.resolve(peer);
     }
+    // Both public keys arrived with the pair. Start the first relay round trip without waiting for a timer tick.
+    peer.link.enableRelay();
     if (!frame.desktop) void peer.link.offer();
+  }
+  // Background windows can throttle intervals. Wake all readers as soon as registration completes.
+  private waitForRegistration(signal?: AbortSignal) {
+    return new Promise<void>(resolve => {
+      const resume = () => {
+        this.waiting.delete(resume);
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', resume);
+        resolve();
+      };
+      const timer = setTimeout(resume, CONNECT_MS);
+      this.waiting.add(resume);
+      signal?.addEventListener('abort', resume, { once: true });
+    });
   }
   async open(file: LoungeAttachment, signal?: AbortSignal): Promise<TransferPeer> {
     if (!signal?.aborted) this.retryNow();
-    const started = Date.now();
-    while (this.active && !this.ready && Date.now() - started < CONNECT_MS) {
-      if (signal?.aborted) throw new Error('client.lounge.fileUnavailable');
-      await new Promise(resolve => setTimeout(resolve, 100));
-    }
+    if (this.active && !this.ready && !signal?.aborted) await this.waitForRegistration(signal);
     const accountRequest = accountAttachmentRequest(file.id);
     if (!this.ready || (!accountRequest && !file.grant) || signal?.aborted) {
       throw new Error('client.lounge.fileUnavailable');
     }
+    // A late response to a cancelled attempt must not consume the next request for the same image.
+    const requestId = file.kind === 'image' && !accountRequest ? this.options.randomId() : file.id;
     return new Promise((resolve, reject) => {
-      if (this.pending.has(file.id)) { reject(new Error('client.lounge.fileUnavailable')); return; }
-      const cancel = () => this.reject(file.id);
-      this.pending.set(file.id, { resolve, reject, timer: setTimeout(cancel, CONNECT_MS),
+      if (this.pending.has(requestId)) { reject(new Error('client.lounge.fileUnavailable')); return; }
+      const cancel = () => this.reject(requestId);
+      this.pending.set(requestId, { fileId: file.id, resolve, reject, timer: setTimeout(cancel, CONNECT_MS),
         cleanup: () => signal?.removeEventListener('abort', cancel) });
       signal?.addEventListener('abort', cancel, { once: true });
-      try { this.send(accountRequest ?? { type: 'attachment-connect', id: file.id, grant: file.grant }); }
-      catch { this.reject(file.id); }
+      try { this.send(accountRequest ?? { type: 'attachment-connect', id: requestId, grant: file.grant }); }
+      catch { this.reject(requestId); }
     });
   }
   release(peer: TransferPeer) {
@@ -154,7 +174,7 @@ export class AttachmentConnection {
     }
     peer.exchange.close(); peer.link.close();
   }
-  private reject(id: string, error = new Error('client.lounge.fileUnavailable')) {
+  private reject(id: string, error = new AttachmentInterrupted()) {
     const pending = this.pending.get(id);
     if (!pending) return;
     clearTimeout(pending.timer); pending.cleanup(); this.pending.delete(id);
@@ -184,7 +204,11 @@ export class AttachmentConnection {
     for (const id of this.pending.keys()) this.reject(id);
     this.keys?.secret.fill(0); this.keys = undefined; this.quota = new RelayQuota();
   }
-  stop() { this.active = false; this.reset(); }
+  stop() {
+    this.active = false;
+    this.reset();
+    for (const resume of this.waiting) resume();
+  }
 }
 
 function accountAttachmentRequest(id: string) {

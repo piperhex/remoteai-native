@@ -19,14 +19,18 @@ export class ImageGrantRenewal {
     send: (frame: Record<string, unknown>) => boolean;
   }) {}
 
-  request(message: LoungeMessage, file: LoungeAttachment): Promise<string> {
+  request(message: LoungeMessage, file: LoungeAttachment, signal?: AbortSignal): Promise<string> {
     const id = this.host.randomId();
     return new Promise((resolve, reject) => {
+      const cancel = () => complete();
       const complete = (grant?: string) => {
+        signal?.removeEventListener('abort', cancel);
         this.pending.delete(id); clearTimeout(timer);
         if (grant) resolve(grant); else reject(new Error('client.lounge.fileUnavailable'));
       };
       const timer = setTimeout(complete, RENEW_MS);
+      if (signal?.aborted) { cancel(); return; }
+      signal?.addEventListener('abort', cancel, { once: true });
       const owner = message.sender.id;
       this.pending.set(id, { owner, messageId: message.id, fileId: file.id, complete });
       if (!this.host.send({ type: 'image-grant-request', id, to: owner, messageId: message.id,

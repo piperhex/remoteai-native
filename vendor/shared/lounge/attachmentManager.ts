@@ -6,11 +6,12 @@ import { ATTACHMENT_CHUNK_BYTES, MAX_ATTACHMENTS, checkAttachmentSize, isMapAtta
   type AttachmentSink, type LoungeAttachment } from './attachments';
 import type { LoungeDraft, LoungeMessage, LoungeSession } from './types';
 import { imageAttachmentSource } from './imageAttachmentSource';
-import { InvalidImageGrant, type ImageGrantRenewal } from './imageGrantRenewal';
+import type { ImageGrantRenewal } from './imageGrantRenewal';
+import { ImageTransfer } from './imageTransfer';
 import type { GroupAttempt } from './groupAttempts';
 
 export class LoungeAttachmentManager {
-  private readonly pendingImages = new Map<string, Promise<string>>();
+  private readonly pendingImages = new Map<string, ImageTransfer>();
   private readonly sources = new Map<string, { source: AttachmentSource; peer?: string; sentAt?: number }>();
   private readonly connection?: AttachmentConnection;
   private available = false;
@@ -18,7 +19,7 @@ export class LoungeAttachmentManager {
     const { session, randomId } = options;
     this.device = randomId();
     if (session?.sync) this.connection = new AttachmentConnection({ baseUrl: session.baseUrl,
-      deviceId: this.device, transport: session.sync, authorize: () => authorize(session),
+      deviceId: this.device, randomId, transport: session.sync, authorize: () => authorize(session),
       source: id => this.source(id) });
   }
   readonly device: string;
@@ -80,30 +81,39 @@ export class LoungeAttachmentManager {
   }
   image(file: LoungeAttachment, message?: LoungeMessage): Promise<string> {
     const previous = this.pendingImages.get(file.id);
-    if (previous) return previous;
+    if (previous) return previous.result;
     const store = this.options.session?.attachmentImages;
     if (!store) return Promise.reject(new Error('client.lounge.fileUnavailable'));
-    const pending = (async () => {
-      const cached = await store.get(file.id);
-      if (cached) return cached;
-      let sink = await store.sink(file);
-      let uri: string;
-      try { uri = await this.download(file, sink); }
-      catch (error) {
-        if (!(error instanceof InvalidImageGrant) || !message || !this.options.renewal) throw error;
-        const grant = await this.options.renewal.request(message, file);
-        sink = await store.sink(file);
-        uri = await this.download({ ...file, grant }, sink);
-      }
-      try { await store.put(file.id, uri); }
-      catch (error) { await sink.abort(); throw error; }
-      return uri;
-    })().finally(() => {
+    const pending = new ImageTransfer({ store, file, message, renewal: this.options.renewal,
+      download: (image, sink, options) => this.download(image, sink, options) });
+    const release = () => {
       // The durable store owns completed images. Browser stores can return a full data URL here.
       if (this.pendingImages.get(file.id) === pending) this.pendingImages.delete(file.id);
-    });
+    };
     this.pendingImages.set(file.id, pending);
-    return pending;
+    void pending.result.then(release, release);
+    return pending.result;
+  }
+  watchImage(file: LoungeAttachment, message: LoungeMessage | undefined, progress: (fraction: number) => void) {
+    const result = this.image(file, message);
+    const pending = this.pendingImages.get(file.id);
+    const release = pending?.watch(progress);
+    return { result, release, cancel: () => {
+      release?.();
+      if (!pending || pending.watched || this.pendingImages.get(file.id) !== pending) return;
+      this.pendingImages.delete(file.id);
+      pending.cancel();
+    } };
+  }
+  watchStoredImage(id: string, stored: (uri: string) => void) {
+    const store = this.options.session?.attachmentImages;
+    if (!store?.subscribe) return;
+    let active = true;
+    const receive = (uri?: string) => { if (active && uri) { active = false; stored(uri); } };
+    const release = store.subscribe(id, receive);
+    // Cover a commit between the failed transfer releasing its listener and the card rendering the error.
+    void store.get(id).then(receive, () => {});
+    return () => { active = false; release(); };
   }
   prefetch(files?: LoungeAttachment[], message?: LoungeMessage) {
     for (const file of files ?? []) if (file.kind === 'image') {
@@ -195,5 +205,9 @@ export class LoungeAttachmentManager {
     try { return await peer.exchange.download(file, sink, options); }
     finally { this.connection.release(peer); }
   }
-  stop() { this.connection?.stop(); this.available = false; this.sources.clear(); this.pendingImages.clear(); }
+  stop() {
+    for (const transfer of this.pendingImages.values()) transfer.cancel();
+    this.pendingImages.clear();
+    this.connection?.stop(); this.available = false; this.sources.clear();
+  }
 }

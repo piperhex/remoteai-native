@@ -6,6 +6,10 @@ export const noteAttachmentPattern = /^note-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9
 export const boardAttachmentPattern = /^board-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})-([0-9a-f]{64})$/;
 export const workbookAttachmentPattern = /^workbook-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})-([0-9a-f]{64})$/;
 export const MAX_ATTACHMENTS = 3;
+/** The attachment peer could not be reached or stopped responding during a read. */
+export class AttachmentInterrupted extends Error {
+  constructor() { super('client.lounge.fileUnavailable'); }
+}
 export interface LoungeAttachment {
   id: string; device: string; name: string; size: number; mime: string; kind: 'file' | 'image'; grant?: string;
 }

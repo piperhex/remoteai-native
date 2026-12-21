@@ -3,7 +3,7 @@ import { imageMime } from '../remote-chat/imageDataUrl';
 import { ChatRpc } from '../remote-chat/rpc';
 import type { RpcMessage, RpcRequest } from '../remote-chat/protocol';
 import { base64Bytes } from '../remote-chat/policy';
-import { ATTACHMENT_CHUNK_BYTES, isMapAttachment, type AttachmentSource, type AttachmentSink,
+import { ATTACHMENT_CHUNK_BYTES, AttachmentInterrupted, isMapAttachment, type AttachmentSource, type AttachmentSink,
   type LoungeAttachment } from './attachments';
 
 const PROTOCOL = 'lounge-attachment-v1';
@@ -92,22 +92,23 @@ export class AttachmentExchange {
     const cancel = () => this.close();
     options.signal?.addEventListener('abort', cancel, { once: true });
     try {
-      if (this.closed || options.signal?.aborted) throw new Error('client.lounge.fileUnavailable');
+      if (this.closed || options.signal?.aborted) throw new AttachmentInterrupted();
       for (let offset = 0; offset < file.size; offset += ATTACHMENT_CHUNK_BYTES) {
-        if (this.closed || options.signal?.aborted) throw new Error('client.lounge.fileUnavailable');
+        if (this.closed || options.signal?.aborted) throw new AttachmentInterrupted();
         const length = Math.min(ATTACHMENT_CHUNK_BYTES, file.size - offset);
-        const data = await this.read(offset, length);
+        const data = await this.read(offset, length, file.kind === 'image');
         await sink.write(data);
         options.progress?.((offset + length) / file.size);
       }
-      if (this.closed || options.signal?.aborted) throw new Error('client.lounge.fileUnavailable');
+      if (this.closed || options.signal?.aborted) throw new AttachmentInterrupted();
       return await sink.finish();
     } catch (error) { await sink.abort(); throw error; }
     finally { options.signal?.removeEventListener('abort', cancel); }
   }
-  async read(offset: number, length: number): Promise<string> {
+  async read(offset: number, length: number, image = false): Promise<string> {
     if (this.closed) throw new Error('client.lounge.fileUnavailable');
-    const data = await this.rpc.request<unknown>('request', { protocol: PROTOCOL, offset, length });
+    const data = await this.rpc.request<unknown>('request', { protocol: PROTOCOL, offset, length })
+      .catch(error => { throw image ? new AttachmentInterrupted() : error; });
     if (typeof data !== 'string' || data.length > Math.ceil(length / 3) * 4
       || !/^[A-Za-z0-9+/]*={0,2}$/.test(data) || base64Bytes(data) !== length) {
       throw new Error('client.lounge.fileUnavailable');

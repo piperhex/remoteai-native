@@ -1,0 +1,14 @@
+// Build the lounge against the local attachment coordinator without touching the installed app or its history.
+gradle.afterProject { project ->
+    if (project.path == ':app') {
+        def root = project.rootDir.parentFile
+        project.layout.buildDirectory.set(new File(project.projectDir, 'build-lounge-images'))
+        project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.loungeimagestest'
+        project.extensions.getByName('react').entryFile = new File(root, 'e2e/LoungeFixture.tsx')
+        project.tasks.matching { it.name.startsWith('createBundle') }.configureEach {
+            inputs.files(project.fileTree(new File(root, 'vendor/shared/lounge')))
+            inputs.files(project.fileTree(new File(root, 'src/lounge')))
+            inputs.file(new File(root, 'e2e/LoungeFixture.tsx'))
+        }
+    }
+}
