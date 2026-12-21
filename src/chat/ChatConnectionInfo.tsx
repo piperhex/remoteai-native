@@ -12,8 +12,9 @@ import { useConnectionInfoStyles } from './connectionInfoStyles';
 
 const modeLabels = { get connecting() { return t("client.settings.connecting"); }, direct: 'P2P', relay: 'Relay', get offline() { return t("client.chat.waitingToReconnect"); } };
 
-export function ChatConnectionInfo({ state, controller, device, active }: {
+export function ChatConnectionInfo({ state, controller, device, active, chooseDevice }: {
   state: ChatState; controller: ChatController; device?: RemoteDevice; active: boolean;
+  chooseDevice: () => void;
 }) {
   const styles = useConnectionInfoStyles();
   useLanguage();
@@ -26,8 +27,13 @@ export function ChatConnectionInfo({ state, controller, device, active }: {
   return <>
     <View style={styles.container}>
       <View style={styles.summary}>
-        <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.text, styles.name]}>
-          {device ? device.name : t("client.chat.chooseAComputerToStartChatting")}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={t("client.settings.chooseAComputer")}
+          accessibilityValue={{ text: device?.name }} style={styles.name} onPress={chooseDevice}
+          hitSlop={{ top: 4, bottom: 6 }}>
+          <Text numberOfLines={1} ellipsizeMode="tail" style={styles.text}>
+            {device ? device.name : t("client.chat.chooseAComputerToStartChatting")}
+          </Text>
+        </Pressable>
         {device && <Pressable accessibilityRole="button" style={styles.status}
           accessibilityLabel={`${status} · ${t("client.chatReliability.connectionCheck")}`} accessibilityState={{ expanded: healthOpen }}
           onPress={() => setHealthOpen(true)}>

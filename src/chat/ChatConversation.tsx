@@ -73,7 +73,8 @@ export function ChatConversation({ chat, hub, active, selected, error = '', scop
       <View style={styles.headerContent}>
         <Text numberOfLines={1} style={styles.headerTitle}>
           {title}</Text>
-        <ChatConnectionInfo state={state} controller={controller} device={device} active={active && foreground} />
+        <ChatConnectionInfo state={state} controller={controller} device={device} active={active && foreground}
+          chooseDevice={connection.chooseDevice} />
       </View>
       {!cli.origin && state.selected && state.selectedArchived && <Pressable accessibilityRole="button"
         style={styles.compactButton} disabled={!ready || hub.composer.running}

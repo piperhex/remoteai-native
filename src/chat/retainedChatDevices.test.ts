@@ -5,7 +5,9 @@ const hooks = vi.hoisted(() => ({ state: undefined as unknown }));
 vi.mock('react', () => ({
   useState: (initial: unknown) => {
     hooks.state ??= initial;
-    return [hooks.state, (value: unknown) => { hooks.state = value; }];
+    return [hooks.state, (value: unknown) => {
+      hooks.state = typeof value === 'function' ? value(hooks.state) : value;
+    }];
   },
 }));
 
@@ -13,7 +15,7 @@ const computer = { deviceId: 'computer', name: 'Computer', online: true };
 const laptop = { deviceId: 'laptop', name: 'Laptop', online: true };
 const devices = [computer, laptop];
 const render = (options: Partial<Parameters<typeof useRetainedChatDevices<typeof computer>>[0]> = {}) =>
-  useRetainedChatDevices({ scope: 'account', devices, selectedId: computer.deviceId, ...options });
+  useRetainedChatDevices({ scope: 'account', devices, selectedId: computer.deviceId, ...options }).chats;
 
 beforeEach(() => { hooks.state = undefined; });
 
@@ -50,4 +52,13 @@ it('preserves existing sessions while no device is selected', () => {
   expect(render({ selectedId: undefined })).toEqual([]);
   render();
   expect(render({ selectedId: undefined })).toEqual([computer]);
+});
+
+it('drops just the disconnected computer until explicitly chosen again', () => {
+  render();
+  const { release } = useRetainedChatDevices({ scope: 'account', devices, selectedId: laptop.deviceId });
+  release(computer.deviceId);
+  expect(render({ selectedId: laptop.deviceId })).toEqual([laptop]);
+  expect(render({ selectedId: undefined })).toEqual([laptop]);
+  expect(render()).toEqual([laptop, computer]);
 });

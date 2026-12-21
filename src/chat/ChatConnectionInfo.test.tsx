@@ -24,6 +24,7 @@ vi.mock('./HostIdentityVerification', () => ({ HostIdentityVerification: 'Identi
 
 interface ElementProps {
   children?: ReactNode;
+  accessibilityLabel?: string;
   numberOfLines?: number;
   style?: { overflow?: string; maxWidth?: string; flexWrap?: string };
   onPress?: () => void;
@@ -39,6 +40,23 @@ function descendants(node: ReactNode, parents: Element[] = []): Array<{ element:
 beforeEach(() => { vi.stubGlobal('React', React); runtime.cursor = 0; runtime.states = []; });
 afterEach(() => vi.unstubAllGlobals());
 
+it('opens the device picker from the idle prompt or connected computer without opening connection health', () => {
+  const controller = new ChatController(() => ({ start: vi.fn(), stop: vi.fn(), request: async <T,>() => ({}) as T }));
+  const chooseDevice = vi.fn();
+  const computer = { deviceId: 'one', name: '工作电脑', online: true, platform: 'Windows',
+    localProxyRunning: false, capabilities: [], lastSeenAt: '' };
+  for (const device of [undefined, computer]) {
+    runtime.cursor = 0;
+    const nodes = descendants(ChatConnectionInfo({ state: initialChatState(), device, active: true,
+      controller, chooseDevice }));
+    const action = nodes.find(({ element }) => element.props.accessibilityLabel === '选择电脑')!;
+    expect(nodes.some(({ element, parents }) => parents.includes(action.element)
+      && element.props.children === (device?.name ?? '选择电脑，开始聊天'))).toBe(true);
+    action.element.props.onPress!();
+  }
+  expect(chooseDevice).toHaveBeenCalledTimes(2);
+});
+
 it('keeps identity and retry actions outside ellipsized text and opens fingerprint confirmation', async () => {
   const retry = vi.fn();
   const confirm = vi.fn(async () => undefined);
@@ -46,7 +64,8 @@ it('keeps identity and retry actions outside ellipsized text and opens fingerpri
     confirmHostIdentity: confirm, request: async <T,>() => ({}) as T }));
   const device = { deviceId: 'device', name: '很长的电脑名称'.repeat(40), online: true, platform: 'windows',
     localProxyRunning: false, capabilities: [], lastSeenAt: '' };
-  const props = { state: { ...initialChatState(), error: HOST_IDENTITY_CHANGED }, controller, device, active: true };
+  const props = { state: { ...initialChatState(), error: HOST_IDENTITY_CHANGED },
+    controller, device, active: true, chooseDevice: vi.fn() };
   const render = () => { runtime.cursor = 0; return ChatConnectionInfo(props); };
   const nodes = descendants(render());
   const identityText = nodes.find(({ element }) => element.props.children === '核对电脑身份')!;

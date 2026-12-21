@@ -3,7 +3,7 @@
   "revision": "cc8bcfa83f41e02fe95e6783c02df64de10d208a",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "1fdebd28e18e0a6662b66f0e3aa0c898f4fe1fb3"
+    "revision": "ee409e284f2bebc8cf0b81796389dcacdf220005"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.151/remoteai-i18n-0.1.151.tgz",
   "workbookEditor": {
@@ -285,6 +285,7 @@
     "shared/remote-chat/ChatRetryProvider.tsx": "fe96fe51b6145eac3b279861167d115890c6634ca7eaca8456097603ba8a39f8",
     "shared/remote-chat/client/composerCommands.ts": "f4a4e2b0f9f0ac2b65149b50c22c27b7424024c6b1681a43969310e918eeced6",
     "shared/chat/useDeferredDetails.ts": "2b9e440e190dcfa0ea847d849c96f177641152923c0b09899e46817796b189e5",
+    "shared/remote-chat/deviceConnections.ts": "9a3e9ef9acfe415316f78744e46296c7d5968cdc4bd3003e6abd3db726b27c61",
     "shared/remote-chat/useDeviceMenu.ts": "b5eb7a5c8123ffd351ed2e17d38122fd743d17de6537858d9b243e2c15ba6bb7",
     "shared/chat/diff.ts": "6b3da6561ea170a591d78c3151162f2d3a3a2e5114e210b397a9a3c73081c611",
     "shared/navigation/drawerMotion.ts": "6c420dce576fcc68a56ced5f4590ee17b8f6f5926809d5b109df9424891f2eda",
@@ -316,8 +317,8 @@
     "shared/remote-chat/client/messageProps.ts": "b146380870a5871798afe39a48f1e17c28ec45a3f383d7eb31d912acf609828a",
     "shared/navigation/PageSwipeContext.ts": "7c84446bb0864d68c94d559cad8dfd686299b9a888a9827e385161130c7fca83",
     "shared/remote-chat/chatError.ts": "f03ce82f47ac413e9c954f5f01ecb3fcafb78e150c37d7419c103f29ebdde2e3",
-    "shared/remote-chat/useRetainedChatDevices.ts": "cf9b84e565a3208e3b6746651c9f1a7b64ae1733976b47fa7b569f63aa2e0cf1",
-    "shared/remote-chat/useChatTarget.ts": "6e7d328176741ef855bee7998fc528af1432a6f7ccbf30b71883a00e51eecd29",
+    "shared/remote-chat/useRetainedChatDevices.ts": "896e77be60b6c8e7dd47b34df396c0648ef831725c4850d13ea148b7d3be40fc",
+    "shared/remote-chat/useChatTarget.ts": "7931723e03414b2b5f4998e43aef17567c7c6048ff73f2e2b422815ef64f348c",
     "shared/chat/useScopedDraft.ts": "55ec0e736b24645e53fef930933d9eb40803ceffd08bd5185a6d92d8e6d90945",
     "shared/chat/imageEditorHtml.ts": "5bcbaeb974736e6f9eff553b229d8d7260294e46f1189c740239d3207994b02a",
     "shared/remote-chat/compressImage.ts": "11b3f3e35d61c3441d5a78c9c97db6cb35389fe2aaaa3a079d8b758373354868",

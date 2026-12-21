@@ -4,7 +4,9 @@ import type { ChatComputer } from '../../vendor/shared/remote-chat/devices';
 import { chatAccountKey } from './notificationTarget';
 import { loadLastSelectedDevice, saveLastSelectedDevice } from './lastSelectedDevice';
 
-interface Selection { account: string; rememberedId: string | null; selectedId: string | null; phone?: ChatComputer }
+interface Selection {
+  account: string; rememberedId: string | null; selectedId: string | null; phone?: ChatComputer; disconnected?: boolean;
+}
 interface Options {
   session: AuthSession; devices: RemoteDevice[]; devicesLoaded: boolean; requestedDeviceId?: string;
 }
@@ -27,7 +29,7 @@ export function useChatDevice({ session, devices, devicesLoaded, requestedDevice
     let active = true;
     void loadLastSelectedDevice(account).then((rememberedId) => {
       if (!active) return;
-      setSelection((current) => current?.account === account && current.selectedId
+      setSelection((current) => current?.account === account && (current.selectedId || current.disconnected)
         ? current : { account, rememberedId, selectedId: null });
     });
     return () => { active = false; };
@@ -38,7 +40,7 @@ export function useChatDevice({ session, devices, devicesLoaded, requestedDevice
   }, [account]);
   const current = selection?.account === account ? selection : undefined;
   const selectedId = requestedDeviceId ?? current?.selectedId;
-  const device = current || requestedDeviceId ? resolveChatDevice({
+  const device = requestedDeviceId || (current && !current.disconnected) ? resolveChatDevice({
     devices, devicesLoaded, rememberedId: current?.rememberedId ?? null, selectedId,
   }) : undefined;
   useEffect(() => {
@@ -48,5 +50,6 @@ export function useChatDevice({ session, devices, devicesLoaded, requestedDevice
     // Commit only a live initial choice; cached/offline browsing must not replace the preference.
     if (!selectedId && devicesLoaded && device?.online) chooseDevice(device.deviceId);
   }, [selectedId, devicesLoaded, device?.deviceId, device?.online, chooseDevice]);
-  return { device, chooseDevice, phone: requestedDeviceId ? undefined : current?.phone };
+  const disconnect = () => setSelection({ account, rememberedId: null, selectedId: null, disconnected: true });
+  return { device, chooseDevice, disconnect, phone: requestedDeviceId ? undefined : current?.phone };
 }

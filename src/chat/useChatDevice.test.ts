@@ -134,3 +134,14 @@ it('keeps the active conversation when device order or presence changes', async 
   render();
   expect(render({ devices: [desktop, { ...laptop, online: false }] }).device?.deviceId).toBe(laptop.deviceId);
 });
+
+it('leaves a disconnected chat idle across discovery updates until another explicit choice', async () => {
+  const initial = render();
+  initial.chooseDevice(desktop.deviceId);
+  render().disconnect();
+  await Promise.resolve();
+  expect(render().device).toBeUndefined();
+  expect(render({ devices: [laptop, desktop] }).device).toBeUndefined();
+  render().chooseDevice(desktop.deviceId);
+  expect(render().device).toBe(desktop);
+});

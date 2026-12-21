@@ -43,6 +43,8 @@ import { cliSidebarThread } from '../../vendor/shared/cli-gui/useCliSidebar';
 import { chatStorageId, currentPhone, type ChatComputer } from '../../vendor/shared/remote-chat/devices';
 import type { ChooseDevice } from '../../vendor/shared/remote-chat/useDeviceMenu';
 import { useChatTarget } from '../../vendor/shared/remote-chat/useChatTarget';
+import { ChatConnections, useDeviceConnections, useRemoteDeviceConnection }
+  from '../../vendor/shared/remote-chat/deviceConnections';
 import { DraftSession } from '../../vendor/shared/chat/useScopedDraft';
 import { ChatConversation } from './ChatConversation';
 
@@ -68,14 +70,21 @@ export function ChatPage(props: Props) {
   useLanguage();
   const { session, active, notification, notificationError, notificationHandled } = props;
   const devices = useOfflineDevices(session, props.devices, props.devicesLoaded);
-  const { device, chooseDevice: selectDevice, phone: chosen } = useChatDevice({ session, devices,
+  const { device, chooseDevice: selectDevice, phone: chosen, disconnect: deselect } = useChatDevice({ session, devices,
     devicesLoaded: props.devicesLoaded, requestedDeviceId: notification?.deviceId });
   const scope = JSON.stringify([session.baseUrl, session.email]);
-  const retained = useRetainedChatDevices({ scope, devices, selectedId: device?.deviceId,
+  const links = useDeviceConnections(scope, devices);
+  const { chats: retained, release } = useRetainedChatDevices({ scope, devices, selectedId: device?.deviceId,
     requestedId: props.deviceDesktop?.deviceId });
   const chats = device ? retained : [...retained, undefined];
   const backgroundError = useChatBackground(retained.length > 0);
   const phone = currentPhone(props.phones ?? [], chosen);
+  const disconnect = (id: string) => {
+    if (id === device?.deviceId) deselect();
+    if (notification?.deviceId === id) notificationHandled(notificationId(notification));
+    if (props.deviceDesktop?.deviceId === id) props.deviceDesktop.close();
+    release(id);
+  };
   const chooseDevice: ChooseDevice = (id, target) => {
     if (target && (!devices.some(item => item.deviceId === id && item.online)
       || !props.phones?.some(item => item.deviceId === target.deviceId))) return;
@@ -88,25 +97,31 @@ export function ChatPage(props: Props) {
     {!!backgroundError && <Text accessibilityRole="alert" style={styles.error}>{backgroundError}</Text>}
     {!!notificationError && <Pressable accessibilityRole="button" accessibilityLabel={t("client.mobile.openNotificationSettings")}
       onPress={() => { void Linking.openSettings(); }}><Text style={styles.error}>{notificationError}</Text></Pressable>}
+    <ChatConnections.Provider value={links}>
     {chats.map(chatDevice => {
       const selected = chatDevice?.deviceId === device?.deviceId;
       return <View key={JSON.stringify([scope, chatDevice?.deviceId])}
         style={[styles.fill, !selected && styles.hidden]}>
         <ConnectedChat {...props} phone={phone} device={chatDevice} devices={devices} selected={selected}
-          active={active && selected} chooseDevice={chooseDevice} />
+          active={active && selected} chooseDevice={chooseDevice} disconnect={disconnect} />
       </View>;
     })}
+    </ChatConnections.Provider>
   </View>;
 }
 
 type ConnectedProps = Props & {
+  disconnect: (deviceId: string) => void;
   device?: RemoteDevice; selected: boolean; chooseDevice: ChooseDevice;
 };
 
 function ConnectedChat(props: ConnectedProps) {
-  const target = useChatTarget(props.selected, props.phone);
+  const target = useChatTarget(props.selected, props.phone, props.device?.deviceId);
   const { phone } = target;
   const chat = useChat(props.session, props.device?.deviceId ?? '', props.active, target);
+  const hostId = props.device?.deviceId ?? '';
+  useRemoteDeviceConnection({ hostId, mode: chat.state.mode, target, disconnect: () => props.disconnect(hostId),
+    chooseHost: () => props.chooseDevice(hostId) });
   useReportChatUnread({ deviceId: props.device?.deviceId ?? '', sidebar: chat.state.sidebar,
     report: props.reportChatUnread });
   return <CliGuiProvider key={phone?.deviceId ?? ''} phone={phone} transport={chat.controller.cliGui}
@@ -250,7 +265,7 @@ function ConnectedChatContent({ session, device, devices, phones, phone, selecte
       swipe={{ enabled: active && !pickingDevice && !searching, ...drawerSwipe }}
       connection={{ client: controller.guiAccounts, images: controller.guiTools.settings.images,
         deviceName, chooseDevice: () => setPickingDevice(true) }} />
-    {active && pickingDevice && <ChatDevices devices={devices} phones={phones} phone={phone}
+    {active && pickingDevice && <ChatDevices agentHub devices={devices} phones={phones} phone={phone}
       onClose={() => setPickingDevice(false)}
       choose={(id, target) => { chooseDevice(id, target); setPickingDevice(false); }} />}
     {searching && active && <ChatSearch state={state} controller={controller} onClose={() => setSearching(false)}
