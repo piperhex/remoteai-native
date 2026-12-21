@@ -7,8 +7,8 @@ import { SheetInset, SHEET_READABLE_WIDTH } from '../components/SheetScrollView'
 import { t, useLanguage } from '../i18n';
 import { settingsColors, useStyles } from '../settings/styles';
 import { useThemeColor } from '../theme/store';
-import { canPair, type ApprovalPolicy } from './bridge';
-import { AllowAllConfirmation, CommandApproval } from './CommandApproval';
+import { canPair } from './bridge';
+import { AllowAllConfirmation, CommandApproval, type ApprovalReview } from './CommandApproval';
 import type { DevicePanel } from './panels';
 import { useDeviceStyles } from './styles';
 import { useDeviceSetup, type DeviceSetup } from './useDeviceSetup';
@@ -31,10 +31,10 @@ export function DeviceSettingsSheet({ panel, onClose }: { panel: DevicePanel; on
   const device = useDeviceStyles();
   const color = useThemeColor();
   const state = useDeviceSetup(panel);
-  const [review, setReview] = useState<ApprovalPolicy>();
+  const [review, setReview] = useState<ApprovalReview>();
   const { root, connected, blocked, mode, step, port, message, online, secure } = state;
-  if (connected && review && review === state.approval && !state.working) {
-    return <AllowAllConfirmation policy={review} close={() => setReview(undefined)} />;
+  if (connected && review && review.policy === state.approval && !state.working) {
+    return <AllowAllConfirmation review={review} close={() => setReview(undefined)} />;
   }
   const title = t(root ? 'client.wifiDebug.root' : 'client.wifiDebug.title');
   const button = primaryAction(state);
@@ -52,14 +52,16 @@ export function DeviceSettingsSheet({ panel, onClose }: { panel: DevicePanel; on
             <Text style={device.statusLabel}>{root ? t('client.wifiDebug.root')
               : t('client.wifiDebug.connected', { port })}</Text>
           </View>
-          <CommandApproval policy={state.approval} disabled={state.working} review={setReview} />
-          <Text style={styles.hint}>{t('client.wifiDebug.ready')}</Text>
+          <CommandApproval policy={state.approval} root={root} online={online}
+            disabled={state.working} review={setReview} />
+          {online && <Text style={styles.hint}>{t('client.wifiDebug.ready')}</Text>}
         </>}
         {blocked && <Text style={styles.detailLabel}>
           {t(root ? 'client.wifiDebug.adbActive' : 'client.wifiDebug.rootActive')}</Text>}
         {root && <>
           <Text style={device.caution}>{t('client.wifiDebug.rootHint')}</Text>
-          <Text style={styles.hint}>{t('client.wifiDebug.rootSession')}</Text>
+          {state.approval?.choice !== 'always' &&
+            <Text style={styles.hint}>{t('client.wifiDebug.rootSession')}</Text>}
         </>}
         {!root && !canPair && <Text style={styles.detailLabel}>{t('client.wifiDebug.unsupported')}</Text>}
         {state.setup && <>

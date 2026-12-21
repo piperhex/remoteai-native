@@ -123,10 +123,10 @@ it('does not retry privileged ADB as Root', async () => {
 
 it.each(['root', 'adb'] as const)('uses only local consent for subsequent %s requests', async mode => {
   const f = fixture(mode);
-  await f.receive('pwd', 'first', { allowAll: true, approval: { mode, allowAll: true } });
+  await f.receive('pwd', 'first', { allowAll: true, approval: { mode, choice: 'always', allowAll: true } });
   const first = f.pending()!;
   expect(first).toMatchObject({ command: 'pwd', mode });
-  f.policy.mockReturnValue({ mode, allowAll: true });
+  f.policy.mockReturnValue({ mode, choice: 'session' });
   await vi.advanceTimersByTimeAsync(0);
   expect(f.execute).not.toHaveBeenCalled();
   await f.host.decide(first, false);
@@ -139,7 +139,7 @@ it.each(['root', 'adb'] as const)('uses only local consent for subsequent %s req
   expect(f.execute.mock.calls.map(([op]) => [op.mode, op.command])).toEqual([[mode, 'id'], [mode, 'pwd']]);
   expect(f.confirm).not.toHaveBeenCalled();
   expect(f.replies().map(result => result.commandId)).toEqual(['first', 'second', 'third']);
-  f.policy.mockReturnValue({ mode, allowAll: false });
+  f.policy.mockReturnValue({ mode, choice: 'ask' });
   await f.receive('pwd', 'fourth');
   expect(f.pending()?.id).toBe('fourth');
 });
@@ -147,7 +147,7 @@ it.each(['root', 'adb'] as const)('uses only local consent for subsequent %s req
 it('requires matching consent before the request arrives and throughout the access check', async () => {
   const f = fixture('adb');
   const start = f.receive('pwd', 'first');
-  f.policy.mockReturnValue({ mode: 'adb', allowAll: true });
+  f.policy.mockReturnValue({ mode: 'adb', choice: 'session' });
   await start;
   await f.host.decide(f.pending()!, false);
   f.setMode('root');
@@ -165,12 +165,12 @@ it('requires matching consent before the request arrives and throughout the acce
 
 it('rejects an automatic request if consent is revoked and granted again during final validation', async () => {
   const f = fixture('root');
-  f.policy.mockReturnValue({ mode: 'root', allowAll: true });
+  f.policy.mockReturnValue({ mode: 'root', choice: 'session' });
   let complete!: (mode: AndroidAccess) => void;
   f.readMode.mockResolvedValueOnce('root').mockReturnValueOnce(new Promise(done => { complete = done; }));
   await f.receive('id');
   expect(f.readMode).toHaveBeenCalledTimes(2);
-  f.policy.mockReturnValue({ mode: 'root', allowAll: true });
+  f.policy.mockReturnValue({ mode: 'root', choice: 'session' });
   complete('root');
   await vi.advanceTimersByTimeAsync(0);
   expect(f.execute).not.toHaveBeenCalled();
@@ -179,7 +179,7 @@ it('rejects an automatic request if consent is revoked and granted again during 
 
 it('keeps single-flight, cancellation, validation and timeouts when all commands are allowed', async () => {
   const f = fixture('adb');
-  f.policy.mockReturnValue({ mode: 'adb', allowAll: true });
+  f.policy.mockReturnValue({ mode: 'adb', choice: 'session' });
   await f.receive('id', 'invalid', { timeoutSeconds: 61 });
   let finish!: (result: DeviceResult) => void;
   f.execute.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));

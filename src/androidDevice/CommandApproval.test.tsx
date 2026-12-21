@@ -6,7 +6,9 @@ import type { BottomSheetAction } from '../components/BottomSheet';
 import { approvalPolicy, checkAccess, setPresence } from './bridge';
 import { DeviceSettingsSheet } from './DeviceSettingsSheet';
 
-const api = vi.hoisted(() => ({ status: vi.fn(), dismissNotification: vi.fn(), execute: vi.fn() }));
+const api = vi.hoisted(() => ({
+  status: vi.fn(), dismissNotification: vi.fn(), execute: vi.fn(), setKeepRootOnPause: vi.fn(),
+}));
 interface Control extends PropsWithChildren {
   accessibilityState?: { checked: boolean };
   onPress: () => void;
@@ -44,6 +46,7 @@ const button = (label: string) =>
 const click = (label: string) => act(() => button(label).click());
 const manual = 'client.wifiDebug.askEach';
 const automatic = 'client.wifiDebug.allowAll';
+const always = 'client.wifiDebug.allowAlways';
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -69,34 +72,85 @@ async function open(mode: 'root' | 'adb') {
 
 it.each(['root', 'adb'] as const)('guards %s session consent and immediately restores manual approval', async mode => {
   await open(mode);
+  expect(Boolean(button(always))).toBe(mode === 'root');
   expect(button(manual).getAttribute('aria-checked')).toBe('true');
   click(automatic);
   expect(container.textContent).toContain('client.wifiDebug.allowAllDetails');
   expect(button(automatic).disabled).toBe(true);
   click(automatic);
-  expect(approvalPolicy()?.allowAll).toBe(false);
+  expect(approvalPolicy()?.choice).toBe('ask');
   click('client.accounts.cancel');
   expect(button(manual).getAttribute('aria-checked')).toBe('true');
   click(automatic);
   act(() => { vi.advanceTimersByTime(1000); });
   click(automatic);
   expect(button(automatic).getAttribute('aria-checked')).toBe('true');
-  expect(approvalPolicy()).toEqual({ mode, allowAll: true });
+  expect(approvalPolicy()).toEqual({ mode, choice: 'session' });
   click(manual);
-  expect(approvalPolicy()?.allowAll).toBe(false);
+  expect(approvalPolicy()?.choice).toBe('ask');
   expect(api.execute).not.toHaveBeenCalled();
+  expect(api.setKeepRootOnPause).not.toHaveBeenCalled();
 });
 
-it('dismisses the review on disconnect and cannot opt in offline or via a stale dialog', async () => {
+it.each([automatic, always])('rejects offline or stale %s reviews', async label => {
   await open('root');
-  click(automatic);
+  click(label);
   act(() => { vi.advanceTimersByTime(1000); });
-  const stale = button(automatic);
+  const stale = button(label);
   act(() => setPresence('phone', false));
-  expect(button(automatic).disabled).toBe(true);
+  expect(button(label).disabled).toBe(true);
   expect(container.textContent).not.toContain('client.wifiDebug.allowAllDetails');
   act(() => setPresence('phone', true));
   act(() => stale.click());
-  expect(approvalPolicy()?.allowAll).toBe(false);
+  expect(approvalPolicy()?.choice).toBe('ask');
   expect(button(manual).getAttribute('aria-checked')).toBe('true');
+});
+
+it('requires a separate review for lasting Root consent and lets the user revoke it offline', async () => {
+  await open('root');
+  click(always);
+  expect(container.textContent).toContain('client.wifiDebug.allowAllDetails');
+  expect(container.textContent).toContain('client.wifiDebug.rootHint');
+  expect(container.textContent).toContain('client.wifiDebug.allowAlwaysHint');
+  expect(container.textContent).not.toContain('client.wifiDebug.allowAllReset');
+  expect(button(always).disabled).toBe(true);
+  click('client.accounts.cancel');
+  expect(approvalPolicy()?.choice).toBe('ask');
+  click(always);
+  act(() => { vi.advanceTimersByTime(1000); });
+  click(always);
+  expect(api.setKeepRootOnPause).toHaveBeenCalledExactlyOnceWith(true);
+  expect(container.textContent).not.toContain('client.wifiDebug.rootSession');
+  act(() => setPresence('phone', false));
+  expect(approvalPolicy()).toBeUndefined();
+  expect(button(always).getAttribute('aria-checked')).toBe('true');
+  expect(button(automatic).disabled).toBe(true);
+  expect(container.textContent).toContain('client.wifiDebug.offline');
+  expect(container.textContent).not.toContain('client.wifiDebug.ready');
+  act(() => setPresence('phone', true));
+  expect(approvalPolicy()).toEqual({ mode: 'root', choice: 'always' });
+  expect(button(always).getAttribute('aria-checked')).toBe('true');
+  expect(container.textContent).toContain('client.wifiDebug.ready');
+  expect(container.textContent).not.toContain('client.wifiDebug.offline');
+  act(() => setPresence('phone', false));
+  click(manual);
+  expect(api.setKeepRootOnPause).toHaveBeenLastCalledWith(false);
+  act(() => setPresence('phone', true));
+  expect(approvalPolicy()?.choice).toBe('ask');
+  expect(container.textContent).toContain('client.wifiDebug.rootSession');
+});
+
+it('distinguishes session-only and lasting grants when changing the selection', async () => {
+  await open('root');
+  for (const label of [automatic, always, automatic]) {
+    click(label);
+    expect(button(label).disabled).toBe(true);
+    act(() => { vi.advanceTimersByTime(1000); });
+    click(label);
+    expect(button(label).getAttribute('aria-checked')).toBe('true');
+  }
+  expect(api.setKeepRootOnPause.mock.calls).toEqual([[true], [false]]);
+  act(() => setPresence('phone', false));
+  act(() => setPresence('phone', true));
+  expect(approvalPolicy()?.choice).toBe('ask');
 });

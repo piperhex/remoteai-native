@@ -2,7 +2,7 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { approvalPolicy, checkAccess, disconnect, executeApproved, setAllowAll, setPresence,
+import { approvalPolicy, checkAccess, disconnect, executeApproved, setApprovalChoice, setPresence,
   type AccessStatus } from './bridge';
 import type { DevicePanel } from './panels';
 import { useDeviceSetup, type DeviceSetup } from './useDeviceSetup';
@@ -10,7 +10,7 @@ import { useDeviceSetup, type DeviceSetup } from './useDeviceSetup';
 const api = vi.hoisted(() => ({
   status: vi.fn(), pair: vi.fn(), connect: vi.fn(), enableRoot: vi.fn(), disconnect: vi.fn(),
   execute: vi.fn(), info: vi.fn(), settings: vi.fn(), prepareNotification: vi.fn(),
-  dismissNotification: vi.fn(), permission: vi.fn(),
+  dismissNotification: vi.fn(), permission: vi.fn(), setKeepRootOnPause: vi.fn(),
 }));
 vi.mock('react-native', () => ({
   NativeModules: { AndroidDevice: api }, Keyboard: { dismiss: vi.fn() }, Platform: { OS: 'android', Version: 35 },
@@ -261,27 +261,27 @@ it.each([root, adb])('scopes $mode consent to a single online foreground session
   expect(approvalPolicy()).toBeUndefined();
   setPresence('phone', true);
   const initial = approvalPolicy()!;
-  expect(initial).toEqual({ mode: status.mode, allowAll: false });
-  setAllowAll(initial, true);
+  expect(initial).toEqual({ mode: status.mode, choice: 'ask' });
+  setApprovalChoice(initial, 'session');
   const grant = approvalPolicy()!;
-  expect(grant.allowAll).toBe(true);
+  expect(grant.choice).toBe('session');
   await checkAccess();
   expect(approvalPolicy()).toBe(grant);
-  setAllowAll(grant, false);
-  expect(approvalPolicy()?.allowAll).toBe(false);
-  setAllowAll(initial, true);
-  expect(approvalPolicy()?.allowAll).toBe(false);
+  setApprovalChoice(grant, 'ask');
+  expect(approvalPolicy()?.choice).toBe('ask');
+  setApprovalChoice(initial, 'session');
+  expect(approvalPolicy()?.choice).toBe('ask');
   const beforeDisconnect = approvalPolicy()!;
-  setAllowAll(beforeDisconnect, true);
+  setApprovalChoice(beforeDisconnect, 'session');
   setPresence('phone', false);
   expect(approvalPolicy()).toBeUndefined();
   setPresence('phone', true);
-  setAllowAll(beforeDisconnect, true);
-  expect(approvalPolicy()).toEqual({ mode: status.mode, allowAll: false });
-  setAllowAll(approvalPolicy()!, true);
+  setApprovalChoice(beforeDisconnect, 'session');
+  expect(approvalPolicy()).toEqual({ mode: status.mode, choice: 'ask' });
+  setApprovalChoice(approvalPolicy()!, 'session');
   setPresence('phone', true);
-  expect(approvalPolicy()?.allowAll).toBe(false);
-  setAllowAll(approvalPolicy()!, true);
+  expect(approvalPolicy()?.choice).toBe('ask');
+  setApprovalChoice(approvalPolicy()!, 'session');
   await disconnect();
   expect(approvalPolicy()).toBeUndefined();
   expect(api.enableRoot).not.toHaveBeenCalled();
@@ -293,15 +293,15 @@ it('invalidates a grant when the port, mode or authenticated connection changes'
   expect(approvalPolicy()).toBeUndefined();
   api.status.mockResolvedValue(adb);
   await checkAccess();
-  setAllowAll(approvalPolicy()!, true);
+  setApprovalChoice(approvalPolicy()!, 'session');
   api.status.mockResolvedValue({ ...adb, port: 45001 });
   await checkAccess();
-  expect(approvalPolicy()).toEqual({ mode: 'adb', allowAll: false });
-  setAllowAll(approvalPolicy()!, true);
+  expect(approvalPolicy()).toEqual({ mode: 'adb', choice: 'ask' });
+  setApprovalChoice(approvalPolicy()!, 'session');
   api.status.mockResolvedValue(root);
   await checkAccess();
-  expect(approvalPolicy()).toEqual({ mode: 'root', allowAll: false });
-  setAllowAll(approvalPolicy()!, true);
+  expect(approvalPolicy()).toEqual({ mode: 'root', choice: 'ask' });
+  setApprovalChoice(approvalPolicy()!, 'session');
   api.status.mockResolvedValue(basic);
   await checkAccess();
   expect(approvalPolicy()).toBeUndefined();
@@ -309,4 +309,37 @@ it('invalidates a grant when the port, mode or authenticated connection changes'
   api.status.mockResolvedValue(root);
   await checkAccess();
   expect(approvalPolicy()).toBeUndefined();
+});
+
+it('limits lasting approval to the same secure device and active Root session', async () => {
+  setPresence('phone', true);
+  api.status.mockResolvedValue(adb);
+  await checkAccess();
+  setApprovalChoice(approvalPolicy()!, 'always');
+  expect(approvalPolicy()?.choice).toBe('ask');
+  expect(api.setKeepRootOnPause).not.toHaveBeenCalled();
+  api.status.mockResolvedValue(root);
+  await checkAccess();
+  setApprovalChoice(approvalPolicy()!, 'always');
+  const previous = approvalPolicy()!;
+  setPresence('phone', true);
+  setApprovalChoice(previous, 'ask');
+  expect(approvalPolicy()?.choice).toBe('always');
+  setPresence('other', true);
+  expect(approvalPolicy()?.choice).toBe('ask');
+  setApprovalChoice(approvalPolicy()!, 'always');
+  setPresence('other', false, false);
+  setPresence('other', true);
+  expect(approvalPolicy()?.choice).toBe('ask');
+  setApprovalChoice(approvalPolicy()!, 'always');
+  api.status.mockResolvedValue(adb);
+  await checkAccess();
+  expect(approvalPolicy()).toEqual({ mode: 'adb', choice: 'ask' });
+  api.status.mockResolvedValue(root);
+  await checkAccess();
+  setApprovalChoice(approvalPolicy()!, 'always');
+  await disconnect();
+  await checkAccess();
+  expect(approvalPolicy()).toEqual({ mode: 'root', choice: 'ask' });
+  expect(api.setKeepRootOnPause).toHaveBeenLastCalledWith(false);
 });

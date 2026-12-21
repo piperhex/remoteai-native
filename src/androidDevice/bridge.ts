@@ -15,11 +15,10 @@ export interface AccessStatus {
   pairingStage?: 'searching' | 'ready' | 'pairing' | 'connecting' | null;
 }
 
-/** Each foreground connection and access mode gets a new, local-only choice. */
-export interface ApprovalPolicy {
-  readonly mode: Exclude<AndroidAccess, 'basic'>;
-  readonly allowAll: boolean;
-}
+/** A local choice. Only the current Root session can outlive a foreground connection. */
+export type ApprovalPolicy =
+  | { readonly mode: Exclude<AndroidAccess, 'basic'>; readonly choice: 'ask' | 'session' }
+  | { readonly mode: 'root'; readonly choice: 'always' };
 
 interface DeviceState extends AccessStatus {
   deviceId: string;
@@ -33,6 +32,7 @@ interface AndroidDeviceApi {
   pair(port: number, code: string): Promise<AccessStatus>;
   connect(port: number): Promise<AccessStatus>;
   enableRoot(): Promise<AccessStatus>;
+  setKeepRootOnPause(keep: boolean): void;
   disconnect(): Promise<AccessStatus>;
   prepareNotification(labels: Record<string, string>): Promise<boolean>;
   dismissNotification(): void;
@@ -54,10 +54,16 @@ let pending: Promise<AccessStatus> | undefined;
 
 function update(patch: Partial<DeviceState>) {
   const next = { ...state, ...patch };
-  if (!next.online || !next.secure || next.mode === 'basic') {
+  if (!next.secure || !next.deviceId || next.mode === 'basic') {
     next.approval = undefined;
   } else if (next.approval?.mode !== next.mode || next.port !== state.port) {
-    next.approval = { mode: next.mode, allowAll: false };
+    next.approval = next.online ? { mode: next.mode, choice: 'ask' } : undefined;
+  } else if (!next.online && next.approval.choice !== 'always') {
+    next.approval = undefined;
+  }
+  const keepRoot = next.approval?.choice === 'always';
+  if (keepRoot !== (state.approval?.choice === 'always')) {
+    requiredApi().setKeepRootOnPause(keepRoot);
   }
   if (Object.keys(next).every(key => next[key as keyof typeof next] === state[key as keyof typeof next])) return;
   state = next;
@@ -65,17 +71,24 @@ function update(patch: Partial<DeviceState>) {
 }
 
 export function setPresence(deviceId: string, online: boolean, secure = true) {
-  // A fresh authentication never inherits consent, even on the same phone and account.
-  update({ deviceId, online, secure, approval: undefined });
+  // Rotate the object on every connection so old dialogs and in-flight requests lose their grant.
+  const approval = deviceId === state.deviceId && state.approval?.choice === 'always'
+    ? { ...state.approval } : undefined;
+  update({ deviceId, online, secure, approval });
 }
 
 export function approvalPolicy() {
-  return state.approval;
+  return state.online ? state.approval : undefined;
 }
 
-export function setAllowAll(expected: ApprovalPolicy, allowAll: boolean) {
-  if (state.approval !== expected || expected.allowAll === allowAll) return;
-  update({ approval: { mode: expected.mode, allowAll } });
+export function setApprovalChoice(expected: ApprovalPolicy, choice: ApprovalPolicy['choice']) {
+  if (state.approval !== expected || expected.choice === choice) return;
+  if (!state.online && choice !== 'ask') return;
+  if (choice === 'always') {
+    if (expected.mode === 'root') update({ approval: { mode: 'root', choice } });
+    return;
+  }
+  update({ approval: { mode: expected.mode, choice } });
 }
 
 function subscribe(listener: () => void) {

@@ -29,7 +29,7 @@ interface Pending {
   executing?: boolean;
 }
 
-/** A single foreground request. Never queue requests or carry consent across reconnects. */
+/** A single foreground request. A reconnect always gets a new host and drops pending decisions. */
 export class AndroidRequestHost {
   private active = true;
   private pending?: Pending;
@@ -75,7 +75,8 @@ export class AndroidRequestHost {
       }
       const operation = { ...request, id: task.id, action, mode };
       // Only requests received after a local grant may use it. Remote fields cannot supply a grant.
-      if (policy?.allowAll && policy.mode === mode && this.handler.approvalPolicy() === policy) {
+      const automatic = policy?.choice === 'session' || policy?.choice === 'always';
+      if (automatic && policy.mode === mode && this.handler.approvalPolicy() === policy) {
         return this.execute(task, operation, policy);
       }
       task.approval = operation;

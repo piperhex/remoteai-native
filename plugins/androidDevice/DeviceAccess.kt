@@ -29,6 +29,7 @@ internal class DeviceSession(private val context: Context) {
     // A wrong manual port may accept TLS without ever replying. Never queue PINs or grow the worker pool.
     private val protocol = ThreadPoolExecutor(0, 1, 10, TimeUnit.SECONDS, SynchronousQueue())
     private var generation = 0L
+    private var retainRootOnPause = false
 
     @Volatile var pairingActive = false
     @Volatile var pairingError: String? = null
@@ -54,8 +55,18 @@ internal class DeviceSession(private val context: Context) {
 
     @Synchronized fun ticket(): Long = generation
 
+    @Synchronized fun setKeepRootOnPause(keep: Boolean) {
+        retainRootOnPause = keep && access.get() === DeviceAccess.Root
+    }
+
+    @Synchronized fun pause() {
+        // Keep the mode, but invalidate any execution ticket issued before the pause.
+        if (retainRootOnPause) generation++ else revoke(rootOnly = true)
+    }
+
     @Synchronized fun revoke(rootOnly: Boolean = false) {
         if (rootOnly && access.get() !== DeviceAccess.Root) return
+        retainRootOnPause = false
         generation++
         val previous = access.getAndSet(DeviceAccess.Basic)
         if (previous is DeviceAccess.Debug) closeWorker.execute { close(previous) }

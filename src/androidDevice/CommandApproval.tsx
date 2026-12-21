@@ -6,34 +6,51 @@ import { SheetInset, SHEET_READABLE_WIDTH } from '../components/SheetScrollView'
 import { t } from '../i18n';
 import { settingsColors, useStyles } from '../settings/styles';
 import { useThemeColor } from '../theme/store';
-import { setAllowAll, type ApprovalPolicy } from './bridge';
+import { setApprovalChoice, type ApprovalPolicy } from './bridge';
 import { useDeviceStyles } from './styles';
 import { useApprovalReady } from './useApprovalReady';
 
-export function CommandApproval({ policy, disabled, review }: {
-  policy?: ApprovalPolicy; disabled: boolean; review: (scope: ApprovalPolicy) => void;
+type Choice = ApprovalPolicy['choice'];
+export interface ApprovalReview {
+  policy: ApprovalPolicy;
+  choice: Exclude<Choice, 'ask'>;
+}
+const labels = {
+  ask: 'client.wifiDebug.askEach',
+  session: 'client.wifiDebug.allowAll',
+  always: 'client.wifiDebug.allowAlways',
+} as const;
+
+function approvalDurationHint(choice: ApprovalReview['choice']) {
+  return t(choice === 'always' ? 'client.wifiDebug.allowAlwaysHint' : 'client.wifiDebug.allowAllReset');
+}
+
+export function CommandApproval({ policy, root, online, disabled, review }: {
+  policy?: ApprovalPolicy; root: boolean; online: boolean;
+  disabled: boolean; review: (request: ApprovalReview) => void;
 }) {
   const styles = useStyles();
   const device = useDeviceStyles();
   const color = useThemeColor();
   const title = t('client.wifiDebug.approvalMode');
-  const automatic = !!policy?.allowAll;
-  const choose = (allow: boolean) => {
-    if (!policy || disabled || automatic === allow) return;
-    if (allow) review(policy);
-    else setAllowAll(policy, false);
+  const choices: Choice[] = root ? ['ask', 'session', 'always'] : ['ask', 'session'];
+  const selected = policy?.choice ?? 'ask';
+  const choose = (choice: Choice) => {
+    if (!policy || disabled || selected === choice) return;
+    if (choice === 'ask') setApprovalChoice(policy, choice);
+    else review({ policy, choice });
   };
 
   return <View style={device.group}>
     <Text style={styles.detailLabel}>{title}</Text>
     <View accessibilityRole="radiogroup" accessibilityLabel={title} style={device.choices}>
-      {[false, true].map(allow => {
-        const label = t(allow ? 'client.wifiDebug.allowAll' : 'client.wifiDebug.askEach');
-        const checked = automatic === allow;
-        const inactive = disabled || !policy;
-        return <Pressable key={String(allow)} accessibilityRole="radio" accessibilityLabel={label}
-          accessibilityState={{ checked, disabled: inactive }} disabled={inactive} onPress={() => choose(allow)}
-          style={({ pressed }) => [styles.themeOption, device.choice, allow && device.nextChoice,
+      {choices.map(choice => {
+        const label = t(labels[choice]);
+        const checked = selected === choice;
+        const inactive = disabled || !policy || (!online && choice !== 'ask');
+        return <Pressable key={choice} accessibilityRole="radio" accessibilityLabel={label}
+          accessibilityState={{ checked, disabled: inactive }} disabled={inactive} onPress={() => choose(choice)}
+          style={({ pressed }) => [styles.themeOption, device.choice, choice !== 'ask' && device.nextChoice,
             (pressed || (inactive && !checked)) && styles.pressed]}>
           <Ionicons name={checked ? 'radio-button-on' : 'radio-button-off'} size={21}
             color={checked ? color('#08745d', 'accent') : color(settingsColors.muted, 'muted')} />
@@ -41,23 +58,24 @@ export function CommandApproval({ policy, disabled, review }: {
         </Pressable>;
       })}
     </View>
-    {automatic && <Text accessibilityLiveRegion="polite" style={styles.hint}>
-      {t('client.wifiDebug.allowAllReset')}
+    {selected !== 'ask' && <Text accessibilityLiveRegion="polite" style={styles.hint}>
+      {approvalDurationHint(selected)}
     </Text>}
   </View>;
 }
 
-export function AllowAllConfirmation({ policy, close }: { policy: ApprovalPolicy; close: () => void }) {
+export function AllowAllConfirmation({ review, close }: { review: ApprovalReview; close: () => void }) {
   const styles = useStyles();
   const device = useDeviceStyles();
   const color = useThemeColor();
-  const ready = useApprovalReady(policy);
-  const title = t('client.wifiDebug.allowAllTitle');
+  const { policy, choice } = review;
+  const ready = useApprovalReady(review);
+  const title = t(choice === 'always' ? 'client.wifiDebug.allowAlwaysTitle' : 'client.wifiDebug.allowAllTitle');
   return <BottomSheet visible title={title} onClose={close} fullWidthContent maxWidth={SHEET_READABLE_WIDTH}
     actions={[
       { label: t('client.accounts.cancel'), onPress: close },
-      { label: t('client.wifiDebug.allowAll'), disabled: !ready, tone: 'danger',
-        onPress: () => { setAllowAll(policy, true); close(); } },
+      { label: t(labels[choice]), disabled: !ready, tone: 'danger',
+        onPress: () => { setApprovalChoice(policy, choice); close(); } },
     ]}>
     <IndicatorScrollView label={title} thumbColor={color(settingsColors.muted, 'muted')}>
       <SheetInset style={device.inset}>
@@ -65,7 +83,7 @@ export function AllowAllConfirmation({ policy, close }: { policy: ApprovalPolicy
         <Text style={device.caution}>
           {t(policy.mode === 'root' ? 'client.wifiDebug.rootHint' : 'client.wifiDebug.consent')}
         </Text>
-        <Text style={styles.hint}>{t('client.wifiDebug.allowAllReset')}</Text>
+        <Text style={styles.hint}>{approvalDurationHint(choice)}</Text>
       </SheetInset>
     </IndicatorScrollView>
   </BottomSheet>;

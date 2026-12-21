@@ -60,6 +60,11 @@ class AndroidDeviceModule(private val context: ReactApplicationContext) :
         }
     }
 
+    @ReactMethod
+    fun setKeepRootOnPause(keep: Boolean) {
+        access.setKeepRootOnPause(keep && unlocked())
+    }
+
     private fun change(code: String, promise: Promise, work: (Long) -> Unit) {
         if (!unlocked() || !changing.compareAndSet(false, true)) {
             promise.reject("BUSY", "client.remoteCommand.busy")
@@ -189,7 +194,7 @@ class AndroidDeviceModule(private val context: ReactApplicationContext) :
     override fun onHostPause() {
         foreground = false
         shell.cancel()
-        access.revoke(rootOnly = true)
+        access.pause()
     }
 
     override fun onHostDestroy() {
