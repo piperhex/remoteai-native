@@ -348,7 +348,7 @@ export class ChatSession {
       diagnosticsEnabled: () => this.diagnosticsEnabled,
       directEndpoints: value => {
         if (!current()) return;
-        this.attempts.directEndpoints(value);
+        this.attempts.directEndpoints(value, link.directTransport);
         this.clients.directEndpoints(value);
       },
       createPeer: this.publicEndpoints.wrap(this.options.createPeer),
@@ -392,7 +392,7 @@ export class ChatSession {
 
   private linkMode(mode: ConnectionMode, legacy: boolean) {
     if (mode === 'offline') { this.disconnected(); return; }
-    this.attempts.mode(mode, this.link?.directEndpoints);
+    this.attempts.mode(mode, this.link?.directEndpoints, this.link?.directTransport);
     this.publishPolicyMode(mode);
     this.clients.mode(mode);
     if (!this.active || (mode !== 'direct' && mode !== 'relay')) return;

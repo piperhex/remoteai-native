@@ -1,4 +1,4 @@
-import type { Channel, PeerOptions } from './protocol';
+import type { Channel, DirectTransport, PeerOptions } from './protocol';
 import type { ConnectionEndpoints } from './connectionEndpoints';
 import { ChannelBackpressureError } from './channelBackpressure';
 
@@ -11,7 +11,7 @@ const MIN_SWITCH_GAIN_RATIO = 0.2;
 const SWITCH_SAMPLES = 3;
 const MIN_SWITCH_INTERVAL_MS = 5000;
 interface Path { channel: Channel; priority: number; pong?: number; probe: number; lastReply: number;
-  rtt?: number; recent: number[]; transport: 'rtc' | 'mesh'; pending: Map<number, number> }
+  rtt?: number; recent: number[]; transport: DirectTransport; pending: Map<number, number> }
 
 function healthy(path: Path, now: number) {
   return path.channel.readyState === 'open' && path.pong !== undefined && now - path.pong < PATH_TIMEOUT_MS;
@@ -56,6 +56,7 @@ export class MultipathChannel implements Channel {
 
   constructor(private readonly options: Pick<PeerOptions, 'stateChanged' | 'disconnected' | 'diagnostic'>) {}
   get readyState() { return this.state; }
+  get directTransport() { return this.state === 'open' ? this.selected?.transport : undefined; }
   get nativeChatTarget() {
     const target = this.state === 'open' ? this.selected?.channel.nativeChatTarget : undefined;
     return target ? { ...target, envelopes: target.envelopes + 1 } : undefined;

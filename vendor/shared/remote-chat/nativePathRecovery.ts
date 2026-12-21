@@ -1,4 +1,5 @@
 import type { NativeChannel, NativePathFactory, NativePathOptions } from './nativePath';
+import type { ConnectionAttempts } from './connectionAttempts';
 import { DirectRetry } from './directRetry';
 
 const NATIVE_RETRY_SECONDS = 5;
@@ -13,26 +14,39 @@ export class NativePathRecovery {
   private expiresAt: number;
 
   constructor(private readonly options: NativePathOptions, private readonly create: NativePathFactory,
-    private readonly attach: (channel: NativeChannel) => void) {
+    private readonly attach: (channel: NativeChannel) => void, private readonly attempts?: ConnectionAttempts) {
     this.expiresAt = options.config.expiresAt;
-    this.start();
+    this.start(false);
   }
 
-  private start() {
+  private start(retry: boolean) {
+    this.attempts?.beginDirect(retry, 'mesh');
     this.lastAttempt = Date.now();
     let channel: NativeChannel | undefined;
     try {
       channel = this.create({ ...this.options, config: { ...this.options.config, expiresAt: this.expiresAt } });
-      if (channel.readyState === 'closed') return;
+      if (channel.readyState === 'closed') { this.attempts?.direct('negotiationFailed', 'mesh'); return; }
       this.attach(channel);
       this.current = channel;
-      if (channel.readyState === 'open') this.retry.reset();
-      else channel.onOpen(() => { if (channel === this.current) this.retry.reset(); });
+      this.watchStartup(channel);
     } catch {
       channel?.close();
       this.current = undefined;
+      this.attempts?.direct('negotiationFailed', 'mesh');
       this.options.diagnostic?.('path-state', { transport: 'mesh', state: 'failed' });
     }
+  }
+
+  private watchStartup(channel: NativeChannel) {
+    if (channel.readyState === 'open') { this.retry.reset(); return; }
+    let opened = false;
+    channel.onOpen(() => {
+      opened = true;
+      if (channel === this.current) this.retry.reset();
+    });
+    if (this.attempts) channel.onClose(() => {
+      if (!opened && !this.stopped && channel === this.current) this.attempts?.direct('negotiationFailed', 'mesh');
+    });
   }
 
   recover(signaling: boolean) {
@@ -42,7 +56,7 @@ export class NativePathRecovery {
     }
     if ((now - this.lastAttempt) / MILLISECONDS_PER_SECOND < this.retry.delaySeconds(NATIVE_RETRY_SECONDS)) return;
     this.retry.restarted();
-    this.start();
+    this.start(true);
   }
 
   renew(expiresAt: number) {

@@ -45,7 +45,7 @@ export class HotPeer {
       if (paths?.easyTier !== false) {
         this.nativePath = new NativePathRecovery({ sessionId: options.sessionId, desktop: options.desktop,
           config: options.nativeTraversal, diagnostic: options.diagnostic, bulkChannel: options.bulkChannel },
-        options.createNativePath, channel => this.sessionPaths!.add(channel, 1, 'mesh'));
+        options.createNativePath, channel => this.sessionPaths!.add(channel, 1, 'mesh'), options.attempts);
       }
     }
     if (this.negotiatePeer) this.create();

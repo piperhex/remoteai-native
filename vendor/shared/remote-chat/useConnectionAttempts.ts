@@ -4,6 +4,7 @@ import { ATTEMPTS_PER_PATH, type AttemptSource, type ConnectionAttempt } from '.
 
 const PATHS = ['all', 'relay', 'direct'] as const;
 const names = { relay: 'Relay', direct: 'P2P' };
+const transports = { rtc: 'WebRTC', mesh: 'EasyTier', websocket: 'WebSocket' };
 const noAttempts: readonly ConnectionAttempt[] = [];
 const empty: AttemptSource = { subscribe: () => () => {}, snapshot: () => noAttempts };
 
@@ -30,7 +31,7 @@ export function useConnectionAttempts(t: MessageTranslator, source: AttemptSourc
   const rows = entries.filter(entry => filter === 'all' || entry.path === filter).map(entry => ({
     id: entry.id,
     path: entry.path,
-    name: names[entry.path],
+    name: entry.transport ? `${names[entry.path]} · ${transports[entry.transport]}` : names[entry.path],
     time: timestamp(entry.at),
     message: t(`client.connectionAttempts.${entry.kind}`, entry.values),
     addresses: entry.addresses.map(({ label, value }) => ({

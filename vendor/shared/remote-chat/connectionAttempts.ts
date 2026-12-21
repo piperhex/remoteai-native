@@ -1,6 +1,6 @@
 import { CONNECTION_ERRORS } from './connectionErrors';
 import { connectionEndpoint, mdnsEndpoint, type ConnectionEndpoints } from './connectionEndpoints';
-import type { ConnectionMode } from './protocol';
+import type { ConnectionMode, DirectTransport } from './protocol';
 import { formatPublicEndpoint, MAX_PUBLIC_ENDPOINTS, type PublicEndpoint } from './publicEndpoints';
 import type { RelayIssue } from './relayUsage';
 
@@ -19,6 +19,7 @@ export interface ConnectionAttempt {
   readonly id: number;
   readonly at: number;
   readonly path: AttemptPath;
+  readonly transport?: DirectTransport | 'websocket';
   readonly kind: DirectEvent | RelayEvent | AddressAttempt['kind'] | 'available';
   readonly addresses: readonly AttemptAddress[];
   readonly values?: { ms: number };
@@ -60,6 +61,7 @@ export class ConnectionAttempts {
   private sequence = 0;
   private server: AttemptAddress[] = [];
   private current: AttemptAddress[] = [];
+  private currentTransport?: DirectTransport;
   private candidates: AttemptAddress[] = [];
   private selected?: AttemptPath;
 
@@ -89,7 +91,7 @@ export class ConnectionAttempts {
   }
 
   relay(kind: RelayEvent) {
-    this.record({ path: 'relay', kind, addresses: this.server });
+    this.record({ path: 'relay', transport: 'websocket', kind, addresses: this.server });
   }
 
   relayFailed(message: string) {
@@ -99,17 +101,21 @@ export class ConnectionAttempts {
     this.relay(relayErrors.get(message) ?? 'failed');
   }
 
-  beginDirect(retry = false) {
-    this.candidates = [];
-    this.current = [];
-    this.direct(retry ? 'retry' : 'connecting');
+  beginDirect(retry = false, transport: DirectTransport = 'rtc') {
+    // A new attempt on one transport must not reset the selected route or another transport's candidates.
+    if (transport === 'rtc') this.candidates = [];
+    this.record({ path: 'direct', transport, kind: retry ? 'retry' : 'connecting', addresses: [] });
   }
 
-  direct(kind: DirectEvent) {
-    // Discovery is not evidence that an address carried traffic.
-    const pending = kind === 'timeout' || kind === 'negotiationFailed';
-    const addresses = pending && !this.current.length ? this.candidates : this.current;
-    this.record({ path: 'direct', kind, addresses });
+  direct(kind: 'timeout' | 'negotiationFailed', transport: DirectTransport = 'rtc') {
+    const selected = this.selected === 'direct' && this.currentTransport === transport;
+    const candidates = transport === 'rtc' ? this.candidates : [];
+    const addresses = selected && this.current.length ? this.current : candidates;
+    this.record({ path: 'direct', transport, kind, addresses });
+  }
+
+  private selectedDirect(kind: 'connected' | 'switched' | 'interrupted' | 'changed') {
+    this.record({ path: 'direct', transport: this.currentTransport, kind, addresses: this.current });
   }
 
   addressAttempt = (attempt: AddressAttempt) => {
@@ -120,23 +126,23 @@ export class ConnectionAttempts {
       const seen = this.candidates.filter(item => item.label === candidate.label);
       if (seen.length >= MAX_PUBLIC_ENDPOINTS || seen.some(item => item.value === candidate.value)) return;
       this.candidates = [...this.candidates, candidate];
-      this.record({ path: 'direct', kind, addresses: [candidate] });
+      this.record({ path: 'direct', transport: 'rtc', kind, addresses: [candidate] });
     } else {
       const addresses = pair(attempt.endpoints);
-      if (addresses.length) this.record({ path: 'direct', kind, addresses });
+      if (addresses.length) this.record({ path: 'direct', transport: 'rtc', kind, addresses });
     }
   };
 
-  available(path: AttemptPath, ms: number, endpoints?: ConnectionEndpoints) {
-    if (path === 'direct') this.current = pair(endpoints);
-    this.record({ path, kind: 'available', addresses: path === 'direct' ? this.current : this.server,
+  available(path: AttemptPath, ms: number, endpoints?: ConnectionEndpoints, transport?: DirectTransport) {
+    this.record({ path, kind: 'available', transport: path === 'relay' ? 'websocket' : transport,
+      addresses: path === 'relay' ? this.server : pair(endpoints),
       values: { ms: Math.max(0, Math.round(ms)) } });
   }
 
-  mode(mode: ConnectionMode, endpoints?: ConnectionEndpoints) {
+  mode(mode: ConnectionMode, endpoints?: ConnectionEndpoints, transport?: DirectTransport) {
     const previous = this.selected;
     if (mode === previous) return;
-    if (previous === 'direct') this.direct('interrupted');
+    if (previous === 'direct') this.selectedDirect('interrupted');
     if (previous === 'relay' && mode === 'offline') {
       const last = this.entries.find(entry => entry.path === 'relay');
       if (last && ['connected', 'switched', 'available'].includes(last.kind)) this.relay('interrupted');
@@ -145,14 +151,20 @@ export class ConnectionAttempts {
     if (!this.selected) return;
     const kind = previous ? 'switched' : 'connected';
     if (this.selected === 'relay') this.relay(kind);
-    else { this.current = pair(endpoints); this.direct(kind); }
+    else {
+      this.currentTransport = transport;
+      this.current = pair(endpoints);
+      this.selectedDirect(kind);
+    }
   }
 
-  directEndpoints(endpoints?: ConnectionEndpoints) {
-    if (this.selected !== 'direct' || !endpoints) return;
+  directEndpoints(endpoints?: ConnectionEndpoints, transport = this.currentTransport) {
+    if (this.selected !== 'direct') return;
+    const switched = transport !== this.currentTransport;
     const next = pair(endpoints);
-    if (!next.length || JSON.stringify(next) === JSON.stringify(this.current)) return;
+    if (!switched && (!next.length || JSON.stringify(next) === JSON.stringify(this.current))) return;
+    this.currentTransport = transport;
     this.current = next;
-    this.direct('changed');
+    this.selectedDirect(switched ? 'switched' : 'changed');
   }
 }

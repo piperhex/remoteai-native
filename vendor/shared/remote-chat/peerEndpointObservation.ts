@@ -1,8 +1,13 @@
 import { connectionEndpoint, type ConnectionEndpoints } from './connectionEndpoints';
 import { publicHost, type PublicEndpoint } from './publicEndpoints';
-import type { Channel } from './protocol';
+import type { Channel, DirectTransport } from './protocol';
 
-interface RouteSnapshot { channel?: Channel; key: string; endpoints?: ConnectionEndpoints }
+export interface RouteSnapshot {
+  channel?: Channel;
+  key: string;
+  transport?: DirectTransport;
+  endpoints?: ConnectionEndpoints;
+}
 
 /** Peer-confirmed mappings belong to one route and never come from unrelated STUN candidates. */
 export class PeerEndpointObservation {
@@ -12,10 +17,11 @@ export class PeerEndpointObservation {
 
   capture(channel?: Channel): RouteSnapshot {
     const endpoints = channel?.readyState === 'open' ? channel.connectionEndpoints : undefined;
+    const transport = channel?.directTransport;
     const key = JSON.stringify(endpoints) ?? '';
-    if (!this.route || this.route.channel !== channel || this.route.key !== key) {
+    if (!this.route || this.route.channel !== channel || this.route.transport !== transport || this.route.key !== key) {
       this.clear();
-      this.route = { channel, key, endpoints };
+      this.route = { channel, key, transport, endpoints };
     }
     return this.route;
   }
@@ -32,8 +38,11 @@ export class PeerEndpointObservation {
     this.localPublic = endpoint;
   }
 
-  read(channel?: Channel): ConnectionEndpoints | undefined {
-    const { endpoints } = this.capture(channel);
+  read(channel?: Channel, probe?: RouteSnapshot): ConnectionEndpoints | undefined {
+    const current = this.capture(channel);
+    // A reply may arrive after the outgoing path changed. Keep the probe's original address and transport together.
+    if (probe && current !== probe) return probe.endpoints;
+    const { endpoints } = current;
     return this.localPublic ? { ...endpoints, localPublic: this.localPublic } : endpoints;
   }
 

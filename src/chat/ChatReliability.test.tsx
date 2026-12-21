@@ -86,7 +86,11 @@ it('renders the attempt contents and captured addresses even after switching rou
   source.addressAttempt({ kind: 'unreachable',
     endpoints: { remote: { host: '2001:db8::8', port: 42123, protocol: 'tcp' } } });
   source.mode('relay');
+  source.mode('direct', undefined, 'mesh');
   const content = render();
+  expect(content).toContain('P2P · WebRTC');
+  expect(content).toContain('P2P · EasyTier');
+  expect(content).toContain('Relay · WebSocket');
   expect(content).toContain('wss://relay.example.test:8443');
   expect(content).toContain('此地址连接失败');
   expect(content).toContain('[2001:db8::8]:42123 · TCP');

@@ -67,6 +67,7 @@ class LegacyChatLink {
   }
 
   get connectionMode() { return this.mode; }
+  get directTransport() { return this.channel?.directTransport; }
   get directEndpoints() {
     return !this.closed && this.mode === 'direct' ? this.channel?.connectionEndpoints : undefined;
   }
@@ -239,6 +240,7 @@ export class ChatLink {
     if (this.implementation instanceof HotLink) this.implementation.renew(expiresAt);
   }
   get connectionMode() { return this.implementation.connectionMode; }
+  get directTransport() { return this.implementation.directTransport; }
   get directEndpoints() { return this.implementation.directEndpoints; }
   offer() { return this.implementation.offer(); }
   acceptSignal(signal: Signal) { return this.implementation.acceptSignal(signal); }

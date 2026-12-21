@@ -15,7 +15,7 @@ import { connectionDiagnostic } from './diagnostics';
 import { LinkHealth, probeExpired, type LinkPath as Path } from './linkHealth';
 import type { LinkOptions } from './linkOptions';
 import type { ConnectionEndpoints } from './connectionEndpoints';
-import { PeerEndpointObservation } from './peerEndpointObservation';
+import { PeerEndpointObservation, type RouteSnapshot } from './peerEndpointObservation';
 import { ChannelBackpressureError } from './channelBackpressure';
 import { MAX_BUFFER_BYTES, type Channel, type ConnectionMode, type RpcMessage, type Signal } from './protocol';
 
@@ -52,6 +52,7 @@ export class HotLink {
   private closed = false;
   private mode: ConnectionMode = 'connecting';
   private selected?: Path;
+  private selectedTransport?: Channel['directTransport'];
   private readonly health: LinkHealth;
   private outageSince = Date.now();
   private lastTick = Date.now();
@@ -62,8 +63,7 @@ export class HotLink {
   private peerDirectProbe = 0;
   private confirmedDirectProbe = 0;
   private relaySince = Date.now();
-  private readonly probes = new Map<number, { path: Path; at: number;
-    route?: ReturnType<PeerEndpointObservation['capture']> }>();
+  private readonly probes = new Map<number, { path: Path; at: number; route?: RouteSnapshot }>();
 
   constructor(private readonly options: LinkOptions) {
     this.health = new LinkHealth(options.raceDirectOnStart);
@@ -99,8 +99,10 @@ export class HotLink {
     if (!this.cipher) throw new Error('Session unavailable');
     return this.cipher.createBulkCipher(context);
   }
+  get directTransport() { return this.selectedTransport; }
   get directEndpoints() {
-    return !this.closed && this.mode === 'direct' ? this.endpointObservation.read(this.channel) : undefined;
+    if (this.closed || this.mode !== 'direct' || this.selectedTransport !== this.channel?.directTransport) return;
+    return this.endpointObservation.read(this.channel);
   }
   openNativeMedia(viewId: string) { return this.peer.openNativeMedia(viewId); }
   offer() { return this.peer.offer(); }
@@ -339,7 +341,7 @@ export class HotLink {
     }
     const roundTrip = this.health.record(path, probe.at, firstReply);
     if (firstReply) this.options.attempts?.available(path, roundTrip,
-      path === 'direct' ? this.endpointObservation.read(this.channel) : undefined);
+      path === 'direct' ? this.endpointObservation.read(this.channel, probe.route) : undefined, probe.route?.transport);
     if (path === 'relay') this.relayTimedOut = false;
     this.choose();
   }
@@ -367,6 +369,11 @@ export class HotLink {
     if (changed) this.directPackets.clear();
     if (changed && path !== 'direct') this.endpointObservation.clear();
     this.selected = path;
+    // A multiplexer can switch as a heartbeat expires. Log only the route selected for authenticated traffic.
+    const transport = path === 'direct' ? this.channel?.directTransport : undefined;
+    const switched = !changed && transport && transport !== this.selectedTransport;
+    this.selectedTransport = transport;
+    if (switched) this.options.attempts?.directEndpoints(this.directEndpoints, transport);
     this.delivery.setAvailable(Boolean(path) || !this.expiresAt);
     if (path) { this.outageSince = Date.now(); this.established = true; }
     const mode = path ?? 'connecting';
