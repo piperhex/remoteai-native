@@ -82,8 +82,15 @@ it('opens settings after preparing the notification and returns to the saved con
   api.permission.mockResolvedValueOnce('granted');
   api.prepareNotification.mockResolvedValueOnce(true);
   await act(async () => { await state.begin(); });
-  expect(api.settings).toHaveBeenCalledWith('developer');
+  expect(api.settings).toHaveBeenCalledWith('wireless');
   expect(api.prepareNotification).toHaveBeenCalledBefore(api.settings);
+  expect(api.prepareNotification).toHaveBeenCalledWith(expect.objectContaining({
+    searching: 'client.wifiDebug.searching', ready: 'client.wifiDebug.replyHint',
+    stop: 'client.wifiDebug.stopSearch', retry: 'client.wifiDebug.retryPairing',
+    invalid: 'client.wifiDebug.invalidCode', expired: 'client.wifiDebug.codeTimeout',
+    connecting: 'client.wifiDebug.searchConnection', paired: 'client.wifiDebug.pairedOnly',
+    connected: 'client.wifiDebug.return', root: 'client.wifiDebug.adbRoot',
+  }));
   api.status.mockResolvedValue({ ...basic, paired: true, pairingError: 'CONNECT' });
   await act(async () => { await checkAccess(); });
   expect(state.step).toBe('connect');
@@ -96,6 +103,118 @@ it('opens settings after preparing the notification and returns to the saved con
   await mount('root');
   expect(state.blocked).toBe(true);
   expect(api.enableRoot).not.toHaveBeenCalled();
+});
+
+it('returns from notification settings to the guide and leaves the next action to the phone user', async () => {
+  api.status.mockResolvedValue({ ...basic, notificationsEnabled: false, wirelessEnabled: true });
+  await checkAccess();
+  await mount('wifi');
+  api.permission.mockResolvedValueOnce('denied');
+  await act(async () => { await state.begin(); });
+  expect(state.manual).toBe(true);
+  await act(async () => { await state.openNotifications(); });
+  expect(api.settings).toHaveBeenCalledExactlyOnceWith('notifications');
+  api.status.mockResolvedValue({ ...basic, notificationsEnabled: true, wirelessEnabled: true });
+  await act(async () => { await checkAccess(); });
+  expect(state.step).toBe('start');
+  expect(state.message).toBeUndefined();
+  expect(api.prepareNotification).not.toHaveBeenCalled();
+  expect(api.connect).not.toHaveBeenCalled();
+});
+
+it('keeps explicit manual pairing selected when a previous search ends on an already paired phone', async () => {
+  api.status.mockResolvedValue({ ...basic, paired: true, pairingStage: 'ready' });
+  await checkAccess();
+  await mount('wifi');
+  expect(state.searching).toBe(true);
+  api.status.mockResolvedValue({ ...basic, paired: true, pairingStage: null });
+  await act(async () => { state.navigate('manual'); });
+  expect(api.dismissNotification).toHaveBeenCalledOnce();
+  expect(state.searching).toBe(false);
+  expect(state.step).toBe('manual');
+  expect(api.connect).not.toHaveBeenCalled();
+});
+
+it('clears a rejected notification code when stopping the search and reopening the panel', async () => {
+  api.status.mockResolvedValue({ ...basic, pairingStage: 'searching', pairingError: 'PAIR' });
+  await checkAccess();
+  await mount('wifi');
+  expect(state.message).toBe('client.wifiDebug.pairFailed');
+  api.status.mockResolvedValue({ ...basic, pairingStage: null });
+  await act(async () => { state.stopSearch(); });
+  expect(state.searching).toBe(false);
+  expect(state.message).toBeUndefined();
+  await mount('required');
+  expect(state.pairingError).toBeNull();
+  expect(state.message).toBeUndefined();
+  expect(api.pair).not.toHaveBeenCalled();
+  expect(api.prepareNotification).not.toHaveBeenCalled();
+});
+
+it('offers settings without blocking a local connection when the Wi-Fi hint is negative', async () => {
+  api.status.mockResolvedValue({ ...basic, wifiActive: false, wirelessEnabled: false });
+  await checkAccess();
+  await mount('wifi');
+  expect(state.needsWireless).toBe(true);
+  expect(api.permission).not.toHaveBeenCalled();
+  await act(async () => { await state.openWifi(); await state.openSettings(); });
+  expect(api.settings.mock.calls).toEqual([['wifi'], ['wireless']]);
+  act(() => state.confirmWireless());
+  expect(state.needsWireless).toBe(false);
+  act(() => state.navigate('connect'));
+  api.connect.mockResolvedValueOnce(adb);
+  api.status.mockResolvedValue(adb);
+  await act(async () => { state.connect(); });
+  expect(api.connect).toHaveBeenCalledExactlyOnceWith(0);
+  expect(state.connected).toBe(true);
+  expect(api.enableRoot).not.toHaveBeenCalled();
+});
+
+it('does not request notification permission twice and dismisses a search if settings fail', async () => {
+  api.status.mockResolvedValue({ ...basic, notificationsEnabled: true, wirelessEnabled: true });
+  await checkAccess();
+  await mount('wifi');
+  api.prepareNotification.mockResolvedValue(true);
+  api.settings.mockRejectedValueOnce({ code: 'SETTINGS' });
+  await act(async () => { await Promise.all([state.begin(), state.begin()]); });
+  expect(api.permission).not.toHaveBeenCalled();
+  expect(api.prepareNotification).toHaveBeenCalledTimes(1);
+  expect(api.dismissNotification).toHaveBeenCalledTimes(1);
+  expect(state.message).toBe('client.wifiDebug.settingsError');
+});
+
+it('uses discovery for a blank manual pairing port and clears the code on navigation', async () => {
+  await mount('wifi');
+  act(() => state.navigate('manual'));
+  act(() => state.setCode('000321'));
+  act(() => state.navigate('start'));
+  expect(state.code).toBe('');
+  act(() => state.navigate('manual'));
+  act(() => state.setCode('000321'));
+  api.pair.mockResolvedValue(adb);
+  api.status.mockResolvedValue(adb);
+  await act(async () => { state.pair(); });
+  expect(api.pair).toHaveBeenCalledExactlyOnceWith(0, '000321');
+  expect(state.code).toBe('');
+  expect(state.connected).toBe(true);
+});
+
+it('shows the manual connection port after discovery fails and asks to pair after revocation', async () => {
+  api.status.mockResolvedValue({ ...basic, paired: true });
+  await checkAccess();
+  await mount('wifi');
+  expect(state.customPort).toBe(false);
+  api.connect.mockRejectedValueOnce({ code: 'CONNECT' });
+  await act(async () => { state.connect(); });
+  expect(state.customPort).toBe(true);
+  act(() => state.setConnectionPort('43532'));
+  api.connect.mockRejectedValueOnce({ code: 'PAIR_REQUIRED' });
+  api.status.mockResolvedValue(basic);
+  await act(async () => { state.connect(); });
+  expect(api.connect).toHaveBeenLastCalledWith(43532);
+  expect(state.step).toBe('start');
+  expect(state.message).toBe('client.wifiDebug.pairRequired');
+  expect(api.permission).not.toHaveBeenCalled();
 });
 
 it('requires local opt-in, never falls back to ADB and drops Root when permission is lost', async () => {

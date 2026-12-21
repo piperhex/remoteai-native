@@ -66,17 +66,21 @@ internal fun localAdbPort(context: Context, pairing: Boolean): Int {
     val service = if (pairing) AdbMdns.SERVICE_TYPE_TLS_PAIRING else AdbMdns.SERVICE_TYPE_TLS_CONNECT
     val received = CountDownLatch(1)
     var port = 0
-    val discovery = AdbMdns(context, service) { _, discovered ->
-        if (discovered in 1..65535) {
-            port = discovered
-            received.countDown()
-        }
-    }
+    var discovery: AdbMdns? = null
     try {
+        discovery = AdbMdns(context, service) { _, discovered ->
+            if (discovered in 1..65535) {
+                port = discovered
+                received.countDown()
+            }
+        }
         discovery.start()
         received.await(DISCOVERY_SECONDS, TimeUnit.SECONDS)
         return port
+    } catch (_: RuntimeException) {
+        // Discovery can be unavailable even after pairing succeeded. Offer the corresponding manual port.
+        return 0
     } finally {
-        discovery.stop()
+        runCatching { discovery?.stop() }
     }
 }

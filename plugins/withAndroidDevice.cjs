@@ -1,8 +1,11 @@
-const { withAppBuildGradle, withDangerousMod, withMainApplication } = require('expo/config-plugins');
+const {
+  withAndroidManifest, withAppBuildGradle, withDangerousMod, withMainApplication,
+} = require('expo/config-plugins');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
 const registration = 'packages.add(com.codexswitch.device.AndroidDevicePackage())';
+const pairingService = 'com.codexswitch.device.PairingService';
 const dependencies = `
 // Android wireless debugging
 dependencies {
@@ -12,7 +15,25 @@ dependencies {
 }
 `;
 
+function addPairingService(result) {
+  const manifest = result.modResults.manifest;
+  const permission = 'android.permission.FOREGROUND_SERVICE';
+  manifest['uses-permission'] ??= [];
+  if (!manifest['uses-permission'].some(entry => entry.$['android:name'] === permission)) {
+    manifest['uses-permission'].push({ $: { 'android:name': permission } });
+  }
+  const application = manifest.application[0];
+  application.service ??= [];
+  const service = application.service.find(entry => entry.$['android:name'] === pairingService);
+  const attributes = { 'android:name': pairingService, 'android:exported': 'false',
+    'android:foregroundServiceType': 'shortService', 'android:stopWithTask': 'true' };
+  if (service) Object.assign(service.$, attributes);
+  else application.service.push({ $: attributes });
+  return result;
+}
+
 module.exports = function withAndroidDevice(config) {
+  config = withAndroidManifest(config, addPairingService);
   config = withMainApplication(config, result => {
     const source = result.modResults.contents;
     if (!source.includes('return packages')) throw new Error('Cannot register Android device access');
@@ -37,3 +58,5 @@ module.exports = function withAndroidDevice(config) {
     return result;
   }]);
 };
+
+module.exports.addPairingService = addPairingService;

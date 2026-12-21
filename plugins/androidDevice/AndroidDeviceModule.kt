@@ -31,7 +31,11 @@ class AndroidDeviceModule(private val context: ReactApplicationContext) :
 
     @ReactMethod
     fun status(promise: Promise) {
-        checks.execute { promise.resolve(access.status()) }
+        checks.execute {
+            val status = access.status()
+            if (foreground) status.addWirelessHints(context, notice)
+            promise.resolve(status)
+        }
     }
 
     @ReactMethod
@@ -81,8 +85,9 @@ class AndroidDeviceModule(private val context: ReactApplicationContext) :
     fun prepareNotification(labels: ReadableMap, promise: Promise) {
         context.runOnUiQueueThread {
             try {
-                check(unlocked() && access.current() === DeviceAccess.Basic)
-                promise.resolve(notice.show(labels, ::pairFromNotice))
+                check(unlocked() && !changing.get() && access.current() === DeviceAccess.Basic)
+                access.pairingError = null
+                notice.show(labels, ::pairFromNotice) { promise.resolve(it) }
             } catch (_: Exception) {
                 notice.dismiss()
                 promise.resolve(false)
@@ -90,14 +95,14 @@ class AndroidDeviceModule(private val context: ReactApplicationContext) :
         }
     }
 
-    private fun pairFromNotice(code: String, finish: (String) -> Unit) {
+    private fun pairFromNotice(port: Int, code: String, finish: (String) -> Unit) {
         if (!changing.compareAndSet(false, true)) return finish("failed")
         val ticket = access.ticket()
         access.pairingActive = true
         access.pairingError = null
         setup.execute {
             try {
-                access.pair(ticket, 0, code)
+                access.pair(ticket, port, code) { finish("connecting") }
             } catch (error: Exception) {
                 access.pairingError = (error as? AccessError)?.code ?: "PAIR"
             } catch (_: LinkageError) {
@@ -105,18 +110,25 @@ class AndroidDeviceModule(private val context: ReactApplicationContext) :
             } finally {
                 access.pairingActive = false
                 changing.set(false)
-                finish(when (access.pairingError) {
-                    "NO_PAIRING" -> "missing"
-                    "PAIR" -> "failed"
-                    else -> "paired"
-                })
+                if (ticket == access.ticket()) finish(pairingResult(access.pairingError))
             }
         }
     }
 
+    private fun pairingResult(error: String?) = when (error) {
+        null -> "connected"
+        "NO_PAIRING", "PAIR", "PAIR_REQUIRED" -> "retry"
+        "ADB_ROOT" -> "root"
+        "CONNECT" -> "paired"
+        else -> "failed"
+    }
+
     @ReactMethod
     fun dismissNotification() {
-        context.runOnUiQueueThread { notice.dismiss() }
+        context.runOnUiQueueThread {
+            notice.dismiss()
+            if (!access.pairingActive) access.pairingError = null
+        }
     }
 
     @ReactMethod

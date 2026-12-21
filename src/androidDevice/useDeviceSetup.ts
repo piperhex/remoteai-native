@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Keyboard } from 'react-native';
 import {
   canPair, checkAccess, connect, disconnect, dismissNotification, enableRoot,
-  openDeveloperSettings, pair, preparePairing, useDeviceAccess,
+  openSetupSettings, pair, preparePairing, useDeviceAccess,
 } from './bridge';
 import type { DevicePanel } from './panels';
 import { parsePort } from './protocol';
@@ -13,6 +13,7 @@ const errors = {
   SETTINGS: 'client.wifiDebug.settingsError', PAIR: 'client.wifiDebug.pairFailed',
   CONNECT: 'client.wifiDebug.connectFailed', NO_PAIRING: 'client.wifiDebug.noPairing',
   NOTIFICATIONS: 'client.wifiDebug.noNotifications', ADB_ROOT: 'client.wifiDebug.adbRoot',
+  PAIR_REQUIRED: 'client.wifiDebug.pairRequired',
 } as const;
 
 type Failure = typeof errors[keyof typeof errors] | 'client.wifiDebug.interrupted';
@@ -21,64 +22,91 @@ function failure(code?: string | null): Failure | undefined {
   return Object.hasOwn(errors, code) ? errors[code as keyof typeof errors] : 'client.wifiDebug.interrupted';
 }
 
-function connectionFailed(code?: string | null) {
-  return code === 'CONNECT' || code === 'ADB_ROOT';
-}
-
 /** Keep the PIN local to this sheet. Clear it after every attempt, navigation or notification success. */
 export function useDeviceSetup(panel: DevicePanel) {
   const status = useDeviceAccess();
-  const { mode, paired, pairing, pairingError } = status;
+  const { mode, paired, pairing, pairingError, pairingStage } = status;
   const root = panel === 'root';
   const connected = mode === (root ? 'root' : 'adb');
   const blocked = !connected && mode !== 'basic';
-  const [step, setStep] = useState<Step>(paired ? 'connect' : 'start');
+  const [route, setRoute] = useState<Step>();
+  const step = route ?? (paired ? 'connect' : 'start');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [pairPort, setPairPort] = useState('');
   const [code, setCode] = useState('');
   const [connectionPort, setConnectionPort] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
+  const [customPort, setCustomPort] = useState(false);
+  const running = useRef(false);
+  const returnToGuide = useRef(false);
   const working = busy || pairing;
   const setup = !root && canPair && !connected && !blocked;
   const manual = step === 'manual';
   const number = manual ? pairPort : connectionPort;
-  const validPort = parsePort(number, !manual);
+  const validPort = parsePort(number, true);
+  const searching = pairingStage === 'searching' || pairingStage === 'ready';
+  const needsWireless = status.wirelessEnabled === false && !confirmed && !searching;
+
+  function showError(reason: string) {
+    if (reason === 'CONNECT' || reason === 'ADB_ROOT') setRoute('connect');
+    if (reason === 'PAIR_REQUIRED') setRoute('start');
+    if (reason === 'CONNECT') setCustomPort(true);
+    setError(reason);
+  }
 
   useEffect(() => () => { if (!root) dismissNotification(); }, [root]);
   useEffect(() => {
     if (connected) {
       setError(undefined);
       setCode('');
+      setPairPort('');
+      setConnectionPort('');
+      setRoute(undefined);
+      setCustomPort(false);
+      setConfirmed(false);
       dismissNotification();
     }
   }, [connected]);
   useEffect(() => {
-    if (root || pairing) return;
-    if ((paired && !pairingError) || connectionFailed(pairingError)) setStep('connect');
-    if (pairingError) setError(pairingError);
-  }, [root, paired, pairing, pairingError]);
+    if (!root && !pairing && pairingError) showError(pairingError);
+  }, [root, pairing, pairingError]);
+  useEffect(() => {
+    if (!returnToGuide.current || !status.notificationsEnabled) return;
+    returnToGuide.current = false;
+    setRoute('start');
+    setError(undefined);
+    setPairPort('');
+    setCode('');
+  }, [status.notificationsEnabled]);
 
   function navigate(next: Step) {
     Keyboard.dismiss();
-    setStep(next);
+    returnToGuide.current = false;
+    setRoute(next);
     setCode('');
+    setPairPort('');
+    setConnectionPort('');
+    setCustomPort(false);
+    setConfirmed(false);
     setError(undefined);
     dismissNotification();
+    if (searching) void checkAccess().catch(() => undefined);
   }
 
   async function run(task: () => Promise<unknown>) {
-    if (working) return;
+    if (running.current || pairing) return;
+    running.current = true;
     setBusy(true);
     setError(undefined);
     Keyboard.dismiss();
     try { await task(); }
     catch (e) {
-      const reason = (e as { code?: string })?.code ?? 'FAILED';
-      if (connectionFailed(reason)) setStep('connect');
-      setError(reason);
+      showError((e as { code?: string })?.code ?? 'FAILED');
     } finally {
       setCode('');
       await checkAccess().catch(() => undefined);
+      running.current = false;
       setBusy(false);
     }
   }
@@ -89,18 +117,30 @@ export function useDeviceSetup(panel: DevicePanel) {
       setError('NOTIFICATIONS');
       return;
     }
-    await openDeveloperSettings();
+    try {
+      await openSetupSettings('wireless');
+    } catch (e) {
+      dismissNotification();
+      throw e;
+    }
   }
 
   return {
-    ...status, root, connected, blocked, setup, step, working, busy, navigate, manual,
+    ...status, root, connected, blocked, setup, step, working, busy, navigate, manual, searching, needsWireless,
+    customPort, showPort: () => setCustomPort(true), confirmWireless: () => setConfirmed(true),
     back: setup && step !== 'start' && !working,
     message: failure(error), number, validPort, code, setCode, setPairPort, setConnectionPort,
     disconnect: () => run(disconnect),
     enableRoot: () => run(enableRoot),
     begin: () => run(prepareSettings),
-    openSettings: () => run(openDeveloperSettings),
-    pair: () => { if (validPort && code.length === 6) void run(() => pair(validPort, code)); },
+    openSettings: () => run(() => openSetupSettings('wireless')),
+    openWifi: () => run(() => openSetupSettings('wifi')),
+    openNotifications: () => run(() => {
+      returnToGuide.current = true;
+      return openSetupSettings('notifications');
+    }),
+    stopSearch: () => navigate('start'),
+    pair: () => { if (validPort !== null && code.length === 6) void run(() => pair(validPort, code)); },
     connect: () => { if (validPort !== null) void run(() => connect(validPort)); },
   };
 }

@@ -9,6 +9,10 @@ export interface AccessStatus {
   paired: boolean;
   pairing: boolean;
   pairingError?: string | null;
+  wirelessEnabled?: boolean | null;
+  wifiActive?: boolean | null;
+  notificationsEnabled?: boolean;
+  pairingStage?: 'searching' | 'ready' | 'pairing' | 'connecting' | null;
 }
 
 /** Each foreground connection and access mode gets a new, local-only choice. */
@@ -33,7 +37,7 @@ interface AndroidDeviceApi {
   prepareNotification(labels: Record<string, string>): Promise<boolean>;
   dismissNotification(): void;
   info(): Promise<string>;
-  settings(destination: 'settings' | 'wifi' | 'developer'): Promise<void>;
+  settings(destination: 'settings' | 'wifi' | 'developer' | 'wireless' | 'notifications'): Promise<void>;
   execute(id: string, request: DeviceApproval): Promise<DeviceResult>;
   cancel(id: string): void;
 }
@@ -118,26 +122,33 @@ export function checkAccess(): Promise<AccessStatus> {
 export const pair = (port: number, code: string) => commit(native => native.pair(port, code));
 export const connect = (port: number) => commit(native => native.connect(port));
 export const enableRoot = () => commit(native => native.enableRoot());
-export const openDeveloperSettings = () => requiredApi().settings('developer');
+export const openSetupSettings = (target: 'wireless' | 'wifi' | 'notifications') => requiredApi().settings(target);
 export const cancelOperation = (id: string) => nativeApi()?.cancel(id);
-export const dismissNotification = () => nativeApi()?.dismissNotification();
+export function dismissNotification() {
+  nativeApi()?.dismissNotification();
+  if (!state.pairing) update({ pairingStage: null, pairingError: null });
+}
 
 export async function disconnect() {
-  update({ mode: 'basic', port: 0, pairingError: null });
+  update({ mode: 'basic', port: 0, pairingError: null, pairingStage: null });
   await commit(native => native.disconnect());
 }
 
 export async function preparePairing() {
-  if (Number(Platform.Version) >= 33) {
+  if (Number(Platform.Version) >= 33 && !state.notificationsEnabled) {
     const permission = PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS;
     const granted = await PermissionsAndroid.request(permission);
     if (granted !== PermissionsAndroid.RESULTS.GRANTED) return false;
   }
   return requiredApi().prepareNotification({
-    title: t('client.wifiDebug.title'), hint: t('client.wifiDebug.replyHint'),
+    title: t('client.wifiDebug.pairTitle'), searching: t('client.wifiDebug.searching'),
+    ready: t('client.wifiDebug.replyHint'), stop: t('client.wifiDebug.stopSearch'),
     reply: t('client.wifiDebug.reply'), code: t('client.wifiDebug.code'), pending: t('client.wifiDebug.pending'),
     failed: t('client.wifiDebug.pairFailed'), missing: t('client.wifiDebug.noPairing'),
-    paired: t('client.wifiDebug.return'),
+    invalid: t('client.wifiDebug.invalidCode'), expired: t('client.wifiDebug.codeTimeout'),
+    retry: t('client.wifiDebug.retryPairing'), connecting: t('client.wifiDebug.searchConnection'),
+    paired: t('client.wifiDebug.pairedOnly'), connected: t('client.wifiDebug.return'),
+    root: t('client.wifiDebug.adbRoot'),
   });
 }
 

@@ -1,12 +1,14 @@
 package com.codexswitch.device
 
 import android.app.Activity
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.Build
+import android.os.Bundle
 import android.os.StatFs
 import android.provider.Settings
 import org.json.JSONObject
@@ -41,9 +43,28 @@ private fun networkType(context: Context): String {
 internal fun openSettings(activity: Activity, destination: String) {
     val action = when (destination) {
         "developer" -> Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS
+        "wireless" -> Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS
+        "notifications" -> Settings.ACTION_APP_NOTIFICATION_SETTINGS
         "wifi" -> Settings.ACTION_WIFI_SETTINGS
         "settings" -> Settings.ACTION_SETTINGS
         else -> throw IllegalArgumentException()
     }
-    activity.startActivity(Intent(action))
+    val intent = Intent(action)
+    if (destination == "wireless") {
+        // AOSP Settings can scroll to this preference. Other ROMs open Developer options normally.
+        val key = ":settings:fragment_args_key"
+        val preference = "toggle_adb_wireless"
+        intent.putExtra(key, preference)
+        intent.putExtra(":settings:show_fragment_args", Bundle().apply { putString(key, preference) })
+    }
+    if (destination == "notifications" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        intent.putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
+        val manager = activity.getSystemService(NotificationManager::class.java)
+        if (manager.areNotificationsEnabled() &&
+            manager.getNotificationChannel(PAIRING_CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) {
+            intent.action = Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS
+            intent.putExtra(Settings.EXTRA_CHANNEL_ID, PAIRING_CHANNEL)
+        }
+    }
+    activity.startActivity(intent)
 }

@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Build
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.WritableMap
+import io.github.muntashirakon.adb.AdbAuthenticationFailedException
+import io.github.muntashirakon.adb.AdbPairingRequiredException
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.SynchronousQueue
@@ -77,7 +79,7 @@ internal class DeviceSession(private val context: Context) {
         install(ticket, DeviceAccess.Root)
     }
 
-    fun pair(ticket: Long, port: Int, code: String) {
+    fun pair(ticket: Long, port: Int, code: String, onPaired: () -> Unit = {}) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) throw AccessError("UNSUPPORTED")
         check(current() === DeviceAccess.Basic && ticket == ticket())
         if (!code.matches(Regex("[0-9]{6}"))) throw AccessError("PAIR")
@@ -87,7 +89,9 @@ internal class DeviceSession(private val context: Context) {
             check(ticket == ticket())
             WirelessAdb().pairLocal(resolved, code)
         }
+        check(ticket == ticket())
         history.edit().putBoolean("paired", true).apply()
+        onPaired()
         connect(ticket, 0)
     }
 
@@ -107,6 +111,9 @@ internal class DeviceSession(private val context: Context) {
             history.edit().putBoolean("paired", true).apply()
         } catch (error: Exception) {
             closeWorker.execute { close(session) }
+            if (port == 0 && error is AccessError && error.code == "PAIR_REQUIRED") {
+                history.edit().remove("paired").apply()
+            }
             throw (error as? AccessError ?: AccessError("CONNECT"))
         }
     }
@@ -116,7 +123,11 @@ internal class DeviceSession(private val context: Context) {
         try {
             task.get(12, TimeUnit.SECONDS)
         } catch (e: ExecutionException) {
-            throw AccessError(if (e.cause is PrivilegedAdb) "ADB_ROOT" else error)
+            throw AccessError(when (e.cause) {
+                is PrivilegedAdb -> "ADB_ROOT"
+                is AdbPairingRequiredException, is AdbAuthenticationFailedException -> "PAIR_REQUIRED"
+                else -> error
+            })
         } catch (_: Exception) {
             task.cancel(true)
             throw AccessError(error)
