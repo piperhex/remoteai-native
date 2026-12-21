@@ -9,8 +9,10 @@ vi.mock('../../node_modules/react-native/index.js', () => ({
   View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   Text: ({ children, accessibilityLabel }: { children: ReactNode; accessibilityLabel?: string }) =>
     <span aria-label={accessibilityLabel}>{children}</span>,
-  Pressable: ({ children, onPress }: { children: ReactNode; onPress?: () => void }) =>
-    <button onClick={onPress}>{children}</button>,
+  Pressable: ({ children, onPress, accessibilityLabel, accessibilityState }: {
+    children: ReactNode; onPress?: () => void; accessibilityLabel?: string; accessibilityState?: { expanded?: boolean };
+  }) => <button onClick={onPress} aria-label={accessibilityLabel} aria-expanded={accessibilityState?.expanded}>
+    {children}</button>,
   Platform: { OS: 'android' },
   StyleSheet: { hairlineWidth: 1 },
 }));
@@ -75,10 +77,23 @@ it.each(views)('$name displays quota in its intended location', async ({ render 
   await act(async () => root.render(render(read)));
   expect(container.textContent).toContain('20%');
   expect(container.textContent).toContain('25 / 125 USD');
+  const help = container.querySelector<HTMLButtonElement>('button[aria-label="预估额度说明"]')!;
+  const explanation = '已用额度不超过总额度的 10% 时，预估结果可能有偏差。';
+  expect(help.previousElementSibling?.textContent).toBe('25 / 125 USD');
+  expect(container.textContent).not.toContain(explanation);
+  await act(async () => help.click());
+  expect(help.getAttribute('aria-expanded')).toBe('true');
+  expect(container.textContent).toContain(explanation);
+  await act(async () => help.click());
+  expect(container.textContent).not.toContain(explanation);
   expect(container.textContent).toContain('2.5 USD');
   read.mockResolvedValue({ ...usage, primaryRemainingPercent: 20 });
   await act(async () => vi.advanceTimersByTimeAsync(USAGE_REFRESH_INTERVAL_MS));
   expect(container.textContent).toContain('20%');
   expect(container.textContent).toContain('— / — USD');
   expect(container.textContent).not.toContain('25 / 125 USD');
+  read.mockResolvedValue({ ...usage, providerEstimatedCost: { amountUsd: 3, aggregated: false } });
+  await act(async () => vi.advanceTimersByTimeAsync(USAGE_REFRESH_INTERVAL_MS));
+  expect(container.textContent).toContain('API 3USD');
+  expect(container.querySelector('[aria-label="预估额度说明"]')).toBeNull();
 });

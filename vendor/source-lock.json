@@ -5,7 +5,7 @@
     "repository": "https://github.com/piperhex/remoteai-shared.git",
     "revision": "1c2d896caa7c6bd056a795381e31abd912c507f8"
   },
-  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.145/remoteai-i18n-0.1.145.tgz",
+  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.148/remoteai-i18n-0.1.148.tgz",
   "workbookEditor": {
     "repository": "https://github.com/ChristopherVR/ooxml",
     "revision": "5c3f4679af5e9db3f513748c191b3885b686f2c5",
