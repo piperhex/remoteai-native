@@ -24,7 +24,7 @@ export interface ConnectionAttempt {
   readonly addresses: readonly AttemptAddress[];
   readonly values?: { ms: number };
 }
-export type AttemptSource = Pick<ConnectionAttempts, 'snapshot' | 'subscribe'>;
+export type AttemptSource = Pick<ConnectionAttempts, 'snapshot' | 'subscribe' | 'directTransport'>;
 
 function address(label: AddressLabel, value?: PublicEndpoint): AttemptAddress[] {
   if (!value) return [];
@@ -66,6 +66,8 @@ export class ConnectionAttempts {
   private selected?: AttemptPath;
 
   snapshot = () => this.entries;
+  // Background attempts can outlive or evict the entry for the selected route.
+  directTransport = () => this.selected === 'direct' ? this.currentTransport : undefined;
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
@@ -142,12 +144,12 @@ export class ConnectionAttempts {
   mode(mode: ConnectionMode, endpoints?: ConnectionEndpoints, transport?: DirectTransport) {
     const previous = this.selected;
     if (mode === previous) return;
+    this.selected = mode === 'relay' || mode === 'direct' ? mode : undefined;
     if (previous === 'direct') this.selectedDirect('interrupted');
     if (previous === 'relay' && mode === 'offline') {
       const last = this.entries.find(entry => entry.path === 'relay');
       if (last && ['connected', 'switched', 'available'].includes(last.kind)) this.relay('interrupted');
     }
-    this.selected = mode === 'relay' || mode === 'direct' ? mode : undefined;
     if (!this.selected) return;
     const kind = previous ? 'switched' : 'connected';
     if (this.selected === 'relay') this.relay(kind);

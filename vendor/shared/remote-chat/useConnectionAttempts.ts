@@ -6,7 +6,14 @@ const PATHS = ['all', 'relay', 'direct'] as const;
 const names = { relay: 'Relay', direct: 'P2P' };
 const transports = { rtc: 'WebRTC', mesh: 'EasyTier', websocket: 'WebSocket' };
 const noAttempts: readonly ConnectionAttempt[] = [];
-const empty: AttemptSource = { subscribe: () => () => {}, snapshot: () => noAttempts };
+const empty: AttemptSource = {
+  subscribe: () => () => {}, snapshot: () => noAttempts, directTransport: () => undefined,
+};
+
+export function useDirectTransportLabel(source: AttemptSource = empty) {
+  const transport = useSyncExternalStore(source.subscribe, source.directTransport, source.directTransport);
+  return transport && transports[transport];
+}
 
 function timestamp(at: number) {
   const time = new Date(at);

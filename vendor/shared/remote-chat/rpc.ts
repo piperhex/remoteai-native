@@ -1,4 +1,4 @@
-import { REQUEST_TIMEOUT_MS, type RpcMessage, type RpcRequest } from './protocol';
+import { AGENT_RESULT, REQUEST_TIMEOUT_MS, type RpcMessage, type RpcRequest } from './protocol';
 import { CONNECTION_ERRORS } from './connectionErrors';
 import { chatMessageCharLimit } from './framing';
 import type { TransferProgress } from './uploadProgress';
@@ -17,7 +17,9 @@ const CLI_VERSIONS_TIMEOUT_MS = 105_000;
 // Source switches also await the host's 140-second catalog recovery before replying.
 const MODEL_CATALOG_TIMEOUT_MS = 150_000;
 function requestTimeout(body: unknown) {
-  const operation = (body as { operation?: unknown } | null)?.operation;
+  const input = body as { operation?: unknown; agentOperation?: unknown } | null;
+  // The result of a command can take just as long as the original operation (e.g. a Git pull).
+  const operation = input?.operation === AGENT_RESULT ? input.agentOperation : input?.operation;
   if (operation === 'conversationSync') return GIT_ACTION_TIMEOUT_MS;
   if (operation === DICTATION_OPERATION) return DICTATION_TIMEOUT_MS;
   if (operation === 'guiGitGenerateMessage') return GIT_MESSAGE_TIMEOUT_MS;

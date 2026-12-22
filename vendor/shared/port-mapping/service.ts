@@ -9,6 +9,7 @@ import { getChatPolicy, subscribeChatPolicy } from '../remote-chat/policy';
 import { MAPPING_RECONNECT_REQUIRED, MAPPING_UPDATE_REQUIRED } from './errors';
 
 export type ForwardingClient = Pick<GuiToolsClient['files'], 'openResource' | 'closeResource' | 'link'> & {
+  waitForConnection?: (signal: AbortSignal) => Promise<void>;
   mappingActive?: GuiToolsClient['files']['mappingActive'];
   stream?: import('./socket').MappingSocketFactory;
 };
@@ -18,10 +19,16 @@ export interface ForwardingEntry extends PortMapping {
   status: 'stopped' | 'starting' | 'running' | 'stopping' | 'error';
   error?: string;
 }
-interface RunningMapping { tunnels: MappingTunnel; resource?: string }
+interface RunningMapping {
+  tunnels: MappingTunnel;
+  waiting?: AbortController;
+  resource?: string;
+  closing?: Promise<void>;
+}
 const START_ERROR = '映射未能启动，请确认远程服务已启动后重试。';
 const RETRY_DELAY_MS = 5_000;
-const LOCAL_ERRORS = new Set(['本地端口已被占用，请换一个端口。', '无法监听本地端口，请换一个端口重试。',
+const LISTENER_ERRORS = new Set(['本地端口已被占用，请换一个端口。', '无法监听本地端口，请换一个端口重试。']);
+const LOCAL_ERRORS = new Set([...LISTENER_ERRORS,
   '请更新应用后使用端口映射。', '请返回应用后重新启动映射。',
   'UDP 映射未能启动，请确认两端应用均已更新。', MAPPING_UPDATE_REQUIRED, MAPPING_RECONNECT_REQUIRED]);
 type MappingTarget = Omit<PortMapping, 'id' | 'updatedAt'>;
@@ -36,7 +43,7 @@ export class PortForwardingService {
   private readonly changes = new Set<(id: string, value: PortMapping | null) => void>();
   private readonly revisions = new Map<string, number>();
   private readonly restarting = new Set<string>();
-  private retryTimer?: ReturnType<typeof setTimeout>;
+  private readonly retries = new Map<string, ReturnType<typeof setTimeout>>();
   private disposed = false;
   // Bound active TCP work per computer so mappings leave capacity for chat and cleanup.
   private readonly bridgeBudget = new StreamBudget(getChatPolicy().portMappingConnectionLimit);
@@ -49,9 +56,15 @@ export class PortForwardingService {
   constructor(private readonly client: ForwardingClient | null, saved: PortMapping[],
     private readonly platform: { createTunnel: TunnelFactory; createId: () => string; mode?: MappingMode;
       consumer?: () => MappingConsumer | undefined;
+      /** Session-only clients opt in after the first successful bind. Switch-driven clients supply enabledIds. */
+      resumeOnDisconnect?: boolean;
       enabledIds?: readonly string[]; validateTarget?: (target: MappingTarget, id?: string) => void }) {
     this.entries = saved.map(entry => ({ ...entry, status: 'stopped',
-      ...(platform.enabledIds ? { enabled: platform.enabledIds.includes(entry.id) } : {}) }));
+      enabled: platform.enabledIds?.includes(entry.id) ?? this.initialIntent() }));
+  }
+
+  private initialIntent() {
+    return this.platform.enabledIds || this.platform.resumeOnDisconnect ? false : undefined;
   }
 
   snapshot = () => this.entries;
@@ -71,6 +84,7 @@ export class PortForwardingService {
     this.connected = connected;
     if (!connected) {
       this.restarting.clear();
+      for (const id of this.retries.keys()) this.cancelRetry(id);
       for (const id of this.running.keys()) void this.suspend(id);
     } else this.resumeEnabled();
   };
@@ -86,7 +100,7 @@ export class PortForwardingService {
     const target = this.validate(input);
     if (this.entries.length >= MAX_PORT_MAPPINGS) throw new Error('最多添加 8 条映射，请先删除一条。');
     const entry: ForwardingEntry = { id: this.platform.createId(), ...target, updatedAt: Date.now(), status: 'stopped',
-      ...(this.platform.enabledIds ? { enabled: false } : {}) };
+      enabled: this.initialIntent() };
     this.publish([...this.entries, entry]);
     this.changed(entry.id, entry);
     return entry.id;
@@ -151,8 +165,7 @@ export class PortForwardingService {
     this.revisions.set(config.id, revision);
     const stopped = this.suspend(config.id);
     if (restart) this.restarting.add(config.id);
-    const entry: ForwardingEntry = { ...config,
-      ...(this.platform.enabledIds ? { enabled: previous?.enabled ?? false } : {}),
+    const entry: ForwardingEntry = { ...config, enabled: previous?.enabled ?? this.initialIntent(),
       status: previous ? 'stopping' : 'stopped' };
     this.publish(previous ? this.entries.map(value => value.id === config.id ? entry : value) : [...this.entries, entry]);
     await stopped;
@@ -170,6 +183,7 @@ export class PortForwardingService {
     }
     const entry = this.entries.find(value => value.id === id);
     if (!entry || !this.connected || this.running.has(id) || this.stopping.has(id) || entry.status === 'stopping') return;
+    this.cancelRetry(id);
     this.unsubscribePolicy ??= subscribeChatPolicy(this.updateBudget);
     this.updateBudget();
     const job: RunningMapping = { tunnels: this.platform.createTunnel(this.client, {
@@ -178,23 +192,25 @@ export class PortForwardingService {
       onClosed: () => { void this.fail(id, job, '映射已中断，请重新启动。'); },
     }) };
     this.running.set(id, job);
-    this.update(id, { status: 'starting', error: undefined });
+    this.update(id, { status: 'starting', error: entry.enabled && this.platform.resumeOnDisconnect
+      ? entry.error : undefined });
     try {
+      if (this.client.waitForConnection) {
+        job.waiting = new AbortController();
+        await this.client.waitForConnection(job.waiting.signal);
+        if (this.running.get(id) !== job) return;
+        job.waiting = undefined;
+      }
       // The resource URL identifies the authorized destination for both TCP streams and UDP datagrams.
       const url = mappingOrigin(entry);
       job.resource = await this.client.openResource(url);
       if (this.running.get(id) !== job) { await this.release(job); return; }
       await job.tunnels.resolve(job.resource, url);
       if (this.running.get(id) !== job) { await this.release(job); return; }
-      if (job.tunnels.setBrowserDomain) {
-        let domain: string | undefined;
-        do {
-          domain = this.entries.find(value => value.id === id)?.localDomain;
-          await job.tunnels.setBrowserDomain(domain);
-          if (this.running.get(id) !== job) { await this.release(job); return; }
-        } while (domain !== this.entries.find(value => value.id === id)?.localDomain);
-      }
-      this.update(id, { status: 'running' });
+      await this.applyDomain(id, job);
+      if (this.running.get(id) !== job) return;
+      this.update(id, { status: 'running', error: undefined,
+        ...(this.platform.resumeOnDisconnect ? { enabled: true } : {}) });
       const consumer = this.platform.consumer?.();
       // Older hosts can still forward traffic without supporting usage reporting.
       if (consumer) void this.client.mappingActive?.(job.resource, id, consumer).catch(() => {});
@@ -204,8 +220,22 @@ export class PortForwardingService {
     }
   };
 
+  private async applyDomain(id: string, job: RunningMapping) {
+    if (!job.tunnels.setBrowserDomain) return;
+    // Settings can change while the listener is binding or while a browser route is being applied.
+    const current = () => this.entries.find(entry => entry.id === id)?.localDomain;
+    let domain: string | undefined;
+    do {
+      domain = current();
+      await job.tunnels.setBrowserDomain(domain);
+    } while (this.running.get(id) === job && domain !== current());
+  }
+
   stop = async (id: string) => {
-    if (this.platform.enabledIds) this.update(id, { enabled: false });
+    this.cancelRetry(id);
+    const entry = this.entries.find(value => value.id === id);
+    if (entry?.enabled) this.update(id, { enabled: false, error: undefined,
+      ...(entry.status === 'error' ? { status: 'stopped' } : {}) });
     await this.suspend(id);
   };
 
@@ -216,11 +246,11 @@ export class PortForwardingService {
     const job = this.running.get(id);
     if (!job) return;
     this.running.delete(id);
-    this.update(id, { status: 'stopping', error: undefined });
+    job.waiting?.abort();
+    this.update(id, { status: 'stopping' });
     const stopped = this.release(job).finally(() => {
       this.stopping.delete(id);
       this.update(id, { status: 'stopped' });
-      this.scheduleRetry();
     });
     this.stopping.set(id, stopped);
     await stopped;
@@ -247,39 +277,59 @@ export class PortForwardingService {
     this.disposed = true;
     this.unsubscribePolicy?.();
     this.unsubscribePolicy = undefined;
-    clearTimeout(this.retryTimer);
     this.setConnected(false);
+    if (this.platform.resumeOnDisconnect) {
+      for (const entry of this.entries) if (entry.enabled) this.update(entry.id, { enabled: false });
+    }
   };
 
   private resumeEnabled() {
     for (const entry of this.entries) {
-      if (entry.enabled && !this.running.has(entry.id)) void this.start(entry.id);
+      if (!entry.enabled || this.running.has(entry.id)) continue;
+      // A fast reconnect may arrive while the old listener still owns the port.
+      const pending = this.stopping.get(entry.id);
+      if (pending) void pending.then(() => this.resume(entry.id));
+      else this.resume(entry.id);
     }
   }
 
-  private scheduleRetry() {
-    if (this.disposed || this.retryTimer || !this.platform.enabledIds) return;
-    this.retryTimer = setTimeout(() => {
-      this.retryTimer = undefined;
-      if (this.connected) this.resumeEnabled();
-    }, RETRY_DELAY_MS);
+  private resume(id: string) {
+    if (this.connected && this.entries.some(entry => entry.id === id && entry.enabled)) void this.start(id);
+  }
+
+  private cancelRetry(id: string) {
+    clearTimeout(this.retries.get(id));
+    this.retries.delete(id);
+  }
+
+  private scheduleRetry(id: string) {
+    if (this.disposed || !this.connected || this.retries.has(id)) return;
+    this.retries.set(id, setTimeout(() => {
+      this.retries.delete(id);
+      this.resume(id);
+    }, RETRY_DELAY_MS));
   }
 
   private async fail(id: string, job: RunningMapping, error: string) {
     if (this.running.get(id) !== job) { await this.release(job); return; }
     const revision = this.revisions.get(id);
+    const enabled = this.entries.find(entry => entry.id === id)?.enabled;
     await this.suspend(id);
-    if (this.revisions.get(id) === revision && !this.running.has(id)) this.update(id, { status: 'error', error });
+    const entry = this.entries.find(value => value.id === id);
+    if (!entry || entry.enabled !== enabled || this.revisions.get(id) !== revision || this.running.has(id)) return;
+    if (enabled) this.scheduleRetry(id);
+    if (!enabled || !this.platform.resumeOnDisconnect) this.update(id, { status: 'error', error });
+    else this.update(id, { error: LISTENER_ERRORS.has(error) ? error : undefined });
   }
 
   private async release(job: RunningMapping) {
     const resource = job.resource;
     job.resource = undefined;
-    try { await job.tunnels.close(); }
-    finally {
-      if (resource) await this.client?.closeResource(resource)
-        .catch(() => console.warn('Port forwarding remote cleanup failed'));
-    }
+    // A lost hosted channel may have already revoked the listener before cleanup reaches it.
+    job.closing ??= job.tunnels.close().catch(() => console.warn('Port forwarding listener cleanup failed'));
+    await job.closing;
+    if (resource) await this.client?.closeResource(resource)
+      .catch(() => console.warn('Port forwarding remote cleanup failed'));
   }
 
   private update(id: string, change: Partial<ForwardingEntry>) {

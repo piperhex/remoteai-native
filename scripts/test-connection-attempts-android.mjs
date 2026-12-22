@@ -76,6 +76,22 @@ async function scrollToOldest(nodes) {
   assert.fail('Could not scroll to the first relay attempt');
 }
 
+async function checkDirectHeading(nodes, prefix) {
+  const viewport = nodes.find(item => item.class === 'android.widget.ScrollView');
+  const [left, top, right, bottom] = bounds(viewport);
+  const x = String((left + right) >> 1);
+  await checkForeground();
+  await shell('input', 'swipe', x, String(bottom - 100), x, String((top + bottom) >> 1), '550');
+  const overview = await screen('当前 P2P 连接');
+  const title = bounds(overview.find(item => item.text === '当前 P2P 连接'));
+  // The browser fixture offers WebRTC only, regardless of the selected UDP addresses.
+  const badge = bounds(overview.find(item => item.text === 'WebRTC'));
+  assert.ok(badge[0] > title[2] && badge[2] <= right);
+  assert.ok(badge[1] < title[3] && badge[3] > title[1]);
+  assert.ok(badge[1] >= top && badge[3] <= bottom);
+  await capture(prefix + '-direct');
+}
+
 async function checkLog(prefix) {
   const overview = await screen(entry);
   await capture(prefix + '-health');
@@ -106,6 +122,7 @@ async function checkLog(prefix) {
   await shell('input', 'keyevent', 'BACK');
   const restored = await screen(entry);
   await capture(prefix + '-back');
+  await checkDirectHeading(restored, prefix);
   await tap(restored, '关闭连接体检');
   await screen('P2P · 连接体检');
 }

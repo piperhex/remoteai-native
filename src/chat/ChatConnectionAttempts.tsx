@@ -7,6 +7,7 @@ import { SHEET_HORIZONTAL_PADDING } from '../components/SheetScrollView';
 import { t, useLanguage } from '../i18n';
 import { createThemedStyles } from '../theme/styles';
 import { textMetrics } from '../theme/text';
+import { ConnectionPathBadge } from './ConnectionPathBadge';
 
 export function ChatConnectionAttempts({ source }: { source?: AttemptSource }) {
   useLanguage();
@@ -27,9 +28,7 @@ export function ChatConnectionAttempts({ source }: { source?: AttemptSource }) {
       thumbColor={css.muted.color}>
       <View style={css.list}>{rows.map((row, index) => <View key={row.id} style={[css.row, index > 0 && css.divider]}>
         <View style={css.header}>
-          <View style={[css.badge, row.path === 'direct' && css.direct]}>
-            <Text style={[css.path, row.path === 'direct' && css.directLabel]}>{row.name}</Text>
-          </View>
+          <ConnectionPathBadge path={row.path} label={row.name} />
           <Text style={css.time}>{row.time}</Text>
         </View>
         <Text selectable style={css.message}>{row.message}</Text>
@@ -63,10 +62,6 @@ const useStyles = createThemedStyles(color => {
     row: { paddingVertical: 12, gap: 2 },
     divider: { borderTopWidth: 1, borderColor: color('#eeeeef', 'border') },
     header: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, justifyContent: 'space-between' },
-    badge: { paddingHorizontal: 8, borderRadius: 6, backgroundColor: canvas },
-    direct: { backgroundColor: color('#edf7f0', 'accentSoft') },
-    path: { ...textMetrics(12, 18), fontWeight: '600', color: color('#245e91', 'info') },
-    directLabel: { color: color('#11694a', 'accent') },
     time: { ...textMetrics(12, 19), color: muted, fontVariant: ['tabular-nums'] },
     message: { ...textMetrics(14, 22), fontWeight: '600', color: ink },
     address: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10 },

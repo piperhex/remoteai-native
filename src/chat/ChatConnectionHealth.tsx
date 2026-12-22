@@ -24,13 +24,12 @@ const ANDROID_BACK_DUPLICATE_MS = 150;
 
 interface HealthProps {
   state: ChatState;
+  attempts?: AttemptSource;
   device?: { online: boolean; name?: string };
   reconnect: () => void;
 }
 
-export function ChatConnectionHealth({ close, attempts, ...overview }: HealthProps & {
-  close: () => void; attempts?: AttemptSource;
-}) {
+export function ChatConnectionHealth({ close, ...overview }: HealthProps & { close: () => void }) {
   const color = useThemeColor();
   useLanguage();
   const [showAttempts, setShowAttempts] = useState(false);
@@ -49,14 +48,16 @@ export function ChatConnectionHealth({ close, attempts, ...overview }: HealthPro
     subtitle: t('client.chatReliability.checkTheConnectionBetweenThisDeviceAndYourComputer') };
   return <BottomSheet visible {...heading} onBack={showAttempts ? back : undefined} onHide={hide}
     onClose={close} maxWidth={400} fullWidthContent fillHeight={showAttempts}>
-    {showAttempts ? <ChatConnectionAttempts source={attempts} /> :
+    {showAttempts ? <ChatConnectionAttempts source={overview.attempts} /> :
       <IndicatorScrollView label={heading.title} thumbColor={color('#777f84', 'muted')}>
         <HealthOverview {...overview} openAttempts={() => setShowAttempts(true)} />
       </IndicatorScrollView>}
   </BottomSheet>;
 }
 
-function HealthOverview({ state, device, reconnect, openAttempts }: HealthProps & { openAttempts: () => void }) {
+function HealthOverview({ state, attempts, device, reconnect, openAttempts }: HealthProps & {
+  openAttempts: () => void;
+}) {
   const css = useCss();
   const color = useThemeColor();
   const health = connectionHealth(state, device);
@@ -79,7 +80,7 @@ function HealthOverview({ state, device, reconnect, openAttempts }: HealthProps 
       <Text style={css.attemptEntryLabel}>{t('client.connectionAttempts.entry')}</Text>
       <Feather name="chevron-right" size={16} color={color('#777f84', 'muted')} accessible={false} />
     </Pressable>
-    <ChatConnectionAddresses state={state} />
+    <ChatConnectionAddresses state={state} attempts={attempts} />
     <View style={css.note}>
       <Feather name="info" size={22} color={color("#6782df", 'info')} accessible={false} />
       <View style={css.copy}>
