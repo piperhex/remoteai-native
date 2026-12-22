@@ -1,11 +1,14 @@
 export interface ThreadReadingPosition {
   messageId?: string;
+  /** The leading work header and its first disclosure can both be re-keyed when a page joins the group. */
+  nearby?: { messageId: string; delta: number }[];
   /** Top of the anchored message relative to the scrolling viewport. */
   top: number;
   offset: number;
 }
 
 const READING_ROWS = '[data-message-id], [data-reading-id]';
+const NEARBY_ROW_LIMIT = 2;
 
 /** Owned by a conversation controller, so identical IDs on different hosts never share a position. */
 export class ThreadScrollPositions<P extends ThreadReadingPosition = ThreadReadingPosition> {
@@ -20,24 +23,40 @@ export class ThreadScrollPositions<P extends ThreadReadingPosition = ThreadReadi
 export function captureThreadPosition(node: HTMLElement): ThreadReadingPosition {
   const viewport = node.getBoundingClientRect();
   const offset = node.scrollTop;
+  const position: ThreadReadingPosition = { top: 0, offset };
   for (const element of node.querySelectorAll<HTMLElement>(READING_ROWS)) {
     const bounds = element.getBoundingClientRect();
-    if (bounds.height && bounds.bottom > viewport.top && bounds.top < viewport.bottom) {
-      return { messageId: element.dataset.readingId ?? element.dataset.messageId, top: bounds.top - viewport.top, offset };
+    const messageId = element.dataset.readingId ?? element.dataset.messageId;
+    if (!messageId || !bounds.height || bounds.bottom <= viewport.top) continue;
+    if (bounds.top >= viewport.bottom) break;
+    if (!position.messageId) {
+      position.messageId = messageId;
+      position.top = bounds.top - viewport.top;
+    } else {
+      const nearby = position.nearby ??= [];
+      nearby.push({ messageId, delta: bounds.top - viewport.top - position.top });
+      if (nearby.length === NEARBY_ROW_LIMIT) break;
     }
   }
-  return { top: 0, offset };
+  return position;
+}
+
+function readingOffset(node: HTMLElement, position: ThreadReadingPosition) {
+  if (!position.messageId) return position.offset;
+  const rows = Array.from(node.querySelectorAll<HTMLElement>(READING_ROWS));
+  const anchors = [{ messageId: position.messageId, delta: 0 }, ...(position.nearby ?? [])];
+  for (const { messageId, delta } of anchors) {
+    const row = rows.find(element => (element.dataset.readingId ?? element.dataset.messageId) === messageId);
+    if (!row?.getClientRects().length) continue;
+    const top = row.getBoundingClientRect().top - node.getBoundingClientRect().top;
+    return node.scrollTop + top - position.top - delta;
+  }
 }
 
 export function restoreThreadPosition(node: HTMLElement, position: ThreadReadingPosition) {
   if (!node.clientHeight) return false;
-  let target = position.offset;
-  if (position.messageId) {
-    const row = Array.from(node.querySelectorAll<HTMLElement>(READING_ROWS))
-      .find(element => (element.dataset.readingId ?? element.dataset.messageId) === position.messageId);
-    if (!row?.getClientRects().length) return false;
-    target = node.scrollTop + row.getBoundingClientRect().top - node.getBoundingClientRect().top - position.top;
-  }
+  const target = readingOffset(node, position);
+  if (target === undefined) return false;
   if (Math.abs(node.scrollTop - target) > 1) node.scrollTop = target;
   return true;
 }

@@ -2,6 +2,7 @@ import { getChatPolicy } from './policy';
 import type { Thread } from './client/types';
 import type { HistoryDelta } from './historySync';
 import { groupTurnItems } from '../chat/turnGroups';
+import { hasVisibleProcessContent } from '../chat/processContent';
 import { summarizeProcesses } from '../conversation/processDetails';
 import { preserveRetryRecovery } from '../conversation/turnRequestErrors';
 
@@ -17,6 +18,23 @@ export interface HistoryWindow {
 }
 export interface HistoryPage { start?: HistoryCursor; hasMore: boolean; hasNewer?: boolean; trimmedOlder?: boolean }
 export type PagedHistoryDelta = HistoryDelta & { page: HistoryPage };
+
+export function hasHistoryCursor(thread: Thread, cursor: HistoryCursor) {
+  return thread.turns?.find(turn => turn.id === cursor.turnId)?.items.some(item => item.id === cursor.itemId);
+}
+
+/** The disk page and the wire budget can each omit earlier items. Only the wire budget trims the live tail. */
+export function historyResponsePage(sent: HistoryPage, window: HistoryWindow, cut: boolean, hasEarlier: boolean) {
+  const keepStart = window.older || window.newer;
+  const hasMore = Boolean(sent.start && (hasEarlier || sent.hasMore || (cut && !keepStart)));
+  return { ...sent, hasMore, ...(cut && (keepStart ? { hasNewer: true } : { trimmedOlder: true })) };
+}
+
+/** Do not page past readable text just because the other items fold into a single activity row. */
+export function hasHistoryMessages(turns: Thread['turns']) {
+  return Boolean(turns?.some(turn => turn.items.some(item => hasVisibleProcessContent(item)
+    && ['userMessage', 'agentMessage', 'modelChange', 'reasoning'].includes(item.type))));
+}
 
 /** An empty lifecycle turn can follow the last paged item. The renderer may also fold many items into one row. */
 export function historyEndId(turns: Thread['turns']) {

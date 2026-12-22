@@ -153,6 +153,11 @@ export function requestErrorLabel(turn: Turn, record: TurnRequestError) {
 }
 
 export function timelineRequestErrors(turn: Turn): TurnRequestError[] {
+  // A page boundary is not the end of a failed turn. Keep only actual notices anchored on this page.
+  if (turn.historyEndsMidTurn) {
+    return (turn.requestErrors ?? []).filter(record => record.afterItemId === null
+      ? !turn.historyStartsMidTurn : turn.items.some(item => item.id === record.afterItemId));
+  }
   return turnRequestErrors(restoreRequestErrors(turn));
 }
 

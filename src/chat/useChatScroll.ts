@@ -11,24 +11,29 @@ import { useHistoryPull } from './useHistoryPull';
 
 const SCROLL_EDGE_DISTANCE = 100;
 const SCROLL_OFFSET_TOLERANCE = 1;
-const INITIAL_SCROLL_EVENT_THROTTLE_MS = 16;
+const LAYOUT_SCROLL_EVENT_THROTTLE_MS = 16;
 const SCROLL_EVENT_THROTTLE_MS = 100;
+const LIVE_INITIAL_ROWS = 10;
+// A folded page includes work headers, disclosures, replies and status rows. Keep a bounded prefix
+// mounted across a prepend so a temporary FlatList spacer cannot clamp the restored scroll offset.
+const HISTORY_INITIAL_ROWS = 40;
 // React Native rounds both the top and bottom of partially visible cells down to whole layout pixels.
 const VIEWABILITY_ROUNDING_TOLERANCE = 2;
 const VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 0 };
 type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
 type Options = Pick<ChatMessagesProps, 'hasMore' | 'loading' | 'loadingMore' | 'loadOlder' | 'historyLoad'
-  | 'loadNewer' | 'hasNewer' | 'showLatest'>
-  & { threadId?: string; latestItemId?: string; historyEndId?: string; bottomPadding: number };
+  | 'loadNewer' | 'hasNewer' | 'showLatest' | 'onHistoryScroll'>
+  & { threadId?: string; latestItemId?: string; historyEndId?: string; bottomPadding: number; hasMessages?: boolean };
 
 export function useChatScroll<Entry extends { id: string } = Item>(
   { hasMore, loading, loadingMore, loadOlder, historyLoad, threadId, latestItemId, bottomPadding,
-    loadNewer, hasNewer, showLatest, historyEndId }: Options,
+    loadNewer, hasNewer, showLatest, historyEndId, onHistoryScroll, hasMessages }: Options,
 ) {
   const list = useRef<FlatList<Entry>>(null);
   const nativeScroll = useNativeChatScroll(list, SCROLL_EDGE_DISTANCE);
   const following = useRef(true);
   const scrolling = useRef(false);
+  const dragStartPage = useRef(historyLoad);
   const loadingOlder = useRef(false);
   const position = useRef(0);
   const nativePosition = useRef(0);
@@ -54,7 +59,9 @@ export function useChatScroll<Entry extends { id: string } = Item>(
     contentHeight: contentHeight.current, viewportHeight: viewportHeight.current, offset: nativePosition.current,
   }));
   const newer = useForwardHistory({
-    threadId, latestItemId, historyEndId, hasNewer, loadNewer, loading: Boolean(loading || loadingMore),
+    threadId, latestItemId, historyEndId, hasNewer, hasMessages, loading: Boolean(loading || loadingMore),
+    loadNewer: loadNewer && (() => loadNewer(visibleItems.current.values().next().value,
+      contentHeight.current - viewportHeight.current - nativePosition.current <= SCROLL_OFFSET_TOLERANCE)),
     nearEnd: () => isNearHistoryEnd({ viewportHeight: viewportHeight.current,
       contentHeight: contentHeight.current, offset: nativePosition.current }),
     fits: () => viewportHeight.current > 0 && contentHeight.current > 0
@@ -74,6 +81,9 @@ export function useChatScroll<Entry extends { id: string } = Item>(
     },
   });
   const { checkShortPage } = newer;
+  // Native restoration and momentum events from the old page can arrive after the response.
+  const pageChanged = () => newer.pageChanged()
+    || Boolean(hasMessages && historyLoad && dragStartPage.current !== historyLoad);
   const presentLatest = useCallback(() => {
     if (presented.current || presentFrame.current !== undefined) return;
     // Reveal after native cells and the bottom position agree, never at an estimated virtualization spacer.
@@ -125,10 +135,11 @@ export function useChatScroll<Entry extends { id: string } = Item>(
     if (presentFrame.current !== undefined) cancelAnimationFrame(presentFrame.current);
   }, []);
   const updateFollowing = ({ nativeEvent }: ScrollEvent) => {
-    if (loadingOlder.current || loadingMore || newer.pageChanged()) return;
     const movement = nativeEvent.contentOffset.y - nativePosition.current;
     // Drag/momentum completion can repeat the last offset; keep the reader's existing intent.
     if (movement === 0) return;
+    if (scrolling.current) onHistoryScroll?.(movement);
+    if (loadingOlder.current || loadingMore) return;
     const paused = !following.current;
     following.current = !hasNewer && shouldFollowScroll({ contentHeight: nativeEvent.contentSize.height,
       viewportHeight: nativeEvent.layoutMeasurement.height, offset: nativeEvent.contentOffset.y, movement });
@@ -162,8 +173,9 @@ export function useChatScroll<Entry extends { id: string } = Item>(
     finally { loadingOlder.current = false; nativeScroll.finishLoadingOlder(); }
   };
   const continueHistory = useHistoryContinuation({
-    threadId, result: historyLoad, hasMore, loading: Boolean(loading || loadingMore), loadOlder: () => { void more(); },
-    nearTop: () => isNearHistoryStart({ viewportHeight: viewportHeight.current,
+    threadId, result: historyLoad, hasMore: hasMore && !hasMessages,
+    loading: Boolean(loading || loadingMore), loadOlder: () => { void more(); },
+    nearTop: () => isNearHistoryStart({ viewportHeight: viewportHeight.current, contentHeight: contentHeight.current,
       // Android can drop the offset event after preserving a row. Account for the added content as well.
       offset: Math.max(nativePosition.current,
         historyAnchor.current.offset + contentHeight.current - historyAnchor.current.height) }),
@@ -171,28 +183,33 @@ export function useChatScroll<Entry extends { id: string } = Item>(
   const finishScroll = (event: ScrollEvent) => {
     const top = event.nativeEvent.contentOffset.y;
     const movement = top - position.current;
-    updateFollowing(event);
+    const replaced = pageChanged();
+    if (!replaced) updateFollowing(event);
     scrolling.current = false;
     // The last onScroll event can be throttled; drag/momentum completion carries the actual final position.
     updatePosition(event);
+    if (replaced) return;
     // Android cancels JS touches when native scrolling takes over, even for a pull at offset zero.
     // The final scroll event may also be throttled; use drag/momentum completion as the fallback.
-    if (movement <= 0 && isNearHistoryStart({ offset: top, viewportHeight: viewportHeight.current })) void more();
+    if (movement <= 0 && isNearHistoryStart({ offset: top, viewportHeight: viewportHeight.current,
+      contentHeight: contentHeight.current })) void more();
     else if (movement >= 0) newer.request();
   };
   const onScroll = (event: ScrollEvent) => {
     const top = event.nativeEvent.contentOffset.y;
     const movement = top - position.current;
     // Image loads and keyboard resizing also emit scroll events; only a drag changes follow intent.
-    if (scrolling.current) {
+    const reading = scrolling.current && !pageChanged();
+    if (reading) {
       updateFollowing(event);
       if (movement < 0) {
         newer.cancel();
-        if (isNearHistoryStart({ offset: top, viewportHeight: event.nativeEvent.layoutMeasurement.height })) void more();
+        if (isNearHistoryStart({ offset: top, viewportHeight: event.nativeEvent.layoutMeasurement.height,
+          contentHeight: event.nativeEvent.contentSize.height })) void more();
       }
     }
     updatePosition(event);
-    if (scrolling.current && movement > 0) newer.request();
+    if (reading && movement > 0) newer.request();
   };
   const updatePosition = ({ nativeEvent }: ScrollEvent) => {
     position.current = nativePosition.current = nativeEvent.contentOffset.y;
@@ -221,13 +238,19 @@ export function useChatScroll<Entry extends { id: string } = Item>(
     followLatest();
     presentLatest();
   };
-  const beginDrag = () => { newer.beginDrag(); scrolling.current = true; };
+  const beginDrag = () => {
+    dragStartPage.current = historyLoad;
+    newer.beginDrag();
+    scrolling.current = true;
+  };
   const pull = useHistoryPull(() => position.current <= SCROLL_OFFSET_TOLERANCE, more,
     () => Boolean(hasNewer && newer.nearEnd()), newer.request);
+  const restoring = !initialPositionReady || loadingMore || (hasNewer && loading);
   return { ...pull, list, more, preservePosition: nativeScroll.available || preservePosition, historyBottomSpace,
     initializing: Boolean(latestItemId) && !initialPositionReady,
-    // Native bottom following can move twice in one batch; throttling can drop the final offset forever.
-    scrollEventThrottle: initialPositionReady ? SCROLL_EVENT_THROTTLE_MS : INITIAL_SCROLL_EVENT_THROTTLE_MS,
+    initialNumToRender: hasNewer || historyLoad ? HISTORY_INITIAL_ROWS : LIVE_INITIAL_ROWS,
+    // Native anchoring can move twice in one batch. Android drops events inside the throttle interval.
+    scrollEventThrottle: restoring ? LAYOUT_SCROLL_EVENT_THROTTLE_MS : SCROLL_EVENT_THROTTLE_MS,
     showScrollToBottom, scrollToBottom, onItemLayout, onFooterLayout, onLayout, onContentSizeChange, onScroll,
     onViewableItemsChanged, viewabilityConfig: VIEWABILITY_CONFIG,
     onScrollBeginDrag: beginDrag, onScrollEndDrag: finishScroll,

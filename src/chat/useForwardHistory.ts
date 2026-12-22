@@ -7,6 +7,7 @@ interface Options {
   historyEndId?: string;
   loading: boolean;
   hasNewer?: boolean;
+  hasMessages?: boolean;
   loadNewer?: () => Promise<void>;
   nearEnd: () => boolean;
   fits: () => boolean;
@@ -27,7 +28,7 @@ export function useForwardHistory(options: Options) {
   // Only chain another page within this drag if it stayed folded or the list cannot scroll at all.
   const nearEnd = () => (!pageChanged() || options.fits()) && options.nearEnd();
   const newer = useNewerHistory({
-    threadId, latestItemId: historyEndId ?? latestItemId, loading, nearEnd,
+    threadId, latestItemId: historyEndId ?? latestItemId, loading, nearEnd, hasMessages: options.hasMessages,
     pause: () => {
       requestedTail.current = latestItemId;
       waitingForLive.current = true;
@@ -47,10 +48,11 @@ export function useForwardHistory(options: Options) {
     current.current.resume();
     return true;
   }, []);
-  // A short final page has no scroll event to resume following. Wait for the new last row to actually be visible.
+  // A short page or an already visible live tail has no further drag event to resume following.
   const checkShortPage = useCallback(() => {
     const next = current.current;
-    if (waitingForLive.current && !next.hasNewer && !next.loading && next.fits() && next.tailVisible()) resume();
+    if (!waitingForLive.current || next.hasNewer || next.loading || !next.tailVisible()) return;
+    if (next.fits() || requestedTail.current === next.latestItemId) resume();
   }, [resume]);
   useEffect(checkShortPage, [hasNewer, loading, latestItemId, checkShortPage]);
   return { ...newer, nearEnd, beginDrag, reset, pageChanged, resume, checkShortPage };

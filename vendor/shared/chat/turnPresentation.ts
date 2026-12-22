@@ -62,7 +62,9 @@ function turnEntries(turn: Turn, groups: TurnMessageGroup[], options: { inline: 
     else entries.splice(response < 0 ? entries.length : response, 0,
       { id: `${turn.id}:duration`, kind: 'duration', turn });
   }
-  if (!foldedTail && hasSummary(turn)) entries.push({ id: `${turn.id}:summary`, kind: 'summary', turn });
+  if (!foldedTail && !turn.historyEndsMidTurn && hasSummary(turn)) {
+    entries.push({ id: `${turn.id}:summary`, kind: 'summary', turn });
+  }
   return entries;
 }
 

@@ -18,11 +18,12 @@ import { mergeHistory } from './history';
 import { historyLoadResult } from './historyLoad';
 import { HISTORY_CHANGED } from '../historySync';
 import { contentStringHash } from '../stringHash';
-import type { HistoryPage } from '../historyPage';
+import { historyEndId, type HistoryPage } from '../historyPage';
 import { ThreadScrollPositions, type ThreadReadingPosition } from '../../chat/threadScrollPosition';
 import { HistoryReader } from './historyReader';
 import { residentHistory, residentPage } from './residentHistory';
 import { readNewerHistory } from './newerHistory';
+import { newerPage, readingWindow } from './readingWindow';
 import type { HistoryVersionSource } from './historyPreparation';
 import { HistoryCache } from './historyCache';
 import { ImageCache } from './imageCache';
@@ -212,6 +213,7 @@ export class ChatController {
   private historyTimer?: ReturnType<typeof setTimeout>;
   private historyDirty = false;
   private olderQueued = false;
+  private historyDirection?: 'older' | 'newer';
   private olderStartedAt?: number;
   private readonly composer = new RemoteComposerSettings({ snapshot: () => this.state,
     update: (patch) => this.update(patch), ready: () => this.active && this.state.ready,
@@ -376,7 +378,7 @@ export class ChatController {
       ...(body.operation === 'read' && this.deferToolDetails ? { deferToolDetails: true } : {}) });
   }
   toolDetails = async (target: NonNullable<import('./types').Item['detailsRef']>) => {
-    const thread = this.state.olderView?.thread ?? this.state.selected;
+    const thread = this.state.olderView?.display ?? this.state.olderView?.thread ?? this.state.selected;
     const turn = thread?.turns?.find(turn => turn.id === target.turnId);
     const preview = turn?.items.find(item => item.id === target.itemId);
     try {
@@ -960,9 +962,15 @@ export class ChatController {
     await Promise.all([this.refreshSelected(), this.composer.select()]);
   }
 
+  /** A bounded response can evict the part of the page the reader has since returned to. */
+  onHistoryScroll = (movement: number) => {
+    if (this.refreshThreadId && movement) this.historyDirection = movement > 0 ? 'newer' : 'older';
+  };
+
   async loadOlder() {
     // A manual pull retries even after the PC previously reported the beginning of history.
     if (!this.state.selected || this.state.historyLoadingMore || (!this.offline && !this.state.ready)) return;
+    this.historyDirection = 'older';
     if (this.offline && !this.state.ready) { await this.readOffline(true); return; }
     if (!this.state.ready) return;
     if (this.refreshThreadId === this.state.selected?.id) {
@@ -974,12 +982,19 @@ export class ChatController {
     await this.refreshSelected(true);
   }
 
-  loadNewer = async () => {
+  loadNewer = async (firstVisibleId?: string, atBottom = true) => {
     this.stream.flush();
     const { selected, olderView, ready } = this.state;
     if (!this.historyActive || !selected || !olderView || this.refreshThreadId || (!ready && !this.offline)) return;
+    // Rejoin only at the physical bottom. This clears the reading anchor before the next streamed reply.
+    if (olderView.display && historyEndId(olderView.display.turns) === historyEndId(selected.turns)) {
+      if (atBottom) this.showLatest();
+      return;
+    }
     const generation = ++this.readGeneration;
-    const current = () => generation === this.readGeneration && this.state.olderView === olderView;
+    this.historyDirection = 'newer';
+    const current = () => generation === this.readGeneration && this.state.olderView === olderView
+      && this.historyDirection === 'newer';
     this.refreshThreadId = selected.id;
     this.update({ historyLoading: true, historyLoad: undefined });
     try {
@@ -987,13 +1002,16 @@ export class ChatController {
       else await this.flushCache();
       if (!current()) return;
       const page = this.historyPages.get(selected.id) ?? residentPage(selected, this.state.historyHasMore);
-      const result = await readNewerHistory(olderView.thread, { thread: selected, page }, window => ready
-        ? this.historyReader.read(olderView.thread, window, current) : this.offline!.read(selected.id, window));
+      const visibleId = firstVisibleId ?? this.scrollPositions.get(selected.id)?.messageId;
+      const previous = newerPage(olderView);
+      const result = await readNewerHistory(previous, { thread: selected, page }, window => ready
+        ? this.historyReader.read(previous, window, current) : this.offline!.read(selected.id, window), visibleId);
       this.stream.flush();
       if (!current() || !result || !this.state.selected) return;
       const recovered = this.recoveredRead('history');
-      if (result.page.hasNewer) {
-        this.update({ olderView: result, ...recovered });
+      const view = readingWindow(olderView, result, 'newer');
+      if (view.display || result.page.hasNewer) {
+        this.update({ olderView: view, ...recovered });
         return;
       }
       const live = this.state.selected;
@@ -1015,8 +1033,9 @@ export class ChatController {
 
   private finishHistoryRead() {
     this.refreshThreadId = null;
-    const olderQueued = this.olderQueued;
+    const olderQueued = this.olderQueued && this.historyDirection === 'older';
     this.olderQueued = false;
+    if (!olderQueued) this.olderStartedAt = undefined;
     this.update({ historyLoading: false, historyLoadingMore: false });
     if (olderQueued) void this.loadOlder();
     else if (this.historyDirty) this.scheduleHistory();
@@ -1044,7 +1063,9 @@ export class ChatController {
     const historyLoad = historyLoadResult(before, result.thread, startedAt);
     const bounded = residentHistory(result.thread, true);
     if (bounded.cut || this.state.olderView || result.page.hasNewer) {
-      this.update({ olderView: { thread: bounded.thread, page: result.page }, historyLoad });
+      const previous = this.state.olderView ?? { thread: before, page: residentPage(before, true) };
+      const olderView = readingWindow({ thread: bounded.thread, page: result.page }, previous, 'older');
+      this.update({ olderView, historyLoad });
       return true;
     }
     this.expandedHistory = true;
@@ -1061,6 +1082,7 @@ export class ChatController {
     this.refreshThreadId = selected.id;
     this.historyDirty = false;
     const generation = ++this.readGeneration;
+    const current = () => generation === this.readGeneration && (!older || this.historyDirection === 'older');
     const startedAt = this.olderStartedAt ?? Date.now();
     if (older) this.olderStartedAt = undefined;
     this.update({ historyLoading: true, historyLoadingMore: older, ...(older && { historyLoad: undefined }) });
@@ -1070,10 +1092,10 @@ export class ChatController {
       const start = browsing?.page.start ?? (older || this.expandedHistory
         ? this.historyPages.get(selected.id)?.start : undefined);
       const result = await this.historyReader.read(browsing?.thread ?? selected,
-        { start, older, bounded: true }, () => generation === this.readGeneration);
+        { start, older, bounded: true }, current);
       // The response may already contain buffered deltas; reconcile them before installing the snapshot.
       this.stream.flush();
-      if (generation === this.readGeneration && this.state.selected?.id === selected.id) {
+      if (current() && this.state.selected?.id === selected.id) {
         this.loadedThreadId = selected.id;
         if (!older) this.checkUncachedReading(result.thread);
         if (older && this.applyOlderView(result, browsing?.thread ?? selected, startedAt)) return;
@@ -1092,7 +1114,7 @@ export class ChatController {
         this.rememberHistory();
         this.markViewed();
       }
-    } catch (error) { if (generation === this.readGeneration) this.failure(error, 'history'); }
+    } catch (error) { if (current()) this.failure(error, 'history'); }
     finally {
       if (generation === this.readGeneration) this.finishHistoryRead();
     }
@@ -1113,6 +1135,7 @@ export class ChatController {
       const result = await this.offline.read(selected.id,
         { start: browsing?.page.start ?? (older || this.expandedHistory
           ? this.historyPages.get(selected.id)?.start : undefined), older });
+      if (older && this.historyDirection !== 'older') return;
       if (generation !== this.readGeneration || this.state.selected?.id !== selected.id) return;
       if (result) {
         if (!older) this.checkUncachedReading(result.thread);

@@ -102,13 +102,15 @@ export function ChatConversation({ chat, hub, active, selected, error = '', scop
       <TaskReviewProvider controller={controller} state={state} active={active && foreground}>
       <ChatRetryProvider controller={controller} state={state}>
       <NativeDetailContext.Provider value={hub.details}>
-      <ChatMessages key={hub.id ?? 'new'} thread={state.olderView?.thread ?? thread} offline={!ready}
+      <ChatMessages key={hub.id ?? 'new'} thread={state.olderView?.display ?? state.olderView?.thread ?? thread}
+        offline={!ready}
         welcome={!hub.installed && !hub.id ? <CliRuntime ready={ready} active={active} /> : undefined}
         renderUserMessage={!codexActions ? undefined : (item, turn, onOpen) =>
           <MobileUserMessage item={item} onOpen={onOpen}
           load={hub.toolDetails} submit={controller.messageEditor.submit}
           target={edit?.turnId === turn.id && edit.itemId === item.id ? edit : undefined} />}
         hasNewer={Boolean(hub.loadNewer)} loadNewer={hub.loadNewer} showLatest={hub.showLatest}
+        onHistoryScroll={controller.onHistoryScroll}
         active={active && foreground}
         loading={state.historyLoading || hub.loading && !thread}
         loadingMore={state.historyLoadingMore || hub.loading && !!thread}

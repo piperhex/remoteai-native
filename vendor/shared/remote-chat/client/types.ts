@@ -27,7 +27,7 @@ export interface SendInput {
 export interface ChatProject { cwd: string; label: string }
 
 export interface ChatState extends ComputerUseSetup {
-  olderView?: { thread: Thread; page: import('../historyPage').HistoryPage };
+  olderView?: import('./readingWindow').ReadingWindow;
   directorySync?: boolean;
   projectDirectory?: boolean;
   groupCursors?: Record<string, string | null>;

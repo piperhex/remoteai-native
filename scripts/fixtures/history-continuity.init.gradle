@@ -1,0 +1,16 @@
+// Keep the test conversation and outputs separate from normal builds and accounts.
+gradle.afterProject { project ->
+    if (project.path == ':app') {
+        def sourceRoot = new File(project.rootDir, '..')
+        project.layout.buildDirectory.set(new File(project.projectDir, 'build-history-continuity'))
+        project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.historycontinuitytest'
+        project.android.buildTypes.debug.debuggable = false
+        def react = project.extensions.getByName('react')
+        react.entryFile = new File(sourceRoot, 'scripts/fixtures/history-continuity-app.tsx')
+        react.debuggableVariants = []
+        project.tasks.matching { it.name.startsWith('createBundle') }.configureEach {
+            inputs.file(new File(sourceRoot, 'vendor/source-lock.json'))
+            inputs.files(project.fileTree(new File(sourceRoot, 'src/chat')))
+        }
+    }
+}

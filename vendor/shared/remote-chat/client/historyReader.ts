@@ -1,6 +1,6 @@
 import { CONNECTION_ERRORS } from '../connectionErrors';
 import { applyHistoryDelta, HistoryVersionCache, type HistoryVersion } from '../historySync';
-import type { HistoryWindow, PagedHistoryDelta } from '../historyPage';
+import { hasHistoryCursor, type HistoryWindow, type PagedHistoryDelta } from '../historyPage';
 import type { Thread } from './types';
 import type { HistoryVersionSource } from './historyPreparation';
 
@@ -22,9 +22,19 @@ export class HistoryReader {
     const preparation = this.versions.read(selected);
     const known = preparation instanceof Promise ? await preparation : preparation;
     check();
-    const result = await this.request({ operation: 'syncHistory', threadId: selected.id, known, window });
-    check();
-    if (typeof result?.page?.hasMore !== 'boolean') throw new Error(CONNECTION_ERRORS.invalid);
-    return { thread: applyHistoryDelta(selected, result), page: result.page };
+    const read = async (window: HistoryWindow) => {
+      const result = await this.request({ operation: 'syncHistory', threadId: selected.id, known, window });
+      check();
+      if (typeof result?.page?.hasMore !== 'boolean') throw new Error(CONNECTION_ERRORS.invalid);
+      return { thread: applyHistoryDelta(selected, result), page: result.page };
+    };
+    const result = await read(window);
+    // Older PCs truncate from the end of an entire group. Retry by raw item only if that lost the cursor.
+    if (window.older && window.start && window.deferProcesses !== false && result.page.hasNewer
+      && !hasHistoryCursor(result.thread, window.start)) {
+      check();
+      return read({ ...window, deferProcesses: false });
+    }
+    return result;
   }
 }

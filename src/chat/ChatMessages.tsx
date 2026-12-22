@@ -4,7 +4,8 @@ import { memo, useCallback, useMemo, useState, type ReactElement, type ReactNode
 import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useChatScroll } from './useChatScroll';
-import { historyEndId } from '../../vendor/shared/remote-chat/historyPage';
+import { hasHistoryMessages, historyEndId } from '../../vendor/shared/remote-chat/historyPage';
+import { isToolActivity } from '../../vendor/shared/conversation/activityGroups';
 import { ChatActivityRow, ChatMessage } from './ChatMessage';
 import type { Item, Turn } from './types';
 import { ChatToolDetails } from './ChatToolDetails';
@@ -30,6 +31,14 @@ const PROCESS_SEPARATOR_STYLE = { height: 14 };
 const RESPONSE_SEPARATOR_STYLE = { height: 12 };
 const RESPONSE_TEXT_SEPARATOR_STYLE = { height: 6 };
 const RESPONSE_ACTIONS_SEPARATOR_STYLE = { height: 4 };
+
+function historyAnchorIndex([first, second, third]: Entry[]) {
+  if (first?.kind !== 'work' || !first.inline || !second) return 0;
+  if (!first.turn.historyStartsMidTurn || !third) return 1;
+  if (second.kind === 'activities') return 2;
+  // A lone tool row may also become part of the preceding disclosure.
+  return second.kind === 'process' && isToolActivity(second.item) ? 2 : 1;
+}
 
 function hasReplyActions(entry: Entry) {
   if (entry.kind !== 'message' || entry.item.type !== 'agentMessage') return false;
@@ -91,7 +100,8 @@ const TimelineEntry = memo(function TimelineEntry({ entry, open, onInline, proce
 });
 
 export function ChatMessages({ thread, loading, loadingMore, hasMore, loadOlder, loadNewer, showLatest, historyLoad,
-  offline, processing, active = true, renderUserMessage, welcome, hasNewer = Boolean(showLatest) }: ChatMessagesProps & {
+  offline, processing, active = true, renderUserMessage, welcome, onHistoryScroll,
+  hasNewer = Boolean(showLatest) }: ChatMessagesProps & {
     processing?: ReactNode; active?: boolean; renderUserMessage?: RenderUserMessage; welcome?: ReactElement;
   }) {
   const styles = useStyles();
@@ -111,10 +121,11 @@ export function ChatMessages({ thread, loading, loadingMore, hasMore, loadOlder,
   const { list, more, preservePosition, historyBottomSpace, initializing, onItemLayout, onFooterLayout,
     showScrollToBottom, scrollToBottom, ...scrollHandlers }
     = useChatScroll<Entry>({ hasMore, loading, loadingMore, loadOlder, loadNewer, hasNewer, showLatest, historyLoad,
-      threadId: thread?.id, historyEndId: hasNewer ? historyEndId(turns) : undefined,
+      onHistoryScroll, threadId: thread?.id, historyEndId: hasNewer ? historyEndId(turns) : undefined,
+      hasMessages: hasNewer && hasHistoryMessages(turns),
       latestItemId: timeline.at(-1)?.id, bottomPadding: styles.messages.padding });
-  // Expanded group headers can be replaced when an older page extends the group; anchor a message instead.
-  const firstMessageIndex = entries[0]?.kind === 'work' && entries[0].inline ? 1 : 0;
+  // Prepending to a partial group replaces both its work header and its first activity disclosure.
+  const firstMessageIndex = historyAnchorIndex(timeline);
   // Keep live messages visible through completion, including replies that never call tools.
   const showInitialLoading = (!hasObservedLiveTurn && initializing) || (loading && !loadingMore && !entries.length);
   const showWelcome = !entries.length && !showInitialLoading && !processing;
@@ -139,7 +150,7 @@ export function ChatMessages({ thread, loading, loadingMore, hasMore, loadOlder,
         processing={entry === runningSummary ? processing : undefined} />
     </View>}
     ItemSeparatorComponent={separator}
-    keyboardShouldPersistTaps="handled" initialNumToRender={10}
+    keyboardShouldPersistTaps="handled"
     // Keep message views attached while the keyboard changes the native clipping bounds.
     removeClippedSubviews={false}
     // Android's edge stretch resamples every glyph and flashes when the list springs back.

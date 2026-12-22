@@ -41,7 +41,7 @@ export class HistoryCache {
     const { expanded, olderView, deferProcesses } = options;
     const recent = expanded && page ? { thread, page } : sliceHistory(thread, { deferProcesses });
     let chars = retainedChars(recent.thread, this.limits.chars);
-    if (olderView) chars += retainedChars(olderView.thread, this.limits.chars - chars);
+    if (olderView) chars += retainedChars(olderView.display ?? olderView.thread, this.limits.chars - chars);
     this.remove(thread.id);
     if (chars > this.limits.chars) return;
     this.entries.set(thread.id, { ...recent, chars, expanded, olderView,

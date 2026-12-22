@@ -1,12 +1,16 @@
 import type { Item } from "./types";
 import { hasVisibleProcessContent } from '../chat/processContent';
 
+export function isToolActivity(item: Item) {
+  return !["userMessage", "agentMessage", "reasoning", "processSummary"].includes(item.type);
+}
+
 /** Keep explanations and reasoning in place while consecutive tool operations share one disclosure. */
 export function groupConsecutiveActivities(items: Item[]) {
   const groups: { key: string; items: Item[]; activity: boolean }[] = [];
   for (const item of items) {
     if (!hasVisibleProcessContent(item)) continue;
-    const activity = !["userMessage", "agentMessage", "reasoning", "processSummary"].includes(item.type);
+    const activity = isToolActivity(item);
     const previous = groups.at(-1);
     if (activity && previous?.activity) previous.items.push(item);
     else groups.push({ key: item.id, items: [item], activity });

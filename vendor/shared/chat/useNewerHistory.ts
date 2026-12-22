@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 interface Options {
   threadId?: string;
   latestItemId?: string;
+  hasMessages?: boolean;
   loading: boolean;
   loadNewer?: () => Promise<void>;
   nearEnd: () => boolean;
@@ -37,6 +38,8 @@ export function useNewerHistory(options: Options) {
     if (!previous) return;
     if (!enabled || previous.threadId !== threadId) return cancel();
     if (loading || (!previous.waiting && previous.end === latestItemId)) return;
+    // On tall screens a replacement page can still fit. Give the reader time to read its messages.
+    if (!previous.waiting && current.current.hasMessages) return cancel();
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
         if (intent.current !== previous) return;

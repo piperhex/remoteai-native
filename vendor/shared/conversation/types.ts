@@ -97,6 +97,7 @@ export interface Turn {
   workspaceObservation?: { paths: string[]; complete: boolean;
     previews?: { path: string; kind: string; diff: string }[] };
   historyStartsMidTurn?: boolean;
+  historyEndsMidTurn?: boolean;
   id: string; status: string; items: Item[]; startedAt?: number | null;
   error?: import("./requestError").RequestError | null;
   retryError?: import("./requestError").RequestError;

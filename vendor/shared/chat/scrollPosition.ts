@@ -1,5 +1,6 @@
 const SCROLL_BOTTOM_VISIBLE_RATIO = 0.5;
 const HISTORY_PREFETCH_VIEWPORT_RATIO = 0.5;
+const MAX_PREFETCH_RANGE_RATIO = 0.25;
 const MIN_HISTORY_PREFETCH_DISTANCE = 100;
 const FOLLOW_SCROLL_DISTANCE = 100;
 
@@ -22,12 +23,16 @@ export function shouldShowScrollToBottom({ contentHeight, viewportHeight, offset
 }
 
 /** Fetch before the reader reaches the first loaded message, adapting to the available reading area. */
-export function isNearHistoryStart({ viewportHeight, offset }: Pick<ScrollPosition, 'viewportHeight' | 'offset'>) {
-  return viewportHeight > 0
-    && offset <= Math.max(MIN_HISTORY_PREFETCH_DISTANCE, viewportHeight * HISTORY_PREFETCH_VIEWPORT_RATIO);
+export function isNearHistoryStart({ viewportHeight, offset, contentHeight }: {
+  viewportHeight: number; offset: number; contentHeight?: number;
+}) {
+  const distance = Math.max(MIN_HISTORY_PREFETCH_DISTANCE, viewportHeight * HISTORY_PREFETCH_VIEWPORT_RATIO);
+  // Keep opposite prefetch zones apart on pages where many operations collapse into a few rows.
+  const range = contentHeight === undefined ? Infinity : Math.max(0, contentHeight - viewportHeight);
+  return viewportHeight > 0 && offset <= Math.min(distance, range * MAX_PREFETCH_RANGE_RATIO);
 }
 
 /** A bounded page can end before the live conversation does. Prefetch symmetrically at both edges. */
 export function isNearHistoryEnd({ viewportHeight, offset, contentHeight }: ScrollPosition) {
-  return isNearHistoryStart({ viewportHeight, offset: contentHeight - viewportHeight - offset });
+  return isNearHistoryStart({ viewportHeight, contentHeight, offset: contentHeight - viewportHeight - offset });
 }

@@ -98,6 +98,25 @@ it('reveals long history after two native bottom adjustments within the normal t
   expect(ready.scrollEventThrottle).toBe(100);
 });
 
+it('keeps the old viewport mounted while the first folded page is prepended', () => {
+  const live = render();
+  layout(live, FINAL_CONTENT_HEIGHT);
+  live.onScroll(scrollEvent(FINAL_CONTENT_HEIGHT));
+  visibleTail(live);
+  flushFrames();
+  const ready = render();
+  const page = { threadId: 'dense', count: 200, durationMs: 150, completedAt: 1 };
+  // On Android the incoming page added 14 rows above the original 22. An estimated tail spacer
+  // clamped the offset to 1900 instead of 2960 before the next batch could render.
+  const reading = render({ latestItemId: 'last', hasNewer: true, historyLoad: page });
+  expect(ready.initialNumToRender).toBe(10);
+  expect(reading.initialNumToRender).toBeGreaterThanOrEqual(14 + 22);
+  expect(reading.initialNumToRender).toBeLessThan(page.count);
+  expect(render({ loadingMore: true }).scrollEventThrottle).toBeLessThan(NATIVE_FRAME_INTERVAL_MS);
+  expect(render({ hasNewer: true, loading: true }).scrollEventThrottle).toBeLessThan(NATIVE_FRAME_INTERVAL_MS);
+  expect(render().initialNumToRender).toBe(ready.initialNumToRender);
+});
+
 function touch(x: number, y: number, touches = 1): Parameters<Scroll['onTouchStart']>[0] {
   return { nativeEvent: { pageX: x, pageY: y, touches: Array(touches).fill({}) } } as
     Parameters<Scroll['onTouchStart']>[0];
@@ -177,16 +196,21 @@ it('prefetches newer records on a downward scroll and never follows the end of a
   hooks.attached.current = false;
   let finish!: () => void;
   const loadNewer = vi.fn(() => new Promise<void>(done => { finish = done; }));
-  const options = { latestItemId: 'earlier', hasNewer: true, loadNewer, showLatest: vi.fn() };
+  const onHistoryScroll = vi.fn();
+  const options = { latestItemId: 'earlier', hasNewer: true, loadNewer, showLatest: vi.fn(), onHistoryScroll };
   const scroll = render(options);
   layout(scroll, FIRST_CONTENT_HEIGHT);
+  scroll.onViewableItemsChanged({ viewableItems: ['first', 'last'].map((id, index) =>
+    ({ item: { id }, key: id, isViewable: true, index })) });
   scroll.onScroll(scrollEvent(FIRST_CONTENT_HEIGHT, 500));
+  expect(onHistoryScroll).not.toHaveBeenCalled();
   expect(loadNewer).not.toHaveBeenCalled();
   scroll.onScrollBeginDrag();
   scroll.onScroll(scrollEvent(FIRST_CONTENT_HEIGHT, 360));
-  expect(loadNewer).toHaveBeenCalledOnce();
+  expect(loadNewer).toHaveBeenCalledWith('first', false);
   scroll.onScroll(scrollEvent(FIRST_CONTENT_HEIGHT));
-  scroll.onScrollEndDrag(scrollEvent(FIRST_CONTENT_HEIGHT));
+  scroll.onScrollEndDrag(scrollEvent(FIRST_CONTENT_HEIGHT, 90));
+  expect(onHistoryScroll).toHaveBeenLastCalledWith(-90);
   expect(loadNewer).toHaveBeenCalledOnce();
   expect(render(options).preservePosition).toBe(true);
   expect(options.showLatest).not.toHaveBeenCalled();
@@ -214,6 +238,30 @@ it('loads newer records after a cancelled touch and throttled final scroll event
   expect(loadNewer).toHaveBeenCalledOnce();
 });
 
+it('ignores the old drag and list restoration events after a backward page replacement', async () => {
+  const loadOlder = vi.fn(async () => {});
+  const loadNewer = vi.fn(async () => {});
+  const options = { hasMore: true, loadOlder, latestItemId: 'last', threadId: 'dense' };
+  const scroll = render(options);
+  layout(scroll, FIRST_CONTENT_HEIGHT);
+  scroll.onScroll(scrollEvent(FIRST_CONTENT_HEIGHT, 500));
+  scroll.onScrollBeginDrag();
+  const top = scrollEvent(FIRST_CONTENT_HEIGHT, FIRST_CONTENT_HEIGHT - VIEWPORT_HEIGHT);
+  scroll.onScroll(top);
+  await Promise.resolve();
+  const next = render({ ...options, hasMessages: true, hasNewer: true, loadNewer, latestItemId: 'earlier',
+    historyLoad: { threadId: 'dense', count: 200, durationMs: 100, completedAt: 1 } });
+  next.onScrollEndDrag(top);
+  next.onMomentumScrollBegin();
+  next.onScroll(scrollEvent(FIRST_CONTENT_HEIGHT));
+  next.onMomentumScrollEnd(scrollEvent(FIRST_CONTENT_HEIGHT));
+  expect(loadOlder).toHaveBeenCalledOnce();
+  expect(loadNewer).not.toHaveBeenCalled();
+  next.onScrollBeginDrag();
+  next.onScroll(top);
+  expect(loadOlder).toHaveBeenCalledTimes(2);
+});
+
 it('supports an upward swipe at the bottom even when there is no scroll range', () => {
   const loadNewer = vi.fn(async () => {});
   const loadOlder = vi.fn(async () => {});
@@ -225,6 +273,20 @@ it('supports an upward swipe at the bottom even when there is no scroll range', 
   scroll.onTouchEnd();
   expect(loadNewer).toHaveBeenCalledOnce();
   expect(loadOlder).not.toHaveBeenCalled();
+});
+
+it('resumes following when the visible live tail stays in place after releasing the overlap', () => {
+  const loadNewer = vi.fn(async () => {});
+  const showLatest = vi.fn();
+  const scroll = render({ latestItemId: 'last', hasNewer: true, loadNewer, showLatest });
+  layout(scroll, FIRST_CONTENT_HEIGHT);
+  visibleTail(scroll);
+  scroll.onScrollBeginDrag();
+  scroll.onScrollEndDrag(scrollEvent(FIRST_CONTENT_HEIGHT));
+  expect(loadNewer).toHaveBeenCalledWith('last', true);
+  render({ latestItemId: 'last', hasNewer: false, showLatest });
+  expect(hooks.setFollowing).toHaveBeenLastCalledWith(true);
+  expect(showLatest).toHaveBeenCalledOnce();
 });
 
 it.each([true, false])('resumes following only if the final page still fits after a swipe (%s)', fits => {
@@ -245,7 +307,7 @@ it.each([true, false])('resumes following only if the final page still fits afte
   expect(showLatest).toHaveBeenCalledTimes(fits ? 1 : 0);
 });
 
-it.each([false, true])('allows chained prefetch only while the new page stays folded (%s)', async folded => {
+it.each(['folded', 'changed', 'fits'])('chains a forward read only for folded pages (%s)', async mode => {
   const loadNewer = vi.fn(async () => {});
   const options = { hasNewer: true, loadNewer, latestItemId: 'last', historyEndId: 'old-end' };
   const scroll = render(options);
@@ -254,11 +316,13 @@ it.each([false, true])('allows chained prefetch only while the new page stays fo
   scroll.onScrollEndDrag(scrollEvent(FIRST_CONTENT_HEIGHT));
   await new Promise(resolve => setTimeout(resolve, 0));
   // The next batch may have the same height and share a folded header. The old offset alone is inconclusive.
-  const next = render({ ...options, historyEndId: 'new-end', latestItemId: folded ? 'last' : 'new' });
+  const next = render({ ...options, historyEndId: 'new-end', latestItemId: mode === 'changed' ? 'new' : 'last',
+    hasMessages: mode === 'fits' });
+  if (mode === 'fits') layout(next, VIEWPORT_HEIGHT);
   visibleTail(next);
   flushFrames();
   flushFrames();
-  expect(loadNewer).toHaveBeenCalledTimes(folded ? 2 : 1);
+  expect(loadNewer).toHaveBeenCalledTimes(mode === 'folded' ? 2 : 1);
 });
 
 it('ignores momentum from the old page until the reading position is restored', async () => {
