@@ -11,7 +11,8 @@ const exec = promisify(execFile);
 const root = fileURLToPath(new URL('../', import.meta.url));
 const serial = process.env.ANDROID_SERIAL;
 assert.ok(serial, 'Set ANDROID_SERIAL to the selected test device');
-const app = 'com.codexswitch.mobile.requesterrortest';
+const socketTest = process.env.REQUEST_ERROR_SCENARIO === 'websocket';
+const app = socketTest ? 'com.codexswitch.mobile.proxywebsockettest' : 'com.codexswitch.mobile.requesterrortest';
 const COMMAND_TIMEOUT_MS = 30_000;
 const INSTALL_TIMEOUT_MS = 180_000;
 const api = process.env.CHAT_TEST_FIXTURE_URL ?? 'http://127.0.0.1:15370';
@@ -102,6 +103,31 @@ async function checkTimeline(label) {
   const resumed = await waitFor('已恢复，继续处理。');
   assert.ok(resumed.includes(capacityText));
 }
+async function checkInterruption(label) {
+  const key = 'client.proxyWebSocket.interrupted';
+  const notice = '连接中断，无法确认请求是否已执行。请先检查对话，再决定是否重试。';
+  const error = { message: 'HTTP 400 ' + key };
+  await emit('error', { willRetry: false, error });
+  await emit('turn/completed', { turn: { id: 'scoped-error', status: 'failed', error, items: [] } });
+  await waitFor('重试');
+  const failed = await waitFor(notice);
+  assert.ok(failed.includes('查看报错详情'));
+  assert.ok(!failed.includes(key));
+  await delay(400);
+  await screenshot(`${label}-interrupted`);
+  await tap('查看报错详情');
+  await waitFor('关闭报错详情');
+  const details = await waitFor(notice);
+  assert.ok(!details.includes(key));
+  await delay(400);
+  await screenshot(`${label}-details`);
+  await tap('关闭报错详情');
+  await waitFor(notice);
+  await tap('打开聊天列表');
+  await tap('新聊天');
+  const fresh = await waitFor('想一起完成什么');
+  assert.ok(!fresh.includes(notice));
+}
 async function checkScale(scale, mode) {
   await adb('shell', 'am', 'force-stop', app);
   await post('reset');
@@ -114,10 +140,13 @@ async function checkScale(scale, mode) {
   await post('chat-event', { method: 'turn/started', params: { threadId: 'demo-chat',
     turn: { id: 'scoped-error', status: 'inProgress', items: [
       { id: 'question', type: 'userMessage', text: '检查连接。' },
-      { id: 'before', type: 'agentMessage', phase: 'commentary', text: '这是报错前的处理过程。' },
-      { id: 'command', type: 'commandExecution', command: 'git status', status: 'completed', exitCode: 0 },
-    ], plan: [{ step: '检查项目修改', status: 'inProgress' }] } } });
+      ...socketTest ? [] : [
+        { id: 'before', type: 'agentMessage', phase: 'commentary', text: '这是报错前的处理过程。' },
+        { id: 'command', type: 'commandExecution', command: 'git status', status: 'completed', exitCode: 0 },
+      ],
+    ], plan: socketTest ? [] : [{ step: '检查项目修改', status: 'inProgress' }] } } });
   const label = `android-${mode}-font-${scale}`;
+  if (socketTest) return checkInterruption(label);
   await checkTimeline(label);
   await post('chat-event', failure);
   const failed = await waitFor('本次回复遇到问题，已中断。');
@@ -145,10 +174,11 @@ try {
   await prepareHierarchy({ adb, output });
   const apk = process.env.REQUEST_ERROR_APK;
   assert.ok(apk, 'Set REQUEST_ERROR_APK to the isolated fixture APK');
-  await adb('install', '-r', '-g', apk);
+  await adb('install', '-r', ...(socketTest ? [] : ['-g']), apk);
   await adb('reverse', 'tcp:15370', 'tcp:15370');
   for (const mode of ['dark', 'light']) for (const scale of ['1.0', '1.3']) await checkScale(scale, mode);
-  console.log('PASS Android: anchored errors, recovery, details and clean new chats in both themes at 1.0 and 1.3');
+  console.log(socketTest ? 'PASS Android WebSocket interruption, details and navigation at 1.0 and 1.3'
+    : 'PASS Android: anchored errors, recovery, details and clean new chats in both themes at 1.0 and 1.3');
 } finally {
   await adb('shell', 'settings', 'put', 'system', 'font_scale', originalScale);
   await adb('shell', 'cmd', 'uimode', 'night', originalNight);

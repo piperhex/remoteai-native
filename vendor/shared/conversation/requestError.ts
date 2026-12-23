@@ -31,8 +31,14 @@ export function imageInputUnavailable(error?: RequestError) {
     typeof value === 'string' && /\bclient\.imageGeneration\.inputUnavailable\b/.test(value));
 }
 
+export function proxyRequestInterrupted(error?: RequestError) {
+  return [error?.message, error?.additionalDetails].some(value =>
+    typeof value === 'string' && /\bclient\.proxyWebSocket\.interrupted\b/.test(value));
+}
+
 /** Keep the diagnostic text readable without rendering upstream content as HTML. */
 export function requestErrorDetails(error: RequestError): string {
+  if (proxyRequestInterrupted(error)) return uiText("client.proxyWebSocket.interrupted");
   if (imageInputUnavailable(error)) return uiText("client.imageGeneration.inputUnavailable");
   return [...new Set([error.message, error.additionalDetails]
     .filter((part): part is string => typeof part === "string" && Boolean(part.trim()))

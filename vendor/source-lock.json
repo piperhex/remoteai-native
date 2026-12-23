@@ -1,11 +1,11 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "912f4d46f6be37c665c0f64f9715c06220308f30",
+  "revision": "5e17c79e35dbddc4364d5800172ccaa9286670c0",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "34cbefc6722146d7f9c1ec3055aa58023013309c"
+    "revision": "a6d9d59f54cf3ee0b27d3cfadfe2b4d1056807d3"
   },
-  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.154/remoteai-i18n-0.1.154.tgz",
+  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.155/remoteai-i18n-0.1.155.tgz",
   "workbookEditor": {
     "repository": "https://github.com/ChristopherVR/ooxml",
     "revision": "5c3f4679af5e9db3f513748c191b3885b686f2c5",
@@ -332,8 +332,8 @@
     "shared/project-explorer/model.ts": "f7f331e19e8a6dee52dc198d5477b582bcbc0fd0228faa5295a28a32838f87b2",
     "shared/remote-chat/client/useProjectSwitch.ts": "2123c3f1480c4d8fde212966a43986e85f9fc4bddb750e39bb815d991ec385a3",
     "shared/remote-chat/client/useQueueSelection.ts": "de1886e18ffd2830338911582591ba07c4e35ab0a7603820711f5525125981be",
-    "shared/conversation/turnRequestErrors.ts": "f62405d2e00d3f51230acb53cceab97de1d15b2b3e43e106af95a807d6b37007",
-    "shared/conversation/requestError.ts": "693e51b1304a6201533df0fd806e418a4b02ee8638742e1559fc9a8bf2ad972c",
+    "shared/conversation/turnRequestErrors.ts": "6468141dbc248fa5a82b72e56b2622155145c58faa052c90cb5d41d1fed9010c",
+    "shared/conversation/requestError.ts": "c257dd50e64d3798849f2dae9a9f6fb70376d7c98d1825017855029f3814d899",
     "shared/conversation/useRetrySeconds.ts": "6e39fd546e186251910cafcec3298b04245178646ab446bbd40994a9d8fb1cb2",
     "shared/chat/TurnRetryContext.tsx": "861a1588322d1fa6195e7f6c741dcd89e8fb2aad6d8ccf0370323adb7ddd2424",
     "shared/remote-chat/settingsMenu.ts": "d6f01377be35633810bc79e52e047b393d5efd6cef23acd110db17504eebc4ff",
@@ -739,7 +739,7 @@
     "shared/remote-chat/files.ts": "a173898aa5503c050c98f5f62015be7ab768d30435f85f7ca9ee852a7ae9e58b",
     "shared/remote-chat/gitWorkspace.ts": "833a95b0eb2b2b83dd4f87c001784e1a2d876320178ba59815dd9cb1bafdd254",
     "shared/codex-status/status.ts": "8f9eece1c83839cd4d4fa649339c865a84b05b04a1df86d65b7241d9a234ac4e",
-    "shared/remote-chat/guiSettings.ts": "ea041d484124f0dbd75ea074bc66c4858d1ea4c38e8f6c5d7d8ef338bc52e125",
+    "shared/remote-chat/guiSettings.ts": "44ec5f42a81fd0c7eba2634211183b20b43c9d219deeaa65dcd4648a52d7f008",
     "shared/cli/installerState.ts": "46f3e2ce40be8feb9d007e55c0126863d9be3235945e90465bd451ab18e4f426",
     "shared/terminal/pathFiles.ts": "5eef3d2152c5dc49ec1fb53766e8ad579e6f7efce914ac0bd0611ff42f297974",
     "shared/accounts/source.ts": "eb89f8de978aee7a072db074bc93cfac134ae2c329198644c37de25926412ad4",

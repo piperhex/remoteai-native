@@ -5,9 +5,12 @@ gradle.afterProject { project ->
             ?: new File(project.rootDir, '..').path)
         project.layout.buildDirectory.set(new File(project.projectDir, 'build-request-errors'))
         project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.requesterrortest'
-        if (project.hasProperty('connectionAttemptsTest')) {
-            project.layout.buildDirectory.set(new File(project.projectDir, 'build-attempts'))
-            project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.connectionattempttest'
+        def websocket = project.hasProperty('proxyWebSocketTest')
+        if (websocket || project.hasProperty('connectionAttemptsTest')) {
+            project.layout.buildDirectory.set(new File(project.projectDir,
+                websocket ? 'build-proxy-websockets' : 'build-attempts'))
+            project.android.defaultConfig.applicationId = websocket ?
+                'com.codexswitch.mobile.proxywebsockettest' : 'com.codexswitch.mobile.connectionattempttest'
             project.android.buildTypes.debug.debuggable = false
             project.tasks.matching { it.name.startsWith('createBundle') }.configureEach {
                 inputs.file(new File(sourceRoot, 'vendor/source-lock.json'))

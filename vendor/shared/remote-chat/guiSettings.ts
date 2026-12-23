@@ -21,6 +21,12 @@ export interface SettingsStore<T> {
   write: (settings: T) => Promise<T>;
 }
 
+export type ProxyScope = 'agentHub' | 'local';
+export interface ProxyWebSocketApi {
+  read(scope: ProxyScope): Promise<boolean>;
+  write(scope: ProxyScope, enabled: boolean): Promise<boolean>;
+}
+
 export interface GuiSettingsUsage {
   usedPercent: number;
   remainingPercent: number;
@@ -68,6 +74,7 @@ export interface ModelContextSettingsApi {
 }
 
 export const GUI_SETTINGS_OPERATIONS = new Set([
+  'proxyWebSocketsRead', 'proxyWebSocketsWrite',
   'guiP2pRead', 'guiP2pMappings', 'guiP2pChange',
   'guiHomeRead', 'guiHomeChange', 'guiSettingsAccounts', 'guiAutoSwitchRead', 'guiAutoSwitchWrite',
   'guiImageSettingsRead', 'guiImageAccountWrite', 'guiImageInputAccountWrite', 'guiImageInputModelsRead',
@@ -77,6 +84,10 @@ export const GUI_SETTINGS_OPERATIONS = new Set([
 
 export function createGuiSettingsClient(request: <T>(body: object) => Promise<T>) {
   return {
+    webSockets: {
+      read: scope => request<boolean>({ operation: 'proxyWebSocketsRead', scope }),
+      write: (scope, enabled) => request<boolean>({ operation: 'proxyWebSocketsWrite', scope, enabled }),
+    } satisfies ProxyWebSocketApi,
     p2p: {
       read: () => request({ operation: 'guiP2pRead' }),
       mappings: () => request({ operation: 'guiP2pMappings' }),
