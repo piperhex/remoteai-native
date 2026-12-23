@@ -19,7 +19,7 @@ class ChatConnectivityModule(context: ReactApplicationContext) : ReactContextBas
     private val bulk = NativeBulkReceiver(owner)
     override fun getName() = "ChatConnectivity"
     override fun getConstants(): Map<String, Any> = mapOf("bulkBinaryAvailable" to true,
-        "bulkDuplexAvailable" to true, "packetCompression" to true)
+        "bulkDuplexAvailable" to true, "packetCompression" to true, "parallelP2p" to true)
 
     @ReactMethod
     fun sendBulk(id: String, generation: Double, data: String, promise: Promise) {

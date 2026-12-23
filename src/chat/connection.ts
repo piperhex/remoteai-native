@@ -26,6 +26,8 @@ export class MobileChatConnection extends ChatConnection {
         && NativeModules.ChatConnectivity?.bulkDuplexAvailable === true
         && typeof NativeModules.DownloadChatSocket?.sendBulk === 'function',
       registerMappingStream,
+      parallelP2p: NativeModules.ChatConnectivity?.parallelP2p === true
+        && (Platform.OS !== 'android' || NativeModules.FileDownloads?.parallelRecords === true),
       binaryBulk: Platform.OS === 'ios'
         || Platform.OS === 'android' && NativeModules.FileDownloads?.bulkBinaryAvailable === true,
       createSocket: Platform.OS === 'android' && NativeModules.DownloadChatSocket ? nativeDownloadSocket : undefined,

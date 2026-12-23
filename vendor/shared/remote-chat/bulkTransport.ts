@@ -1,6 +1,14 @@
 import { BULK_LIMITS, BulkError, bulkAssert } from './bulkLimits';
 import { decodeBulkRecord } from './bulkProtocol';
-import type { ConnectionMode } from './protocol';
+import type { ConnectionMode, DirectTransport } from './protocol';
+import { OrderedFileRecords } from './orderedFileRecords';
+
+type Source = 'rtc' | 'native';
+type Slot = Source | 'rtc2' | 'native2';
+const slotFor = (transport: DirectTransport, second: boolean): Slot => {
+  if (second) return transport === 'rtc' ? 'rtc2' : 'native2';
+  return transport === 'rtc' ? 'rtc' : 'native';
+};
 
 const PATH_READY_TIMEOUT_MS = 15_000;
 const PATH_READY_POLL_MS = 25;
@@ -47,9 +55,16 @@ export interface BulkRelay {
 /** Bulk bypasses chat delivery. Files renegotiate on path changes; port streams retain their byte offsets. */
 export class BulkTransport {
   private channel?: BinaryChannel;
-  private readonly channels = new Map<'rtc' | 'native', BinaryChannel>();
+  private readonly channels = new Map<Slot, BinaryChannel>();
+  private first?: Slot;
+  private second?: Slot;
+  private parallel = false;
+  private fileRoutes: BinaryChannel[] = [];
+  private readonly reserved = new WeakMap<BinaryChannel, number>();
+  private readonly channelQueues = new WeakMap<BinaryChannel, Promise<void>>();
+  private lastFile?: BinaryChannel;
   private mode: ConnectionMode = 'connecting';
-  private readonly receivers = new Map<string, Receiver>();
+  private readonly receivers = new Map<string, Receiver & { ordered: OrderedFileRecords }>();
   private readonly streams = new Map<string, StreamReceiver>();
   private readonly invalidated = new Set<() => void>();
   private outgoing = Promise.resolve();
@@ -62,11 +77,13 @@ export class BulkTransport {
 
   get recordBytes() { return recordLimit(this.path === 'direct' ? this.channel : undefined); }
   get streamCount() { return this.streams.size; }
+  get parallelFiles() { return this.path === 'direct' && this.fileRoutes.length === 2; }
 
   // Mesh may win the race to open. A new file can still use Rust's direct cipher-to-RTC sender
   // without moving port streams or an active transfer off their existing binary channel.
   private get fileChannel() {
     if (this.path !== 'direct') return;
+    if (this.parallel) return this.active(this.first) ?? this.active(this.second) ?? this.channel;
     const rtc = this.channels.get('rtc');
     if (this.shared && rtc?.readyState === 'open' && rtc.nativeRtcHandle) return rtc;
     return this.channel;
@@ -76,6 +93,57 @@ export class BulkTransport {
     const channel = this.fileChannel;
     return { target: channel?.nativeRtcHandle, recordBytes: recordLimit(channel) };
   }
+  private active(slot?: Slot) {
+    const channel = slot && this.channels.get(slot);
+    if (channel?.readyState === 'open') return channel;
+  }
+
+  /** Joining never restarts a transfer. A failed lane can have unreceived records,
+   * so resume from an authenticated block boundary with a fresh transfer epoch.
+   */
+  setDirectPaths(first?: DirectTransport, second?: DirectTransport) {
+    if (this.closed || !this.shared) return;
+    if (!this.parallel && !first && !second) return;
+    const a = first && slotFor(first, false), b = second && slotFor(second, true);
+    if (this.parallel && this.first === a && this.second === b) return;
+    this.parallel = true;
+    this.first = a;
+    this.second = b;
+    this.selectChannel();
+  }
+
+  /** Choose once per batch, including direct Rust encryption-to-SCTP submission. */
+  nextFileChannel(recordBytes: number) {
+    if (!this.parallel || this.path !== 'direct') return;
+    const a = this.active(this.first), b = this.active(this.second);
+    if (!a || recordLimit(a) < recordBytes) {
+      bulkAssert(b && recordLimit(b) >= recordBytes, 'PATH_UNAVAILABLE');
+      return b;
+    }
+    if (!b || recordLimit(b) < recordBytes) return a;
+    const outstanding = (this.reserved.get(a) ?? 0) - (this.reserved.get(b) ?? 0);
+    const delta = a.bufferedAmount - b.bufferedAmount + outstanding;
+    if (Math.abs(delta) > BULK_LIMITS.transportLowBytes || outstanding && delta) {
+      this.lastFile = delta > 0 ? b : a;
+    } else this.lastFile = this.lastFile === a ? b : a;
+    return this.lastFile;
+  }
+
+  /** Native sends bypass the JS channel's bufferedAmount. Include outstanding IPC work when choosing a lane. */
+  async withFileChannel<T>(recordBytes: number, send: (lane?: BinaryChannel) => Promise<T>) {
+    const channel = this.nextFileChannel(recordBytes);
+    if (!channel) return send();
+    const bytes = recordBytes * BULK_LIMITS.sendBatchRecords;
+    this.reserved.set(channel, (this.reserved.get(channel) ?? 0) + bytes);
+    try { return await send(channel); }
+    finally { this.reserved.set(channel, this.reserved.get(channel)! - bytes); }
+  }
+
+  currentFileTarget(channel?: BinaryChannel) {
+    if (!channel) return this.nativeRtcHandle;
+    if (this.path === 'direct' && this.writable(channel)) return channel.nativeRtcHandle;
+  }
+
   get shared() { return this.negotiation === 'shared'; }
   private get independent() { return this.negotiation === 'independent'; }
 
@@ -117,7 +185,8 @@ export class BulkTransport {
       await new Promise(resolve => setTimeout(resolve, PATH_READY_POLL_MS));
     }
   }
-  attach(channel: BinaryChannel, source: 'rtc' | 'native' = 'rtc') {
+  attach(channel: BinaryChannel, kind: Source = 'rtc', secondary = false) {
+    const source: Slot = secondary ? (kind === 'rtc' ? 'rtc2' : 'native2') : kind;
     if (this.closed) { channel.close(); return; }
     if (this.channels.get(source) === channel) return;
     const previous = this.channels.get(source);
@@ -136,8 +205,17 @@ export class BulkTransport {
     });
   }
   private selectChannel() {
-    const channels = [...this.channels.values()];
-    if (this.channel?.readyState === 'open' && channels.includes(this.channel)) return;
+    if (this.closed) return;
+    const channels = this.parallel
+      ? [this.active(this.first), this.active(this.second)].filter((item): item is BinaryChannel => !!item)
+      : [...this.channels].filter(([slot]) => slot === 'rtc' || slot === 'native').map(([, channel]) => channel);
+    const departed = this.fileRoutes.some(channel => !channels.includes(channel));
+    this.fileRoutes = this.parallel ? channels : [];
+    if (this.channel?.readyState === 'open' && channels.includes(this.channel)) {
+      // The secondary binary channel may close before its chat heartbeat expires.
+      if (departed && this.mode === 'direct') this.invalidate();
+      return;
+    }
     const selected = channels.find(channel => channel.readyState === 'open');
     if (this.channel === selected) return;
     this.channel = selected;
@@ -161,9 +239,10 @@ export class BulkTransport {
   listen(transferId: string, receiver: Receiver) {
     bulkAssert(this.path === receiver.path && !this.receivers.has(transferId) && !this.streams.has(transferId)
       && this.receivers.size < BULK_LIMITS.activeFiles, 'PATH_UNAVAILABLE');
-    this.receivers.set(transferId, receiver);
+    const entry = { ...receiver, ordered: new OrderedFileRecords(receiver.record) };
+    this.receivers.set(transferId, entry);
     // Cleanup for a failed epoch can arrive after a resumed download reused the same transfer id.
-    return () => { if (this.receivers.get(transferId) === receiver) this.receivers.delete(transferId); };
+    return () => { if (this.receivers.get(transferId) === entry) this.receivers.delete(transferId); };
   }
   /** One authenticated port multiplexer shares the binary path without invalidating sockets on a path change. */
   listenStream(transferId: string, receiver: StreamReceiver) {
@@ -189,7 +268,8 @@ export class BulkTransport {
     if (!receiver || receiver.epoch !== header.epoch || receiver.path !== path || this.path !== path) return;
     try {
       bulkAssert(bytes.length <= (receiver.recordBytes ?? BULK_LIMITS.recordBytes), 'INVALID_RECORD');
-      receiver.record(bytes);
+      if (this.shared && path === 'direct') receiver.ordered.accept(header.sequence, bytes);
+      else receiver.record(bytes);
     }
     catch (error) { receiver.failed(error instanceof BulkError ? error : new BulkError('INTEGRITY_FAILED')); }
   }
@@ -204,34 +284,54 @@ export class BulkTransport {
   send(bytes: Uint8Array, path: BulkPath, signal: AbortSignal) {
     return this.sendBatch([bytes], path, signal);
   }
-  sendBatch(records: readonly Uint8Array[], path: BulkPath, signal: AbortSignal) {
+  async sendBatch(records: readonly Uint8Array[], path: BulkPath, signal: AbortSignal, selected?: BinaryChannel) {
     const generation = this.generation;
-    const sent = this.outgoing.then(async () => {
+    bulkAssert(!signal.aborted, 'CANCELLED');
+    bulkAssert(this.path === path, 'PATH_UNAVAILABLE');
+    bulkAssert(records.length > 0 && records.length <= BULK_LIMITS.sendBatchRecords, 'RESOURCE_LIMIT');
+    let stream = false, largest = 0;
+    for (const record of records) {
+      const { header } = decodeBulkRecord(record);
+      if (this.streams.has(header.transferId)) stream = true;
+      largest = Math.max(largest, record.length);
+    }
+    const file = !stream && path === 'direct' && this.parallel;
+    let channel = path === 'direct' ? this.channel : undefined;
+    if (file) channel = selected ?? this.nextFileChannel(largest);
+    bulkAssert(largest <= recordLimit(channel), 'INVALID_RECORD');
+    // Port streams stay pinned. Serialize them with file batches using that same socket,
+    // leaving the other socket free even when a native transport is awaiting capacity.
+    const previous = channel ? this.channelQueues.get(channel) ?? Promise.resolve() : this.outgoing;
+    const sent = previous.then(async () => {
       bulkAssert(!signal.aborted, 'CANCELLED');
       bulkAssert(generation === this.generation && this.path === path, 'PATH_UNAVAILABLE');
-      bulkAssert(records.length > 0 && records.length <= BULK_LIMITS.sendBatchRecords, 'RESOURCE_LIMIT');
-      for (const record of records) {
-        bulkAssert(record.length <= this.recordBytes, 'INVALID_RECORD');
-        decodeBulkRecord(record);
-      }
+      if (path === 'direct') bulkAssert(this.writable(channel), 'PATH_UNAVAILABLE');
       if (path === 'relay' && this.relay?.sendBatch) { await this.relay.sendBatch(records, signal); return; }
-      if (path === 'direct' && this.channel?.sendBatch) { await this.channel.sendBatch(records); return; }
+      if (channel?.sendBatch) { await channel.sendBatch(records); return; }
       for (const record of records) {
         bulkAssert(generation === this.generation, 'PATH_UNAVAILABLE');
-        await this.sendRecord(record, path, signal, generation);
+        await this.sendRecord(record, path, signal, { generation, channel });
       }
     });
     // A failed epoch must not poison a newly negotiated transfer on the same connection.
-    this.outgoing = sent.catch(() => undefined);
+    const ready = sent.catch(() => undefined);
+    if (channel) this.channelQueues.set(channel, ready);
+    else this.outgoing = ready;
     return sent;
   }
-  private async sendRecord(bytes: Uint8Array, path: BulkPath, signal: AbortSignal, generation: number) {
+  private writable(channel?: BinaryChannel) {
+    return channel?.readyState === 'open' && (this.channel === channel
+      || this.active(this.first) === channel || this.active(this.second) === channel);
+  }
+
+  private async sendRecord(bytes: Uint8Array, path: BulkPath, signal: AbortSignal,
+    batch: { generation: number; channel?: BinaryChannel }) {
     bulkAssert(!signal.aborted, 'CANCELLED');
     bulkAssert(this.path === path, 'PATH_UNAVAILABLE');
-    decodeBulkRecord(bytes);
     if (path === 'relay') { await this.relay!.send(bytes); return; }
-    const channel = this.channel!;
-    const sharedRtc = this.shared && this.channels.get('rtc') === channel;
+    const { generation, channel } = batch;
+    bulkAssert(channel && this.writable(channel), 'PATH_UNAVAILABLE');
+    const sharedRtc = this.shared && (this.channels.get('rtc') === channel || this.channels.get('rtc2') === channel);
     // A low-water event already gives chat a turn. When RTC drains continuously, yield once per
     // full transport window instead of interrupting an encrypted batch every few records.
     if (channel.bufferedAmount + bytes.length > BULK_LIMITS.transportHighBytes) {
@@ -242,7 +342,7 @@ export class BulkTransport {
       this.rtcBurstBytes = 0;
     }
     bulkAssert(!signal.aborted, 'CANCELLED');
-    bulkAssert(this.generation === generation && this.path === path && this.channel === channel, 'PATH_UNAVAILABLE');
+    bulkAssert(this.generation === generation && this.path === path && this.writable(channel), 'PATH_UNAVAILABLE');
     channel.send(bytes);
     if (sharedRtc) this.rtcBurstBytes += bytes.length;
   }
@@ -276,6 +376,7 @@ export class BulkTransport {
     this.streams.clear();
     for (const channel of this.channels.values()) channel.close();
     this.channels.clear(); this.channel = undefined;
+    this.fileRoutes = []; this.lastFile = undefined;
     this.relay?.close?.();
   }
 }

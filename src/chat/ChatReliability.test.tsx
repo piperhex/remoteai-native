@@ -138,6 +138,33 @@ it('shows the active P2P pair separately and hides it immediately on relay or re
   expect(render().match(/暂无法获取/g)).toHaveLength(2);
 });
 
+it('shows both transports before the checklist and clears stale addresses during recovery', () => {
+  const attempts = new ConnectionAttempts();
+  const state: ChatState = { ...initialChatState(), mode: 'direct', ready: true };
+  const render = () => text(ChatConnectionHealth({ state, attempts,
+    device: { online: true }, reconnect: vi.fn(), close: vi.fn() }));
+  const first = { id: 1, transport: 'rtc', state: 'connected', rttMs: 12,
+    endpoints: { local: { host: '192.168.1.4', port: 45678, protocol: 'udp' } } } as const;
+  const second = { id: 2, transport: 'mesh', state: 'connected', rttMs: 31,
+    endpoints: { local: { host: '192.168.1.4', port: 45679, protocol: 'tcp' } } } as const;
+  attempts.setDirectPaths([first, second]);
+  const overview = render();
+  expect(overview).toContain('当前 P2P 连接 2/2');
+  expect(overview).toContain('P2P 1 WebRTC 已连接 12 ms');
+  expect(overview).toContain('P2P 2 EasyTier 已连接 31 ms');
+  expect(overview.indexOf('P2P 2')).toBeLessThan(overview.indexOf('账号登录'));
+  expect(overview).toContain('192.168.1.4:45679 · TCP');
+  attempts.setDirectPaths([first, { ...second, state: 'retry' }]);
+  expect(render()).toContain('当前 P2P 连接 1/2');
+  expect(render()).toContain('P2P 2 EasyTier 正在重新连接');
+  expect(render()).not.toContain('45679');
+  expect(render()).not.toContain('31 ms');
+  state.mode = 'relay';
+  attempts.setDirectPaths([{ ...first, state: 'retry' }, { ...second, state: 'retry' }]);
+  expect(render()).toContain('当前 P2P 连接 0/2');
+  expect(render()).not.toContain('192.168.1.4');
+});
+
 it('keeps routine progress hidden and renders uncertain delivery and failures', () => {
   const state: ChatState = { ...initialChatState(), ready: true, mode: 'relay',
     selected: { id: 'thread', cwd: '', preview: '', updatedAt: 0,

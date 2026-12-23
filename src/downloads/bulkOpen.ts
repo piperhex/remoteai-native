@@ -27,7 +27,7 @@ export async function openNativeBulk(options: {
     const cipher = await client.cipher({ transferId: taskId, manifestId: opened.manifest.manifestId, epoch });
     const material = cipher.receiverMaterial(); cipher.destroy();
     const key = bytesToHex(material.key); material.key.fill(0);
-    return { ...opened, key };
+    return { ...opened, key, parallelRecords: path === 'direct' && client.transport()?.shared === true };
   } catch (error) {
     await client.cancel(taskId, epoch).catch(() => console.warn('Cancelled transfer will expire.')); throw error;
   }

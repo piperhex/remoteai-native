@@ -6,13 +6,13 @@ import { Platform, Pressable, Text, View } from 'react-native';
 import { BottomSheet } from '../components/BottomSheet';
 import { IndicatorScrollView } from '../components/IndicatorScrollView';
 import type { AttemptSource } from '../../vendor/shared/remote-chat/connectionAttempts';
-import { attemptHeading } from '../../vendor/shared/remote-chat/useConnectionAttempts';
+import { attemptHeading, useDirectCount } from '../../vendor/shared/remote-chat/useConnectionAttempts';
 import { ChatConnectionAttempts } from './ChatConnectionAttempts';
 import { displayText, t, useLanguage } from '../i18n';
 import { connectionHealth, healthStatusLabels, HEALTH_INLINE_STATUS_MAX_CHARACTERS,
   type HealthStatus, type HealthStep } from '../../vendor/shared/remote-chat/connectionHealth';
 import type { ChatState } from './types';
-import { ChatConnectionAddresses } from './ChatConnectionAddresses';
+import { ChatDirectAddresses, ChatPublicAddresses } from './ChatConnectionAddresses';
 import { useHealthStyles as useCss, healthTones, stepTones } from './connectionHealthStyles';
 
 type IconName = ComponentProps<typeof Feather>['name'];
@@ -61,6 +61,8 @@ function HealthOverview({ state, attempts, device, reconnect, openAttempts }: He
   const css = useCss();
   const color = useThemeColor();
   const health = connectionHealth(state, device);
+  const dual = Boolean(useDirectCount(state.mode === 'direct' || state.mode === 'relay' ? attempts : undefined));
+  const direct = <ChatDirectAddresses state={state} attempts={attempts} />;
   const tone = healthTones(color)[health.status];
   return <View style={css.content}>
     <View style={[css.summary, { backgroundColor: tone.background }]} accessibilityLiveRegion="polite">
@@ -72,6 +74,7 @@ function HealthOverview({ state, attempts, device, reconnect, openAttempts }: He
         <Text style={css.detail}>{displayText(health.description)}</Text>
       </View>
     </View>
+    {dual && direct}
     <View style={css.steps}>{health.steps.map(step => <HealthRow key={step.id} step={step} />)}</View>
     <Pressable accessibilityRole="button" onPress={openAttempts}
       accessibilityLabel={t('client.connectionAttempts.entry')}
@@ -80,7 +83,8 @@ function HealthOverview({ state, attempts, device, reconnect, openAttempts }: He
       <Text style={css.attemptEntryLabel}>{t('client.connectionAttempts.entry')}</Text>
       <Feather name="chevron-right" size={16} color={color('#777f84', 'muted')} accessible={false} />
     </Pressable>
-    <ChatConnectionAddresses state={state} attempts={attempts} />
+    {!dual && direct}
+    <ChatPublicAddresses state={state} />
     <View style={css.note}>
       <Feather name="info" size={22} color={color("#6782df", 'info')} accessible={false} />
       <View style={css.copy}>

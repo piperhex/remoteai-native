@@ -67,6 +67,9 @@ export class NativePathRecovery {
 
   openMedia(viewId: string) { return this.current?.openMedia?.(viewId) ?? Promise.resolve(undefined); }
 
+  get failed() { return !this.current || this.current.readyState === 'closed'; }
+  close() { this.stop(); this.current?.close(); }
+
   // MultipathChannel owns and closes attached channels; only disable recreation here.
   stop() { this.stopped = true; }
 }

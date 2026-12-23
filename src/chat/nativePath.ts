@@ -23,7 +23,7 @@ export const createMobileNativePath: NativePathFactory | undefined = connectivit
   let stopped = false;
   return new NativePath(options, {
     open: async (input, receive) => {
-      const id = await call<string>({ operation: 'open',
+      const id = await call<string>({ operation: 'open', secondary: input.secondary,
         bulk: Boolean(input.bulkChannel && (connectivity.bulkBinaryAvailable || connectivity.bulkDuplexAvailable)),
         config: { ...input.config, sessionId: input.sessionId, desktop: input.desktop },
       });

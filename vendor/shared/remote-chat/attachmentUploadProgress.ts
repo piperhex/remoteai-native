@@ -35,9 +35,10 @@ function uploadRanges(message: RpcMessage, text: string): UploadRange[] {
 }
 
 /** Measure each upload against the actual serialized chunks, without changing the wire protocol. */
-export function attachmentUploadReporter(message: RpcMessage, text: string, report: TransferProgress): TransferProgress {
+export function attachmentUploadReporter(message: RpcMessage, text: string, report: TransferProgress,
+  span = CHUNK_CHARS): TransferProgress {
   const ranges = uploadRanges(message, text);
-  const transferLength = Math.ceil(text.length / CHUNK_CHARS) * CHUNK_CHARS;
+  const transferLength = Math.ceil(text.length / span) * span;
   return fraction => {
     if (!ranges.length) { report(fraction); return; }
     const delivered = Math.round(fraction * transferLength);

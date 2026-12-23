@@ -46,7 +46,7 @@ export function directPackets(payload: string): string[] {
   if (payload.length > MAX_BATCH_CHARS) throw new Error('Invalid direct batch');
   const packets: unknown = JSON.parse(payload);
   if (!Array.isArray(packets) || !packets.length || packets.length > MAX_BATCH_PACKETS
-    || packets.some((packet) => typeof packet !== 'string' || !/^[a-f0-9]+$/.test(packet))) {
+    || packets.some((packet) => typeof packet !== 'string' || !packet.length || /[^0-9a-f]/.test(packet))) {
     throw new Error('Invalid direct batch');
   }
   return packets as string[];

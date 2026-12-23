@@ -16,7 +16,7 @@ class DownloadModule(private val context: ReactApplicationContext) : ReactContex
     }
   })
   override fun getName() = "FileDownloads"
-  override fun getConstants(): Map<String, Any> = mapOf("bulkBinaryAvailable" to
+  override fun getConstants(): Map<String, Any> = mapOf("parallelRecords" to true, "bulkBinaryAvailable" to
     runCatching { javax.crypto.Cipher.getInstance(com.codexswitch.crypto.PacketCipher.TRANSFORMATION) }.isSuccess)
 
   private fun run(promise: Promise, action: () -> Any?) {

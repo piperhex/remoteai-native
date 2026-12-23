@@ -77,6 +77,29 @@ export class MultipathChannel implements Channel {
     if (channel.readyState === 'open') this.probe(path);
   }
 
+  /** Resolve simultaneous wins on different protocols before retiring a competing attempt. */
+  select(transport: DirectTransport) {
+    const now = Date.now();
+    const candidate = [...this.paths].find(path => path.transport === transport && healthy(path, now));
+    if (!candidate) return false;
+    if (this.selected !== candidate) {
+      this.selected = candidate;
+      this.selectedAt = now;
+      this.options.diagnostic?.('path-selected', { transport, rttMs: candidate.rtt });
+    }
+    return true;
+  }
+
+  /** Some WebRTC adapters do not emit a close event when the local peer is disposed. */
+  remove(transport: DirectTransport) {
+    for (const path of this.paths) {
+      if (path.transport !== transport) continue;
+      this.paths.delete(path);
+      path.channel.close();
+    }
+    this.choose();
+  }
+
   private probe(path: Path) {
     if (path.channel.readyState !== 'open') { invalidate(path); return; }
     const sequence = ++path.probe;

@@ -20,6 +20,7 @@ class BulkDownloadTest : InstrumentationTestCase() {
   private lateinit var bulk: BulkDownloads
   private val tasks = mutableListOf<DownloadTask>()
   private val requests = mutableListOf<JSONObject>()
+  private var dispatch: (() -> Unit) -> Unit = { it() }
   private val key = ByteArray(32) { it.toByte() }
   private val epoch = UUID.randomUUID()
   private var sequence = 0
@@ -32,7 +33,7 @@ class BulkDownloadTest : InstrumentationTestCase() {
     storage = DownloadStorage(instrumentation.targetContext)
     blocks = BulkDownloadStorage(storage)
     bulk = BulkDownloads(blocks, BulkCallbacks(
-      execute = { it() }, request = { if (it.optString("operation") == "bulkRead") requests.add(it) },
+      execute = { dispatch(it) }, request = { if (it.optString("operation") == "bulkRead") requests.add(it) },
       progress = { _, _ -> storage.save(tasks) },
       completed = { completed++; bulk.close(it) }, failed = { _, code -> failed++; failureCode = code },
     ))
@@ -44,7 +45,7 @@ class BulkDownloadTest : InstrumentationTestCase() {
   }
 
   private fun content(length: Int) = ByteArray(length) { (it % 251).toByte() }
-  private fun open(bytes: ByteArray, prefix: ByteArray = ByteArray(0)): DownloadTask {
+  private fun open(bytes: ByteArray, prefix: ByteArray = ByteArray(0), parallel: Boolean = false): DownloadTask {
     val task = DownloadTask.create(JSONObject().put("owner", "test").put("deviceId", "pc")
       .put("scope", "computer").put("path", "native-bulk.bin"))
     task.data.put("size", bytes.size).put("mimeType", "application/octet-stream")
@@ -65,7 +66,8 @@ class BulkDownloadTest : InstrumentationTestCase() {
         .put("hashes", hashes).toString())
     }
     bulk.open(task, JSONObject().put("epoch", epoch.toString()).put("key", hex(key)).put("path", "direct")
-      .put("manifest", manifest.data).put("capability", JSONObject().put("recordBytes", 16384)))
+      .put("parallelRecords", parallel).put("manifest", manifest.data)
+      .put("capability", JSONObject().put("recordBytes", 16384)))
     return task
   }
 
@@ -104,6 +106,58 @@ class BulkDownloadTest : InstrumentationTestCase() {
       assertTrue(DownloadBulkRouter.receive(ByteBuffer.wrap(record(request, offset, block.copyOfRange(offset, offset + length)))))
       offset += length
     }
+  }
+
+  fun testParallelRecordsCanArriveInReverseOrderWithoutPublishingAnIncompleteBlock() {
+    val bytes = content(30_000)
+    val task = open(bytes, parallel = true)
+    bulk.fill()
+    val first = record(requests.single(), 0, bytes.copyOfRange(0, 15_000))
+    val last = record(requests.single(), 15_000, bytes.copyOfRange(15_000, bytes.size))
+    assertTrue(DownloadBulkRouter.receive(ByteBuffer.wrap(last)))
+    assertEquals(0L, task.received)
+    assertTrue(DownloadBulkRouter.receive(ByteBuffer.wrap(first)))
+    assertEquals(1, completed)
+    assertEquals(0, failed)
+    assertTrue(storage.part(task).readBytes().contentEquals(bytes))
+  }
+
+  fun testParallelRecordsRejectDuplicatePendingSequences() {
+    val bytes = content(120)
+    open(bytes, parallel = true)
+    bulk.fill()
+    val tail = record(requests.single(), 60, bytes.copyOfRange(60, 120))
+    ByteBuffer.wrap(tail).putInt(68, 2)
+    repeat(2) { DownloadBulkRouter.receive(ByteBuffer.wrap(tail)) }
+    assertEquals(1, failed)
+    assertEquals(0, completed)
+  }
+
+  fun testDelayedSocketFailureCannotCancelTheResumedEpoch() {
+    val bytes = content(120)
+    val task = open(bytes, parallel = true)
+    bulk.fill()
+    var delayed: (() -> Unit)? = null
+    dispatch = {
+      // Reject the record and hold the router's failure callback across the reconnect.
+      dispatch = { callback -> delayed = callback }
+      throw java.util.concurrent.RejectedExecutionException()
+    }
+    send(requests.single(), bytes)
+    bulk.close(task)
+    val resumed = UUID.randomUUID()
+    key[0] = 99
+    sequence = 0
+    bulk.open(task, JSONObject().put("epoch", resumed.toString()).put("key", hex(key)).put("path", "direct")
+      .put("parallelRecords", true).put("manifest", manifest(bytes).data)
+      .put("capability", JSONObject().put("recordBytes", 16384)))
+    bulk.fill()
+    dispatch = { it() }
+    requireNotNull(delayed).invoke()
+    assertEquals(0, failed)
+    assertTrue(DownloadBulkRouter.receive(ByteBuffer.wrap(record(requests.last(), 0, bytes, resumed))))
+    assertEquals(1, completed)
+    assertTrue(storage.part(task).readBytes().contentEquals(bytes))
   }
 
   fun testTwoFilesShareWindowAndPublishExactPartialBlockContent() {

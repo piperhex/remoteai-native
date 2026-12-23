@@ -15,7 +15,7 @@ interface Stream {
 
 /** Events/commands retain order. Independent response fragments have their own window and acknowledgements. */
 export class LinkDelivery {
-  private readonly assembler = new Assembler(false);
+  private readonly assembler = new Assembler(false, true);
   private readonly streams: Record<Lane, Stream>;
   private parallel = false;
   private closed = false;
@@ -24,6 +24,7 @@ export class LinkDelivery {
     send: (frame: DeliveryData, retry: boolean) => boolean;
     message: (message: RpcMessage) => void;
     mode: () => ConnectionMode;
+    wide?: () => boolean;
   }) {
     this.streams = { ordered: this.create('ordered'), responses: this.create('responses') };
   }
@@ -41,7 +42,7 @@ export class LinkDelivery {
       },
     });
     const outgoing = new SendQueue({
-      capacity: () => this.capacity(lane), mode: this.options.mode,
+      capacity: () => this.capacity(lane), mode: this.options.mode, wide: this.options.wide,
       acknowledgedResponses: true,
       prefix: `${lane}:`,
       send: (part, delivered) => delivery.enqueue(part, delivered),

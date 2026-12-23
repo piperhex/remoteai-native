@@ -1,4 +1,4 @@
-import type { Channel, IceServer, Peer, PeerConnectionState, PeerFactory, Signal } from './protocol';
+import type { Channel, DirectTransport, IceServer, Peer, PeerConnectionState, PeerFactory, Signal } from './protocol';
 import { getChatPolicy, type ChatPolicy } from './policy';
 import type { ConnectionDiagnostic } from './diagnostics';
 import { MultipathChannel } from './multipathChannel';
@@ -21,8 +21,10 @@ export class HotPeer {
   private unhealthySince?: number;
   private closed = false;
   private readonly sessionPaths?: MultipathChannel;
-  private readonly nativePath?: NativePathRecovery;
-  private readonly negotiatePeer: boolean;
+  private nativePath?: NativePathRecovery;
+  private mediaRequested = false;
+  private negotiatePeer: boolean;
+  private expiresAt?: number;
   get nativeSyncHandle() { return this.peer?.nativeSyncHandle; }
   constructor(private readonly options: {
     directPaths?: import('./p2pSettings').DirectPaths;
@@ -30,25 +32,70 @@ export class HotPeer {
     bulkChannel?: import('./protocol').PeerOptions['bulkChannel'];
     desktop: boolean; iceServers: IceServer[]; createPeer: PeerFactory;
     sessionId?: string;
+    preferred?: DirectTransport;
+    secondary?: boolean;
     nativeTraversal?: import('./nativePath').NativeTraversalConfig;
     createNativePath?: import('./nativePath').NativePathFactory;
     signal: (signal: RecoverySignal) => void; channel: (channel: Channel) => void; disconnected: () => void;
     diagnostic?: ConnectionDiagnostic;
   }) {
     const paths = options.directPaths;
-    this.negotiatePeer = paths?.webRtc !== false;
+    this.negotiatePeer = paths?.webRtc !== false && options.preferred !== 'mesh';
+    this.expiresAt = options.nativeTraversal?.expiresAt;
     if (options.sessionId && options.nativeTraversal && options.createNativePath) {
       // Negotiated path layers are part of the wire format even with only one enabled transport.
       if (!this.negotiatePeer && paths?.easyTier === false) return;
       this.sessionPaths = new MultipathChannel({ disconnected: options.disconnected, diagnostic: options.diagnostic });
       options.channel(this.sessionPaths);
-      if (paths?.easyTier !== false) {
-        this.nativePath = new NativePathRecovery({ sessionId: options.sessionId, desktop: options.desktop,
-          config: options.nativeTraversal, diagnostic: options.diagnostic, bulkChannel: options.bulkChannel },
-        options.createNativePath, channel => this.sessionPaths!.add(channel, 1, 'mesh'), options.attempts);
-      }
+      if (options.preferred !== 'rtc') this.startNative();
     }
     if (this.negotiatePeer) this.create();
+  }
+
+  private startNative() {
+    const { sessionId, nativeTraversal, createNativePath, desktop, diagnostic, bulkChannel, secondary } = this.options;
+    if (this.closed || this.nativePath || !this.sessionPaths || this.options.directPaths?.easyTier === false
+      || !sessionId || !nativeTraversal || !createNativePath) return;
+    const config = { ...nativeTraversal, expiresAt: this.expiresAt ?? nativeTraversal.expiresAt };
+    this.nativePath = new NativePathRecovery({ sessionId, desktop, config, diagnostic, bulkChannel, secondary },
+      createNativePath, channel => this.sessionPaths!.add(channel, 1, 'mesh'), this.options.attempts);
+  }
+
+  /** Retire only the losing attempt. A media adapter can still depend on the native engine. */
+  prefer(transport: DirectTransport) {
+    if (this.closed) return false;
+    if (!this.sessionPaths) return transport === 'rtc' && this.negotiatePeer;
+    if (!this.sessionPaths.select(transport)) return false;
+    if (transport === 'rtc' && !this.mediaRequested) {
+      this.nativePath?.close();
+      this.nativePath = undefined;
+    }
+    if (transport === 'mesh' && this.negotiatePeer) {
+      this.negotiatePeer = false;
+      this.generation++;
+      this.pendingSignals.length = 0;
+      this.sessionPaths.remove('rtc');
+      this.peer?.close();
+      this.peer = undefined;
+    }
+    return true;
+  }
+
+  /** Restore the original independent race without replacing a working peer or its queues. */
+  retryBoth() {
+    if (this.closed) return;
+    this.startNative();
+    if (this.negotiatePeer || this.options.directPaths?.webRtc === false) return;
+    this.negotiatePeer = true;
+    const deferred = this.pendingSignals.splice(0);
+    this.create();
+    if (this.options.desktop) deferred.forEach(signal => this.accept(signal));
+    else void this.offer();
+  }
+
+  failedAttempt(transport: DirectTransport) {
+    if (transport === 'mesh') return !this.nativePath || this.nativePath.failed;
+    return !this.peer || this.connectionState === 'failed' || this.connectionState === 'closed';
   }
 
   private create() {
@@ -117,8 +164,15 @@ export class HotPeer {
     if (this.sessionPaths?.readyState !== 'open') this.options.disconnected();
   }
 
-  renew(expiresAt: number) { this.nativePath?.renew(expiresAt); }
-  openNativeMedia(viewId: string) { return this.nativePath?.openMedia?.(viewId) ?? Promise.resolve(undefined); }
+  renew(expiresAt: number) {
+    if (Number.isSafeInteger(expiresAt) && expiresAt > Date.now()) this.expiresAt = expiresAt;
+    this.nativePath?.renew(expiresAt);
+  }
+  openNativeMedia(viewId: string) {
+    this.mediaRequested = true;
+    this.startNative();
+    return this.nativePath?.openMedia?.(viewId) ?? Promise.resolve(undefined);
+  }
 
   async offer() {
     if (this.closed) return;
@@ -131,7 +185,13 @@ export class HotPeer {
     if (signal.kind !== 'ice' && signal.kind !== 'sdp') return;
     const generation = signal.generation ?? 0;
     if (!Number.isSafeInteger(generation) || generation < 0) throw new Error('Invalid ICE generation');
-    if (generation < this.generation || this.closed || !this.negotiatePeer) return;
+    if (generation < this.generation || this.closed) return;
+    if (!this.negotiatePeer) {
+      // Signaling can overtake the authenticated retry notice on the surviving lane.
+      if (this.options.desktop && this.options.directPaths?.webRtc !== false
+        && this.pendingSignals.length < MAX_PENDING_SIGNALS) this.pendingSignals.push(signal);
+      return;
+    }
     if (generation > this.generation) {
       if (!this.options.desktop) return;
       this.generation = generation;

@@ -8,20 +8,18 @@ import { deliveryFrame, type DeliveryData } from './delivery';
 import { fitsRelayChunkLimit } from './framing';
 import { LinkDelivery } from './linkDelivery';
 import type { TransferProgress } from './uploadProgress';
-import { HotPeer } from './hotPeer';
+import { DirectPool, type DirectLane } from './directPool';
 import { FilePeer } from './filePeer';
 import { DirectPackets, directPackets } from './directPackets';
 import { connectionDiagnostic } from './diagnostics';
-import { LinkHealth, probeExpired, type LinkPath as Path } from './linkHealth';
+import { LinkHealth, LinkProbes, probeExpired, type LinkPath as Path } from './linkHealth';
 import type { LinkOptions } from './linkOptions';
 import type { ConnectionEndpoints } from './connectionEndpoints';
-import { PeerEndpointObservation, type RouteSnapshot } from './peerEndpointObservation';
 import { ChannelBackpressureError } from './channelBackpressure';
 import { MAX_BUFFER_BYTES, type Channel, type ConnectionMode, type RpcMessage, type Signal } from './protocol';
 
 const TICK_MS = 250;
 const PROBE_MS = 1000;
-const MAX_PENDING_PROBES = 128;
 const OUTAGE_TIMEOUT_MS = 60_000;
 const TIMER_STALL_MS = 5000;
 
@@ -29,7 +27,7 @@ const TIMER_STALL_MS = 5000;
 export class HotLink {
   readonly bulk: BulkTransport;
   private readonly diagnostic;
-  private readonly peer: HotPeer;
+  private readonly peer: DirectPool;
   private filePeer?: FilePeer;
   private readonly delivery: LinkDelivery;
   private readonly timer: ReturnType<typeof setInterval>;
@@ -37,14 +35,16 @@ export class HotLink {
   private nativePackets?: NativePackets;
   private compressed?: CompressedPackets;
   private compressionEnabled = false;
-  private channel?: Channel;
-  private readonly endpointObservation = new PeerEndpointObservation();
+  private get channel() { return this.peer.current.channel; }
+  private get endpointObservation() { return this.peer.current.observation; }
   private readonly directPackets = new DirectPackets({
     send: (payload) => {
-      if (this.channel?.readyState !== 'open') throw new Error('Direct path unavailable');
-      this.channel.send(payload);
+      const lane = this.peer.next();
+      if (!lane.open) throw new Error('Direct path unavailable');
+      try { lane.channel!.send(payload); }
+      catch (error) { if (!(error instanceof ChannelBackpressureError)) this.peer.lost(lane); throw error; }
     },
-    failed: error => { if (!(error instanceof ChannelBackpressureError)) this.fallback(); },
+    failed: error => { if (!(error instanceof ChannelBackpressureError) && !this.peer.healthy) this.fallback(); },
   });
   private relay = true;
   private relayTimedOut = false;
@@ -59,11 +59,8 @@ export class HotLink {
   private expiresAt = 0;
   private established = false;
   private lastProbe = 0;
-  private probeId = 0;
-  private peerDirectProbe = 0;
-  private confirmedDirectProbe = 0;
+  private readonly probes = new LinkProbes();
   private relaySince = Date.now();
-  private readonly probes = new Map<number, { path: Path; at: number; route?: RouteSnapshot }>();
 
   constructor(private readonly options: LinkOptions) {
     this.health = new LinkHealth(options.raceDirectOnStart);
@@ -75,18 +72,23 @@ export class HotLink {
     });
     this.delivery = new LinkDelivery({
       send: (frame, retry) => this.sendData(frame, retry),
+      wide: () => this.mode === 'direct' && this.peer.second.healthy,
       message: options.message, mode: () => this.mode,
     });
     this.delivery.setAvailable(false);
     if (options.publicKey) this.setKey(options.publicKey);
-    this.peer = new HotPeer({ ...options,
-      bulkChannel: options.binaryBulk ? (channel, source) => {
-        if (this.filePeer) channel.close(); else this.bulk.attach(channel, source);
+    this.peer = new DirectPool(options, {
+      bulk: options.binaryBulk ? (channel, source, secondary) => {
+        if (this.filePeer) channel.close(); else this.bulk.attach(channel, source, secondary);
       } : undefined,
+      routes: (first, second) => this.bulk.setDirectPaths(first, second),
       diagnostic: this.diagnostic,
       signal: (payload) => this.signal({ type: 'signal', payload }),
-      channel: (channel) => this.attach(channel), disconnected: () => this.fallback(),
+      probe: lane => this.probe('direct', undefined, lane),
+      receive: (text, lane, endpoints) => this.receive(text, 'direct', endpoints, lane),
+      lost: lane => this.lost(lane),
     });
+    this.peer.start();
     this.timer = setInterval(() => this.tick(), TICK_MS);
   }
 
@@ -113,13 +115,13 @@ export class HotLink {
     const options = { ...this.options, publicKey: key };
     this.cipher = this.options.createSessionCipher?.(options) ?? new SessionCipher(options);
     if (isNativeSession(this.cipher)) {
-      this.nativePackets = new NativePackets(this.cipher, () => this.receiveFailure(), () => this.flushCompressed());
+      this.nativePackets = new NativePackets(this.cipher, () => this.receiveFailure(), () => this.flushDelivery());
       return;
     }
     if (this.cipher.supportsBinaryPlaintext) {
       const codec = this.options.createPacketCompression?.();
       if (codec) this.compressed = new CompressedPackets(codec, this.cipher,
-        () => this.receiveFailure(), () => this.flushCompressed());
+        () => this.receiveFailure(), () => this.flushDelivery());
     }
   }
 
@@ -149,9 +151,9 @@ export class HotLink {
     this.filePeer = new FilePeer(this.options, this.bulk);
   }
 
-  private probeCapabilities() {
+  private probeCapabilities(lane?: DirectLane) {
     const enabled = this.options.binaryBulk === true;
-    return { packetBatching: true, parallelResponses: true,
+    return { packetBatching: true, parallelResponses: true, ...this.peer.capabilities(lane),
       packetCompression: this.compressed || this.nativePackets ? PACKET_COMPRESSION : undefined,
       fileConnectionV1: enabled,
       sharedBulkV1: enabled && this.options.sharedBulk !== false && !this.filePeer ? true : undefined };
@@ -184,61 +186,63 @@ export class HotLink {
     return true;
   }
 
-  private attach(channel: Channel) {
-    if (this.closed) { channel.close(); return; }
-    const previous = this.channel;
-    this.endpointObservation.clear();
-    this.directPackets.clear();
-    this.channel = channel;
-    previous?.close();
-    this.resetProbes('direct');
-    channel.onOpen(() => { if (this.channel === channel) this.probe('direct'); });
-    channel.onClose(() => { if (this.channel === channel) this.fallback(); });
-    channel.onMessage((payload, endpoints) => {
-      if (this.channel === channel) this.receive(payload, 'direct', endpoints ?? channel.connectionEndpoints);
+  private lost(lane: DirectLane) {
+    this.probes.clear(lane);
+    if (!this.peer.healthy) { this.fallback(); return; }
+    this.choose();
+    // Channel writes can fail inside a delivery flush. Retry on the survivor after that flush unwinds.
+    if (this.selected === 'direct') queueMicrotask(() => {
+      if (this.selected === 'direct') this.flushDelivery(true);
     });
-    if (channel.readyState === 'open') this.probe('direct');
   }
 
-  private transmit(path: Path, frame: object, standby = false): boolean {
+  private transmit(path: Path, frame: object, standby = false, pinned?: DirectLane): boolean {
     if (!this.cipher || this.closed) return false;
     const data = 'kind' in frame && frame.kind === 'data';
     const buffered = path === 'relay' ? this.options.relayBuffered()
-      : (this.channel?.bufferedAmount ?? MAX_BUFFER_BYTES) + this.directPackets.bufferedAmount;
+      : (pinned?.channel?.bufferedAmount ?? this.peer.bufferedAmount ?? MAX_BUFFER_BYTES)
+        + this.directPackets.bufferedAmount;
     const pending = data ? (this.nativePackets?.bufferedAmount ?? this.compressed?.bufferedAmount ?? 0) : 0;
     if (buffered === undefined || buffered + pending >= MAX_BUFFER_BYTES) return false;
-    if (path === 'direct' && this.channel?.readyState !== 'open') return false;
+    if (path === 'direct' && !(pinned ?? this.peer.current).open) return false;
     if (path === 'relay' && (!this.relay || this.quotaBlocked)) return false;
     const text = JSON.stringify(frame);
     if (this.nativePackets) {
       const delivery = frame as DeliveryData & { lane?: string };
-      const target = this.channel?.nativeChatTarget;
+      // When neither lane can send inside Rust, choose once per encrypted batch at write time.
+      const direct = data && path === 'direct' && !!this.nativeCipher?.sendDirect;
+      const scheduled = direct ? this.peer.nextNative(this.nativePackets) : undefined;
+      const lane = pinned ?? scheduled ?? this.peer.current;
+      const target = lane.channel?.nativeChatTarget;
       return this.nativePackets.send({ text, compress: this.compressionEnabled && data,
         available: MAX_BUFFER_BYTES - buffered, standby: standby && !!target,
         target: path === 'direct' ? target : undefined,
         sendFailed: () => {
-          const current = this.channel?.nativeChatTarget;
-          if (target && current?.peer === target.peer && current.channel === target.channel) this.fallback();
+          const current = lane.channel?.nativeChatTarget;
+          if (target && current?.peer === target.peer && current.channel === target.channel) this.peer.lost(lane);
         },
-        key: data ? `${path}:${delivery.lane ?? 'ordered'}:${delivery.sequence}` : undefined,
-        write: payload => { this.writePacket(path, payload, data); } });
+        key: data ? `${path}:${scheduled?.id ?? 0}:${delivery.lane ?? 'ordered'}:${delivery.sequence}` : undefined,
+        write: payload => { this.writePacket(path, payload, data, pinned ?? scheduled); } });
     }
     if (this.compressionEnabled && this.compressed && data) {
       const delivery = frame as DeliveryData & { lane?: string };
       return this.compressed.send(`${path}:${delivery.lane ?? 'ordered'}:${delivery.sequence}`, text,
         payload => { if (!this.closed) this.writePacket(path, payload, true); });
     }
-    return !isNativeSession(this.cipher) && this.writePacket(path, this.cipher.encrypt(text), data);
+    return !isNativeSession(this.cipher) && this.writePacket(path, this.cipher.encrypt(text), data, pinned);
   }
 
-  private writePacket(path: Path, payload: string, data: boolean): boolean {
+  private writePacket(path: Path, payload: string, data: boolean, pinned?: DirectLane): boolean {
     try {
       if (path === 'relay') return !this.quotaBlocked && this.signal({ type: 'relay', payload });
-      if (this.channel?.readyState !== 'open') return false;
-      this.directPackets.send(payload, data);
+      const channel = pinned?.channel ?? this.channel;
+      if (channel?.readyState !== 'open') return false;
+      if (data && !pinned) this.directPackets.send(payload, true);
+      else channel.send(payload);
       return true;
     } catch (error) {
-      if (!(path === 'direct' && error instanceof ChannelBackpressureError)) this.health.reset(path);
+      if (path === 'relay') this.health.reset(path);
+      else if (pinned && !(error instanceof ChannelBackpressureError)) this.peer.lost(pinned);
       return false;
     }
   }
@@ -256,48 +260,49 @@ export class HotLink {
     return sent;
   }
 
-  private probe(path: Path, fallbackFor?: number) {
-    const id = ++this.probeId;
-    this.probes.set(id, { path, at: Date.now(),
-      route: path === 'direct' ? this.endpointObservation.capture(this.channel) : undefined });
-    // A very large configured timeout must not retain unanswered probes indefinitely.
-    if (this.probes.size > MAX_PENDING_PROBES) this.probes.delete(this.probes.keys().next().value!);
-    const frame = { kind: 'ping', id, fallbackFor, ...this.probeCapabilities() };
-    if (!this.transmit(path, frame)) this.probes.delete(id);
+  private probe(path: Path, fallbackFor?: number, lane?: DirectLane) {
+    if (path === 'direct' && !lane) {
+      if (this.peer.first.open) this.probe(path, undefined, this.peer.first);
+      if (this.peer.second.open) this.probe(path, undefined, this.peer.second);
+      return;
+    }
+    const id = this.probes.start(path, lane);
+    const frame = { kind: 'ping', id, fallbackFor, ...this.probeCapabilities(lane) };
+    if (!this.transmit(path, frame, false, lane)) this.probes.cancel(id);
   }
 
-  receive(payload: string, path: Path = 'relay', endpoints?: ConnectionEndpoints) {
+  receive(payload: string, path: Path = 'relay', endpoints?: ConnectionEndpoints, lane?: DirectLane) {
     if (this.closed || !this.cipher) return;
     try {
       const packets = path === 'direct' ? directPackets(payload) : [payload];
-      for (const packet of packets) this.receivePacket(packet, path, endpoints);
+      for (const packet of packets) this.receivePacket(packet, path, endpoints, lane);
     } catch { this.receiveFailure(); }
   }
 
   private receiveFailure() { this.fail('连接校验失败，请重新连接电脑。'); }
 
-  private flushCompressed() {
+  private flushDelivery(force = false) {
     if (this.closed) return;
-    try { this.delivery.flush(); } catch { this.receiveFailure(); }
+    try { this.delivery.flush(force); } catch { this.receiveFailure(); }
   }
 
-  private receivePacket(payload: string, path: Path, endpoints?: ConnectionEndpoints) {
+  private receivePacket(payload: string, path: Path, endpoints?: ConnectionEndpoints, lane?: DirectLane) {
     if (this.closed || !this.cipher) return;
     if (this.nativePackets) {
-      this.nativePackets.receive(payload, text => this.acceptFrame(text, path, endpoints)); return;
+      this.nativePackets.receive(payload, text => this.acceptFrame(text, path, endpoints, lane)); return;
     }
     if (isCompressedPacket(payload)) {
       if (!this.compressed) throw new Error('Compression unavailable');
-      this.compressed.receive(payload, text => this.acceptFrame(text, path, endpoints));
+      this.compressed.receive(payload, text => this.acceptFrame(text, path, endpoints, lane));
       return;
     }
     if (isNativeSession(this.cipher)) return;
     const text = this.cipher.decrypt(payload);
     if (text === null) return;
-    this.acceptFrame(text, path, endpoints);
+    this.acceptFrame(text, path, endpoints, lane);
   }
 
-  private acceptFrame(text: string, path: Path, endpoints?: ConnectionEndpoints) {
+  private acceptFrame(text: string, path: Path, endpoints?: ConnectionEndpoints, lane?: DirectLane) {
     if (this.closed) return;
     const frame = deliveryFrame(text);
     if (frame.kind === 'close') { this.close(false); return; }
@@ -311,43 +316,36 @@ export class HotLink {
     this.negotiateBulk(frame);
     if (frame.parallelResponses === true) this.delivery.enableResponses();
     if (path === 'direct' && frame.packetBatching === true) this.directPackets.enable();
-    if (frame.kind === 'pong') this.pong(frame, path);
-    else this.ping(frame, path, endpoints);
+    if (frame.kind === 'pong') this.pong(frame, path, lane);
+    else this.ping(frame, path, endpoints, lane);
   }
 
-  private ping(frame: Record<string, unknown>, path: Path, endpoints?: ConnectionEndpoints) {
+  private ping(frame: Record<string, unknown>, path: Path, endpoints?: ConnectionEndpoints, lane?: DirectLane) {
     if (!Number.isSafeInteger(frame.id)) throw new Error('Invalid probe');
-    if (path === 'direct') this.peerDirectProbe = Math.max(this.peerDirectProbe, Number(frame.id));
+    this.peer.negotiate(frame, lane);
+    if (path === 'direct') this.probes.received = Math.max(this.probes.received, Number(frame.id));
     else if (this.selected === 'direct' && this.healthy('relay')) {
-      // A newer authenticated direct round trip supersedes a delayed standby notification.
-      const lost = frame.fallbackFor;
-      if (typeof lost === 'number' && Number.isSafeInteger(lost)
-        && lost >= this.confirmedDirectProbe && lost <= this.probeId) this.fallback(false);
+      if (this.probes.allowsFallback(frame.fallbackFor)) this.fallback(false);
     }
-    this.transmit(path, { kind: 'pong', id: frame.id, ...this.probeCapabilities(),
-      observedEndpoint: path === 'direct' ? endpoints?.remote : undefined });
+    this.transmit(path, { kind: 'pong', id: frame.id, ...this.probeCapabilities(lane),
+      observedEndpoint: path === 'direct' ? endpoints?.remote : undefined }, false, lane);
   }
 
-  private pong(frame: Record<string, unknown>, path: Path) {
-    const id = Number(frame.id);
-    const probe = this.probes.get(id);
-    if (!probe || probe.path !== path || probeExpired(path, probe.at)) return;
-    this.probes.delete(id);
+  private pong(frame: Record<string, unknown>, path: Path, lane?: DirectLane) {
     const firstReply = !this.healthy(path);
-    if (path === 'direct') {
-      this.confirmedDirectProbe = Math.max(this.confirmedDirectProbe, id);
-      this.endpointObservation.confirm({ channel: this.channel, route: probe.route,
-        id, endpoint: frame.observedEndpoint });
-    }
+    const probe = this.probes.acknowledge(path, frame, lane);
+    if (!probe) return;
+    if (lane) this.peer.publish();
+    this.peer.negotiate(frame, lane);
     const roundTrip = this.health.record(path, probe.at, firstReply);
     if (firstReply) this.options.attempts?.available(path, roundTrip,
-      path === 'direct' ? this.endpointObservation.read(this.channel, probe.route) : undefined, probe.route?.transport);
+      lane?.observation.read(lane.channel, probe.route), probe.route?.transport);
     if (path === 'relay') this.relayTimedOut = false;
     this.choose();
   }
 
   private healthy(path: Path) {
-    const open = path === 'relay' ? this.relay && !this.quotaBlocked : this.channel?.readyState === 'open';
+    const open = path === 'relay' ? this.relay && !this.quotaBlocked : this.peer.healthy;
     return open && this.health.fresh(path);
   }
 
@@ -393,9 +391,7 @@ export class HotLink {
       if (this.expiresAt && now >= this.expiresAt) { this.close(); return; }
       if (now - this.lastProbe >= PROBE_MS) {
         this.lastProbe = now;
-        for (const [id, probe] of this.probes) {
-          if (probeExpired(probe.path, probe.at, now)) this.probes.delete(id);
-        }
+        this.probes.expire(now);
         this.probe('direct');
         this.probe('relay');
       }
@@ -431,11 +427,11 @@ export class HotLink {
   private resetProbes(path: Path) {
     // A late authenticated reply only proves the socket/channel that carried its probe.
     this.health.reset(path);
-    for (const [id, probe] of this.probes) if (probe.path === path) this.probes.delete(id);
+    this.probes.clear(path);
   }
 
   fallback(notify = true) {
-    const lost = notify && this.selected === 'direct' && this.healthy('relay') && this.peerDirectProbe;
+    const lost = notify && this.selected === 'direct' && this.healthy('relay') && this.probes.received;
     this.endpointObservation.clear();
     this.resetProbes('direct');
     this.choose();
@@ -489,7 +485,6 @@ export class HotLink {
     clearInterval(this.timer);
     this.peer.close();
     this.filePeer?.close();
-    this.channel?.close();
     this.compressed?.close();
     this.nativePackets?.close();
     this.cipher?.destroy();

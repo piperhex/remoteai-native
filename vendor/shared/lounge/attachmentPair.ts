@@ -32,7 +32,7 @@ export class AttachmentPair {
     socket: ChatSocket; source: (file: string) => Promise<AttachmentSource | undefined>;
   }) {
     const { socket, binaryBulk, sessionId } = options;
-    this.link = new ChatLink({ ...options, message: message => this.receive(message),
+    this.link = new ChatLink({ ...options, parallelP2p: false, message: message => this.receive(message),
       bulkRelay: binaryBulk ? imageRelay(socket, sessionId) : undefined });
     // Both peers opted into a shared binary channel in the authenticated pairing handshake.
     if (binaryBulk) this.link.bulk!.share();

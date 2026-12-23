@@ -114,7 +114,7 @@ export class HistorySyncConnection {
     peer.exchange = new HistoryExchange({ archive: this.options.archive, access: this.access,
       send: message => peer.link.send(message), failed: () => this.failed() });
     peer.link = new ChatLink({ ...this.options.transport, sessionId: id, secret: this.keys.secret,
-      publicKey: frame.publicKey, desktop: frame.desktop, transportVersion: 2,
+      publicKey: frame.publicKey, desktop: frame.desktop, transportVersion: 2, parallelP2p: false,
       iceServers: frame.iceServers as IceServer[], signal: message => this.send(message),
       relayBuffered: () => this.socket?.bufferedAmount ?? 0, error: () => this.failed(),
       reconnectRelay: () => this.failed(), message: message => peer.exchange.receive(message),

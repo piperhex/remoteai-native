@@ -2,6 +2,7 @@ package com.codexswitch.downloads
 
 import org.json.JSONObject
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.util.UUID
 
 internal data class BulkCallbacks(
@@ -16,10 +17,38 @@ private class BlockAssembly(val block: Int, val hash: String, length: Int) {
   var received = 0
   val requestedAt = System.nanoTime()
 }
+// Serialize the two direct sockets before the existing authenticated decoder and block writer.
+// Per-epoch bounds include the two credited blocks plus one transport batch of overhead.
+private class OrderedRecords {
+  private var next = 1L
+  private var buffered = 0
+  private val pending = mutableMapOf<Long, ByteArray>()
+
+  fun accept(record: ByteArray, deliver: (ByteArray) -> Unit) {
+    val sequence = ByteBuffer.wrap(record).getInt(68).toLong() and 0xffffffffL
+    require(sequence in next..(next + 512) && !pending.containsKey(sequence))
+    if (sequence != next) {
+      require(buffered + record.size <= 2 * BULK_BLOCK_BYTES + 256 * 1024)
+      pending[sequence] = record
+      buffered += record.size
+      return
+    }
+    next++
+    deliver(record)
+    while (true) {
+      val ready = pending.remove(next) ?: break
+      buffered -= ready.size
+      next++
+      deliver(ready)
+    }
+  }
+}
+
 private class Receiving(
   val task: DownloadTask, val manifest: BulkManifest, val info: JSONObject, val committed: MutableSet<Int>,
 ) {
   val epoch = info.getString("epoch")
+  val ordered = if (info.optBoolean("parallelRecords") && info.getString("path") == "direct") OrderedRecords() else null
   val cipher = BulkRecordCipher(info.getString("key"), UUID.fromString(task.id), UUID.fromString(epoch))
   val requests = linkedMapOf<String, BlockAssembly>()
   var granted = 0L
@@ -47,7 +76,13 @@ internal class BulkDownloads(private val storage: BulkDownloadStorage, private v
         try {
           downloadMeasurement(task, "receiveQueueMs", (System.nanoTime() - queuedAt) / 1_000_000.0)
           downloadMeasurement(task, "records", 1.0)
-          measureDownload(task, "receiveWorkMs") { receive(state, bytes) }
+          measureDownload(task, "receiveWorkMs") {
+            if (active[state.task.id] !== state) return@measureDownload
+            if (state.ordered == null) receive(state, bytes)
+            else state.ordered.accept(bytes) { receive(state, it) }
+          }
+        } catch (error: IllegalArgumentException) {
+          fail(state)
         } finally { release() }
       }
     }, { callbacks.execute { fail(state) } })
@@ -130,6 +165,8 @@ internal class BulkDownloads(private val storage: BulkDownloadStorage, private v
       .forEach { fail(it, "PATH_UNAVAILABLE") }
   }
   private fun fail(state: Receiving, code: String = "INTEGRITY_FAILED") {
+    // A queued error from the departed socket must not cancel a resumed epoch of the same task.
+    if (active[state.task.id] !== state) return
     close(state.task); callbacks.failed(state.task, code)
   }
   fun close(task: DownloadTask) {

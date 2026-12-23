@@ -8,6 +8,7 @@ import { ChannelBackpressureError } from './channelBackpressure';
 
 export interface NativeTraversalConfig { secret: string; servers: string[]; stunServers: string[]; expiresAt: number }
 export interface NativePathOptions {
+  secondary?: boolean;
   sessionId: string; desktop: boolean; config: NativeTraversalConfig; diagnostic?: ConnectionDiagnostic;
   bulkChannel?: import('./protocol').PeerOptions['bulkChannel'];
 }

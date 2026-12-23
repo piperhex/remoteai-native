@@ -27,6 +27,7 @@ export class SendQueue {
     capacity: () => Promise<void>; send: (part: string, delivered?: () => void) => void | Promise<void>;
     acknowledgedResponses?: boolean;
     mode?: () => ConnectionMode;
+    wide?: () => boolean;
     prefix?: string;
   }) {}
 
@@ -39,9 +40,10 @@ export class SendQueue {
       const queue = message.kind === 'response' ? this.responses : this.ordered;
       const id = `${this.transport.prefix ?? ''}${++this.serial}`;
       let report = progress;
-      const parts = chunks(message, id, this.transport.mode?.(), progress ? text => {
-        report = attachmentUploadReporter(message, text, progress);
-      } : undefined);
+      const parts = chunks(message, id, this.transport.mode?.(), { wide: this.transport.wide?.(),
+        serialized: progress ? (text, span) => {
+          report = attachmentUploadReporter(message, text, progress, span);
+        } : undefined });
       queue.push({ parts, resolve, reject, progress: progress ? fraction => report?.(fraction) : undefined });
     });
     if (!this.running) void this.drain();

@@ -5,6 +5,7 @@ import { formatPublicEndpoint, MAX_PUBLIC_ENDPOINTS, type PublicEndpoint } from 
 import type { RelayIssue } from './relayUsage';
 
 export const ATTEMPTS_PER_PATH = 50;
+const LATENCY_REFRESH_MS = 3000;
 export type AttemptPath = Extract<ConnectionMode, 'relay' | 'direct'>;
 type AddressLabel = 'server' | 'local' | 'public' | 'remote' | 'localCandidate' | 'remoteCandidate';
 type AttemptAddress = { label: AddressLabel; value: string };
@@ -24,7 +25,15 @@ export interface ConnectionAttempt {
   readonly addresses: readonly AttemptAddress[];
   readonly values?: { ms: number };
 }
-export type AttemptSource = Pick<ConnectionAttempts, 'snapshot' | 'subscribe' | 'directTransport'>;
+export interface DirectPathStatus {
+  readonly id: 1 | 2;
+  readonly transport?: DirectTransport;
+  readonly state: 'connected' | 'connecting' | 'retry';
+  readonly endpoints?: ConnectionEndpoints;
+  readonly rttMs?: number;
+}
+export type AttemptSource = Pick<ConnectionAttempts, 'snapshot' | 'subscribe' | 'directTransport'>
+  & Partial<Pick<ConnectionAttempts, 'directPaths'>>;
 
 function address(label: AddressLabel, value?: PublicEndpoint): AttemptAddress[] {
   if (!value) return [];
@@ -64,8 +73,25 @@ export class ConnectionAttempts {
   private currentTransport?: DirectTransport;
   private candidates: AttemptAddress[] = [];
   private selected?: AttemptPath;
+  private livePaths: readonly DirectPathStatus[] = [];
+  private publishedAt = 0;
 
   snapshot = () => this.entries;
+  directPaths = () => this.livePaths;
+  setDirectPaths(paths: readonly DirectPathStatus[]) {
+    // Refresh transit times as a pair. Frequent separate accessibility announcements disrupt reading.
+    const now = Date.now();
+    const unchanged = paths.length === this.livePaths.length && paths.every((path, index) => {
+      const previous = this.livePaths[index];
+      return path.id === previous.id && path.state === previous.state && path.transport === previous.transport
+        && JSON.stringify(path.endpoints) === JSON.stringify(previous.endpoints);
+    });
+    if (unchanged && (now - this.publishedAt < LATENCY_REFRESH_MS
+      || paths.every((path, index) => path.rttMs === this.livePaths[index].rttMs))) return;
+    this.livePaths = paths;
+    this.publishedAt = now;
+    this.notify();
+  }
   // Background attempts can outlive or evict the entry for the selected route.
   directTransport = () => this.selected === 'direct' ? this.currentTransport : undefined;
   subscribe = (listener: () => void) => {
@@ -78,6 +104,10 @@ export class ConnectionAttempts {
     let remaining = ATTEMPTS_PER_PATH - 1;
     const retained = this.entries.filter(item => item.path !== entry.path || remaining-- > 0);
     this.entries = [{ ...entry, id: ++this.sequence, at: Date.now() }, ...retained];
+    this.notify();
+  }
+
+  private notify() {
     for (const listener of this.listeners) {
       try { listener(); } catch { /* A view must not interrupt the transport. */ }
     }

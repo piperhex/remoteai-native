@@ -137,7 +137,7 @@ export class SessionCipher {
     if (payload.length > 40_000 || payload.length < 56 || payload.length % 2 !== 0) throw new Error('Invalid packet');
     // Native codecs validate and decode the ciphertext. Hermes only needs the fixed-size nonce for replay checks.
     const encoded = this.packetCipher ? payload.slice(0, 24) : payload;
-    if (!/^[a-f0-9]+$/.test(encoded)) throw new Error('Invalid packet');
+    if (/[^0-9a-f]/.test(encoded)) throw new Error('Invalid packet');
     const bytes = hexToBytes(encoded);
     const nonce = bytes.subarray(0, 12);
     const view = new DataView(nonce.buffer, nonce.byteOffset, nonce.byteLength);

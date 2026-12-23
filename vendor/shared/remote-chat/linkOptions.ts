@@ -9,6 +9,8 @@ export interface LinkOptions {
   /** Short transfers can use the first verified path and promote a faster direct path on its first reply. */
   raceDirectOnStart?: boolean;
   binaryBulk?: boolean;
+  /** Older native file writers can opt out until their ordered receive queue is installed. */
+  parallelP2p?: boolean;
   /** Adapters requiring an independent ICE peer can keep the fileConnectionV1 behavior. */
   sharedBulk?: boolean;
   bulkRelay?: import('./bulkTransport').BulkRelay;

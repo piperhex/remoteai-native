@@ -81,19 +81,47 @@ async function checkDirectHeading(nodes, prefix) {
   const [left, top, right, bottom] = bounds(viewport);
   const x = String((left + right) >> 1);
   await checkForeground();
-  await shell('input', 'swipe', x, String(bottom - 100), x, String((top + bottom) >> 1), '550');
-  const overview = await screen('当前 P2P 连接');
+  const overview = nodes;
   const title = bounds(overview.find(item => item.text === '当前 P2P 连接'));
   // The browser fixture offers WebRTC only, regardless of the selected UDP addresses.
-  const badge = bounds(overview.find(item => item.text === 'WebRTC'));
+  const badge = bounds(overview.find(item => item.text === '2/2'));
   assert.ok(badge[0] > title[2] && badge[2] <= right);
   assert.ok(badge[1] < title[3] && badge[3] > title[1]);
   assert.ok(badge[1] >= top && badge[3] <= bottom);
+  assert.ok(overview.some(item => item.text === 'P2P 1'));
+  assert.ok(overview.some(item => item.text === 'P2P 2'));
   await capture(prefix + '-direct');
+  let paths = overview;
+  const distance = title[1] - top - 80;
+  if (distance > 140) {
+    await shell('input', 'swipe', x, String(bottom - 100), x, String(bottom - 100 - distance), '750');
+    paths = await screen('P2P 2');
+  }
+  assert.deepEqual(paths.filter(item => /^P2P [12]$/.test(item.text)).map(item => item.text), ['P2P 1', 'P2P 2']);
+  assert.equal(paths.filter(item => item.text === 'WebRTC').length, 2);
+  assert.equal(paths.filter(item => /^\d+ ms$/.test(item.text)).length, 2);
+  const addresses = paths.filter(item => /:\d+ · UDP/.test(item.text));
+  assert.equal(addresses.length, 4);
+  assert.notEqual(addresses[0].text, addresses[2].text);
+  await capture(prefix + '-paths');
+}
+
+async function scrollToEntry() {
+  for (let step = 0; step < 5; step++) {
+    const nodes = await screen('关闭连接体检');
+    const [left, top, right, bottom] = bounds(nodes.find(item => item.class === 'android.widget.ScrollView'));
+    const link = nodes.find(item => item['content-desc'] === entry);
+    if (link && bounds(link)[1] >= top && bounds(link)[3] < bottom - 10) return nodes;
+    const x = String((left + right) >> 1);
+    await checkForeground();
+    await shell('input', 'swipe', x, String(bottom - 100), x, String(top + 400), '650');
+  }
+  assert.fail('Unable to reach the attempt log');
 }
 
 async function checkLog(prefix) {
-  const overview = await screen(entry);
+  await checkDirectHeading(await screen('当前 P2P 连接'), prefix);
+  const overview = await scrollToEntry();
   await capture(prefix + '-health');
   await tap(overview, entry);
   const all = await screen('连接尝试日志');
@@ -116,15 +144,14 @@ async function checkLog(prefix) {
   assert.ok(!direct.some(node => node.text.includes('ws://')));
   await capture(prefix + '-p2p');
   await tap(direct, '返回上一层');
-  await tap(await screen(entry), entry);
+  await tap(await scrollToEntry(), entry);
   await screen('返回上一层');
   await checkForeground();
   await shell('input', 'keyevent', 'BACK');
-  const restored = await screen(entry);
+  const restored = await screen('当前 P2P 连接');
   await capture(prefix + '-back');
-  await checkDirectHeading(restored, prefix);
   await tap(restored, '关闭连接体检');
-  await screen('P2P · 连接体检');
+  await screen('P2P · 连接体检, 2/2');
 }
 
 async function checkScale(mode, scale) {
@@ -134,8 +161,9 @@ async function checkScale(mode, scale) {
   await shell('cmd', 'uimode', 'night', mode === 'dark' ? 'yes' : 'no');
   await shell('am', 'start', '-W', '-n', `${app}/com.codexswitch.mobile.MainActivity`);
   const prefix = `android-${mode}-${scale}`;
-  const chat = await screen('P2P · 连接体检');
-  await tap(chat, 'P2P · 连接体检');
+  const chat = await screen('P2P · 连接体检, 2/2');
+  await capture(prefix + '-header');
+  await tap(chat, 'P2P · 连接体检, 2/2');
   try { await checkLog(prefix); }
   catch (error) {
     await capture(prefix + '-failure').catch(() => {});
