@@ -7,8 +7,8 @@ import { approvalPolicy, checkAccess, setPresence } from './bridge';
 import { DeviceSettingsSheet } from './DeviceSettingsSheet';
 
 const api = vi.hoisted(() => ({
-  status: vi.fn(), dismissNotification: vi.fn(), execute: vi.fn(), setKeepRootOnPause: vi.fn(),
-  configureRootBackground: vi.fn(), settings: vi.fn(), request: vi.fn(),
+  status: vi.fn(), dismissNotification: vi.fn(), execute: vi.fn(), setCommandBackground: vi.fn(),
+  configureCommandBackground: vi.fn(), settings: vi.fn(), request: vi.fn(),
 }));
 interface Control extends PropsWithChildren {
   accessibilityState?: { checked: boolean };
@@ -35,7 +35,8 @@ vi.mock('../components/IndicatorScrollView', () => ({
   IndicatorScrollView: ({ children }: PropsWithChildren) => children,
 }));
 vi.mock('../components/BottomSheet', () => ({
-  BottomSheet: ({ actions, children }: PropsWithChildren<{ actions: BottomSheetAction[] }>) => <>
+  BottomSheet: ({ title, actions, children }: PropsWithChildren<{ title: string; actions: BottomSheetAction[] }>) => <>
+    <h2>{title}</h2>
     {children}
     {actions.map(item => <button key={item.label} disabled={item.disabled} onClick={item.onPress}>
       {item.label}
@@ -76,7 +77,7 @@ async function open(mode: 'root' | 'adb') {
 
 it.each(['root', 'adb'] as const)('guards %s session consent and immediately restores manual approval', async mode => {
   await open(mode);
-  expect(Boolean(button(always))).toBe(mode === 'root');
+  expect(button(always).disabled).toBe(false);
   expect(button(manual).getAttribute('aria-checked')).toBe('true');
   click(automatic);
   expect(container.textContent).toContain('client.wifiDebug.allowAllDetails');
@@ -93,7 +94,7 @@ it.each(['root', 'adb'] as const)('guards %s session consent and immediately res
   click(manual);
   expect(approvalPolicy()?.choice).toBe('ask');
   expect(api.execute).not.toHaveBeenCalled();
-  expect(api.setKeepRootOnPause).not.toHaveBeenCalled();
+  expect(api.setCommandBackground).not.toHaveBeenCalled();
 });
 
 it.each([automatic, always])('rejects offline or stale %s reviews', async label => {
@@ -110,6 +111,23 @@ it.each([automatic, always])('rejects offline or stale %s reviews', async label 
   expect(button(manual).getAttribute('aria-checked')).toBe('true');
 });
 
+it('requires a local review for background ADB and offers immediate revocation', async () => {
+  await open('adb');
+  click(always);
+  expect(container.textContent).toContain('client.wifiDebug.allowAdbBackgroundTitle');
+  expect(container.textContent).toContain('client.wifiDebug.consent');
+  expect(container.textContent).not.toContain('client.wifiDebug.rootHint');
+  expect(button(always).disabled).toBe(true);
+  expect(api.setCommandBackground).not.toHaveBeenCalled();
+  act(() => { vi.advanceTimersByTime(1000); });
+  click(always);
+  expect(api.setCommandBackground).toHaveBeenCalledExactlyOnceWith('adb');
+  expect(approvalPolicy()).toEqual({ mode: 'adb', choice: 'always' });
+  click(manual);
+  expect(api.setCommandBackground).toHaveBeenLastCalledWith(null);
+  expect(approvalPolicy()?.choice).toBe('ask');
+});
+
 it('requires a separate review for lasting Root consent and lets the user revoke it offline', async () => {
   await open('root');
   click(always);
@@ -123,7 +141,7 @@ it('requires a separate review for lasting Root consent and lets the user revoke
   click(always);
   act(() => { vi.advanceTimersByTime(1000); });
   click(always);
-  expect(api.setKeepRootOnPause).toHaveBeenCalledExactlyOnceWith(true);
+  expect(api.setCommandBackground).toHaveBeenCalledExactlyOnceWith('root');
   expect(container.textContent).not.toContain('client.wifiDebug.rootSession');
   act(() => setPresence('phone', false));
   expect(approvalPolicy()).toBeUndefined();
@@ -138,7 +156,7 @@ it('requires a separate review for lasting Root consent and lets the user revoke
   expect(container.textContent).not.toContain('client.wifiDebug.offline');
   act(() => setPresence('phone', false));
   click(manual);
-  expect(api.setKeepRootOnPause).toHaveBeenLastCalledWith(false);
+  expect(api.setCommandBackground).toHaveBeenLastCalledWith(null);
   act(() => setPresence('phone', true));
   expect(approvalPolicy()?.choice).toBe('ask');
   expect(container.textContent).toContain('client.wifiDebug.rootSession');
@@ -150,8 +168,8 @@ it('shows service availability, a notification settings action and a retry after
   act(() => { vi.advanceTimersByTime(1000); });
   click(always);
   expect(container.textContent).toContain('client.wifiDebug.rootBackgroundStarting');
-  const background = async (rootBackground: string) => {
-    api.status.mockResolvedValue({ mode: 'root', port: 0, paired: true, pairing: false, rootBackground });
+  const background = async (commandBackground: string) => {
+    api.status.mockResolvedValue({ mode: 'root', port: 0, paired: true, pairing: false, commandBackground });
     await act(async () => { await checkAccess(); });
   };
   await background('notifications');
@@ -162,7 +180,7 @@ it('shows service availability, a notification settings action and a retry after
   expect(container.textContent).toContain('client.wifiDebug.rootBackgroundUnavailable');
   expect(button('client.wifiDebug.openNotifications')).toBeUndefined();
   click(always);
-  expect(api.configureRootBackground).toHaveBeenCalledTimes(2);
+  expect(api.configureCommandBackground).toHaveBeenCalledTimes(2);
   await background('active');
   expect(container.textContent).toContain('client.wifiDebug.rootBackgroundReady');
   expect(api.request).not.toHaveBeenCalled();
@@ -179,7 +197,7 @@ it('distinguishes session-only and lasting grants when changing the selection', 
     click(label);
     expect(button(label).getAttribute('aria-checked')).toBe('true');
   }
-  expect(api.setKeepRootOnPause.mock.calls).toEqual([[true], [false]]);
+  expect(api.setCommandBackground.mock.calls).toEqual([['root'], [null]]);
   act(() => setPresence('phone', false));
   act(() => setPresence('phone', true));
   expect(approvalPolicy()?.choice).toBe('ask');

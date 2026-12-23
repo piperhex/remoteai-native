@@ -10,8 +10,8 @@ import { useDeviceSetup, type DeviceSetup } from './useDeviceSetup';
 const api = vi.hoisted(() => ({
   status: vi.fn(), pair: vi.fn(), connect: vi.fn(), enableRoot: vi.fn(), disconnect: vi.fn(),
   execute: vi.fn(), info: vi.fn(), settings: vi.fn(), prepareNotification: vi.fn(),
-  dismissNotification: vi.fn(), permission: vi.fn(), setKeepRootOnPause: vi.fn(),
-  configureRootBackground: vi.fn(), check: vi.fn(),
+  dismissNotification: vi.fn(), permission: vi.fn(), setCommandBackground: vi.fn(),
+  configureCommandBackground: vi.fn(), check: vi.fn(),
 }));
 vi.mock('react-native', () => ({
   NativeModules: { AndroidDevice: api }, Keyboard: { dismiss: vi.fn() }, Platform: { OS: 'android', Version: 35 },
@@ -146,17 +146,17 @@ it('requests notifications only after lasting Root consent and opens the Root ch
   await mount('root');
   act(() => setApprovalChoice(approvalPolicy()!, 'session'));
   expect(api.permission).not.toHaveBeenCalled();
-  expect(api.configureRootBackground).not.toHaveBeenCalled();
+  expect(api.configureCommandBackground).not.toHaveBeenCalled();
   await act(async () => setApprovalChoice(approvalPolicy()!, 'always'));
   expect(api.permission).toHaveBeenCalledExactlyOnceWith('notifications');
-  expect(api.configureRootBackground).toHaveBeenLastCalledWith({
+  expect(api.configureCommandBackground).toHaveBeenLastCalledWith({
     title: 'client.wifiDebug.rootCommandChannel', message: 'client.wifiDebug.rootCommandNotification',
     stop: 'client.wifiDebug.rootOff',
   });
-  api.status.mockResolvedValue({ ...root, rootBackground: 'notifications' });
+  api.status.mockResolvedValue({ ...root, commandBackground: 'notifications' });
   await act(async () => { await state.openNotifications(); });
   expect(api.settings).toHaveBeenCalledExactlyOnceWith('rootNotifications');
-  expect(state.rootBackground).toBe('notifications');
+  expect(state.commandBackground).toBe('notifications');
   expect(state.approval?.choice).toBe('always');
   expect(api.prepareNotification).not.toHaveBeenCalled();
 });
@@ -334,15 +334,36 @@ it('invalidates a grant when the port, mode or authenticated connection changes'
   expect(approvalPolicy()).toBeUndefined();
 });
 
-it('limits lasting approval to the same secure device and active Root session', async () => {
+it('binds background approval to one Wi-Fi connection and its own notification channel', async () => {
+  api.status.mockResolvedValue(adb);
+  setPresence('phone', true);
+  await checkAccess();
+  await mount('wifi');
+  await act(async () => setApprovalChoice(approvalPolicy()!, 'always'));
+  expect(api.setCommandBackground).toHaveBeenCalledExactlyOnceWith('adb');
+  expect(api.configureCommandBackground).toHaveBeenLastCalledWith({
+    title: 'client.wifiDebug.adbCommandChannel', message: 'client.wifiDebug.rootCommandNotification',
+    stop: 'client.wifiDebug.disconnect',
+  });
+  await act(async () => state.openNotifications());
+  expect(api.settings).toHaveBeenCalledExactlyOnceWith('adbNotifications');
+  api.status.mockResolvedValue({ ...adb, port: adb.port + 1 });
+  await act(async () => { await checkAccess(); });
+  expect(approvalPolicy()).toEqual({ mode: 'adb', choice: 'ask' });
+  expect(api.setCommandBackground).toHaveBeenLastCalledWith(null);
+  expect(api.enableRoot).not.toHaveBeenCalled();
+});
+
+it('limits lasting approval to the same secure device and active mode', async () => {
   setPresence('phone', true);
   api.status.mockResolvedValue(adb);
   await checkAccess();
   setApprovalChoice(approvalPolicy()!, 'always');
-  expect(approvalPolicy()?.choice).toBe('ask');
-  expect(api.setKeepRootOnPause).not.toHaveBeenCalled();
+  expect(approvalPolicy()?.choice).toBe('always');
+  expect(api.setCommandBackground).toHaveBeenLastCalledWith('adb');
   api.status.mockResolvedValue(root);
   await checkAccess();
+  expect(approvalPolicy()).toEqual({ mode: 'root', choice: 'ask' });
   setApprovalChoice(approvalPolicy()!, 'always');
   const previous = approvalPolicy()!;
   setPresence('phone', true);
@@ -364,5 +385,5 @@ it('limits lasting approval to the same secure device and active Root session', 
   await disconnect();
   await checkAccess();
   expect(approvalPolicy()).toEqual({ mode: 'root', choice: 'ask' });
-  expect(api.setKeepRootOnPause).toHaveBeenLastCalledWith(false);
+  expect(api.setCommandBackground).toHaveBeenLastCalledWith(null);
 });

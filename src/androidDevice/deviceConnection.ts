@@ -10,7 +10,7 @@ import { t } from '../i18n';
 import type { AuthSession } from '../types';
 import {
   approvalPolicy, cancelOperation, canReceiveCommands, checkAccess, disconnect, executeApproved,
-  rootBackgroundStatus, setPresence, subscribeDeviceAccess,
+  commandBackgroundStatus, setPresence, subscribeDeviceAccess,
 } from './bridge';
 import { parseMessage, type DeviceApproval } from './protocol';
 import { commandSocketUrl, registration } from './registration';
@@ -32,7 +32,7 @@ function revokeAccess() {
   void disconnect().catch(() => undefined);
 }
 
-/** Only the current sign-in and an explicit, visible Root service can keep a background socket. */
+/** Only the current sign-in and an explicit, visible command service can keep a background socket. */
 export function registerDevice(session: AuthSession, prompts: Prompts) {
   let active = true;
   let connection: DeviceStatusConnection | undefined;
@@ -42,11 +42,11 @@ export function registerDevice(session: AuthSession, prompts: Prompts) {
   const available = () => current() && canReceiveCommands(foreground);
   const syncConnection = () => {
     connection?.setForeground(available());
-    host?.syncBackground(rootBackgroundStatus());
+    host?.syncBackground(commandBackgroundStatus());
   };
   const refresh = () => { void checkAccess(true).catch(() => undefined); };
   const removeAccessListener = subscribeDeviceAccess(syncConnection);
-  const background = DeviceEventEmitter.addListener('remoteAiRootChanged', refresh);
+  const background = DeviceEventEmitter.addListener('remoteAiCommandBackgroundChanged', refresh);
   const subscription = AppState.addEventListener('change', state => {
     foreground = state === 'active';
     if (foreground) refresh();

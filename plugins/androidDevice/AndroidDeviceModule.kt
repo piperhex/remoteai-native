@@ -14,7 +14,7 @@ class AndroidDeviceModule(private val context: ReactApplicationContext) :
     ReactContextBaseJavaModule(context), LifecycleEventListener {
     private val access = DeviceSession(context)
     private val shell = DeviceShell()
-    private val background = RootBackground(context, access, shell)
+    private val background = CommandBackground(context, access, shell)
     private val notice = PairingNotice(context)
     private val setup = Executors.newSingleThreadExecutor()
     private val checks = Executors.newSingleThreadExecutor()
@@ -33,7 +33,7 @@ class AndroidDeviceModule(private val context: ReactApplicationContext) :
     fun status(promise: Promise) {
         checks.execute {
             val status = access.status()
-            status.putString("rootBackground", background.state)
+            status.putString("commandBackground", background.state)
             if (foreground) status.addWirelessHints(context, notice)
             promise.resolve(status)
         }
@@ -62,14 +62,17 @@ class AndroidDeviceModule(private val context: ReactApplicationContext) :
     }
 
     @ReactMethod
-    fun setKeepRootOnPause(keep: Boolean) {
-        if (access.setKeepRootOnPause(keep && unlocked())) shell.cancel()
-        if (!keep) context.runOnUiQueueThread { background.stop() }
+    fun setCommandBackground(mode: String?) {
+        val requested = mode?.takeIf { unlocked() }
+        if (access.setBackgroundMode(requested)) shell.cancel()
+        if (access.backgroundMode() == null) context.runOnUiQueueThread { background.stop() }
     }
 
     @ReactMethod
-    fun configureRootBackground(labels: ReadableMap) {
-        val copy = RootLabels(
+    fun configureCommandBackground(labels: ReadableMap) {
+        val mode = access.backgroundMode() ?: return
+        val copy = CommandLabels(
+            if (mode == "adb") ADB_CHANNEL else ROOT_CHANNEL,
             requireNotNull(labels.getString("title")),
             requireNotNull(labels.getString("message")),
             requireNotNull(labels.getString("stop")),
@@ -162,7 +165,7 @@ class AndroidDeviceModule(private val context: ReactApplicationContext) :
     fun info(promise: Promise) {
         checks.execute {
             try {
-                check(unlocked() || background.permitted())
+                check(unlocked() || background.allowsDeviceInfo())
                 promise.resolve(deviceInfo(context))
             } catch (_: Exception) {
                 promise.reject("INFO", "client.wifiDebug.interrupted")
@@ -191,7 +194,7 @@ class AndroidDeviceModule(private val context: ReactApplicationContext) :
             val ticket = access.ticket()
             shell.run(id, request.shellCommand(), promise) {
                 val current = access.current()
-                check(unlocked() || (current === DeviceAccess.Root && background.permitted()))
+                check(unlocked() || background.permitted())
                 check(current.mode == mode && ticket == access.ticket())
                 current
             }

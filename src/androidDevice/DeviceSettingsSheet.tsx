@@ -31,7 +31,7 @@ function ConnectionHint({ state }: { state: DeviceSetup }) {
   if (state.approval?.choice !== 'always') {
     return state.online ? <Text style={styles.hint}>{t('client.wifiDebug.ready')}</Text> : null;
   }
-  const background = state.rootBackground;
+  const background = state.commandBackground;
   const messages = {
     starting: 'client.wifiDebug.rootBackgroundStarting',
     active: 'client.wifiDebug.rootBackgroundReady',
@@ -74,7 +74,7 @@ export function DeviceSettingsSheet({ panel, onClose }: { panel: DevicePanel; on
             <Text style={device.statusLabel}>{root ? t('client.wifiDebug.root')
               : t('client.wifiDebug.connected', { port })}</Text>
           </View>
-          <CommandApproval policy={state.approval} root={root} online={online}
+          <CommandApproval policy={state.approval} online={online}
             disabled={state.working} review={setReview} />
           <ConnectionHint state={state} />
         </>}

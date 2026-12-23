@@ -25,15 +25,15 @@ function approvalDurationHint(choice: ApprovalReview['choice']) {
   return t(choice === 'always' ? 'client.wifiDebug.allowAlwaysHint' : 'client.wifiDebug.allowAllReset');
 }
 
-export function CommandApproval({ policy, root, online, disabled, review }: {
-  policy?: ApprovalPolicy; root: boolean; online: boolean;
+export function CommandApproval({ policy, online, disabled, review }: {
+  policy?: ApprovalPolicy; online: boolean;
   disabled: boolean; review: (request: ApprovalReview) => void;
 }) {
   const styles = useStyles();
   const device = useDeviceStyles();
   const color = useThemeColor();
   const title = t('client.wifiDebug.approvalMode');
-  const choices: Choice[] = root ? ['ask', 'session', 'always'] : ['ask', 'session'];
+  const choices: Choice[] = ['ask', 'session', 'always'];
   const selected = policy?.choice ?? 'ask';
   const choose = (choice: Choice) => {
     if (!policy || disabled) return;
@@ -70,7 +70,9 @@ export function AllowAllConfirmation({ review, close }: { review: ApprovalReview
   const color = useThemeColor();
   const { policy, choice } = review;
   const ready = useApprovalReady(review);
-  const title = t(choice === 'always' ? 'client.wifiDebug.allowAlwaysTitle' : 'client.wifiDebug.allowAllTitle');
+  const backgroundTitle = policy.mode === 'adb' ? 'client.wifiDebug.allowAdbBackgroundTitle'
+    : 'client.wifiDebug.allowAlwaysTitle';
+  const title = t(choice === 'always' ? backgroundTitle : 'client.wifiDebug.allowAllTitle');
   return <BottomSheet visible title={title} onClose={close} fullWidthContent maxWidth={SHEET_READABLE_WIDTH}
     actions={[
       { label: t('client.accounts.cancel'), onPress: close },

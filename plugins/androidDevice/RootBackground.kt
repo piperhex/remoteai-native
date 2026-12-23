@@ -18,33 +18,45 @@ internal fun Context.screenUnlocked(): Boolean {
 }
 
 /** Owned by one React instance. Only the UI thread changes the service and its notification. */
-internal class RootBackground(
+internal class CommandBackground(
     private val context: ReactApplicationContext,
     private val access: DeviceSession,
     private val shell: DeviceShell,
 ) {
     private val notifications = context.getSystemService(NotificationManager::class.java)
-    private var labels: RootLabels? = null
+    @Volatile private var labels: CommandLabels? = null
     private var service: RootCommandService? = null
     private var task: Int? = null
     @Volatile var state: String? = null
         private set
 
-    fun permitted(): Boolean = state == "active" && access.keepsRoot() &&
-        context.screenUnlocked() && notifications.rootNotificationsEnabled()
+    private fun currentLabels(): CommandLabels? {
+        val mode = access.backgroundMode() ?: return null
+        val channel = if (mode == "adb") ADB_CHANNEL else ROOT_CHANNEL
+        return labels?.takeIf { it.channel == channel }
+    }
 
-    fun configure(next: RootLabels) {
-        if (!access.keepsRoot()) return
+    private fun visible(): Boolean {
+        val copy = currentLabels() ?: return false
+        return notifications.commandNotificationsEnabled(copy.channel)
+    }
+
+    fun permitted(): Boolean = state == "active" && context.screenUnlocked() && visible()
+
+    fun allowsDeviceInfo(): Boolean = (state == "active" || state == "locked") && visible()
+
+    fun configure(next: CommandLabels) {
+        if (access.backgroundMode() == null) return
         val changed = labels != next
         labels = next
         resume(changed)
     }
 
     fun resume(updateLabels: Boolean = false) {
-        val copy = labels ?: return
-        if (!access.keepsRoot() || context.lifecycleState != LifecycleState.RESUMED) return
+        val copy = currentLabels() ?: return
+        if (context.lifecycleState != LifecycleState.RESUMED) return
         try {
-            if (!notifications.allowRootNotice(copy)) return stop("notifications")
+            if (!notifications.allowCommandNotice(copy)) return stop("notifications")
             val running = service
             if (running != null) {
                 if (updateLabels) running.display(copy)
@@ -59,18 +71,18 @@ internal class RootBackground(
     }
 
     fun attach(started: RootCommandService) {
-        val copy = labels
-        if (!access.keepsRoot() || copy == null || !context.hasActiveReactInstance()) {
+        val copy = currentLabels()
+        if (copy == null || !context.hasActiveReactInstance()) {
             started.finish()
             return
         }
         service = started
         try {
-            if (!notifications.rootNotificationsEnabled()) return stop("notifications")
+            if (!notifications.commandNotificationsEnabled(copy.channel)) return stop("notifications")
             started.display(copy)
             // Run reconnect timers in the existing React instance without a second socket or a wake lock.
             task = HeadlessJsTaskContext.getInstance(context).startTask(
-                HeadlessJsTaskConfig("RemoteAIRootCommands", Arguments.createMap(), 0, true)
+                HeadlessJsTaskConfig("RemoteAIBackgroundCommands", Arguments.createMap(), 0, true)
             )
             deviceChanged()
         } catch (_: Exception) {
@@ -80,8 +92,8 @@ internal class RootBackground(
 
     fun deviceChanged(screenOff: Boolean = false) {
         if (service == null) return
-        if (!access.keepsRoot()) return stop()
-        if (!notifications.rootNotificationsEnabled()) return stop("notifications")
+        if (currentLabels() == null) return stop()
+        if (!visible()) return stop("notifications")
         if (screenOff || !context.screenUnlocked()) {
             suspendCommands()
             publish("locked")
@@ -91,7 +103,7 @@ internal class RootBackground(
     }
 
     private fun suspendCommands() {
-        if (!access.keepsRoot()) return
+        if (access.backgroundMode() == null) return
         access.pause()
         shell.cancel()
     }
@@ -103,8 +115,8 @@ internal class RootBackground(
     }
 
     fun turnOff() {
-        if (access.keepsRoot()) {
-            access.revoke(rootOnly = true)
+        if (access.backgroundMode() != null) {
+            access.revoke()
             shell.cancel()
         }
         stop()
@@ -126,6 +138,6 @@ internal class RootBackground(
         state = next
         if (!context.hasActiveReactInstance()) return
         context.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
-            .emit("remoteAiRootChanged", null)
+            .emit("remoteAiCommandBackgroundChanged", null)
     }
 }

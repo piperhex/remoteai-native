@@ -29,7 +29,7 @@ internal class DeviceSession(private val context: Context) {
     // A wrong manual port may accept TLS without ever replying. Never queue PINs or grow the worker pool.
     private val protocol = ThreadPoolExecutor(0, 1, 10, TimeUnit.SECONDS, SynchronousQueue())
     private var generation = 0L
-    private var retainRootOnPause = false
+    private var retained: DeviceAccess? = null
 
     @Volatile var pairingActive = false
     @Volatile var pairingError: String? = null
@@ -55,23 +55,26 @@ internal class DeviceSession(private val context: Context) {
 
     @Synchronized fun ticket(): Long = generation
 
-    @Synchronized fun setKeepRootOnPause(keep: Boolean): Boolean {
-        val previous = retainRootOnPause
-        retainRootOnPause = keep && access.get() === DeviceAccess.Root
-        if (previous && !retainRootOnPause) generation++
-        return previous && !retainRootOnPause
+    @Synchronized fun setBackgroundMode(mode: String?): Boolean {
+        val previous = retained
+        val session = current()
+        retained = session.takeIf { it !== DeviceAccess.Basic && it.mode == mode }
+        if (previous == null || previous === retained) return false
+        generation++
+        return true
     }
 
-    @Synchronized fun keepsRoot(): Boolean = retainRootOnPause && access.get() === DeviceAccess.Root
+    // A new wireless connection cannot inherit a grant from a previous connection on the same port.
+    @Synchronized fun backgroundMode(): String? = retained?.takeIf { it === current() }?.mode
 
     @Synchronized fun pause() {
         // Keep the mode, but invalidate any execution ticket issued before the pause.
-        if (retainRootOnPause) generation++ else revoke(rootOnly = true)
+        if (backgroundMode() != null) generation++ else revoke(rootOnly = true)
     }
 
     @Synchronized fun revoke(rootOnly: Boolean = false) {
         if (rootOnly && access.get() !== DeviceAccess.Root) return
-        retainRootOnPause = false
+        retained = null
         generation++
         val previous = access.getAndSet(DeviceAccess.Basic)
         if (previous is DeviceAccess.Debug) closeWorker.execute { close(previous) }

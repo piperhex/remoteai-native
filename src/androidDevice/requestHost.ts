@@ -36,7 +36,7 @@ interface Pending {
 export class AndroidRequestHost {
   private active = true;
   private pending?: Pending;
-  private background: AccessStatus['rootBackground'];
+  private background: AccessStatus['commandBackground'];
   private readonly recent = new Set<string>();
 
   constructor(private readonly handler: RequestHandler) {}
@@ -64,27 +64,33 @@ export class AndroidRequestHost {
     const pending = { id, deadline: now + RESULT_BUDGET_MS,
       timer: setTimeout(() => this.finish(pending, 'denied'), APPROVAL_MS) };
     this.pending = pending;
-    if (this.background === 'locked') return this.holdUntilUnlock(pending, request, now);
+    if (this.background === 'locked') return this.receiveLocked(pending, request, now);
     void this.ask(pending, request);
   }
 
-  private holdUntilUnlock(task: Pending, request: DeviceRequest, now: number) {
+  private receiveLocked(task: Pending, request: DeviceRequest, now: number) {
     const grant = this.handler.approvalPolicy();
     if (grant?.choice !== 'always') return this.finish(task, 'denied');
     const action = deviceAction(request);
-    if (action !== 'shell' && action !== 'info') return this.finish(task, 'foregroundSettings');
     const operation = { ...request, id: task.id, action, mode: grant.mode };
+    // Only the exact built-in device summary uses the non-shell native info API.
+    if (action === 'info') {
+      void this.execute(task, operation, grant);
+      return;
+    }
+    if (action !== 'shell') return this.finish(task, 'foregroundSettings');
     task.held = { operation, grant, expires: now + APPROVAL_MS };
   }
 
   // The service stays connected while locked. Only work received during this lock can wait.
-  syncBackground(status: AccessStatus['rootBackground']) {
+  syncBackground(status: AccessStatus['commandBackground']) {
+    const changed = this.background !== status;
     this.background = status;
     const task = this.pending;
     if (!task) return;
     const held = task.held;
     if (!held) {
-      if (status === 'locked') this.interrupt(task);
+      if (changed && status === 'locked') this.interrupt(task);
       return;
     }
     if (this.handler.approvalPolicy() !== held.grant) return this.interrupt(task);
@@ -105,7 +111,7 @@ export class AndroidRequestHost {
       if (this.pending !== task) return;
       const action = deviceAction(request);
       if (!this.handler.foreground()) {
-        if (policy?.choice !== 'always' || policy !== this.handler.approvalPolicy() || mode !== 'root') {
+        if (policy?.choice !== 'always' || policy !== this.handler.approvalPolicy() || mode !== policy.mode) {
           return this.finish(task, 'denied');
         }
         if (action !== 'shell' && action !== 'info') return this.finish(task, 'foregroundSettings');
@@ -137,6 +143,14 @@ export class AndroidRequestHost {
     return this.execute(task, approval);
   };
 
+  private executionError(approval: DeviceApproval, grant?: ApprovalPolicy): Failure | undefined {
+    if (grant && this.handler.approvalPolicy() !== grant) return 'denied';
+    if (this.background === 'locked' && approval.action !== 'info') return 'denied';
+    if (this.handler.foreground() && this.background !== 'locked') return;
+    if (grant?.choice !== 'always' || grant.mode !== approval.mode) return 'denied';
+    if (approval.action !== 'shell' && approval.action !== 'info') return 'foregroundSettings';
+  }
+
   private async execute(task: Pending, approval: DeviceApproval, grant?: ApprovalPolicy) {
     task.executing = true;
     if (!task.held) clearTimeout(task.timer);
@@ -145,11 +159,8 @@ export class AndroidRequestHost {
       if (this.pending !== task) return;
       // Timers may have been suspended with the display off. Recheck after the native poll.
       if (task.held && Date.now() >= task.held.expires) return this.finish(task, 'denied');
-      if (grant && this.handler.approvalPolicy() !== grant) return this.finish(task, 'denied');
-      if (!this.handler.foreground()) {
-        if (grant?.choice !== 'always') return this.finish(task, 'denied');
-        if (approval.action !== 'shell' && approval.action !== 'info') return this.finish(task, 'foregroundSettings');
-      }
+      const error = this.executionError(approval, grant);
+      if (error) return this.finish(task, error);
       const remaining = Math.floor((task.deadline - Date.now()) / 1000);
       if (mode !== approval.mode || remaining < 1) return this.finish(task, 'denied');
       if (task.held) clearTimeout(task.timer);

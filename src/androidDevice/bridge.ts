@@ -13,13 +13,13 @@ export interface AccessStatus {
   wifiActive?: boolean | null;
   notificationsEnabled?: boolean;
   pairingStage?: 'searching' | 'ready' | 'pairing' | 'connecting' | null;
-  rootBackground?: 'starting' | 'active' | 'locked' | 'notifications' | 'unavailable' | null;
+  commandBackground?: 'starting' | 'active' | 'locked' | 'notifications' | 'unavailable' | null;
 }
 
-/** A local choice. Only the current Root session can outlive a foreground connection. */
+/** Background access is local and expires with the currently authorized device session. */
 export type ApprovalPolicy =
   | { readonly mode: Exclude<AndroidAccess, 'basic'>; readonly choice: 'ask' | 'session' }
-  | { readonly mode: 'root'; readonly choice: 'always' };
+  | { readonly mode: Exclude<AndroidAccess, 'basic'>; readonly choice: 'always' };
 
 interface DeviceState extends AccessStatus {
   deviceId: string;
@@ -28,19 +28,20 @@ interface DeviceState extends AccessStatus {
   approval?: ApprovalPolicy;
 }
 
+type SetupDestination = 'wireless' | 'wifi' | 'notifications' | 'rootNotifications' | 'adbNotifications';
+
 interface AndroidDeviceApi {
   status(): Promise<AccessStatus>;
   pair(port: number, code: string): Promise<AccessStatus>;
   connect(port: number): Promise<AccessStatus>;
   enableRoot(): Promise<AccessStatus>;
-  setKeepRootOnPause(keep: boolean): void;
-  configureRootBackground(labels: Record<string, string>): void;
+  setCommandBackground(mode: ApprovalPolicy['mode'] | null): void;
+  configureCommandBackground(labels: Record<string, string>): void;
   disconnect(): Promise<AccessStatus>;
   prepareNotification(labels: Record<string, string>): Promise<boolean>;
   dismissNotification(): void;
   info(): Promise<string>;
-  settings(destination: 'settings' | 'wifi' | 'developer' | 'wireless' | 'notifications' | 'rootNotifications'):
-    Promise<void>;
+  settings(destination: 'settings' | 'developer' | SetupDestination): Promise<void>;
   execute(id: string, request: DeviceApproval): Promise<DeviceResult>;
   cancel(id: string): void;
 }
@@ -65,10 +66,11 @@ function update(patch: Partial<DeviceState>) {
   } else if (!next.online && next.approval.choice !== 'always') {
     next.approval = undefined;
   }
-  const keepRoot = next.approval?.choice === 'always';
-  if (keepRoot !== (state.approval?.choice === 'always')) {
-    next.rootBackground = keepRoot ? 'starting' : null;
-    requiredApi().setKeepRootOnPause(keepRoot);
+  const background = next.approval?.choice === 'always' ? next.approval.mode : null;
+  const previous = state.approval?.choice === 'always' ? state.approval.mode : null;
+  if (background !== previous) {
+    next.commandBackground = background ? 'starting' : null;
+    requiredApi().setCommandBackground(background);
   }
   if (Object.keys(next).every(key => next[key as keyof typeof next] === state[key as keyof typeof next])) return;
   state = next;
@@ -86,46 +88,47 @@ export function approvalPolicy() {
   return state.online ? state.approval : undefined;
 }
 
-export function rootBackgroundStatus() {
-  return state.rootBackground;
+export function commandBackgroundStatus() {
+  return state.commandBackground;
 }
 
 // Connection eligibility must survive a network outage, while approvalPolicy stays offline until authentication.
 export function canReceiveCommands(foreground: boolean) {
   const background = state.approval?.choice === 'always';
-  if (state.rootBackground === 'locked') return background;
-  return foreground || (background && state.rootBackground === 'active');
+  if (state.commandBackground === 'locked') return background;
+  return foreground || (background && state.commandBackground === 'active');
 }
 
-export function refreshRootNotification() {
+export function refreshCommandNotification() {
   if (state.approval?.choice !== 'always') return;
-  requiredApi().configureRootBackground({
-    title: t('client.wifiDebug.rootCommandChannel'), message: t('client.wifiDebug.rootCommandNotification'),
-    stop: t('client.wifiDebug.rootOff'),
+  const root = state.approval.mode === 'root';
+  requiredApi().configureCommandBackground({
+    title: t(root ? 'client.wifiDebug.rootCommandChannel' : 'client.wifiDebug.adbCommandChannel'),
+    message: t('client.wifiDebug.rootCommandNotification'),
+    stop: t(root ? 'client.wifiDebug.rootOff' : 'client.wifiDebug.disconnect'),
   });
 }
 
-async function requestRootNotifications() {
-  refreshRootNotification();
+async function requestCommandNotifications() {
+  refreshCommandNotification();
   if (Number(Platform.Version) < 33) return;
   const permission = PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS;
   if (await PermissionsAndroid.check(permission) || state.approval?.choice !== 'always') return;
   await PermissionsAndroid.request(permission);
-  refreshRootNotification();
+  refreshCommandNotification();
 }
 
 export function setApprovalChoice(expected: ApprovalPolicy, choice: ApprovalPolicy['choice']) {
   if (state.approval !== expected) return;
   if (expected.choice === choice) {
-    if (choice === 'always' && state.rootBackground === 'unavailable') refreshRootNotification();
+    if (choice === 'always' && state.commandBackground === 'unavailable') refreshCommandNotification();
     return;
   }
   if (!state.online && choice !== 'ask') return;
   if (choice === 'always') {
-    if (expected.mode !== 'root') return;
-    update({ approval: { mode: 'root', choice } });
-    void requestRootNotifications().catch(() => {
-      if (state.approval?.choice === 'always') update({ rootBackground: 'unavailable' });
+    update({ approval: { mode: expected.mode, choice } });
+    void requestCommandNotifications().catch(() => {
+      if (state.approval?.choice === 'always') update({ commandBackground: 'unavailable' });
     });
     return;
   }
@@ -187,8 +190,7 @@ export function checkAccess(changed = false): Promise<AccessStatus> {
 export const pair = (port: number, code: string) => commit(native => native.pair(port, code));
 export const connect = (port: number) => commit(native => native.connect(port));
 export const enableRoot = () => commit(native => native.enableRoot());
-export const openSetupSettings = (target: 'wireless' | 'wifi' | 'notifications' | 'rootNotifications') =>
-  requiredApi().settings(target);
+export const openSetupSettings = (target: SetupDestination) => requiredApi().settings(target);
 export const cancelOperation = (id: string) => nativeApi()?.cancel(id);
 export function dismissNotification() {
   nativeApi()?.dismissNotification();

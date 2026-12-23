@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppRegistry, AppState } from 'react-native';
 import { useLanguage } from '../i18n';
 import type { AuthSession } from '../types';
-import { checkAccess, isAndroid, refreshRootNotification, useDeviceAccess } from './bridge';
+import { checkAccess, isAndroid, refreshCommandNotification, useDeviceAccess } from './bridge';
 import { registerDevice } from './deviceConnection';
 import { DevicePanelContext, type DevicePanel } from './panels';
 import type { DeviceApproval } from './protocol';
@@ -12,8 +12,8 @@ import { DeviceSettingsSheet } from './DeviceSettingsSheet';
 type Props = { children: ReactNode; session: AuthSession };
 
 if (isAndroid) {
-  // Native owns the task ID and finishes it with the visible Root service, including on React teardown.
-  AppRegistry.registerHeadlessTask('RemoteAIRootCommands', () => () => new Promise<void>(() => {}));
+  // Native owns the task ID and finishes it with the visible command service, including on React teardown.
+  AppRegistry.registerHeadlessTask('RemoteAIBackgroundCommands', () => () => new Promise<void>(() => {}));
 }
 
 export function AndroidDeviceProvider(props: Props) {
@@ -24,9 +24,10 @@ function DeviceHost({ children, session }: Props) {
   const [panel, setPanel] = useState<DevicePanel>();
   const [request, setRequest] = useState<DeviceApproval>();
   const connection = useRef<ReturnType<typeof registerDevice> | undefined>(undefined);
-  const { mode, pairing } = useDeviceAccess();
+  const { mode, pairing, approval } = useDeviceAccess();
+  const monitorAdb = mode === 'adb' && approval?.choice === 'always';
   const language = useLanguage();
-  useEffect(() => { refreshRootNotification(); }, [language]);
+  useEffect(() => { refreshCommandNotification(); }, [language]);
 
   useEffect(() => {
     const device = registerDevice(session, {
@@ -43,12 +44,12 @@ function DeviceHost({ children, session }: Props) {
   useEffect(() => {
     if (!pairing && mode !== 'adb' && !panel) return;
     const refresh = () => {
-      if (AppState.currentState === 'active') void checkAccess().catch(() => undefined);
+      if (monitorAdb || AppState.currentState === 'active') void checkAccess().catch(() => undefined);
     };
     refresh();
     const timer = setInterval(refresh, pairing ? 750 : 3000);
     return () => clearInterval(timer);
-  }, [mode, pairing, panel]);
+  }, [mode, pairing, panel, monitorAdb]);
 
   return <DevicePanelContext.Provider value={setPanel}>
     {children}

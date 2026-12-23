@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   service: undefined as (() => void) | undefined,
   change: undefined as (() => void) | undefined,
   current: true,
-  access: vi.fn(), execute: vi.fn(), info: vi.fn(), cancel: vi.fn(), keepRoot: vi.fn(),
+  access: vi.fn(), execute: vi.fn(), info: vi.fn(), cancel: vi.fn(), backgroundMode: vi.fn(),
   disconnect: vi.fn(async () => ({ mode: 'basic', port: 0, paired: false, pairing: false })),
   save: vi.fn(), refresh: vi.fn(), configure: vi.fn(),
 }));
@@ -24,12 +24,12 @@ vi.mock('../api/sessionStore', () => ({
 vi.mock('react-native', () => ({
   NativeModules: { AndroidDevice: {
     status: mocks.access, execute: mocks.execute, info: mocks.info, cancel: mocks.cancel,
-    setKeepRootOnPause: mocks.keepRoot, disconnect: mocks.disconnect, configureRootBackground: mocks.configure,
+    setCommandBackground: mocks.backgroundMode, disconnect: mocks.disconnect, configureCommandBackground: mocks.configure,
   } },
   Platform: { OS: 'android', Version: 35, constants: { Model: 'Test Phone' } },
   PermissionsAndroid: { PERMISSIONS: { POST_NOTIFICATIONS: 'notifications' }, check: async () => true },
   DeviceEventEmitter: { addListener: (event: string, fn: () => void) => {
-    if (event === 'remoteAiRootChanged') mocks.service = fn;
+    if (event === 'remoteAiCommandBackgroundChanged') mocks.service = fn;
     return { remove: () => { mocks.service = undefined; } };
   } },
   AppState: { currentState: 'active', addEventListener: (_event: string, fn: (state: string) => void) => {
@@ -145,7 +145,7 @@ it('keeps only the choice if the service has not started before Home', async () 
   first.authenticate();
   bridge.setApprovalChoice(bridge.approvalPolicy()!, 'always');
   const grant = bridge.approvalPolicy();
-  expect(mocks.keepRoot).toHaveBeenCalledExactlyOnceWith(true);
+  expect(mocks.backgroundMode).toHaveBeenCalledExactlyOnceWith('root');
   mocks.execute.mockReturnValueOnce(new Promise(() => {}));
   first.command('pwd', 'cancel-on-pause');
   await flush();
@@ -171,7 +171,7 @@ it('keeps only the choice if the service has not started before Home', async () 
   expect(prompts.confirm).not.toHaveBeenCalled();
   mocks.current = false;
   mocks.change?.();
-  expect(mocks.keepRoot).toHaveBeenLastCalledWith(false);
+  expect(mocks.backgroundMode).toHaveBeenLastCalledWith(null);
   expect(bridge.approvalPolicy()).toBeUndefined();
   expect(mocks.disconnect).toHaveBeenCalledOnce();
   device.stop();
@@ -203,27 +203,28 @@ it('keeps Root consent inactive through repeated incomplete handshakes', async (
   restored.command('pwd', 'after-retries');
   await flush();
   expect(mocks.execute).toHaveBeenCalledExactlyOnceWith('after-retries', expect.objectContaining({ mode: 'root' }));
-  expect(mocks.keepRoot).toHaveBeenCalledExactlyOnceWith(true);
+  expect(mocks.backgroundMode).toHaveBeenCalledExactlyOnceWith('root');
   device.stop();
 });
 
 const root = { mode: 'root', port: 0, paired: false, pairing: false } as const;
+const adb = { mode: 'adb', port: 41000, paired: true, pairing: false } as const;
 
-async function grantBackground(signedIn = session) {
-  mocks.access.mockResolvedValue(root);
+async function grantBackground(signedIn = session, access: bridge.AccessStatus = root) {
+  mocks.access.mockResolvedValue(access);
   const device = registerDevice(signedIn, prompts);
   await flush();
   sockets[0].authenticate();
   bridge.setApprovalChoice(bridge.approvalPolicy()!, 'always');
-  mocks.access.mockResolvedValue({ ...root, rootBackground: 'active' });
+  mocks.access.mockResolvedValue({ ...access, commandBackground: 'active' });
   mocks.service?.();
   await flush();
   expect(bridge.canReceiveCommands(false)).toBe(true);
   return device;
 }
 
-it('keeps in-flight work and accepts new commands on the authenticated socket after Home', async () => {
-  const device = await grantBackground();
+it.each([root, adb])('keeps $mode commands on the authenticated socket after Home', async access => {
+  const device = await grantBackground(session, access);
   const socket = sockets[0];
   let finish!: (result: ReturnType<typeof successfulResult>) => void;
   mocks.execute.mockReturnValueOnce(new Promise(done => { finish = done; })).mockResolvedValue(successfulResult('ok'));
@@ -239,7 +240,7 @@ it('keeps in-flight work and accepts new commands on the authenticated socket af
   socket.command('id', 'after-home');
   await flush();
   expect(socket.send.mock.calls.slice(1).map(([data]) => JSON.parse(data).data.stdout)).toEqual([
-    'before', 'root', 'ok',
+    'before', access.mode, 'ok',
   ]);
   expect(mocks.execute.mock.calls.map(([id]) => id)).toEqual(['running', 'after-home']);
   expect(prompts.confirm).not.toHaveBeenCalled();
@@ -262,7 +263,7 @@ it('reports a rejected Root request before revoking access and closing the backg
   expect(socket.close).toHaveBeenCalledOnce();
   expect(socket.send.mock.invocationCallOrder[1]).toBeLessThan(socket.close.mock.invocationCallOrder[0]);
   expect(mocks.disconnect).toHaveBeenCalledOnce();
-  expect(mocks.keepRoot).toHaveBeenLastCalledWith(false);
+  expect(mocks.backgroundMode).toHaveBeenLastCalledWith(null);
   expect(bridge.canReceiveCommands(false)).toBe(false);
   expect(bridge.approvalPolicy()).toBeUndefined();
   device.stop();
@@ -276,13 +277,13 @@ it('stops background access when the refresh token is rejected', async () => {
   await vi.advanceTimersByTimeAsync(30_000);
   expect(sockets).toHaveLength(1);
   expect(mocks.disconnect).toHaveBeenCalledOnce();
-  expect(mocks.keepRoot).toHaveBeenLastCalledWith(false);
+  expect(mocks.backgroundMode).toHaveBeenLastCalledWith(null);
   expect(mocks.foreground).toBeUndefined();
   device.stop();
 });
 
-async function changeLock(rootBackground: 'active' | 'locked') {
-  mocks.access.mockResolvedValue({ ...root, rootBackground });
+async function changeLock(commandBackground: 'active' | 'locked', access: bridge.AccessStatus = root) {
+  mocks.access.mockResolvedValue({ ...access, commandBackground });
   mocks.service?.();
   await flush();
 }
@@ -297,10 +298,10 @@ it('keeps presence through a lock during a poll without replaying interrupted wo
   mocks.access.mockReturnValueOnce(new Promise(done => { finish = done; }));
   const poll = bridge.checkAccess();
   await flush();
-  mocks.access.mockResolvedValue({ ...root, rootBackground: 'locked' });
+  mocks.access.mockResolvedValue({ ...root, commandBackground: 'locked' });
   mocks.service?.();
-  finish({ ...root, rootBackground: 'active' });
-  expect((await poll).rootBackground).toBe('locked');
+  finish({ ...root, commandBackground: 'active' });
+  expect((await poll).commandBackground).toBe('locked');
   expect(sockets[0].close).not.toHaveBeenCalled();
   expect(mocks.cancel).toHaveBeenCalledExactlyOnceWith('before-lock');
   expect(JSON.parse(sockets[0].send.mock.calls[1][0])).toMatchObject({
@@ -313,15 +314,15 @@ it('keeps presence through a lock during a poll without replaying interrupted wo
   await flush();
   expect(sockets).toHaveLength(1);
   expect(mocks.execute.mock.calls.map(([id]) => id)).toEqual(['before-lock', 'after-unlock']);
-  expect(mocks.keepRoot).toHaveBeenCalledExactlyOnceWith(true);
+  expect(mocks.backgroundMode).toHaveBeenCalledExactlyOnceWith('root');
   device.stop();
 });
 
-it('accepts one command while locked, answers discovery and dispatches only after unlock', async () => {
-  const device = await grantBackground();
+it.each([root, adb])('answers discovery while locked and runs a queued $mode command after unlock', async access => {
+  const device = await grantBackground(session, access);
   const socket = sockets[0];
   mocks.foreground?.('background');
-  await changeLock('locked');
+  await changeLock('locked', access);
   mocks.execute.mockResolvedValue(successfulResult('ok'));
   socket.message({ type: 'remote-command', commandId: 'held', request: { command: 'pwd', timeoutSeconds: 60 } });
   socket.command('pwd', 'held');
@@ -332,14 +333,46 @@ it('accepts one command while locked, answers discovery and dispatches only afte
   expect(prompts.confirm).not.toHaveBeenCalled();
   expect(socket.send.mock.calls.slice(1).map(([data]) => JSON.parse(data))).toMatchObject([
     { commandId: 'second', error: t('client.remoteCommand.busy') },
-    { commandId: 'discovery', data: { stdout: 'root' } },
+    { commandId: 'discovery', data: { stdout: access.mode } },
   ]);
-  await changeLock('active');
-  await changeLock('active');
+  await changeLock('active', access);
+  await changeLock('active', access);
   expect(mocks.execute).toHaveBeenCalledExactlyOnceWith('held',
-    expect.objectContaining({ command: 'pwd', mode: 'root', timeoutSeconds: 42 }));
+    expect.objectContaining({ command: 'pwd', mode: access.mode, timeoutSeconds: 42 }));
   expect(JSON.parse(socket.send.mock.calls[3][0])).toMatchObject({ commandId: 'held', data: { stdout: 'ok' } });
   expect(sockets).toHaveLength(1);
+  device.stop();
+});
+
+it.each([root, adb])('serves only the exact device summary while $mode is locked', async access => {
+  const device = await grantBackground(session, access);
+  mocks.foreground?.('background');
+  await changeLock('locked', access);
+  mocks.info.mockResolvedValueOnce('details');
+  const socket = sockets[0];
+  socket.command('remoteai device-info', 'summary');
+  await flush();
+  expect(JSON.parse(socket.send.mock.calls[1][0])).toMatchObject({ commandId: 'summary', data: { stdout: 'details' } });
+  socket.command('remoteai device-info extra', 'other');
+  await flush();
+  expect(mocks.info).toHaveBeenCalledOnce();
+  expect(mocks.execute).not.toHaveBeenCalled();
+  expect(mocks.backgroundMode).toHaveBeenCalledExactlyOnceWith(access.mode);
+  device.stop();
+});
+
+it('drops a waiting Wi-Fi request and the background grant if the ADB session ends', async () => {
+  const device = await grantBackground(session, adb);
+  mocks.foreground?.('background');
+  await changeLock('locked', adb);
+  sockets[0].command('pwd', 'stale');
+  mocks.access.mockResolvedValue({ ...adb, mode: 'basic', port: 0, commandBackground: null });
+  await bridge.checkAccess();
+  expect(sockets[0].close).toHaveBeenCalledOnce();
+  expect(mocks.backgroundMode).toHaveBeenLastCalledWith(null);
+  await changeLock('active', adb);
+  expect(bridge.canReceiveCommands(false)).toBe(false);
+  expect(mocks.execute).not.toHaveBeenCalled();
   device.stop();
 });
 
@@ -350,7 +383,7 @@ it('expires or cancels locked requests and keeps settings foreground-only even b
   socket.command('remoteai open-settings', 'settings');
   socket.command('id', 'cancelled');
   socket.message({ type: 'remote-command-cancel', commandId: 'cancelled' });
-  socket.command('remoteai device-info', 'expired');
+  socket.command('pwd', 'expired');
   await vi.advanceTimersByTimeAsync(30_000);
   await changeLock('active');
   expect(socket.send.mock.calls.slice(1).map(([data]) => JSON.parse(data))).toMatchObject([
@@ -374,14 +407,13 @@ it('discards a locked command across connection loss and requires authentication
   expect(bridge.approvalPolicy()).toBeUndefined();
   next.command('pwd', 'before-auth');
   next.authenticate();
-  next.command('remoteai device-info', 'new');
+  next.command('pwd', 'new');
   await flush();
-  expect(mocks.info).not.toHaveBeenCalled();
-  mocks.info.mockResolvedValueOnce('details');
-  await changeLock('active');
   expect(mocks.execute).not.toHaveBeenCalled();
-  expect(mocks.info).toHaveBeenCalledOnce();
-  expect(JSON.parse(next.send.mock.calls[1][0])).toMatchObject({ commandId: 'new', data: { stdout: 'details' } });
+  mocks.execute.mockResolvedValueOnce(successfulResult('ok'));
+  await changeLock('active');
+  expect(mocks.execute).toHaveBeenCalledExactlyOnceWith('new', expect.objectContaining({ mode: 'root' }));
+  expect(JSON.parse(next.send.mock.calls[1][0])).toMatchObject({ commandId: 'new', data: { stdout: 'ok' } });
   device.stop();
 });
 
@@ -402,7 +434,7 @@ it('drops a locked request when the local grant is replaced', async () => {
 it.each(['notifications', 'unavailable', null])('stops receiving in background on service status %s', async status => {
   const device = await grantBackground();
   mocks.foreground?.('background');
-  mocks.access.mockResolvedValue({ ...root, mode: status ? 'root' : 'basic', rootBackground: status });
+  mocks.access.mockResolvedValue({ ...root, mode: status ? 'root' : 'basic', commandBackground: status });
   mocks.service?.();
   await flush();
   expect(sockets[0].close).toHaveBeenCalledOnce();
@@ -417,7 +449,7 @@ it.each(['notifications', 'unavailable', null])('stops receiving in background o
 });
 
 it.each(['adb', 'root'] as const)('never keeps a %s session-only connection after Home', async mode => {
-  mocks.access.mockResolvedValue({ ...root, mode, rootBackground: 'active' });
+  mocks.access.mockResolvedValue({ ...root, mode, commandBackground: 'active' });
   const device = registerDevice(session, prompts);
   await flush();
   sockets[0].authenticate();
@@ -456,7 +488,7 @@ it('renews credentials in the background and cancels reconnects on sign-out', as
   mocks.change?.();
   await vi.advanceTimersByTimeAsync(30_000);
   expect(sockets).toHaveLength(2);
-  expect(mocks.keepRoot).toHaveBeenLastCalledWith(false);
+  expect(mocks.backgroundMode).toHaveBeenLastCalledWith(null);
   expect(mocks.disconnect).toHaveBeenCalledOnce();
   device.stop();
 });
