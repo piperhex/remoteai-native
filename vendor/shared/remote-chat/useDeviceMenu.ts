@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useDeviceLinks } from './deviceConnections';
 import { chatPhones, computerDetails, currentPhone, type ChatComputer } from './devices';
 
 export type ChooseDevice = (id: string, phone?: ChatComputer) => void;
@@ -23,3 +24,15 @@ export function useDeviceMenu(phones: readonly ChatComputer[] = []) {
 }
 
 export type DeviceMenu = ReturnType<typeof useDeviceMenu>;
+
+/** Keep the directory order within each group, using the same live link for placement and the badge. */
+export function useDeviceMenuItems(
+  phones: readonly ChatComputer[], computers: readonly ChatComputer[], showLinks: boolean,
+) {
+  const linkFor = useDeviceLinks();
+  const items = [...phones, ...computers].map((device, index) => ({
+    device, isPhone: index < phones.length, link: showLinks ? linkFor(device) : undefined,
+  }));
+  if (!showLinks) return items;
+  return [...items.filter(item => item.link?.connected), ...items.filter(item => !item.link?.connected)];
+}

@@ -19,7 +19,7 @@ export function DeviceLinkIcon({ connected, phone, online }: {
   return <View style={styles.icon} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
     <Feather name={phone ? 'smartphone' : 'monitor'} size={24} color={online ? CONNECTED : styles.muted.color} />
     <View style={[styles.badge, { backgroundColor: connected ? CONNECTED : DISCONNECTED }]}>
-      <MaterialCommunityIcons name={connected ? 'link-variant' : 'link-variant-off'} size={12} color="#fff" />
+      <MaterialCommunityIcons name={connected ? 'link-variant' : 'link-variant-off'} size={6} color="#fff" />
     </View>
   </View>;
 }
@@ -54,8 +54,8 @@ export function DeviceDisconnectMenu({ point, name, close, disconnect }: {
 const useStyles = createThemedStyles(color => ({
   icon: { width: 26, height: 26, alignItems: 'center', justifyContent: 'center' },
   muted: { color: color(palette.muted, 'muted') },
-  badge: { position: 'absolute', right: -2, bottom: -2, borderRadius: 8, width: 16, height: 16,
-    borderColor: color('#fff', 'surface'), borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  badge: { position: 'absolute', right: 0, bottom: 0, borderRadius: 4, width: 8, height: 8,
+    borderColor: color('#fff', 'surface'), borderWidth: 0.5, alignItems: 'center', justifyContent: 'center' },
   menu: { position: 'absolute', borderRadius: 10, padding: 4, backgroundColor: color('#fff', 'surface'),
     borderColor: color(palette.border, 'border'), borderWidth: 1, elevation: 8,
     shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },

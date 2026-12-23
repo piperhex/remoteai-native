@@ -2,8 +2,7 @@ import { useRef, useState } from 'react';
 import { Pressable, Text, View, type PressableStateCallbackType } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Feather from '@expo/vector-icons/Feather';
-import { useDeviceMenu, type ChooseDevice } from '../../vendor/shared/remote-chat/useDeviceMenu';
-import { useDeviceLinks } from '../../vendor/shared/remote-chat/deviceConnections';
+import { useDeviceMenu, useDeviceMenuItems, type ChooseDevice } from '../../vendor/shared/remote-chat/useDeviceMenu';
 import type { ChatComputer } from '../../vendor/shared/remote-chat/devices';
 import { computerDetails, onlineComputersFirst } from '../../vendor/shared/remote-chat/devices';
 import { BottomSheet } from '../components/BottomSheet';
@@ -30,15 +29,14 @@ export function ChatDevices({ devices, choose, onClose, requireOnline = false, p
   const color = useThemeColor();
   const menu = useDeviceMenu(phones);
   const { target } = menu;
-  const linkFor = useDeviceLinks();
   const [anchor, setAnchor] = useState<MenuPoint & { id: string }>();
-  const items = [...menu.phones, ...onlineComputersFirst(devices)];
-  const entry = agentHub && anchor ? items.find(item => item.deviceId === anchor.id) : undefined;
-  const link = entry && linkFor(entry);
+  const items = useDeviceMenuItems(menu.phones, onlineComputersFirst(devices), !!agentHub);
+  const entry = anchor && items.find(item => item.device.deviceId === anchor.id);
+  const link = entry?.link;
   const closeMenu = () => setAnchor(undefined);
   // A later reconnect must never restore an action from a previous connection.
   if (anchor && !link?.connected) closeMenu();
-  const overlay = anchor && entry && link?.connected && <DeviceDisconnectMenu point={anchor} name={entry.name}
+  const overlay = anchor && entry && link?.connected && <DeviceDisconnectMenu point={anchor} name={entry.device.name}
     close={closeMenu} disconnect={link.disconnect} />;
   const returnedAt = useRef(-Infinity);
   const back = () => {
@@ -66,13 +64,11 @@ export function ChatDevices({ devices, choose, onClose, requireOnline = false, p
           </Pressable>
           <Text style={[styles.detail, styles.hint]}>{t('client.phoneChat.hint', { phone: target.name })}</Text>
         </>}
-        {items.map(device => {
-          const isPhone = menu.phones.includes(device);
+        {items.map(({ device, isPhone, link: connection }) => {
           const selected = isPhone && phone?.deviceId === device.deviceId;
           const details = computerDetails(device);
           const tone = device.online ? color(palette.green, 'accent') : color(palette.danger, 'danger');
           const disabled = !isPhone && (requireOnline || !!target) && !device.online;
-          const connection = agentHub ? linkFor(device) : undefined;
           const select = () => {
             if (overlay) return;
             if (isPhone) return menu.open(device);

@@ -88,14 +88,14 @@ it('offers disconnect only on a live session, and Back closes the menu without s
   const release = links.register({ hostId: host.deviceId, disconnect, detachPhone: vi.fn() });
   try {
     const rows = render().rows;
-    expect(rows[0].props.openMenu).toBeUndefined();
+    expect(rows[1].props.openMenu).toBeUndefined();
     expect(rows[2].props.openMenu).toBeUndefined();
-    rows[1].props.openMenu!({ x: 32, y: 64 });
+    rows[0].props.openMenu!({ x: 32, y: 64 });
     expect(render().overlay.props.name).toBe(host.name);
     render().back();
     expect(render().overlay).toBeFalsy();
     expect(onClose).not.toHaveBeenCalled();
-    rows[1].props.openMenu!({ x: 32, y: 64 });
+    rows[0].props.openMenu!({ x: 32, y: 64 });
     render().overlay.props.disconnect();
     expect(disconnect).toHaveBeenCalledOnce();
     expect(choose).not.toHaveBeenCalled();
@@ -105,15 +105,17 @@ it('offers disconnect only on a live session, and Back closes the menu without s
 it('dismisses a pending action on connection loss, even if the host comes back', () => {
   const session = { hostId: host.deviceId, disconnect: vi.fn(), detachPhone: vi.fn() };
   const release = links.register(session);
-  render().rows[1].props.openMenu!({ x: 10, y: 30 });
+  render().rows[0].props.openMenu!({ x: 10, y: 30 });
   expect(render().overlay.props.name).toBe(host.name);
   release();
   expect(render().overlay).toBeFalsy();
+  render().rows[1].props.select!();
+  expect(choose).toHaveBeenCalledWith(host.deviceId);
   const reconnect = links.register(session);
   try {
     const picker = render();
     expect(picker.overlay).toBeFalsy();
-    expect(picker.rows[1].props.openMenu).toBeDefined();
+    expect(picker.rows[0].props.openMenu).toBeDefined();
     expect(session.disconnect).not.toHaveBeenCalled();
   } finally { reconnect(); }
 });
