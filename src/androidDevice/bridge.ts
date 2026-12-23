@@ -86,10 +86,15 @@ export function approvalPolicy() {
   return state.online ? state.approval : undefined;
 }
 
+export function rootBackgroundStatus() {
+  return state.rootBackground;
+}
+
 // Connection eligibility must survive a network outage, while approvalPolicy stays offline until authentication.
 export function canReceiveCommands(foreground: boolean) {
-  if (state.approval?.choice !== 'always') return foreground;
-  return state.rootBackground !== 'locked' && (foreground || state.rootBackground === 'active');
+  const background = state.approval?.choice === 'always';
+  if (state.rootBackground === 'locked') return background;
+  return foreground || (background && state.rootBackground === 'active');
 }
 
 export function refreshRootNotification() {

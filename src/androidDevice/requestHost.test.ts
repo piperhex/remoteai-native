@@ -105,6 +105,51 @@ it('expires approval, respects cancellation and ignores results after disconnect
   expect(f.replies()).toHaveLength(1);
 });
 
+it('does not dispatch expired work when the device wakes before suspended timers run', async () => {
+  const f = fixture('root');
+  f.policy.mockReturnValue({ mode: 'root', choice: 'always' });
+  f.host.syncBackground('locked');
+  await f.receive('pwd');
+  vi.setSystemTime(Date.now() + 31_000);
+  f.host.syncBackground('active');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(f.replies()).toMatchObject([{ commandId: 'one', error: 'denied' }]);
+  expect(f.execute).not.toHaveBeenCalled();
+});
+
+it.each(['locked', 'notifications', 'unavailable'] as const)(
+  'cancels a held request if the service becomes %s during final validation',
+  async state => {
+    const f = fixture('root');
+    f.policy.mockReturnValue({ mode: 'root', choice: 'always' });
+    f.host.syncBackground('locked');
+    await f.receive('pwd');
+    let complete!: (value: AndroidAccess) => void;
+    f.readMode.mockReturnValueOnce(new Promise(done => { complete = done; }));
+    f.host.syncBackground('active');
+    f.host.syncBackground('active');
+    expect(f.readMode).toHaveBeenCalledOnce();
+    f.host.syncBackground(state);
+    complete('root');
+    f.host.syncBackground('active');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.execute).not.toHaveBeenCalled();
+    expect(f.replies()).toMatchObject([{ commandId: 'one', error: 'interrupted' }]);
+  },
+);
+
+it('cannot use an existing per-session approval or remote grant fields to wait for unlock', async () => {
+  const f = fixture('root');
+  f.policy.mockReturnValue({ mode: 'root', choice: 'session' });
+  f.host.syncBackground('locked');
+  await f.receive('pwd', 'one', { allowAll: true, approval: { mode: 'root', choice: 'always' } });
+  f.policy.mockReturnValue({ mode: 'root', choice: 'always' });
+  f.host.syncBackground('active');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(f.execute).not.toHaveBeenCalled();
+  expect(f.replies()).toMatchObject([{ commandId: 'one', error: 'denied' }]);
+});
+
 it('never retries a rejected Root request with ADB', async () => {
   const f = fixture('root');
   f.execute.mockRejectedValueOnce({ code: 'ROOT' });

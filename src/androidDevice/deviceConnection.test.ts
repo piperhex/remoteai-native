@@ -281,7 +281,13 @@ it('stops background access when the refresh token is rejected', async () => {
   device.stop();
 });
 
-it('rereads a service event arriving during a poll and reconnects on unlock without reopening the app', async () => {
+async function changeLock(rootBackground: 'active' | 'locked') {
+  mocks.access.mockResolvedValue({ ...root, rootBackground });
+  mocks.service?.();
+  await flush();
+}
+
+it('keeps presence through a lock during a poll without replaying interrupted work', async () => {
   const device = await grantBackground();
   mocks.foreground?.('background');
   mocks.execute.mockReturnValueOnce(new Promise(() => {})).mockResolvedValue(successfulResult('ok'));
@@ -295,20 +301,101 @@ it('rereads a service event arriving during a poll and reconnects on unlock with
   mocks.service?.();
   finish({ ...root, rootBackground: 'active' });
   expect((await poll).rootBackground).toBe('locked');
-  expect(sockets[0].close).toHaveBeenCalledOnce();
+  expect(sockets[0].close).not.toHaveBeenCalled();
   expect(mocks.cancel).toHaveBeenCalledExactlyOnceWith('before-lock');
-  expect(bridge.approvalPolicy()).toBeUndefined();
-  await vi.advanceTimersByTimeAsync(30_000);
+  expect(JSON.parse(sockets[0].send.mock.calls[1][0])).toMatchObject({
+    commandId: 'before-lock', error: t('client.wifiDebug.interrupted'),
+  });
+  expect(bridge.canReceiveCommands(false)).toBe(true);
+  sockets[0].command('pwd', 'before-lock');
+  await changeLock('active');
+  sockets[0].command('pwd', 'after-unlock');
+  await flush();
   expect(sockets).toHaveLength(1);
-  mocks.access.mockResolvedValue({ ...root, rootBackground: 'active' });
-  mocks.service?.();
-  await flush();
-  sockets[1].command('pwd', 'before-auth');
-  sockets[1].authenticate();
-  sockets[1].command('pwd', 'after-unlock');
-  await flush();
   expect(mocks.execute.mock.calls.map(([id]) => id)).toEqual(['before-lock', 'after-unlock']);
   expect(mocks.keepRoot).toHaveBeenCalledExactlyOnceWith(true);
+  device.stop();
+});
+
+it('accepts one command while locked, answers discovery and dispatches only after unlock', async () => {
+  const device = await grantBackground();
+  const socket = sockets[0];
+  mocks.foreground?.('background');
+  await changeLock('locked');
+  mocks.execute.mockResolvedValue(successfulResult('ok'));
+  socket.message({ type: 'remote-command', commandId: 'held', request: { command: 'pwd', timeoutSeconds: 60 } });
+  socket.command('pwd', 'held');
+  socket.command('id', 'second');
+  socket.command(ACCESS_QUERY, 'discovery');
+  await vi.advanceTimersByTimeAsync(25_000);
+  expect(mocks.execute).not.toHaveBeenCalled();
+  expect(prompts.confirm).not.toHaveBeenCalled();
+  expect(socket.send.mock.calls.slice(1).map(([data]) => JSON.parse(data))).toMatchObject([
+    { commandId: 'second', error: t('client.remoteCommand.busy') },
+    { commandId: 'discovery', data: { stdout: 'root' } },
+  ]);
+  await changeLock('active');
+  await changeLock('active');
+  expect(mocks.execute).toHaveBeenCalledExactlyOnceWith('held',
+    expect.objectContaining({ command: 'pwd', mode: 'root', timeoutSeconds: 42 }));
+  expect(JSON.parse(socket.send.mock.calls[3][0])).toMatchObject({ commandId: 'held', data: { stdout: 'ok' } });
+  expect(sockets).toHaveLength(1);
+  device.stop();
+});
+
+it('expires or cancels locked requests and keeps settings foreground-only even before AppState changes', async () => {
+  const device = await grantBackground();
+  const socket = sockets[0];
+  await changeLock('locked');
+  socket.command('remoteai open-settings', 'settings');
+  socket.command('id', 'cancelled');
+  socket.message({ type: 'remote-command-cancel', commandId: 'cancelled' });
+  socket.command('remoteai device-info', 'expired');
+  await vi.advanceTimersByTimeAsync(30_000);
+  await changeLock('active');
+  expect(socket.send.mock.calls.slice(1).map(([data]) => JSON.parse(data))).toMatchObject([
+    { commandId: 'settings', error: t('client.wifiDebug.foregroundSettings') },
+    { commandId: 'expired', error: t('client.wifiDebug.denied') },
+  ]);
+  expect(mocks.info).not.toHaveBeenCalled();
+  expect(mocks.execute).not.toHaveBeenCalled();
+  expect(prompts.confirm).not.toHaveBeenCalled();
+  device.stop();
+});
+
+it('discards a locked command across connection loss and requires authentication for new requests', async () => {
+  const device = await grantBackground();
+  mocks.foreground?.('background');
+  await changeLock('locked');
+  sockets[0].command('pwd', 'lost');
+  sockets[0].onclose?.({ code: 1006 });
+  await vi.advanceTimersByTimeAsync(1001);
+  const next = sockets[1];
+  expect(bridge.approvalPolicy()).toBeUndefined();
+  next.command('pwd', 'before-auth');
+  next.authenticate();
+  next.command('remoteai device-info', 'new');
+  await flush();
+  expect(mocks.info).not.toHaveBeenCalled();
+  mocks.info.mockResolvedValueOnce('details');
+  await changeLock('active');
+  expect(mocks.execute).not.toHaveBeenCalled();
+  expect(mocks.info).toHaveBeenCalledOnce();
+  expect(JSON.parse(next.send.mock.calls[1][0])).toMatchObject({ commandId: 'new', data: { stdout: 'details' } });
+  device.stop();
+});
+
+it('drops a locked request when the local grant is replaced', async () => {
+  const device = await grantBackground();
+  await changeLock('locked');
+  sockets[0].command('pwd', 'revoked');
+  bridge.setApprovalChoice(bridge.approvalPolicy()!, 'ask');
+  bridge.setApprovalChoice(bridge.approvalPolicy()!, 'always');
+  await changeLock('active');
+  expect(mocks.execute).not.toHaveBeenCalled();
+  expect(JSON.parse(sockets[0].send.mock.calls[1][0])).toMatchObject({
+    commandId: 'revoked', error: t('client.wifiDebug.interrupted'),
+  });
   device.stop();
 });
 

@@ -1,4 +1,4 @@
-import type { ApprovalPolicy } from './bridge';
+import type { AccessStatus, ApprovalPolicy } from './bridge';
 import {
   ACCESS_QUERY, deviceAction, parseMessage, parseRequest, successfulResult,
   type AndroidAccess, type DeviceApproval, type DeviceRequest, type DeviceResult,
@@ -28,6 +28,7 @@ interface Pending {
   deadline: number;
   timer: ReturnType<typeof setTimeout>;
   approval?: DeviceApproval;
+  held?: { operation: DeviceApproval; grant: Extract<ApprovalPolicy, { choice: 'always' }>; expires: number };
   executing?: boolean;
 }
 
@@ -35,6 +36,7 @@ interface Pending {
 export class AndroidRequestHost {
   private active = true;
   private pending?: Pending;
+  private background: AccessStatus['rootBackground'];
   private readonly recent = new Set<string>();
 
   constructor(private readonly handler: RequestHandler) {}
@@ -58,10 +60,42 @@ export class AndroidRequestHost {
       return;
     }
     if (this.pending) return this.reply(id, 'busy');
-    const pending = { id, deadline: Date.now() + RESULT_BUDGET_MS,
+    const now = Date.now();
+    const pending = { id, deadline: now + RESULT_BUDGET_MS,
       timer: setTimeout(() => this.finish(pending, 'denied'), APPROVAL_MS) };
     this.pending = pending;
+    if (this.background === 'locked') return this.holdUntilUnlock(pending, request, now);
     void this.ask(pending, request);
+  }
+
+  private holdUntilUnlock(task: Pending, request: DeviceRequest, now: number) {
+    const grant = this.handler.approvalPolicy();
+    if (grant?.choice !== 'always') return this.finish(task, 'denied');
+    const action = deviceAction(request);
+    if (action !== 'shell' && action !== 'info') return this.finish(task, 'foregroundSettings');
+    const operation = { ...request, id: task.id, action, mode: grant.mode };
+    task.held = { operation, grant, expires: now + APPROVAL_MS };
+  }
+
+  // The service stays connected while locked. Only work received during this lock can wait.
+  syncBackground(status: AccessStatus['rootBackground']) {
+    this.background = status;
+    const task = this.pending;
+    if (!task) return;
+    const held = task.held;
+    if (!held) {
+      if (status === 'locked') this.interrupt(task);
+      return;
+    }
+    if (this.handler.approvalPolicy() !== held.grant) return this.interrupt(task);
+    if (status === 'locked' && !task.executing) return;
+    if (status !== 'active') return this.interrupt(task);
+    if (!task.executing) void this.execute(task, held.operation, held.grant);
+  }
+
+  private interrupt(task: Pending) {
+    this.clear();
+    this.reply(task.id, 'interrupted');
   }
 
   private async ask(task: Pending, request: DeviceRequest) {
@@ -105,10 +139,12 @@ export class AndroidRequestHost {
 
   private async execute(task: Pending, approval: DeviceApproval, grant?: ApprovalPolicy) {
     task.executing = true;
-    clearTimeout(task.timer);
+    if (!task.held) clearTimeout(task.timer);
     try {
       const mode = await this.handler.mode();
       if (this.pending !== task) return;
+      // Timers may have been suspended with the display off. Recheck after the native poll.
+      if (task.held && Date.now() >= task.held.expires) return this.finish(task, 'denied');
       if (grant && this.handler.approvalPolicy() !== grant) return this.finish(task, 'denied');
       if (!this.handler.foreground()) {
         if (grant?.choice !== 'always') return this.finish(task, 'denied');
@@ -116,6 +152,7 @@ export class AndroidRequestHost {
       }
       const remaining = Math.floor((task.deadline - Date.now()) / 1000);
       if (mode !== approval.mode || remaining < 1) return this.finish(task, 'denied');
+      if (task.held) clearTimeout(task.timer);
       const result = await this.handler.execute({ ...approval,
         timeoutSeconds: Math.min(remaining, approval.timeoutSeconds) });
       this.finish(task, result);

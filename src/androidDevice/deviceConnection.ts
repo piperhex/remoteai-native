@@ -10,7 +10,7 @@ import { t } from '../i18n';
 import type { AuthSession } from '../types';
 import {
   approvalPolicy, cancelOperation, canReceiveCommands, checkAccess, disconnect, executeApproved,
-  setPresence, subscribeDeviceAccess,
+  rootBackgroundStatus, setPresence, subscribeDeviceAccess,
 } from './bridge';
 import { parseMessage, type DeviceApproval } from './protocol';
 import { commandSocketUrl, registration } from './registration';
@@ -40,7 +40,10 @@ export function registerDevice(session: AuthSession, prompts: Prompts) {
   let foreground = AppState.currentState === 'active';
   const current = () => active && isCurrentSession(session);
   const available = () => current() && canReceiveCommands(foreground);
-  const syncConnection = () => connection?.setForeground(available());
+  const syncConnection = () => {
+    connection?.setForeground(available());
+    host?.syncBackground(rootBackgroundStatus());
+  };
   const refresh = () => { void checkAccess(true).catch(() => undefined); };
   const removeAccessListener = subscribeDeviceAccess(syncConnection);
   const background = DeviceEventEmitter.addListener('remoteAiRootChanged', refresh);
