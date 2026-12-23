@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "10d1d8ac18f51e0d8b40fda2820c58c0b6b87c14",
+  "revision": "912f4d46f6be37c665c0f64f9715c06220308f30",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "5b6cd2b672d7f23ec65e08384e7d29e81fa0c09d"
+    "revision": "34cbefc6722146d7f9c1ec3055aa58023013309c"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.154/remoteai-i18n-0.1.154.tgz",
   "workbookEditor": {
@@ -284,7 +284,7 @@
     "shared/remote-chat/ChatRetryProvider.tsx": "fe96fe51b6145eac3b279861167d115890c6634ca7eaca8456097603ba8a39f8",
     "shared/remote-chat/client/composerCommands.ts": "f4a4e2b0f9f0ac2b65149b50c22c27b7424024c6b1681a43969310e918eeced6",
     "shared/chat/useDeferredDetails.ts": "2b9e440e190dcfa0ea847d849c96f177641152923c0b09899e46817796b189e5",
-    "shared/remote-chat/deviceConnections.ts": "9a3e9ef9acfe415316f78744e46296c7d5968cdc4bd3003e6abd3db726b27c61",
+    "shared/remote-chat/deviceConnections.ts": "b1ee54f44a8b8ef9a01b004b7a33af709d8c7fc3eb713c40d7878184d95eaca4",
     "shared/remote-chat/useDeviceMenu.ts": "484ee84a8ccb59d360a691e9de25bf37a10feeea78bbb2518b295dadcb220710",
     "shared/chat/diff.ts": "6b3da6561ea170a591d78c3151162f2d3a3a2e5114e210b397a9a3c73081c611",
     "shared/navigation/drawerMotion.ts": "6c420dce576fcc68a56ced5f4590ee17b8f6f5926809d5b109df9424891f2eda",
