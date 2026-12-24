@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "5e17c79e35dbddc4364d5800172ccaa9286670c0",
+  "revision": "c71533b760a8c46ec2b36790736315656ff0eac5",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "a6d9d59f54cf3ee0b27d3cfadfe2b4d1056807d3"
+    "revision": "974727650ee3f9e3eadf82101f1cef6b7cfdbf33"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.155/remoteai-i18n-0.1.155.tgz",
   "workbookEditor": {
@@ -739,7 +739,7 @@
     "shared/remote-chat/files.ts": "a173898aa5503c050c98f5f62015be7ab768d30435f85f7ca9ee852a7ae9e58b",
     "shared/remote-chat/gitWorkspace.ts": "833a95b0eb2b2b83dd4f87c001784e1a2d876320178ba59815dd9cb1bafdd254",
     "shared/codex-status/status.ts": "8f9eece1c83839cd4d4fa649339c865a84b05b04a1df86d65b7241d9a234ac4e",
-    "shared/remote-chat/guiSettings.ts": "44ec5f42a81fd0c7eba2634211183b20b43c9d219deeaa65dcd4648a52d7f008",
+    "shared/remote-chat/guiSettings.ts": "54da6f504894b32c84f3fa52b4ee021ff97448669b2aed364a3681ab6a31ca13",
     "shared/cli/installerState.ts": "46f3e2ce40be8feb9d007e55c0126863d9be3235945e90465bd451ab18e4f426",
     "shared/terminal/pathFiles.ts": "5eef3d2152c5dc49ec1fb53766e8ad579e6f7efce914ac0bd0611ff42f297974",
     "shared/accounts/source.ts": "eb89f8de978aee7a072db074bc93cfac134ae2c329198644c37de25926412ad4",
