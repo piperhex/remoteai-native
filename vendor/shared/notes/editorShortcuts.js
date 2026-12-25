@@ -123,16 +123,36 @@ function noteShortcutDialog({ labels, options, send, save }) {
   return { open, assign, visible: () => ui.dialog.open };
 }
 
-function noteShortcutAction(shortcuts, defaults, value) {
+function noteShortcutAction(shortcuts, defaults, value, wysiwyg) {
   const actions = Object.keys(defaults);
   const match = actions.find(name => shortcuts[name] === value);
   if (match) return match;
+  if (wysiwyg && /^(Ctrl|Cmd)\+Shift\+[UD]$/.test(value)) return 'disabled';
   // Keep Command equivalents until reassigned. Also suppress obsolete built-in Vditor bindings.
   const original = actions.find(name => defaults[name] === value.replace(/^Cmd\+/, 'Ctrl+'));
   if (original) return shortcuts[original] === defaults[original] ? original : 'disabled';
 }
 
-function bindNoteShortcuts({ host, settings, toggle, save, send, composing, table }) {
+function moveNoteBlock(editor, flush, up) {
+  // The popover may still point to the previous block during rapid keyboard navigation.
+  const input = editor.vditor.wysiwyg.element;
+  const selection = window.getSelection();
+  if (!selection?.rangeCount) return;
+  const node = selection.getRangeAt(0).commonAncestorContainer;
+  const element = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+  const block = element?.closest('li, [contenteditable=true] > [data-block]');
+  if (!block || !input.contains(block)) return;
+  const neighbor = up ? block.previousElementSibling : block.nextElementSibling;
+  if (!neighbor) return;
+  // Move the sibling so the active block stays attached with its caret and formatting intact.
+  editNoteContent(editor, flush, () => {
+    if (up) block.after(neighbor);
+    else block.before(neighbor);
+  });
+  block.scrollIntoView({ block: 'nearest' });
+}
+
+function bindNoteShortcuts({ editor, host, settings, toggle, save, send, composing, table, flush }) {
   const { shortcutOptions: options } = settings;
   const labels = { ...window.VditorI18n, ...settings.shortcutLabels };
   const button = action => host.querySelector('.vditor-toolbar [data-type="' + action + '"]');
@@ -148,6 +168,14 @@ function bindNoteShortcuts({ host, settings, toggle, save, send, composing, tabl
   function handleKey(event) {
     if (event.defaultPrevented || composing() || event.isComposing || event.keyCode === 229 ||
       event.getModifierState('AltGraph')) return;
+    const wysiwyg = event.target === editor.vditor.wysiwyg.element;
+    if (wysiwyg && event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey &&
+      (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      moveNoteBlock(editor, flush, event.key === 'ArrowUp');
+      return;
+    }
     const code = options.codes[event.code] ?? event.key.toUpperCase();
     if (!options.keys.includes(code)) return;
     const modifier = [event.ctrlKey && 'Ctrl', event.metaKey && 'Cmd', event.altKey && 'Alt',
@@ -160,7 +188,7 @@ function bindNoteShortcuts({ host, settings, toggle, save, send, composing, tabl
       return;
     }
     if (!modifier || document.querySelector('.note-table-popup[open]')) return;
-    const action = noteShortcutAction(shortcuts, options.defaults, modifier + '+' + code);
+    const action = noteShortcutAction(shortcuts, options.defaults, modifier + '+' + code, wysiwyg);
     if (!action) return;
     event.preventDefault();
     event.stopImmediatePropagation();

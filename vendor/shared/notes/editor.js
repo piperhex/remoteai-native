@@ -387,7 +387,7 @@
           previewCurrent: () => previewSource === editor.vditor.sv.element.value,
         });
         pageShortcut = bindNoteShortcuts({
-          host, settings, table, toggle: toggleMode, send, composing: () => composing,
+          editor, host, settings, table, toggle: toggleMode, send, composing: () => composing, flush,
           save: () => { flush(); send({ type: 'save' }); },
         });
         if (native) document.querySelectorAll('dialog').forEach(nativeIndicator);

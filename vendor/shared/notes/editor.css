@@ -59,6 +59,11 @@ html, body { height: 100%; overflow: hidden; margin: 0; background: var(--paper)
   #editor .vditor-toolbar__item > button:hover { background: var(--table-wash); }
 }
 #editor .vditor-toolbar__item > button > svg { width: 1.06rem; height: 1.06rem; }
+/* Vditor invokes these buttons for keyboard shortcuts. Keep other controls, including the heading ID. */
+#editor .vditor-wysiwyg > .vditor-panel > :is([data-type=up], [data-type=down], [data-type=remove]),
+#editor .vditor-wysiwyg > .vditor-panel:not(:has(> :not([data-type=up], [data-type=down], [data-type=remove]))) {
+  display: none !important;
+}
 #editor .vditor-reset, #editor .vditor-sv {
   font: inherit;
   font-size: 1rem;
