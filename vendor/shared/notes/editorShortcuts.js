@@ -6,7 +6,16 @@ function noteControl(parent, tag, text) {
   return child;
 }
 
-function noteShortcutMenu({ button, labels, toggle, open }) {
+function isNoteMove(action) {
+  return action === 'moveUp' || action === 'moveDown';
+}
+
+function noteShortcutLabel(value, arrows) {
+  const key = value.slice(value.lastIndexOf('+') + 1);
+  return arrows[key] ? value.replace(key, arrows[key]) : value;
+}
+
+function noteShortcutMenu({ button, labels, toggle, open, arrows }) {
   const menu = button('edit-mode').parentElement.querySelector('.vditor-hint');
   menu.classList.add('note-modes');
   function option(text, handler) {
@@ -29,10 +38,10 @@ function noteShortcutMenu({ button, labels, toggle, open }) {
   const binding = noteControl(option(labels.toggle, toggle), 'kbd');
   option(labels.title, open);
   return shortcuts => {
-    binding.textContent = shortcuts.toggle;
+    binding.textContent = noteShortcutLabel(shortcuts.toggle, arrows);
     for (const action of ['bold', 'italic', 'strike', 'table']) {
       const target = button(action);
-      const title = labels[action] + ' <' + shortcuts[action] + '>';
+      const title = labels[action] + ' <' + noteShortcutLabel(shortcuts[action], arrows) + '>';
       if (!target.querySelector('svg')) target.textContent = title;
       target.setAttribute('aria-label', title);
       target.setAttribute('aria-keyshortcuts', shortcuts[action].replace('Ctrl', 'Control').replace('Cmd', 'Meta'));
@@ -53,6 +62,7 @@ function noteShortcutControls({ labels, options, select, assign }) {
     row.dataset.action = action;
     const label = noteControl(row, 'span', labels[action]);
     if (action === 'toggle') noteControl(label, 'small', labels.pair);
+    if (isNoteMove(action)) noteControl(label, 'small', labels.wysiwyg);
     rows[action] = noteControl(row, 'kbd');
     row.onclick = () => select(action);
   }
@@ -60,7 +70,7 @@ function noteShortcutControls({ labels, options, select, assign }) {
   function picker(label, items) {
     const select = noteControl(controls, 'select');
     select.setAttribute('aria-label', label);
-    for (const value of items) noteControl(select, 'option', value);
+    for (const value of items) noteControl(select, 'option', options.arrows[value] ?? value).value = value;
     select.onchange = () => assign(group.value, key.value);
     return select;
   }
@@ -85,11 +95,12 @@ function noteShortcutDialog({ labels, options, send, save }) {
   function select(action) {
     selected = action;
     for (const name of actions) {
-      ui.rows[name].textContent = draft[name];
+      ui.rows[name].textContent = noteShortcutLabel(draft[name], options.arrows);
       ui.rows[name].parentElement.setAttribute('aria-pressed', String(name === selected));
     }
-    ui.group.value = draft[action].slice(0, -2);
-    ui.key.value = draft[action].slice(-1);
+    const separator = draft[action].lastIndexOf('+');
+    ui.group.value = draft[action].slice(0, separator);
+    ui.key.value = draft[action].slice(separator + 1);
     ui.error.textContent = '';
     ui.apply.disabled = false;
   }
@@ -107,6 +118,7 @@ function noteShortcutDialog({ labels, options, send, save }) {
       return;
     }
     ui.apply.disabled = true;
+    ui.error.scrollIntoView({ block: 'nearest' });
   }
   function open(shortcuts) {
     draft = { ...shortcuts };
@@ -130,7 +142,9 @@ function noteShortcutAction(shortcuts, defaults, value, wysiwyg) {
   if (wysiwyg && /^(Ctrl|Cmd)\+Shift\+[UD]$/.test(value)) return 'disabled';
   // Keep Command equivalents until reassigned. Also suppress obsolete built-in Vditor bindings.
   const original = actions.find(name => defaults[name] === value.replace(/^Cmd\+/, 'Ctrl+'));
-  if (original) return shortcuts[original] === defaults[original] ? original : 'disabled';
+  if (original && (!isNoteMove(original) || wysiwyg)) {
+    return shortcuts[original] === defaults[original] ? original : 'disabled';
+  }
 }
 
 function moveNoteBlock(editor, flush, up) {
@@ -162,21 +176,15 @@ function bindNoteShortcuts({ editor, host, settings, toggle, save, send, composi
     updateTips(shortcuts);
     send({ type: 'shortcuts', shortcuts });
   } });
-  const updateTips = noteShortcutMenu({ button, labels, toggle, open: () => dialog.open(shortcuts) });
+  const updateTips = noteShortcutMenu({
+    button, labels, toggle, arrows: options.arrows, open: () => dialog.open(shortcuts),
+  });
   updateTips(shortcuts);
 
   function handleKey(event) {
     if (event.defaultPrevented || composing() || event.isComposing || event.keyCode === 229 ||
       event.getModifierState('AltGraph')) return;
-    const wysiwyg = event.target === editor.vditor.wysiwyg.element;
-    if (wysiwyg && event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey &&
-      (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      moveNoteBlock(editor, flush, event.key === 'ArrowUp');
-      return;
-    }
-    const code = options.codes[event.code] ?? event.key.toUpperCase();
+    const code = options.codes[event.code] ?? options.codes[event.key] ?? event.key.toUpperCase();
     if (!options.keys.includes(code)) return;
     const modifier = [event.ctrlKey && 'Ctrl', event.metaKey && 'Cmd', event.altKey && 'Alt',
       event.shiftKey && 'Shift'].filter(Boolean).join('+');
@@ -188,10 +196,12 @@ function bindNoteShortcuts({ editor, host, settings, toggle, save, send, composi
       return;
     }
     if (!modifier || document.querySelector('.note-table-popup[open]')) return;
+    const wysiwyg = event.target === editor.vditor.wysiwyg.element;
     const action = noteShortcutAction(shortcuts, options.defaults, modifier + '+' + code, wysiwyg);
-    if (!action) return;
+    if (!action || (isNoteMove(action) && !wysiwyg)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
+    if (isNoteMove(action)) return moveNoteBlock(editor, flush, action === 'moveUp');
     if (event.repeat || action === 'disabled') return;
     if (action === 'toggle') toggle();
     else if (action === 'table') table();

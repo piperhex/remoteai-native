@@ -57,6 +57,7 @@ export function editorSettings(language: Language, dark: boolean, size: number) 
       title: displayText('client.notes.shortcuts'), hint: displayText('client.notes.shortcutHint'),
       toggle: displayText('client.notes.toggleMode'), pair: displayText('client.notes.modePair'),
       table: displayText('client.notes.insertTable'),
+      moveUp: displayText('client.conversation.moveUp'), moveDown: displayText('client.conversation.moveDown'),
       save: displayText('client.notes.saveNote'), modifiers: displayText('client.notes.shortcutModifiers'),
       key: displayText('client.notes.shortcutKey'), conflict: displayText('client.notes.shortcutConflict'),
       invalid: displayText('client.notes.shortcutInvalid'), reset: displayText('client.notes.shortcutReset'),

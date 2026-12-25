@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "84ab5d06cd59c8a02866a64742caec4779f89ca0",
+  "revision": "3ab8f2d114b6244cbbf4270a897867e6d6fdc47a",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "056678b3317a324b81c644ff83214837cafc442d"
+    "revision": "37a6d0d4b856ff2889673237f91181a265bce0b0"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.155/remoteai-i18n-0.1.155.tgz",
   "workbookEditor": {
@@ -50,8 +50,8 @@
     "shared/remote-desktop/ime.ts": "3c8aedce3227e109e94b7ec191c57f1ab71770c3691878db5a38f732a49bcaab",
     "shared/chat/touchTextSelection.ts": "f14b3ab47f9284d6b57cdf27464df24c53f9075dfc1021ccdcb7e3665ae82ac5",
     "shared/notes/editor.js": "b300980e741a00fbdba604123937f243ddc2aac8afe36a6c1570a214a0e4710c",
-    "shared/notes/editor.css": "9edfaf9e7ebee32e384d41d55e29e9d0e533c81a3bc8a274436c189cb11ec2e3",
-    "shared/notes/editorShortcuts.js": "7929be876a4b1246d0bc3e290e498788f058257966cba4e7a3a991596250349e",
+    "shared/notes/editor.css": "f000485ef954b98c503bc1152677a0c58e613733915269d4909a4c9674dc0c6e",
+    "shared/notes/editorShortcuts.js": "f19959ad80de8836e27c02a8c9bd8f9c657ce73e65e43e96a7f523bb7332767f",
     "shared/notes/editorFormatting.js": "82e6aa038daba9f111b8e455d258aadf8fff8b1ba2197ceab56645be0dbded20",
     "shared/notes/editorIndent.js": "03c88d3b54d12927fd1562675f66b251ddd71ca67e2b0d9a89cfd143d43e245a",
     "shared/notes/editorLinks.js": "169cc502e9e5a2df748017dad87176a8b74d88a086af52acb6312ed721e4e823",
@@ -613,7 +613,7 @@
     "shared/mailbox/messageBody.ts": "5734322c442d4cc4a19599d29967b3aa8c459f9f40957259d886455ca3e346a2",
     "shared/mailbox/fitMailTemplate.ts": "7136f08d2150b370fd52b514ed11687c3c82336dc1374522bcb4e168942b9b3c",
     "shared/navigation/usePageTransition.ts": "6cb31e3b350c2c95999cccd2cfda3348ab721b8f9a29bd4cbd54908e5c2d67b3",
-    "shared/notes/document.ts": "b12a57c3cf6ee83ded4ee353fd2edd632fe18773d3f43df71832da5b47d1d4a5",
+    "shared/notes/document.ts": "8aabb6653809904a239c2b1d12a2c070b2fec26d9851da155867e0d91ced63bd",
     "shared/notes/model.ts": "ba083ef356c09af67ba62c43fb753a5c034afe8e2baab23068b0731bbdf167d8",
     "shared/notes/useNotes.ts": "8a1bbc73ded15a40ff4c1bbace348bf3b879781355279dd92e69588db4881f77",
     "shared/notes/markdownFiles.ts": "fe75ed2910235f17b99d45b93b4321e6ae4b86193b8dcf5e96005d627a340233",
@@ -649,7 +649,7 @@
     "shared/app-update/idleDownload.ts": "9065fa32e8c8e1bd50fdd35084499862329760bee7330f3863acbe0ea11d98e9",
     "shared/app-update/useStartupUpdate.ts": "7e04973cf95f390273239a32b3e8d7e91c70a16c820447481f5ae67baa47ea92",
     "shared/library/preferences.ts": "45e150a43f3c47a2c983e2fe6352b6bc4087df2da232d16f1d1a4d7459dd2ce0",
-    "shared/notes/preferences.ts": "4af59b59e45e289a7883f7b96a1846dd689e4a26249b9d5e0d7468dcabb4312e",
+    "shared/notes/preferences.ts": "e69703563a09ceeae12b68a63fc828f8aff6b6858ed23e9aa9c5ed996cc3e115",
     "shared/workbooks/sync.ts": "03d21ab6608ba0b8f1994b2a6c42ec64128959bef7d311fa2995086de11a8023",
     "shared/workbooks/transfer.ts": "179905338819f32600b334e6dbd305ff8f7b9018cbd2e3cd27801500d9139197",
     "shared/accounts/expiration.ts": "9e641a55cd646e49e958f883dc3db280cfc13737873b46613000b13a2e0b0619",
@@ -953,7 +953,7 @@
     "shared/mailbox/template.ts": "4918a4546309f6732895a3130d6fab7a55c1ec01b6bad0697ed13f670307a45b",
     "shared/mailbox/templateRules.ts": "78e56843ed0b815023799a8a6f278d399e9f41fa62ddd222613a1faa50f224a0",
     "shared/mailbox/plainText.ts": "3e30c38f21fd6534bae1380436ef3adb3a0ea488a6794900d103ca574b279783",
-    "shared/notes/shortcuts.ts": "d58096aec9b333d34b5eb3f194fe6b3ea400df8446ed8ce34bc73abc6cad8166",
+    "shared/notes/shortcuts.ts": "349e5fc7792cdec71db627950f7384c5927c2893887a08e11bb1fd96973070fc",
     "shared/notes/reconcile.ts": "043942ded1a2c399147814b2b69816b1d1205ad02c1be023a093f260d41b18f5",
     "shared/notes/transfer.ts": "70385824fdfb6fe2c7aa08e1b60a38a8fb7ee9d05910b91007462bd6b400a056",
     "shared/notes/folderArchive.ts": "9f73f779d76e1626416ec68d459b7afb630345db29c421cdf34f2e96bb32b2b6",

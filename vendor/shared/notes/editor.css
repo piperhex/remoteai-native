@@ -227,7 +227,9 @@ html, body { height: 100%; overflow: hidden; margin: 0; background: var(--paper)
 .note-shortcuts div button {
   display: flex; width: 100%; gap: 6px; justify-content: space-between; align-items: center; text-align: start;
 }
-.note-shortcuts small { display: block; color: var(--muted); font-size: .91em; }
+.note-shortcuts button span { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .6em; }
+.note-shortcuts kbd { flex: none; max-width: 60%; }
+.note-shortcuts small { color: var(--muted); font-size: .91em; }
 .note-shortcuts section { display: flex; gap: 8px; padding: 10px 18px; }
 .note-shortcuts select { flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--paper); }
 .note-shortcuts select:first-child { flex: 2; }
