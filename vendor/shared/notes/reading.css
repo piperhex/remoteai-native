@@ -185,6 +185,8 @@
   gap: 12px;
 }
 #note-writing > button strong { font-weight: 550; }
+#note-writing kbd { flex: none; color: var(--reading-secondary); }
+.mobile #note-writing kbd { display: none; }
 #note-writing > button small { display: block; color: var(--reading-secondary); font-size: .95em; }
 #note-writing > button::after {
   content: ''; flex: none; width: 2.4em; height: 1.35em; border-radius: 2em;

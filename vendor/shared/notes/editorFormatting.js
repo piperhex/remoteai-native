@@ -17,10 +17,98 @@ function cancelNoteCheckpoint(view) {
   clearTimeout(view.afterRenderTimeoutId);
 }
 
-// Vditor routes both the shortcut and the toolbar through the same Undo button. If the user
-// presses it before the last keystroke's delayed snapshot, Undo would skip that edit.
-function bindNoteUndo(state, host, composing) {
-  const undo = host.querySelector('.vditor-toolbar [data-type=undo]');
+// Vditor replaces the editable DOM on undo. Its temporary caret markers can split or merge text
+// nodes even within unchanged content. Anchor a text run to the element immediately before it.
+function noteElementIndex(node) {
+  return Array.prototype.indexOf.call(node.parentNode.children, node);
+}
+
+function noteEditPoint(input, node, offset) {
+  if (!input.contains(node)) return;
+  const name = node.nodeName;
+  let after;
+  if (node.nodeType === Node.TEXT_NODE) {
+    while (node.previousSibling?.nodeType === Node.TEXT_NODE) {
+      node = node.previousSibling;
+      offset += node.length;
+    }
+    after = node.previousElementSibling ? noteElementIndex(node.previousElementSibling) : -1;
+    node = node.parentNode;
+  }
+  const path = [];
+  while (node !== input) {
+    path.push(noteElementIndex(node));
+    node = node.parentNode;
+  }
+  return { name, offset, after, path: path.reverse() };
+}
+
+function noteEditTarget(input, { name, offset, after, path }) {
+  let node = input;
+  for (const index of path) node = node?.children[index];
+  if (after !== undefined) {
+    node = after < 0 ? node?.firstChild : node?.children[after]?.nextSibling;
+    while (node?.nodeType === Node.TEXT_NODE && offset > node.length) {
+      offset -= node.length;
+      node = node.nextSibling;
+    }
+  }
+  if (node?.nodeName !== name || offset > (node.length ?? node.childNodes.length)) return;
+  return [node, offset];
+}
+
+function noteEditSelection(input) {
+  const scroll = { top: input.scrollTop, left: input.scrollLeft };
+  if (input instanceof HTMLTextAreaElement) {
+    return { scroll, source: [input.selectionStart, input.selectionEnd, input.selectionDirection] };
+  }
+  const selection = window.getSelection();
+  const anchor = noteEditPoint(input, selection.anchorNode, selection.anchorOffset);
+  const focus = noteEditPoint(input, selection.focusNode, selection.focusOffset);
+  if (anchor && focus) return { scroll, anchor, focus };
+}
+
+function restoreNoteEdit(input, position) {
+  if (!position) return;
+  if (position.source) input.setSelectionRange(...position.source);
+  else {
+    const anchor = noteEditTarget(input, position.anchor);
+    const focus = noteEditTarget(input, position.focus);
+    if (!anchor || !focus) return;
+    revealNoteCode(focus[0]);
+    window.getSelection().setBaseAndExtent(...anchor, ...focus);
+  }
+  input.scrollTo(position.scroll);
+}
+
+function trackNoteEdits(state, host, current) {
+  const positions = new WeakMap();
+  // Vditor inserts a caret marker on the first keydown. At a block boundary this can move
+  // the anchor into a temporary node or reverse the selection before beforeinput fires.
+  let keySelection;
+  const clear = () => { keySelection = undefined; };
+  host.addEventListener('keydown', event => {
+    clear();
+    const view = state[state.currentMode];
+    if (event.target !== view.element || !event.target.isContentEditable || pendingNoteCheckpoints.has(view)) return;
+    if (event.key.length === 1 || event.keyCode === 229 || ['Backspace', 'Delete', 'Enter'].includes(event.key)) {
+      keySelection = noteEditSelection(view.element);
+    }
+  }, true);
+  host.addEventListener('keyup', clear, true);
+  host.addEventListener('focusout', clear);
+  function remember(event) {
+    const view = state[state.currentMode];
+    if (event.target !== view.element || pendingNoteCheckpoints.has(view) || !current()) return;
+    positions.set(current(), keySelection ?? noteEditSelection(view.element));
+    clear();
+  }
+  // IMEs repeatedly select the provisional spelling, sometimes well after the undo delay.
+  // Only the selection before the first syllable belongs to the original document.
+  host.addEventListener('compositionstart', remember, true);
+  host.addEventListener('beforeinput', event => {
+    if (!event.isComposing && !event.defaultPrevented) remember(event);
+  });
   host.addEventListener('input', event => {
     const view = state[state.currentMode];
     if (event.target !== view.element) return;
@@ -28,14 +116,50 @@ function bindNoteUndo(state, host, composing) {
     const timeout = setTimeout(() => pendingNoteCheckpoints.delete(view), state.options.undoDelay);
     pendingNoteCheckpoints.set(view, timeout);
   });
+  return positions;
+}
+
+// Vditor routes both the shortcut and the toolbar through the same Undo button. If the user
+// presses it before the last keystroke's delayed snapshot, Undo would skip that edit.
+function bindNoteUndo(state, host, composing, flush) {
+  // The initial snapshot shares Vditor's typing timer. An immediate first edit would replace it.
+  cancelNoteCheckpoint(state[state.currentMode]);
+  state.undo.addToUndoStack(state);
+  const undo = host.querySelector('.vditor-toolbar [data-type=undo]');
+  const redo = host.querySelector('.vditor-toolbar [data-type=redo]');
+  const current = () => state.undo[state.currentMode].undoStack.at(-1);
+  const positions = trackNoteEdits(state, host, current);
   function checkpoint() {
     const view = state[state.currentMode];
     if (!pendingNoteCheckpoints.has(view) || composing()) return;
     cancelNoteCheckpoint(view);
     noteUndoCheckpoint(state);
   }
-  undo.addEventListener('click', checkpoint, true);
-  undo.addEventListener('touchstart', checkpoint, true);
+  // Source mode reports input during undo. Rich modes report it later, so flush while the command is active.
+  let previous;
+  const event = /iPhone/.test(navigator.userAgent) ? 'touchstart' : 'click';
+  undo.addEventListener(event, () => {
+    checkpoint();
+    previous = current();
+  }, true);
+  undo.addEventListener(event, () => {
+    try {
+      flush();
+      if (current() !== previous) restoreNoteEdit(state[state.currentMode].element, positions.get(current()));
+    } finally { previous = undefined; }
+  });
+  // A fresh edit must invalidate the old redo branch even before Vditor's typing timer fires.
+  redo.addEventListener(event, checkpoint, true);
+  redo.addEventListener(event, flush);
+  // A system keyboard or browser menu can request history directly without a keydown.
+  host.addEventListener('beforeinput', change => {
+    if (change.target !== state[state.currentMode].element || !change.cancelable || change.defaultPrevented) return;
+    const action = change.inputType === 'historyUndo' ? undo : change.inputType === 'historyRedo' ? redo : null;
+    if (!action || change.isComposing || composing()) return;
+    change.preventDefault();
+    action.dispatchEvent(new CustomEvent(event));
+  }, true);
+  return () => !!previous;
 }
 
 // Keep toolbar actions atomic even when the last keystroke still awaits Vditor's undo snapshot.

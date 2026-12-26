@@ -5,6 +5,8 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
 import android.view.DragEvent
+import android.view.KeyEvent
+import android.webkit.WebView
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.NativeModule
@@ -41,6 +43,26 @@ private class NoteDropView(private val react: ThemedReactContext) : ReactViewGro
   private var reading = false
   private var accepting = false
   private var over = false
+
+  // Some IMEs turn hardware Undo into an ordinary text replacement. Route history keys to
+  // the focused notes WebView first, so the toolbar and keyboard restore the same selection.
+  override fun dispatchKeyEventPreIme(event: KeyEvent): Boolean {
+    if (isHistoryShortcut(event) && isShown && findFocus() is WebView && super.dispatchKeyEvent(event)) {
+      return true
+    }
+    return super.dispatchKeyEventPreIme(event)
+  }
+
+  private fun isHistoryShortcut(event: KeyEvent): Boolean {
+    if (!event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) return false
+    val key = when (event.getUnicodeChar(0)) {
+      'z'.code -> KeyEvent.KEYCODE_Z
+      'y'.code -> KeyEvent.KEYCODE_Y
+      else -> event.keyCode
+    }
+    if (key == KeyEvent.KEYCODE_Z && event.hasModifiers(KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON)) return true
+    return (key == KeyEvent.KEYCODE_Z || key == KeyEvent.KEYCODE_Y) && event.hasModifiers(KeyEvent.META_CTRL_ON)
+  }
 
   private fun send(data: WritableMap) {
     if (!isAttachedToWindow || limit == 0) return

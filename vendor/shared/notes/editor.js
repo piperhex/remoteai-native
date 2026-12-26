@@ -15,6 +15,8 @@
 
   let editor;
   let baseline;
+  let sourceOnEntry;
+  let isUndoing;
   let mode;
   let composing = false;
   let pageShortcut;
@@ -41,11 +43,18 @@
     return empty ? '' : markdown;
   }
 
+  // A view may reformat lists, table spacing and line endings just by rendering the original.
+  function rememberSource() {
+    baseline = editorValue();
+    sourceOnEntry = { value: baseline, source: markdownSource };
+  }
+
   function changed(value) {
     if (composing || baseline === undefined) return;
     const markdown = editorValue(value);
     if (baseline === markdown) return;
     baseline = markdown;
+    if (isUndoing?.() && markdown === sourceOnEntry.value) return persist(sourceOnEntry.source);
     persist(editor.getCurrentMode() === 'sv' ? markdown : noteFormattedTables(editor, markdown));
   }
 
@@ -60,7 +69,7 @@
       const source = input.value === '\n' && markdownSource === '' ? '' : noteFormattedTables(editor, input.value);
       if (source !== input.value) input.value = source;
     }
-    baseline = editorValue();
+    rememberSource();
     reading?.modeChanged();
     send({ type: 'mode', mode });
   }
@@ -388,19 +397,24 @@
       input: changed,
       after: () => {
         mode = editor.getCurrentMode();
-        baseline = editorValue();
+        rememberSource();
         const previewCurrent = () => previewSource === editor.vditor.sv.element.value;
         reading = bindNoteReading({ editor, host, settings, send, composing: () => composing, previewCurrent,
           saved: () => markdownSource });
         updateSplit = bindSplit(settings);
-        bindNoteUndo(editor.vditor, host, () => composing);
+        isUndoing = bindNoteUndo(editor.vditor, host, () => composing, flush);
         bindFormatting();
         bindCodeLanguageHints();
         bindNoteHighlight(editor, host);
         bindNoteIndent(editor, host, flush, () => composing);
         const table = bindNoteTables({
-          editor, host, settings, send, composing: () => composing, flush, persist, saved: () => markdownSource,
+          editor, host, settings, send, composing: () => composing, flush, saved: () => markdownSource,
           previewCurrent,
+          // A table can be formatted explicitly without changing the rendered document.
+          persist: markdown => {
+            persist(markdown);
+            rememberSource();
+          },
         });
         pageShortcut = bindNoteShortcuts({
           editor, host, settings, table, find: reading.find, toggle: toggleMode, send,

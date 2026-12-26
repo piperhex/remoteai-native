@@ -35,6 +35,24 @@ async function findInNote({ capture, dismissKeyboard, find, input, tap, label, s
   assert.equal((await screen()).some(row => row.text === matchCase || row.label === matchCase), false);
 }
 
+async function selectCodeMatch({ capture, dismissKeyboard, find, input, tap, label }, example) {
+  // Reopen the last query and use the keyboard to select its first match in editable code.
+  await tap(zh['client.projectBrowser.find'], true);
+  await find('1 / 2', true);
+  await dismissKeyboard();
+  await input('keyevent', 'KEYCODE_ESCAPE');
+  await find(label('outline'), true);
+  await dismissKeyboard();
+  await capture(example + '-selection');
+  await tap(label('words'), true);
+  await find(label('selection'), true);
+  await find('5');
+  await find('365');
+  await capture(example + '-selected-stats');
+  await input('keyevent', 'KEYCODE_BACK');
+  await find(label('outline'), true);
+}
+
 async function shortNote(driver, short, example) {
   const { label, find, input, tap, capture } = driver;
   const back = () => input('keyevent', 'KEYCODE_BACK');
@@ -62,6 +80,7 @@ async function shortNote(driver, short, example) {
   await back();
   await findInNote(driver, example);
   await copyCode(driver, example);
+  await selectCodeMatch(driver, example);
   await tap(label('back'));
   await find(label('search'));
 }

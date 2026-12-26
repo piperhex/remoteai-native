@@ -1,12 +1,34 @@
-function noteWritingToggle(panel, label, hint) {
+function noteWritingToggle(panel, label, hint, key) {
   const toggle = noteControl(panel, 'button');
   toggle.type = 'button';
   toggle.setAttribute('role', 'switch');
   toggle.setAttribute('aria-label', label);
+  toggle.setAttribute('aria-keyshortcuts', key);
   const description = noteControl(toggle, 'span');
   noteControl(description, 'strong', label);
   noteControl(description, 'small', hint);
+  noteControl(toggle, 'kbd', key).setAttribute('aria-hidden', 'true');
   return toggle;
+}
+
+function bindNoteWritingKeys({ panel, state, composing }) {
+  const switches = new Map();
+  for (const control of panel.querySelectorAll('[role=switch]')) {
+    switches.set(control.getAttribute('aria-keyshortcuts'), control);
+  }
+  function shortcut(event) {
+    const control = switches.get(event.key);
+    if (!control || state.currentMode === 'sv') return;
+    if (event.target !== state[state.currentMode].element && !panel.contains(event.target)) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    if (ignoreNoteShortcut(event, composing)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) control.click();
+  }
+  for (const target of [state.ir.element, state.wysiwyg.element, panel]) {
+    target.addEventListener('keydown', shortcut, true);
+  }
 }
 
 function noteWritingRange(state) {
@@ -99,22 +121,23 @@ function bindNoteWriting({ state, host, bar, labels, send, writing, composing })
   const trigger = noteReadingButton(bar, labels.writingModes, 'writing');
   trigger.className = 'note-writing-button';
   labelNoteButton(trigger);
-  const { panel, open } = noteReadingPanel({ name: 'writing', title: labels.writingModes, trigger, send });
+  const { panel, open } = noteReadingPanel({ name: 'writing', title: labels.writingModes, trigger, send, state });
   const effects = noteWritingEffects({ state, host, writing, composing });
-  const focus = noteWritingToggle(panel, labels.focus, labels.focusHint);
-  const typewriter = noteWritingToggle(panel, labels.typewriter, labels.typewriterHint);
-  function refresh() {
+  const focus = noteWritingToggle(panel, labels.focus, labels.focusHint, 'F8');
+  const typewriter = noteWritingToggle(panel, labels.typewriter, labels.typewriterHint, 'F9');
+  function refresh(center = false) {
     trigger.hidden = state.currentMode === 'sv';
     trigger.classList.toggle('note-selected', writing.focus || writing.typewriter);
     focus.setAttribute('aria-checked', String(writing.focus));
     typewriter.setAttribute('aria-checked', String(writing.typewriter));
-    effects(false);
+    effects(center);
   }
   function toggle(key) {
     writing[key] = !writing[key];
     send({ type: 'writing', writing: { ...writing } });
-    refresh();
+    refresh(key === 'typewriter' && writing.typewriter);
   }
+  bindNoteWritingKeys({ panel, state, composing });
   trigger.onclick = open;
   focus.onclick = () => toggle('focus');
   typewriter.onclick = () => toggle('typewriter');

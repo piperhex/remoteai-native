@@ -166,6 +166,21 @@ function moveNoteBlock(editor, flush, up) {
   block.scrollIntoView({ block: 'nearest' });
 }
 
+function ignoreNoteShortcut(event, composing) {
+  return event.defaultPrevented || composing() || event.isComposing || event.keyCode === 229 ||
+    event.getModifierState('AltGraph');
+}
+
+function noteDefaultShortcut(event, code, state) {
+  if (event.altKey || event.ctrlKey === event.metaKey) return;
+  if (code === 'F' && !event.shiftKey) return 'find';
+  if (event.target !== state[state.currentMode].element) return;
+  // Use the same history as the toolbar, including Command on iPhone. Y and Z swap on QWERTZ.
+  const letter = /^[a-z]$/i.test(event.key) ? event.key.toUpperCase() : code;
+  if (letter === 'Z') return event.shiftKey ? 'redo' : 'undo';
+  if (letter === 'Y' && !event.shiftKey) return 'redo';
+}
+
 function bindNoteShortcuts({ editor, host, settings, toggle, save, send, composing, table, find, flush }) {
   const { shortcutOptions: options } = settings;
   const labels = { ...window.VditorI18n, ...settings.shortcutLabels };
@@ -182,8 +197,7 @@ function bindNoteShortcuts({ editor, host, settings, toggle, save, send, composi
   updateTips(shortcuts);
 
   function handleKey(event) {
-    if (event.defaultPrevented || composing() || event.isComposing || event.keyCode === 229 ||
-      event.getModifierState('AltGraph')) return;
+    if (ignoreNoteShortcut(event, composing)) return;
     const code = options.codes[event.code] ?? options.codes[event.key] ?? event.key.toUpperCase();
     if (!options.keys.includes(code)) return;
     const modifier = [event.ctrlKey && 'Ctrl', event.metaKey && 'Cmd', event.altKey && 'Alt',
@@ -199,12 +213,12 @@ function bindNoteShortcuts({ editor, host, settings, toggle, save, send, composi
     const wysiwyg = event.target === editor.vditor.wysiwyg.element;
     const value = modifier + '+' + code;
     const action = noteShortcutAction(shortcuts, options.defaults, value, wysiwyg)
-      ?? (value === 'Ctrl+F' || value === 'Cmd+F' ? 'find' : undefined);
+      ?? noteDefaultShortcut(event, code, editor.vditor);
     if (!action || (isNoteMove(action) && !wysiwyg)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     if (isNoteMove(action)) return moveNoteBlock(editor, flush, action === 'moveUp');
-    if (event.repeat || action === 'disabled') return;
+    if (action === 'disabled' || (event.repeat && action !== 'undo' && action !== 'redo')) return;
     if (action === 'toggle') toggle();
     else if (action === 'find') find();
     else if (action === 'table') table();

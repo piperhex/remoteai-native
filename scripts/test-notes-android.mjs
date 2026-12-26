@@ -179,14 +179,21 @@ async function deleteManagedCopy() {
   await find(zh['client.mobile.noDownloadsYet']);
 }
 
-async function openDownloadHistory() {
-  const downloads = zh['client.downloads.downloads'];
+// At larger font scales the last entries in Discover can be outside the accessibility viewport.
+async function revealDiscoveryEntry(name) {
   const [, width, height] = [...(await adb('shell', 'wm', 'size')).matchAll(/(\d+)x(\d+)/g)].at(-1);
   for (let i = 0; i < 3; i++) {
-    const visible = (await screen()).some(row => row.text === downloads && row.bounds[3] - row.bounds[1] > 30);
+    const visible = (await screen()).some(row => row.text === name && row.bounds[3] - row.bounds[1] > 30);
     if (visible) break;
     await input('swipe', width >> 1, Math.round(height * .74), width >> 1, Math.round(height * .38), 400);
   }
+  const row = await find(name);
+  assert.ok(row.bounds[3] > row.bounds[1]);
+}
+
+async function openDownloadHistory() {
+  const downloads = zh['client.downloads.downloads'];
+  await revealDiscoveryEntry(downloads);
   await tap(downloads);
 }
 
@@ -267,6 +274,41 @@ async function toggleTypewriter() {
   await find(label('outline'), true);
 }
 
+async function checkKeyboardUndo() {
+  const ctrl = key => input('keycombination', 'KEYCODE_CTRL_LEFT', key);
+  await tap('Weekend', true);
+  await ctrl('KEYCODE_F');
+  await find(zh['client.projectBrowser.matchCase'], true);
+  await input('text', 'Weekend');
+  await find('1 / 1', true);
+  await dismissKeyboard();
+  await input('keyevent', 'KEYCODE_ESCAPE');
+  await find(label('outline'), true);
+  await capture('keyboard-selection');
+  await input('text', 'X');
+  await find(marker + 'X', true);
+  await capture('keyboard-edited');
+  await ctrl('KEYCODE_Z');
+  await find(marker + 'Weekend', true);
+  await capture('keyboard-undo');
+  await ctrl('KEYCODE_Y');
+  await find(marker + 'X', true);
+  await capture('keyboard-redo');
+  await ctrl('KEYCODE_Z');
+  await find(marker + 'Weekend', true);
+  await input('keycombination', 'KEYCODE_CTRL_LEFT', 'KEYCODE_SHIFT_LEFT', 'KEYCODE_Z');
+  await find(marker + 'X', true);
+  await ctrl('KEYCODE_Z');
+  await find(marker + 'Weekend', true);
+  // Editing again must replace the restored range, even with the software keyboard visible.
+  await input('text', 'Y');
+  await find(marker + 'Y', true);
+  await capture('keyboard-replace');
+  await ctrl('KEYCODE_Z');
+  await find(marker + 'Weekend', true);
+  await dismissKeyboard();
+}
+
 async function exercise() {
   await launch('light', '1.0');
   await capture('light-1.0-remote');
@@ -287,12 +329,13 @@ async function exercise() {
   await capture('light-1.0-typewriter-expanded');
   await toggleTypewriter();
   await capture('light-1.0-offline');
+  await checkKeyboardUndo();
   await resumeEditor();
   await input('keyevent', '4');
   await find(label('search'));
   await capture('dark-1.3-back-to-list');
   await input('keyevent', '4');
-  await find(zh['client.discovery.ssh']);
+  await revealDiscoveryEntry(zh['client.discovery.ssh']);
   await launch('dark', '1.3');
   await find(label('offline'));
   await capture('dark-1.3-list');
@@ -309,7 +352,7 @@ async function exercise() {
   await launch('light', '1.0');
   await scroll('light-1.0');
   await tap(zh['client.discovery.back']);
-  await find(zh['client.discovery.ssh']);
+  await revealDiscoveryEntry(zh['client.discovery.ssh']);
 }
 
 async function scroll(name) {

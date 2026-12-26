@@ -360,11 +360,13 @@ function bindNoteOutline({ editor, state, bar, labels, send, mobile, previewCurr
   }
   function track(caret) {
     const view = viewport();
-    if (!view.clientHeight) return;
+    if (!view.clientHeight || notePanelPositions.has(state[state.currentMode].element)) return;
     if (jumped?.view === view && jumped.top === view.scrollTop && !caret) return;
     jumped = undefined;
-    const item = noteCaretHeading(view, entries, !caret);
-    ui.highlight(item || noteScrolledHeading(view, entries));
+    const item = noteCaretHeading(view, entries, !caret) || noteScrolledHeading(view, entries);
+    // Undo can replace every heading before selectionchange. Never highlight a detached section.
+    if (item && !view.contains(item.node)) return refresh();
+    ui.highlight(item);
   }
   function render(opening) {
     ui.layout();

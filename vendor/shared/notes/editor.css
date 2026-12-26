@@ -16,6 +16,14 @@
   color-scheme: dark;
 }
 html, body { height: 100%; overflow: hidden; margin: 0; background: var(--paper); }
+/* Some Android WebViews pair a dark selection with dark text. WebKit darkens opaque highlights. */
+@media (forced-colors: none) {
+  :root[data-theme="dark"] ::selection {
+    color: var(--paper);
+    background-color: var(--accent);
+    background-color: color-mix(in srgb, var(--accent) 95%, transparent);
+  }
+}
 #editor {
   --panel-background-color: var(--paper);
   --border-color: var(--line);
@@ -211,7 +219,10 @@ html, body { height: 100%; overflow: hidden; margin: 0; background: var(--paper)
   white-space: nowrap;
   clip-path: inset(50%);
 }
-#editor .vditor-reset > :is(h1,h2,h3,h4,h5,h6)::before { display: none; }
+/* The editor has no side gutter for Vditor's outdented block labels. Keep inline Markdown markers. */
+#editor .vditor-reset > :is(h1,h2,h3,h4,h5,h6)::before,
+#editor .vditor-reset :is(.vditor-wysiwyg__block,.vditor-toc,
+  [data-type=link-ref-defs-block],[data-type=footnotes-block])::before { display: none; }
 #editor .vditor-reset img, #editor .vditor-reset svg { max-width: 100%; }
 #editor .vditor-ir, #editor .vditor-wysiwyg, #editor .vditor-sv, #editor .vditor-preview {
   overscroll-behavior: contain; overflow-y: auto;
@@ -236,11 +247,11 @@ html, body { height: 100%; overflow: hidden; margin: 0; background: var(--paper)
 #editor .note-modes button[data-mode] + .note-command {
   border-top: 1px solid var(--line); margin-top: 4px; padding-top: 9px;
 }
-.note-modes kbd, .note-shortcuts kbd {
+.note-modes kbd, .note-shortcuts kbd, #note-writing kbd {
   padding: 2px 6px; color: var(--ink); border: 1px solid var(--line); border-radius: 5px;
   background: var(--paper); font: inherit; font-size: .91em; overflow-wrap: anywhere;
 }
-.note-modes kbd { margin-inline-start: auto; }
+.note-modes kbd, #note-writing kbd { margin-inline-start: auto; }
 .note-shortcuts {
   --wash: color-mix(in srgb, var(--accent) 9%, var(--paper));
   width: min(400px, 94vw); max-height: calc(100% - 16px); padding: 0; box-sizing: border-box;
