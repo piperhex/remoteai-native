@@ -18,13 +18,21 @@ const catalog = [
   { page: 'token-summary', label: 'client.chat.tokenSummary' },
 ] as const;
 
-type Entry = typeof catalog[number];
-
-const mobileFirst: readonly Entry['page'][] = ['lounge', 'downloads', 'totp'];
+// Keep the phone grid in reading order and append other supported tools from the catalog.
+const mobileFirst: readonly (typeof catalog)[number]['page'][] = [
+  'lounge', 'downloads',
+  'totp', 'mailbox',
+  'notes', 'workbooks',
+  'mind-map', 'boards',
+  'port-mappings', 'ports',
+  'devices', 'files',
+];
 const mobileCatalog = [
   ...mobileFirst.flatMap(page => catalog.filter(entry => entry.page === page)),
   ...catalog.filter(entry => !mobileFirst.includes(entry.page)),
-];
+].map(entry => entry.page === 'presentations' ? { ...entry, label: 'client.discovery.ppt' as const } : entry);
+
+type Entry = typeof catalog[number] | typeof mobileCatalog[number];
 
 /** Hosts register supported destinations with their icons and select the list or card order. */
 export function discoveryEntriesFor<Icons extends object>(icons: Icons, layout: 'desktop' | 'mobile' = 'desktop') {

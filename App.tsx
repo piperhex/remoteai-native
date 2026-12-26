@@ -87,7 +87,7 @@ import { BrowserBottomNavigation, showsBottomNavigation } from './src/discovery/
 import { MappingProvider } from './src/portMapping/MappingProvider';
 import { NativeBrowserProvider } from './src/browser/NativeBrowserProvider';
 import { PortMappingPage } from './src/portMapping/PortMappingPage';
-import { DiscoveryBackButton, DiscoveryPage } from './src/discovery/DiscoveryPage';
+import { discoveryCanvas, DiscoveryBackButton, DiscoveryPage } from './src/discovery/DiscoveryPage';
 import { MailboxPage } from './src/mailbox/MailboxPage';
 import { NotesPage } from './src/notes/NotesPage';
 import { BoardsPage } from './src/boards/BoardsPage';
@@ -1272,7 +1272,7 @@ function AppContent() {
     <SafeAreaView edges={showBottomNavigation ? ['left', 'right'] : ['left', 'right', 'bottom']}
     style={[styles.app, activePage === 'totp' && totpPageStyles.page,
     activePage === 'accounts' && accountStyles.page,
-    (activePage === 'discover' || activePage === 'ssh') && styles.discoveryCanvas,
+    activePage === 'discover' && styles.discoveryCanvas, activePage === 'ssh' && styles.sshCanvas,
     activePage === 'chat' && styles.chatCanvas,
     (activePage === 'settings' || activePage === 'about' || activePage === 'downloads') && styles.settingsCanvas]}>
     <ThemeStatusBar />
@@ -1405,7 +1405,8 @@ export default function App() {
 
 const useStyles = createThemedStyles((color) => ({
   hidden: { display: 'none' },
-  discoveryCanvas: { backgroundColor: color('#ededed', 'canvas') },
+  discoveryCanvas: { backgroundColor: color(discoveryCanvas, 'canvas') },
+  sshCanvas: { backgroundColor: color('#ededed', 'canvas') },
   settingsCanvas: { backgroundColor: color('#fff', 'surface') },
   chatCanvas: { backgroundColor: color(chatPalette.background, 'canvas') },
   flex: { flex: 1 }, app: { flex: 1, backgroundColor: color(COLORS.canvas, 'canvas') }, boot: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: color(COLORS.canvas, 'canvas'), gap: 12 }, bootText: { color: color(COLORS.ink, 'ink'), fontSize: 18, fontWeight: '700' }, startupError: { flex: 1, padding: 28, justifyContent: 'center', backgroundColor: color(COLORS.canvas, 'canvas') }, startupErrorTitle: { color: color(COLORS.ink, 'ink'), fontSize: 22, fontWeight: '800' }, startupErrorMessage: { color: color(COLORS.muted, 'muted'), fontSize: 15, lineHeight: 22, marginTop: 12 }, startupErrorDetail: { color: color(COLORS.danger, 'danger'), fontSize: 12, marginTop: 20 },

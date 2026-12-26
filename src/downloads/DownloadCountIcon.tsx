@@ -6,15 +6,19 @@ import { createThemedStyles } from '../theme/styles';
 import { textMetrics } from '../theme/text';
 import { downloadManager } from './manager';
 
-export function DownloadCountIcon({ owner, children }: { owner?: string; children: ReactNode }) {
-  const styles = useStyles();
-  return <View style={styles.icon}>{children}<DownloadCountBadge owner={owner} overlay /></View>;
+export function useDownloadCount(owner?: string) {
+  return useActiveDownloadCount({ manager: downloadManager, owners: [owner], enabled: Platform.OS === 'android' });
 }
 
-export function DownloadCountBadge({ owner, overlay = false }: { owner?: string; overlay?: boolean }) {
+export function DownloadCountIcon({ owner, children }: { owner?: string; children: ReactNode }) {
+  const styles = useStyles();
+  const count = useDownloadCount(owner);
+  return <View style={styles.icon}>{children}<DownloadCountBadge count={count} overlay /></View>;
+}
+
+export function DownloadCountBadge({ count, overlay = false }: { count: number; overlay?: boolean }) {
   useLanguage();
   const styles = useStyles();
-  const count = useActiveDownloadCount({ manager: downloadManager, owners: [owner], enabled: Platform.OS === 'android' });
   if (!count) return null;
   return <Text style={[styles.badge, overlay && styles.overlay]} accessibilityLiveRegion="polite"
     accessibilityLabel={t('client.downloads.activeCount', { count })}>{count}</Text>;

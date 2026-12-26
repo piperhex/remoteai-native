@@ -1,11 +1,11 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "2b1db365054e4b638b7d95b334a9c7a1d2b5722c",
+  "revision": "e5c7ff90a48a0ab6a9fae2ef50200bae33d8a011",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "baa0282d9a8cdd51eba6fd54c17ac14b24f4a76a"
+    "revision": "84c44fda398d30c48bfd86c286a5fff328c309bd"
   },
-  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.166/remoteai-i18n-0.1.166.tgz",
+  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.167/remoteai-i18n-0.1.167.tgz",
   "workbookEditor": {
     "repository": "https://github.com/ChristopherVR/ooxml",
     "revision": "5c3f4679af5e9db3f513748c191b3885b686f2c5",
@@ -90,7 +90,7 @@
     "shared/RetainedView.tsx": "d473e46c1719410de2ee6ca0514659e2e7c1a88b2b76c9d20ef9592b45228ce9",
     "shared/workbooks/useWorkbookPreview.ts": "ccec8b65056bbdd8131a9bb824b487ad3cdffc2c7e9b1e7e81faa9f8936608ff",
     "shared/mailbox/useInboxUnread.ts": "e58aee5be147454dce80305287f258a2187cce7dfa73efe345a78542116418e4",
-    "shared/navigation/discovery.ts": "f7d23ef51d98adafd0eb736733b2602ab69dad5a289b745bd86a91ca0d67921a",
+    "shared/navigation/discovery.ts": "01b64c848ab75cdfea63ca0419051a2d7d809589ee65505ef20fb8cefe80ea0f",
     "shared/navigation/useMobileTabNavigation.ts": "2245392b61891bc09f1d4c43775768ec21de040c7272951f3ebf38d999a42933",
     "shared/notifications/useUnreadBadge.ts": "df658dbc75dfe5b761b2b3a200918ebfe4512d7fc131044a72940ce7824f2975",
     "shared/chat/DiscoveryReferences.tsx": "71159c8aaf6e780d0aa9a061115128cd2ea008b5d5e34efb60b0ba7e985beebf",

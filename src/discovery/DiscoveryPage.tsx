@@ -5,8 +5,8 @@ import { t, useLanguage } from '../i18n';
 import { useThemeColor } from '../theme/store';
 import { createThemedStyles } from '../theme/styles';
 import { textMetrics } from '../theme/text';
-import { DownloadCountBadge } from '../downloads/DownloadCountIcon';
-import { SheetGestureScrollView } from '../components/SheetScrollGesture';
+import { DownloadCountBadge, useDownloadCount } from '../downloads/DownloadCountIcon';
+import { IndicatorScrollView } from '../components/IndicatorScrollView';
 import { LoungeUnreadBadge } from '../lounge/LoungeMessage';
 import { SshIcon } from '../ssh/SshIcon';
 
@@ -29,8 +29,24 @@ const entryIcons = {
 } as const;
 
 const entries = discoveryEntriesFor(entryIcons, 'mobile');
-const entryIconSize = 23;
+const entryIconSize = 32;
+const columns = 2;
+const rows = Array.from({ length: Math.ceil(entries.length / columns) },
+  (_, index) => entries.slice(index * columns, (index + 1) * columns));
 type DiscoveryDestination = typeof entries[number]['page'];
+export const discoveryCanvas = '#f4f5f7';
+
+function EntryIcon({ page, count }: { page: DiscoveryDestination; count: number }) {
+  const styles = useStyles();
+  const color = useThemeColor();
+  const tint = page === 'devices' ? color('#198edb', 'info') : color('#0acb78', 'accent');
+  if (page === 'ssh') return <SshIcon size={entryIconSize} color={tint} />;
+  const icon = <Ionicons name={entryIcons[page]} size={entryIconSize} color={tint} accessible={false} />;
+  if (!count) return icon;
+  return <View>{icon}<View style={styles.badge}>
+    {page === 'downloads' ? <DownloadCountBadge count={count} /> : <LoungeUnreadBadge count={count} />}
+  </View></View>;
+}
 
 export function DiscoveryPage({ owner, loungeUnread = 0, mailUnread = 0, onOpen }: {
   owner?: string;
@@ -41,28 +57,30 @@ export function DiscoveryPage({ owner, loungeUnread = 0, mailUnread = 0, onOpen 
   useLanguage();
   const styles = useStyles();
   const color = useThemeColor();
+  const counts: Partial<Record<DiscoveryDestination, number>> = {
+    lounge: loungeUnread, mailbox: mailUnread, downloads: useDownloadCount(owner),
+  };
   return <View style={styles.page}>
     <View style={styles.header}>
       <Text accessibilityRole="header" style={styles.title}>{t('client.discovery.title')}</Text>
     </View>
-    <SheetGestureScrollView style={styles.list} contentContainerStyle={styles.content}
-      accessibilityLabel={t('client.discovery.title')} showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled">
-      {entries.map(entry => <Pressable key={entry.page} accessibilityRole="button"
-        accessibilityLabel={entry.page === 'mailbox' ? t(entry.label) : undefined}
-        accessibilityValue={entry.page === 'mailbox' && mailUnread ? { text: String(mailUnread) } : undefined}
-        onPress={() => onOpen(entry.page)}
-        style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-        {entry.page === 'ssh' ? <SshIcon size={entryIconSize} color={color('#07b775', 'accent')} />
-          : <Ionicons name={entryIcons[entry.page]} size={entryIconSize}
-            color={entry.page === 'devices' ? color('#3984db', 'info') : color('#07b775', 'accent')} />}
-        <Text style={styles.label}>{t(entry.label)}</Text>
-        {entry.page === 'downloads' && <DownloadCountBadge owner={owner} />}
-        {entry.page === 'lounge' && <LoungeUnreadBadge count={loungeUnread} />}
-        {entry.page === 'mailbox' && <LoungeUnreadBadge count={mailUnread} />}
-        <Ionicons name="chevron-forward" size={18} color={color('#b2b2b2', 'muted')} />
-      </Pressable>)}
-    </SheetGestureScrollView>
+    <IndicatorScrollView fill label={t('client.discovery.title')} thumbColor={color('#838892', 'muted')}>
+      <View style={styles.grid}>
+        {rows.map(row => <View key={row[0].page} style={styles.row}>
+          {row.map(({ page, label }) => {
+            const count = counts[page] ?? 0;
+            const value = page === 'downloads' ? t('client.downloads.activeCount', { count }) : String(count);
+            return <Pressable key={page} accessibilityRole="button" accessibilityLabel={t(label)}
+              accessibilityValue={count ? { text: value } : undefined} onPress={() => onOpen(page)}
+              style={({ pressed }) => [styles.cell, styles.card, pressed && styles.pressed]}>
+              <EntryIcon page={page} count={count} />
+              <Text style={styles.label} textBreakStrategy="balanced">{t(label)}</Text>
+            </Pressable>;
+          })}
+          {row.length === 1 && <View style={styles.cell} />}
+        </View>)}
+      </View>
+    </IndicatorScrollView>
   </View>;
 }
 
@@ -78,17 +96,18 @@ export function DiscoveryBackButton({ onBack }: { onBack: () => void }) {
 }
 
 const useStyles = createThemedStyles(color => ({
-  page: { flex: 1, backgroundColor: color('#ededed', 'canvas') },
-  header: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 6 },
+  page: { flex: 1, backgroundColor: color(discoveryCanvas, 'canvas') },
+  header: { minHeight: 50, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 6 },
   title: { ...textMetrics(18, 28), fontWeight: '600', color: color('#181818', 'ink') },
-  list: { flex: 1 },
-  content: { paddingVertical: 4 },
-  row: {
-    flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: 4,
-    paddingHorizontal: 8, paddingVertical: 6, marginBottom: 10,
-    backgroundColor: color('#fff', 'surface'),
+  grid: { paddingHorizontal: 10, paddingTop: 13, paddingBottom: 16, gap: 13 },
+  row: { flexDirection: 'row', gap: 8 },
+  cell: { flex: 1, minWidth: 0, paddingStart: 16, paddingEnd: 10 },
+  badge: { position: 'absolute', top: -10, end: -6, minWidth: 48, alignItems: 'flex-end' },
+  card: {
+    minHeight: 70, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, borderRadius: 10,
+    backgroundColor: color('#fff', 'surface'), boxShadow: '0 2px 6px #1a24321a, 0 1px 2px #1a24320a',
   },
-  label: { ...textMetrics(15, 23), flex: 1, color: color('#181818', 'ink') },
+  label: { ...textMetrics(17, 25), flex: 1, fontWeight: '500', color: color('#181818', 'ink') },
   pressed: { opacity: 0.65 },
   back: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', minHeight: 48, paddingHorizontal: 16 },
   backLabel: { ...textMetrics(16, 24), flexShrink: 1, color: color('#222', 'ink'), marginLeft: 4 },
