@@ -36,9 +36,44 @@ export function proxyRequestInterrupted(error?: RequestError) {
     typeof value === 'string' && /\bclient\.proxyWebSocket\.interrupted\b/.test(value));
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Only decode the proxy's own error envelope, never a peer's raw close text. */
+function interruptionReason(text?: string | null) {
+  if (typeof text !== 'string') return;
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start < 0 || end <= start) return;
+  try {
+    const envelope: unknown = JSON.parse(text.slice(start, end + 1));
+    if (!isRecord(envelope) || !isRecord(envelope.error)) return;
+    const { error } = envelope;
+    if (error.code !== 'upstream_disconnected' || error.message !== 'client.proxyWebSocket.interrupted') return;
+    return interruptionKey(error.proxy_reason);
+  } catch {
+    // Older clients persisted a plain message or a truncated error.
+    return;
+  }
+}
+
+function interruptionKey(reason: unknown) {
+  switch (reason) {
+    case 'service_restart': return 'client.proxyWebSocket.serviceRestart';
+    case 'try_later': return 'client.proxyWebSocket.tryLater';
+    case 'timeout': return 'client.proxyWebSocket.timeout';
+    case 'invalid_reply': return 'client.proxyWebSocket.invalidReply';
+    case 'connection_closed': return 'client.proxyWebSocket.connectionClosed';
+  }
+}
+
 /** Keep the diagnostic text readable without rendering upstream content as HTML. */
 export function requestErrorDetails(error: RequestError): string {
-  if (proxyRequestInterrupted(error)) return uiText("client.proxyWebSocket.interrupted");
+  if (proxyRequestInterrupted(error)) {
+    const reason = interruptionReason(error.message) ?? interruptionReason(error.additionalDetails);
+    return uiText(reason ?? 'client.proxyWebSocket.unknownReason');
+  }
   if (imageInputUnavailable(error)) return uiText("client.imageGeneration.inputUnavailable");
   return [...new Set([error.message, error.additionalDetails]
     .filter((part): part is string => typeof part === "string" && Boolean(part.trim()))

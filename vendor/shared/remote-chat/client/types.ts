@@ -35,6 +35,7 @@ export interface ChatState extends ComputerUseSetup {
   taskRecoverySupported?: boolean;
   runningAgentsSupported?: boolean;
   portManagerSupported?: boolean;
+  androidDisplaySupported?: boolean;
   draftScope?: string;
   localQueue?: Record<string, import('../queue').QueueMessage[]>;
   directEndpoints?: import('../connectionEndpoints').ConnectionEndpoints;

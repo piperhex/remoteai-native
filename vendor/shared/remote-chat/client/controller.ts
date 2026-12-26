@@ -662,6 +662,8 @@ export class ChatController {
           && 'runningAgentsV1' in response && response.runningAgentsV1 === true,
         portManagerSupported: !!response && typeof response === 'object'
           && 'portManagerV1' in response && response.portManagerV1 === true,
+        androidDisplaySupported: !!response && typeof response === 'object'
+          && 'androidDisplayV1' in response && response.androidDisplayV1 === true,
       });
       this.conversationViewsSupported = !!response && typeof response === 'object'
         && 'conversationViewsV1' in response && response.conversationViewsV1 === true;

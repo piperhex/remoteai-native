@@ -38,18 +38,37 @@ async function waitFor(label) {
   }
   assert.fail(`Missing native control: ${label}`);
 }
-async function tap(label) {
-  const xml = await waitFor(label);
+async function tap(label, snapshot) {
+  const xml = snapshot ?? await waitFor(label);
   const nodes = [...xml.matchAll(/<node\b([^>]*)>/g)].map(match => Object.fromEntries(
     [...match[1].matchAll(/([\w-]+)="([^"]*)"/g)].map(value => [value[1], value[2]])));
-  const node = nodes.find(value => value.text === label || value['content-desc'] === label);
+  const node = nodes.find(value => value.package === app && (value.text === label || value['content-desc'] === label));
   assert.ok(node, `Missing exact native control: ${label}`);
   const [left, top, right, bottom] = [...node.bounds.matchAll(/\d+/g)].map(value => Number(value[0]));
   await adb('shell', 'input', 'tap', String((left + right) >> 1), String((top + bottom) >> 1));
 }
+async function openFixtureChat() {
+  const title = '移动端聊天体验';
+  const question = '帮我整理今天的工作计划';
+  await waitFor(/P2P|Relay/);
+  // A font or theme change can recreate the activity while it restores the drawer.
+  // Only reopen it if the fixture is still showing the empty new chat.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const xml = await waitFor(/打开聊天列表|移动端聊天体验/);
+    if (xml.includes(question)) return;
+    if (xml.includes(title)) break;
+    if (attempt && !xml.includes('想一起完成什么')) break;
+    await tap('打开聊天列表', xml);
+    await delay(800);
+  }
+  await tap(title);
+  await waitFor(question);
+}
 async function screenshot(name) {
-  await adb('shell', 'screencap', '-p', '/sdcard/request-error-result.png');
-  await adb('pull', '/sdcard/request-error-result.png', path.join(output, `${name}.png`));
+  const { stdout } = await exec('adb', ['-s', serial, 'exec-out', 'screencap', '-p'], {
+    encoding: 'buffer', timeout: COMMAND_TIMEOUT_MS, windowsHide: true, maxBuffer: 16 * 1024 * 1024,
+  });
+  await writeFile(path.join(output, `${name}.png`), stdout);
 }
 function bounds(xml, label) {
   const node = [...xml.matchAll(/<node\b([^>]*)>/g)].find(match => match[1].includes(`text="${label}"`)
@@ -106,7 +125,9 @@ async function checkTimeline(label) {
 async function checkInterruption(label) {
   const key = 'client.proxyWebSocket.interrupted';
   const notice = '连接中断，无法确认请求是否已执行。请先检查对话，再决定是否重试。';
-  const error = { message: 'HTTP 400 ' + key };
+  const error = { message: JSON.stringify({ type: 'error', status: 400, error: {
+    message: key, code: 'upstream_disconnected', proxy_reason: 'service_restart',
+  } }) };
   await emit('error', { willRetry: false, error });
   await emit('turn/completed', { turn: { id: 'scoped-error', status: 'failed', error, items: [] } });
   await waitFor('重试');
@@ -117,8 +138,8 @@ async function checkInterruption(label) {
   await screenshot(`${label}-interrupted`);
   await tap('查看报错详情');
   await waitFor('关闭报错详情');
-  const details = await waitFor(notice);
-  assert.ok(!details.includes(key));
+  const details = await waitFor('服务重启时连接中断');
+  assert.ok(!details.includes(key) && !details.includes('service_restart'));
   await delay(400);
   await screenshot(`${label}-details`);
   await tap('关闭报错详情');
@@ -133,10 +154,8 @@ async function checkScale(scale, mode) {
   await post('reset');
   await adb('shell', 'settings', 'put', 'system', 'font_scale', scale);
   await adb('shell', 'cmd', 'uimode', 'night', mode === 'dark' ? 'yes' : 'no');
-  await adb('shell', 'am', 'start', '-n', `${app}/com.codexswitch.mobile.MainActivity`);
-  await waitFor(/P2P|Relay/);
-  await tap('打开聊天列表');
-  await tap('移动端聊天体验');
+  await adb('shell', 'am', 'start', '-W', '-n', `${app}/com.codexswitch.mobile.MainActivity`);
+  await openFixtureChat();
   await post('chat-event', { method: 'turn/started', params: { threadId: 'demo-chat',
     turn: { id: 'scoped-error', status: 'inProgress', items: [
       { id: 'question', type: 'userMessage', text: '检查连接。' },

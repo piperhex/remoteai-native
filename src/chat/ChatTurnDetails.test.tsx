@@ -1,6 +1,8 @@
 import React, { Children, isValidElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ChatTurnDetails } from './ChatTurnDetails';
+import { getLanguage, t } from '../i18n';
+import { setInterfaceLanguage } from '../../vendor/shared/localization/interfaceLanguage';
 import type { Turn } from './types';
 
 vi.mock('react', async original => ({ ...await original<typeof import('react')>(),
@@ -52,4 +54,33 @@ it('keeps the selected diagnostics after a later failure', () => {
     error.id === 'first' ? { ...error, willRetry: true } : error) };
   expect(ChatTurnDetails({ turn: recovered, panel: 'error', errorId: 'first', onClose })).not.toBeNull();
   expect(onClose).not.toHaveBeenCalled();
+});
+
+it('localizes the recorded restart after reloading a failed turn without exposing close text', () => {
+  const message = JSON.stringify({ type: 'error', status: 400, error: {
+    code: 'upstream_disconnected', message: 'client.proxyWebSocket.interrupted',
+    proxy_reason: 'service_restart', debug: 'private-close-text',
+  } });
+  const saved = { id: 'saved', status: 'failed', items: [], error: { message } };
+  const previous = getLanguage();
+  const details = new Set<string>();
+  try {
+    for (const locale of ['zh', 'en', 'ja', 'ru'] as const) {
+      setInterfaceLanguage(locale);
+      const text = content(ChatTurnDetails({ turn: saved, panel: 'error', onClose: vi.fn() }));
+      expect(text).toBe(t('client.proxyWebSocket.serviceRestart'));
+      expect(text).not.toContain('client.proxyWebSocket');
+      details.add(text);
+    }
+    expect(details.size).toBe(4);
+  } finally {
+    setInterfaceLanguage(previous);
+  }
+});
+
+it('does not guess the cause of a legacy interruption', () => {
+  const error = { message: 'HTTP 400 client.proxyWebSocket.interrupted' };
+  const saved = { id: 'saved', status: 'failed', items: [], error };
+  const tree = ChatTurnDetails({ turn: saved, panel: 'error', onClose: vi.fn() });
+  expect(content(tree)).toBe(t('client.proxyWebSocket.unknownReason'));
 });

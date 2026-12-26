@@ -7,6 +7,7 @@ const catalog = [
   { page: 'boards', label: 'client.boards.title' },
   { page: 'browser', label: 'client.configLabels.browser' },
   { page: 'port-mappings', label: 'client.portForwarding.portMapping' },
+  { page: 'android-display', label: 'client.androidDisplay.title' },
   { page: 'ports', label: 'client.portManager.title' },
   { page: 'devices', label: 'client.app.devices' },
   { page: 'files', label: 'client.projectBrowser.browseFiles' },
@@ -32,7 +33,7 @@ export function discoveryEntriesFor<Icons extends object>(icons: Icons, layout: 
 }
 
 // Older Web and Native releases use the fixed list and have no board editor.
-export const discoveryEntries = catalog.filter(entry => entry.page !== 'boards');
+export const discoveryEntries = catalog.filter(entry => entry.page !== 'boards' && entry.page !== 'android-display');
 export type DiscoveryPage = typeof discoveryEntries[number]['page'];
 
 export function isDiscoveryPage(page: string): page is Entry['page'] {
