@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "49fb0cd6394e46cde3145c35442cb3764d3151cc",
+  "revision": "808a97ef36f441f2f196ccd2cc2caf2665669055",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "32ae8cd36a37aff3d62bca64ca3ae3bd4f34eeea"
+    "revision": "444d163912f9fbb03c4adf31606c37154b3152d7"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.166/remoteai-i18n-0.1.166.tgz",
   "workbookEditor": {
@@ -190,7 +190,7 @@
     "shared/terminal/ssh.ts": "5150ecd97087bd1e959d9680f18da0b5875831e048cbbf61c6909ddfcf63d432",
     "shared/testing/threadActivityFixture.ts": "ff5b7a65a00bfcf1779527d80f71ada0e0108c275ee0295a2f35a40781ca5e8a",
     "shared/chat/toolDetailsFixture.json": "bf33f450e0b9240846e3d8d0211a7eba34a7d78c566e96377afbd01c79cdd1a7",
-    "shared/workbooks/library.ts": "bd507d826e337e32bbbf5d26545cf8f0a2995d689011b2450ef9f635538f84ad",
+    "shared/workbooks/library.ts": "a07fd16d542dd64f5fa1a3d5a0199973cc2d62168758a00033899d7161a06ae1",
     "shared/workbooks/recent.ts": "7bd1cf47556c05ae7bf1fb8b9d8cce540c86fd2641cf75939fc442511ba9dcb3",
     "shared/workbooks/store.ts": "baf86a4ee79d543b752da80381339bf305b9bcfbaa4398f070926d8176b5f3b2",
     "shared/workbooks/format.ts": "cbea5879ddce6a9a1d6844d86da0a79f905146396e6a87fca8ffebd033032907",
@@ -1589,7 +1589,7 @@
     "crates/ssh-mobile/src/service.rs": "fb39b12cc67b9c71e1994da9497b603044d7e344cd189039a87b00fcf6fed9e6",
     "crates/ssh-mobile/src/tests.rs": "26ffe1fde91d27c4fa01c51c762713523f14154cfd319e81dd31ecf035820864",
     "LICENSE": "f567c60d6664328550ea6a212cd3c95473cbf93f973efdf443626de529fef6ce",
-    "packages/xlsx-viewer/editor.txt": "13bcc3f5d9393685a5bd8a6c2dd04c86231e6c8380191a8fd40f10b4b0f176b2",
+    "packages/xlsx-viewer/editor.txt": "e791c74115cf84b45d1d78a85a7e565f9f66731673887616613ee33f2bab48bc",
     "packages/ppt/preview.txt": "bf376415193548b63b667d5eac5356a8367131563b2c8f528c0c3e104cbb6d93",
     "packages/ppt/editor.txt": "ab726d3def642948c67d9153a66a7cdab6dc667acc1db81effb0d8976ec29a0f",
     "packages/excalidraw/editor.txt": "67d6d6406d1bb01791fa51e9935b98074f5ce35f65ba459b839c22b92375ac32"

@@ -104,15 +104,18 @@ export class WorkbookLibrary {
   }
 
   private async load() {
-    // A recent preview can finish during this read without changing the editable collection.
-    const previous = this.rows;
     try {
-      const rows = await this.options.store.list();
-      if (this.rows !== previous) return;
-      this.rows = rows.sort((a, b) => b.updated - a.updated);
-      this.loaded = true;
-      if (this.issue === 'loadFailed' && !this.retryRead) this.issue = undefined;
-      this.emit();
+      do {
+        const previous = this.rows;
+        const rows = await this.options.store.list();
+        // Startup sync can publish a partial list during the first read. Retry until we
+        // have a complete snapshot. Later refreshes can just discard a stale read.
+        if (this.rows !== previous) continue;
+        this.rows = rows.sort((a, b) => b.updated - a.updated);
+        this.loaded = true;
+        if (this.issue === 'loadFailed' && !this.retryRead) this.issue = undefined;
+        this.emit();
+      } while (!this.loaded);
     } catch { this.notify('loadFailed'); }
   }
 
