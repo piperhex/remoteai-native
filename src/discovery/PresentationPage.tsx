@@ -20,9 +20,10 @@ interface Props {
   onSave?: SavePresentation;
   reload?(): Promise<InitialPresentation | undefined>;
   closeRef?: Ref<() => void>;
+  flushRef?: Ref<() => Promise<boolean>>;
   onBack(): void;
   onEditingChange?(editing: boolean): void;
-  onDirtyChange?(dirty: boolean): void;
+  onDirtyChange?(dirty: boolean, name?: string): void;
 }
 
 async function loadPage() {
@@ -63,6 +64,32 @@ function useTransfer(initial: InitialPresentation, save?: SavePresentation) {
   return transfer;
 }
 
+const flushTimeout = 60_000;
+
+function useEditorFlush(ref: Props['flushRef'], active: boolean, send: (message: PresentationHostMessage) => void) {
+  const sequence = useRef(0);
+  const pending = useRef<{ id: number; finish(saved: boolean): void } | undefined>(undefined);
+  useEffect(() => () => pending.current?.finish(false), [active]);
+  useImperativeHandle(ref, () => () => {
+    if (!active || pending.current) return Promise.resolve(false);
+    return new Promise<boolean>(resolve => {
+      const id = ++sequence.current;
+      const finish = (saved: boolean) => {
+        clearTimeout(timer);
+        pending.current = undefined;
+        resolve(saved);
+      };
+      const timer = setTimeout(() => finish(false), flushTimeout);
+      pending.current = { id, finish };
+      send({ type: 'flush', id });
+    });
+  }, [active, send]);
+  return (message: Record<string, unknown>) => {
+    const request = pending.current;
+    if (request && request.id === message.id) request.finish(message.saved === true);
+  };
+}
+
 export function PresentationPage(props: Props) {
   const { initial, onEditingChange, reload } = props;
   const [session, setSession] = useState({ initial, attempt: 0 });
@@ -78,7 +105,7 @@ export function PresentationPage(props: Props) {
   return <PageSession key={session.attempt} {...props} initial={session.initial} retry={retry} />;
 }
 
-function PageSession({ active: visible, initial, onBack, onSave, onDirtyChange, closeRef, retry }:
+function PageSession({ active: visible, initial, onBack, onSave, onDirtyChange, closeRef, flushRef, retry }:
   Props & { retry(): void }) {
   const retained = useViewActive();
   const active = retained && visible !== false;
@@ -97,6 +124,7 @@ function PageSession({ active: visible, initial, onBack, onSave, onDirtyChange, 
   const emit = useCallback((message: PresentationHostMessage) => {
     frame.current?.injectJavaScript('window.presentationMessage?.(' + JSON.stringify(message) + '); true;');
   }, []);
+  const flushed = useEditorFlush(flushRef, active && ready && !failed && !!onSave, emit);
 
   useEffect(() => {
     if (!ready || failed) return;
@@ -128,8 +156,11 @@ function PageSession({ active: visible, initial, onBack, onSave, onDirtyChange, 
     if (message.type === 'ready') return setReady(true);
     // Only the trusted outer page receives the session token, never the document iframe.
     if (message.token !== token) return;
+    if (message.type === 'flushed') return flushed(message);
     if (message.type === 'close') { if (active) onBack(); return; }
-    if (message.type === 'dirty' && typeof message.dirty === 'boolean') return onDirtyChange?.(message.dirty);
+    if (message.type === 'dirty' && typeof message.dirty === 'boolean') {
+      return onDirtyChange?.(message.dirty, typeof message.name === 'string' ? message.name.slice(0, 255) : undefined);
+    }
     const id = message.id;
     if (typeof id !== 'number' || !Number.isSafeInteger(id) || !transfer.current) return;
     if (!active && (message.type === 'write' || message.type === 'store') && message.offset === 0) {

@@ -5,6 +5,7 @@ import { createConnection } from 'node:net';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import zh from '@remoteai/i18n/catalogs/client/zh';
+import { checkAssistant } from './document-assistant-android.mjs';
 import { replicaDriver } from './replica-android.mjs';
 import { serveLibraries } from './library-android-server.mjs';
 
@@ -16,7 +17,8 @@ const state = () => fetch(peer + '/test/state').then(response => response.json()
 const initial = await state();
 assert.equal(initial.connectedMobiles, 0);
 const saveMap = process.argv.includes('--save-map');
-if (saveMap) assert.ok(initial.discoveryAgent, 'Run a fresh mobile fixture with CHAT_TEST_DISCOVERY=1');
+const assistant = process.argv.includes('--assistant');
+if (saveMap || assistant) assert.ok(initial.discoveryAgent, 'Run a fresh mobile fixture with CHAT_TEST_DISCOVERY=1');
 
 // Route only the two chat sockets to the test host. All file and account data remains in this fixture.
 function upgrade(request, socket, head) {
@@ -37,6 +39,11 @@ const ssh = { id: 'dev', name: '开发服务器', host: 'dev.example.test', port
   username: 'developer', auth: 'key', revision: 1 };
 const server = await serveLibraries({ upgrade, routes: {
   '/devices': await fetch(peer + '/devices').then(response => response.json()), '/sync/ssh-profiles': [ssh],
+  '/fixture/route': response => {
+    response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    response.end('<meta name="viewport" content="width=device-width"><title>路线说明</title>'
+      + '<main style="margin:32px;font:16px/1.7 sans-serif"><h2>路线说明</h2><p>明早十点在南门集合。</p></main>');
+  },
 } });
 const emulator = process.argv.includes('--emulator');
 const driver = replicaDriver('references', {
@@ -53,7 +60,7 @@ const files = [
   ['mindMap', label('mindMap.defaultFile'), '.json'], ['boards', label('boards.untitled'), '.excalidraw'],
 ];
 
-async function menu(name, mouse) {
+async function contextGesture(name, mouse) {
   const [x, y] = center((await find(name)).bounds);
   if (mouse) {
     await foreground();
@@ -62,6 +69,10 @@ async function menu(name, mouse) {
       '-c', 'dev.codexswitch.testing.NoteGestureTest');
     assert.match(result, /OK \(1 test\)/);
   } else await input('swipe', x, y, x, y, 800);
+}
+
+async function menu(name, mouse) {
+  await contextGesture(name, mouse);
   await find(reference);
   const rows = await screen();
   const popup = rows.find(row => row.type.endsWith('ScrollView') && row.label === name);
@@ -182,6 +193,11 @@ try {
       await tap(label('chat.chatMessage'));
       await input('text', 'Draft');
       await driver.dismissKeyboard();
+      if (assistant) {
+        await checkAssistant({ driver, label, discoveryList, waitForAgent, documentRequest, peer, contextGesture,
+          notesOnly: process.argv.includes('--notes-only'), prefix: theme + '-' + scale });
+        continue;
+      }
       if (saveMap) {
         await verifyMapSave(theme + '-' + scale);
         continue;

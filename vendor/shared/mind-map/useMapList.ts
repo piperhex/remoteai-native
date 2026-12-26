@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useAgentDocument } from '../chat/discovery/agentContext';
 import { useDiscoveryReference } from '../chat/DiscoveryReferences';
 import { folderActions, folderMessage, type LibraryList } from '../library/actions';
 import { useLibraryTree } from '../library/useLibraryTree';
@@ -125,6 +126,7 @@ export function useMapList(library: MapLibrary, active: boolean, onBack: () => v
       ];
     },
   };
+  useAgentDocument(list, current && library.displayName(current), reference.attach);
   const issue = message || (!library.syncing && library.status);
   const messageText = issue === 'downloadsFull' ? t('client.downloads.browser.limit')
     : issue === 'exported' ? t('client.downloads.addedToDownloads') : issue ? t('client.mindMap.' + issue) : '';

@@ -34,7 +34,9 @@ export function PresentationLibraryPage({ scope, onBack, onEditingChange }: Prop
     scope, store: nativePresentationStore(scope), randomId: randomUUID,
     preferences: folderPreferences('presentations', nativeLibraryStorage),
   }), [scope]);
-  const view = usePresentations(library, { onBack, pick: pickPresentation, saveCopy: savePresentationCopy });
+  const flush = useRef<(() => Promise<boolean>) | null>(null);
+  const view = usePresentations(library, { onBack, pick: pickPresentation, saveCopy: savePresentationCopy,
+    flush: async () => flush.current?.() ?? false });
   const { current } = view;
   const id = current?.info.id;
   const close = useRef<(() => void) | null>(null);
@@ -49,7 +51,10 @@ export function PresentationLibraryPage({ scope, onBack, onEditingChange }: Prop
   const notice = view.message ? <Notice view={view} /> : undefined;
   return <LibraryPage view={view.list} back={() => (close.current ?? view.back)()} notice={notice}>
     {notice}
-    {current && <PresentationPage key={id} initial={{ name: current.info.name, bytes: current.bytes }}
-      closeRef={close} onBack={view.back} onEditingChange={onEditingChange} onSave={save} reload={reload} />}
+    {current && <View style={{ flex: 1 }} pointerEvents={library.replacing ? 'none' : 'auto'}>
+      <PresentationPage key={id + ':' + library.editorKey} initial={{ name: current.info.name, bytes: current.bytes }}
+        closeRef={close} flushRef={flush} onDirtyChange={library.editorChanged}
+        onBack={view.back} onEditingChange={onEditingChange} onSave={save} reload={reload} />
+    </View>}
   </LibraryPage>;
 }

@@ -118,6 +118,8 @@ import { useChatNotificationNavigation } from './src/chat/useChatNotificationNav
 import { SettingsPage } from './src/settings/SettingsPage';
 import { AndroidDeviceProvider } from './src/androidDevice/AndroidDeviceProvider';
 import { DownloadManagerPage } from './src/downloads/DownloadManagerPage';
+import { NativeAgentProvider } from './src/discovery/NativeAgent';
+import { isDocumentModule, type DocumentModule } from './vendor/shared/conversation/discoveryDocument';
 import { DiscoveryReferenceProvider, isReferencePage } from './vendor/shared/chat/DiscoveryReferences';
 import { randomUUID } from 'expo-crypto';
 import { useTotpVault } from './src/totp/useTotpVault';
@@ -704,7 +706,7 @@ function AppContent() {
   );
   const [editingWorkbook, setEditingWorkbook] = useState(false);
   const [editingPresentation, setEditingPresentation] = useState(false);
-  const [browserReturnPage, setBrowserReturnPage] = useState<'mailbox' | 'lounge' | 'notes'>();
+  const [browserReturnPage, setBrowserReturnPage] = useState<'mailbox' | 'lounge' | DocumentModule>();
   useEffect(() => { if (activePage !== 'browser') setBrowserReturnPage(undefined); }, [activePage]);
   const [desktopDeviceId, setDesktopDeviceId] = useState<string>();
   useEffect(() => { setDesktopDeviceId(undefined); }, [activePage, session?.baseUrl, session?.email]);
@@ -1244,7 +1246,7 @@ function AppContent() {
   const directSsh = useDirectSsh(session);
   const handleBrowserActiveChange = useCallback((active: boolean) => {
     if (active) {
-      if (activePage === 'mailbox' || activePage === 'lounge' || activePage === 'notes') {
+      if (activePage === 'mailbox' || activePage === 'lounge' || isDocumentModule(activePage)) {
         setBrowserReturnPage(activePage);
       }
       if (showsBottomNavigation(activePage)) selectTab('browser');
@@ -1278,8 +1280,9 @@ function AppContent() {
     (activePage === 'settings' || activePage === 'about' || activePage === 'downloads') && styles.settingsCanvas]}>
     <ThemeStatusBar />
     <IncomingShareProvider lounge={lounge} openAgent={() => setActivePage('chat')}>
+    <NativeAgentProvider session={session}>
     <PrimaryPagePager page={activePage} onChange={selectTab} retained={<>
-      {mindMap && (activePage === 'mind-map' || suspended === 'mind-map') &&
+      {mindMap && (activePage === 'mind-map' || suspended === 'mind-map' || browserReturnPage === 'mind-map') &&
         <View style={activePage === 'mind-map' ? styles.flex : styles.hidden}>
           <MindMapPage key={mindMap.options.scope} library={mindMap} active={activePage === 'mind-map'}
             downloadOwner={downloadOwner(session)} onBack={() => setActivePage('discover')} />
@@ -1380,6 +1383,7 @@ function AppContent() {
               ? <AboutPage onBack={() => setActivePage('settings')} />
               : null}
     </PrimaryPagePager>
+    </NativeAgentProvider>
     {totpBinding.prompt && !totpManager.syncing && !syncingServer &&
       <AccountBindingSheet key={totpBinding.prompt.key} prompt={totpBinding.prompt} />}
     </IncomingShareProvider>

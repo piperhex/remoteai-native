@@ -14,14 +14,14 @@ import { createMobilePacketCompression } from './packetCompression';
 import { createMobileNativePath } from './nativePath';
 import type { PeerFactory } from '../../vendor/shared/remote-chat/protocol';
 
-interface Options extends ConnectionEvents { session: AuthSession; deviceId: string }
+interface Options extends ConnectionEvents { documentChat?: boolean; session: AuthSession; deviceId: string }
 const rtc: PeerFactory = peer => new RtcPeer(peer, () => (
   new NativePeerConnection({ iceServers: peer.iceServers }) as unknown as RTCPeerConnection));
 
 export class MobileChatConnection extends ChatConnection {
-  constructor({ session, ...options }: Options) {
+  constructor({ session, documentChat, ...options }: Options) {
     super({ ...options, randomBytes: getRandomBytes, managePolicyMode: false,
-      reuse: { scope: session, baseUrl: session.baseUrl, account: session.email },
+      reuse: documentChat ? undefined : { scope: session, baseUrl: session.baseUrl, account: session.email },
       mappingStreamsEnabled: Platform.OS !== 'android' || !!registerMappingStream
         && NativeModules.ChatConnectivity?.bulkDuplexAvailable === true
         && typeof NativeModules.DownloadChatSocket?.sendBulk === 'function',

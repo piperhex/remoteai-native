@@ -78,7 +78,7 @@ async function loadFrame() {
 
 function saveCopy(name: string, bytes: Uint8Array) { return transfer('write', name, bytes); }
 function save(name: string, bytes: Uint8Array) { return transfer('store', name, bytes); }
-function onDirtyChange(dirty: boolean) { send({ type: 'dirty', dirty }); }
+function onDirtyChange(dirty: boolean, name?: string) { send({ type: 'dirty', dirty, name }); }
 function onBack() { send({ type: 'close' }); }
 
 function render(settings: PresentationSettings) {
@@ -121,6 +121,11 @@ host.presentationMessage = message => {
     return;
   }
   if (message.type === 'back') return workspace.current ? workspace.current.back() : onBack();
+  if (message.type === 'flush') {
+    const result = workspace.current?.flush() ?? Promise.resolve(false);
+    void result.catch(() => false).then(saved => send({ type: 'flushed', id: message.id, saved }));
+    return;
+  }
   const task = pending.get(message.id);
   if (!task) return;
   pending.delete(message.id);

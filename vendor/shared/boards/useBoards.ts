@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useAgentDocument } from '../chat/discovery/agentContext';
 import { useDiscoveryReference } from '../chat/DiscoveryReferences';
 import { folderActions, folderMessage, type LibraryList } from '../library/actions';
 import { isFolderNotice } from '../library/folders';
@@ -95,6 +96,7 @@ export function useBoards(library: BoardLibrary, onBack: () => void) {
       { key: 'delete', label: t('client.boards.delete'), run: () => file.ask('delete', id) },
     ],
   };
+  useAgentDocument(list, entries.find(entry => entry.selected)?.title, reference.attach);
   return {
     library, active, language, row, copy, newer, retry, back, editorKey, list, dialog,
     notice: warning(library),

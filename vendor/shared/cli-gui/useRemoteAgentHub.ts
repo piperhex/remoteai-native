@@ -1,4 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo } from 'react';
+import type { AgentView } from '../chat/discovery/agentContext';
+import { useAgentTurn } from '../chat/discovery/useAgentTurn';
 import { currentRunningTurn } from '../chat/runningTurn';
 import type { ChatState } from '../remote-chat/client/types';
 import type { ChatController } from '../remote-chat/client/controller';
@@ -9,10 +11,13 @@ import { useCliGui } from './context';
 import { sessionKey } from './threadLinks';
 import { hubSpeedThreadId } from './hubSession';
 
-export function useRemoteAgentHub(state: ChatState, controller: ChatController) {
+export function useRemoteAgentHub(state: ChatState, controller: ChatController, document?: AgentView) {
+  const turn = useAgentTurn(document, controller, state);
   const id = state.selected?.id;
   const { state: cli } = useCliGui()!;
-  const draftScope = cli.origin ? controller.hubDraftScope(sessionKey(cli.origin)) : state.draftScope;
+  const restoring = !id && document?.session.threadId;
+  const draftScope = restoring ? document.session.drafts.thread(restoring)
+    : cli.origin ? controller.hubDraftScope(sessionKey(cli.origin)) : state.draftScope;
   const queue = queueProps(state, controller);
   const locked = Boolean(state.sending || state.selectedArchived || state.compacting || state.workspaceBusy
     || state.queueBusy || state.goalBusy || queue.running || queue.messages.length
@@ -66,11 +71,12 @@ export function useRemoteAgentHub(state: ChatState, controller: ChatController) 
   const catalogTimedOut = accountCatalog && state.settingsError === MODEL_CATALOG_TIMEOUT;
   const settingsError = !hub.external || speedId === null || catalogTimedOut
     ? state.settingsError : agent?.error ?? '';
+  const send = document ? turn.send : hub.send;
   const composer = {
     threadId: hub.id, draftScope, cwd: hub.cwd, models: hub.external ? hub.models : state.models,
     selection: settings, updateSettings, refreshModels,
-    ready: state.ready && !archived, sending: state.sending || cli.busy,
-    running: !!runningTurn || hub.running, send: hub.send, interrupt: hub.interrupt,
+    ready: state.ready && !archived, sending: state.sending || cli.busy || turn.busy,
+    running: !!runningTurn || hub.running, send, interrupt: hub.interrupt,
     queue: hub.external ? hub.queue : queue,
     tokenUsage: hub.external ? undefined : state.selected?.tokenUsage,
     settingsBusy: !!state.workspaceBusy || !hub.ready || Boolean(agent?.busy || (accountCatalog && state.settingsBusy)),
@@ -84,6 +90,6 @@ export function useRemoteAgentHub(state: ChatState, controller: ChatController) 
     controller.showLatest();
     if (hub.attached) hub.controller.showLatest();
   }, [controller, hub.attached, hub.controller]);
-  return { ...hub, composer, settingsError, runningTurn, imagePreview, details, archived, draftScope,
+  return { ...hub, send, composer, settingsError, runningTurn, imagePreview, details, archived, draftScope,
     workspace, loadNewer, showLatest };
 }

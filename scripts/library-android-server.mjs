@@ -60,6 +60,7 @@ export async function serveLibraries({ routes: extraRoutes, upgrade } = {}) {
     const [, , , service, id] = path.split('/');
     const library = libraries[service === 'mind-maps' ? 'mindMap' : service];
     const result = library && path.startsWith('/api/v1/') ? await library.handle(req, path, id) : routes[path];
+    if (typeof result === 'function') return result(res);
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(result || {}));
   });

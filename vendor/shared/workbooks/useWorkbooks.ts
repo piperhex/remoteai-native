@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useAgentDocument } from '../chat/discovery/agentContext';
 import { useDiscoveryReference } from '../chat/DiscoveryReferences';
 import { folderActions, folderMessage, type LibraryDialogModel, type LibraryList } from '../library/actions';
 import { isFolderNotice } from '../library/folders';
@@ -180,6 +181,7 @@ export function useWorkbooks(library: WorkbookLibrary, onBack: () => void) {
       return [...reference.actions(id), ...actions];
     },
   };
+  useAgentDocument(list, current?.name, reference.attach, !!current && isRecent(current.id));
   return { library, language, active, current, receive, ...notice, list, dialog, back };
 }
 

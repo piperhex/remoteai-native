@@ -64,6 +64,7 @@ import type { QueueProps } from '../../vendor/shared/remote-chat/client/queuePro
 import { useQueueEditor } from '../../vendor/shared/remote-chat/client/useQueueEditor';
 
 interface Props {
+  agentPrompt?: string;
   recoveredEdit?: QueueDraft;
   consumeRecoveredEdit?: () => void;
   loadComputers?: import('../../vendor/shared/conversation/computerReferences').LoadRemoteComputers;
@@ -112,8 +113,8 @@ interface Props {
   loadConversations: ConversationSearch;
 }
 
-export function ChatComposer({ loadComputers, sshProfiles, dictation, projectPicker, suggestions, models, selection,
-  settingsBusy, settingsError, recoveredEdit, consumeRecoveredEdit,
+export function ChatComposer({ agentPrompt, loadComputers, sshProfiles, dictation, projectPicker, suggestions,
+  models, selection, settingsBusy, settingsError, recoveredEdit, consumeRecoveredEdit,
   updateSettings, refreshModels,
   readUsage, readConversationMetrics, usageActive, tokenUsage, contextSettings, connection, queue, goals, goal, goalBusy,
   threadId, draftScope = threadId, active, browserClient, browserAnnotationMode, downloadAttachmentMode, incomingMode, ready, sending, running, upload,
@@ -305,7 +306,7 @@ export function ChatComposer({ loadComputers, sshProfiles, dictation, projectPic
           draft.setText(text);
         }}
         placeholder={ready ? (goalMode.enabled ? t("client.chat.describeYourGoal")
-          : t("client.fileReferences.filesConversations")) : t("client.chat.connectToSendAMessage")} />
+          : agentPrompt ?? t("client.fileReferences.filesConversations")) : t("client.chat.connectToSendAMessage")} />
       </ScrollView>
       <View pointerEvents="box-none" style={[styles.composerActions, compactField && styles.composerActionsCompact]}>
         <Pressable accessibilityRole="button" accessibilityLabel={t("client.chat.addContent")} style={styles.composerAdd}
@@ -336,7 +337,7 @@ export function ChatComposer({ loadComputers, sshProfiles, dictation, projectPic
         if (attachments.add({ kind: 'file', name: file.name, path: file.path })) setProjectFiles(null);
       }} />}
     {settings && <ChatSettings models={models} selection={selection} connection={connection}
-      cwd={cwd} cliLocked={sending || running || goalMode.enabled}
+      cwd={cwd} hideProfile={!!agentPrompt} cliLocked={!!agentPrompt || sending || running || goalMode.enabled}
       threadId={contextId} metricsId={metricsId} contextSettings={contextSettings}
       readUsage={readUsage} usageActive={active && usageActive} tokenUsage={tokenUsage}
       readConversationMetrics={readConversationMetrics}

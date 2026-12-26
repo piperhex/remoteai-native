@@ -6,7 +6,7 @@ import { checkFileUploadSize } from '../remote-chat/policy';
 import type { ConnectionMode } from '../remote-chat/protocol';
 
 export const DISCOVERY_EVENT = 'discovery/document';
-export type DocumentModule = 'notes' | 'boards' | 'workbooks' | 'mind-map';
+export type DocumentModule = 'notes' | 'boards' | 'workbooks' | 'mind-map' | 'presentations';
 export interface DiscoveryReference {
   module: DocumentModule;
   /** Absent for a read-only preview. Never use a recent workbook's path as its ID. */
@@ -15,7 +15,13 @@ export interface DiscoveryReference {
   binding?: string;
 }
 
-const extensions = { notes: '.md', boards: '.excalidraw', workbooks: '.xlsx', 'mind-map': '.json' };
+const extensions = {
+  notes: '.md', boards: '.excalidraw', workbooks: '.xlsx', 'mind-map': '.json', presentations: '.pptx',
+};
+
+export function isDocumentModule(page: string): page is DocumentModule {
+  return Object.hasOwn(extensions, page);
+}
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const maxReferences = 128;
 const lifetime = 8 * 60 * 60_000;
@@ -24,7 +30,7 @@ const lifetime = 8 * 60 * 60_000;
 export function discoveryReference(value: unknown, name: string): DiscoveryReference | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return;
   const { module, id, binding } = value as Partial<DiscoveryReference>;
-  if (!module || typeof module !== 'string' || !Object.hasOwn(extensions, module)
+  if (!module || typeof module !== 'string' || !isDocumentModule(module)
     || !name.toLowerCase().endsWith(extensions[module])) return;
   if (id === undefined && binding === undefined && module === 'workbooks') return { module };
   if (typeof id !== 'string' || (!uuid.test(id) && !(module === 'mind-map' && id === 'main'))
@@ -84,6 +90,7 @@ async function perform(entry: Entry, operation: Operation, signal: AbortSignal):
 export class DiscoverySources {
   private entries = new Map<string, Entry>();
   private lifetime = new AbortController();
+  private handled = new Set<string>();
 
   constructor(private newId: () => string = randomUUID) {}
 
@@ -108,6 +115,7 @@ export class DiscoverySources {
     this.lifetime.abort();
     this.lifetime = new AbortController();
     this.entries.clear();
+    this.handled.clear();
   }
 
   async receive(transport: DiscoveryTransport, params: object) {
@@ -117,6 +125,10 @@ export class DiscoverySources {
     // A broadcast carries no file, binding, document ID, operation or content. Authenticate it before replying.
     for (const [binding, entry] of this.entries) {
       if (digest(utf8ToBytes(requestId + ':' + binding)) !== challenge) continue;
+      // The host broadcasts to both Agent Hub and the floating view. Claim each authenticated request once.
+      if (this.handled.has(requestId)) return;
+      this.handled.add(requestId);
+      if (this.handled.size > 256) this.handled.delete(this.handled.values().next().value!);
       const target = { operation: 'discoveryDocument' as const, requestId, binding };
       const signal = this.lifetime.signal;
       const operation = await transport.request<Operation>({ ...target, action: 'claim' });

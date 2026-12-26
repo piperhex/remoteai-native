@@ -11,9 +11,10 @@ const HISTORY_REFRESH_MS = 15_000;
 
 export function useChat(session: AuthSession, deviceId: string, active: boolean,
   options: boolean | ChatTarget = active) {
-  const { selected = active, phone, drafts } = typeof options === 'boolean' ? { selected: options } : options;
-  const controller = useMemo(() => new ChatController(session, deviceId, { phone, drafts }),
-    [session, deviceId, phone?.deviceId, drafts]);
+  const { selected = active, phone, drafts, documentChat } =
+    typeof options === 'boolean' ? { selected: options } : options;
+  const controller = useMemo(() => new ChatController(session, deviceId, { phone, drafts, documentChat }),
+    [session, deviceId, phone?.deviceId, drafts, documentChat]);
   useEffect(() => { if (phone) controller.setPhone(phone); }, [controller, phone]);
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot);
   useActiveChatPolicy(active, state.mode);

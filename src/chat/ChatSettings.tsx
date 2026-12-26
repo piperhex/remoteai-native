@@ -23,6 +23,7 @@ import { cliSettingsFields, cliSettingsPatch } from '../../vendor/shared/cli-gui
 interface Props {
   connection: ChatConnectionProps;
   cliLocked?: boolean;
+  hideProfile?: boolean;
   cwd?: string;
   threadId: string | null;
   metricsId?: string | null;
@@ -44,7 +45,7 @@ interface Props {
 export function ChatSettings({ models, selection, saving, ready, error, updateSettings, refreshModels, onClose,
   readUsage, readConversationMetrics, usageActive, tokenUsage, threadId, metricsId = threadId,
   contextSettings, connection,
-  cliLocked = false, cwd }: Props) {
+  cliLocked = false, hideProfile, cwd }: Props) {
   const styles = useStyles();
   const cli = useCliGui();
   const external = !!cli && cli.state.engine !== 'codex';
@@ -81,8 +82,8 @@ export function ChatSettings({ models, selection, saving, ready, error, updateSe
       <ChatUsage read={readUsage} active={usageActive && !nestedOpen} ready={ready} tokenUsage={tokenUsage}
         readConversationMetrics={readConversationMetrics} threadId={metricsId}
         onContextSettings={threadId && ready && !external ? () => setContextOpen(true) : undefined} />
-      <ChatProfileMenu {...connection} variant="settings" ready={ready} active={usageActive}
-        cliLocked={cliLocked} cliCwd={cwd} />
+      {!hideProfile && <ChatProfileMenu {...connection} variant="settings" ready={ready} active={usageActive}
+        cliLocked={cliLocked} cliCwd={cwd} />}
       {!external && connection.images && <Pressable accessibilityRole="button" disabled={!ready}
         accessibilityLabel={t('client.imageGeneration.title')} accessibilityState={{ disabled: !ready }}
         style={[menu.entry, !ready && styles.disabled]} onPress={() => setImagesOpen(true)}>

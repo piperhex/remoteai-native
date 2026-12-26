@@ -1,3 +1,4 @@
+import { exampleKeys, type AgentView } from '../../vendor/shared/chat/discovery/agentContext';
 import { useDiscoveryRequests } from '../../vendor/shared/chat/DiscoveryReferences';
 import { useMemo, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -41,6 +42,7 @@ import { PresentationLinks, usePresentationLinks } from '../../vendor/shared/cha
 import { WorkspaceLaunchersContext, useWorkspaceLaunchers } from '../../vendor/shared/chat/workspaceLaunchers';
 
 interface Props {
+  agent?: AgentView;
   chat: ReturnType<typeof useChat>;
   hub: ReturnType<typeof useRemoteAgentHub>;
   active: boolean;
@@ -59,8 +61,9 @@ interface Props {
   swipe: Omit<ComponentProps<typeof ChatDrawerSurface>, 'children'>;
 }
 
-export function ChatConversation({ chat, hub, active, selected, error = '', scope, incoming, acceptBrowserAnnotation,
-  acceptDownload, connection, swipe, device, fileDeviceId, drawer, openDrawer, tools }: Props) {
+export function ChatConversation({ agent, chat, hub, active, selected, error = '', scope, incoming,
+  acceptBrowserAnnotation, acceptDownload, connection, swipe, device, fileDeviceId, drawer,
+  openDrawer, tools }: Props) {
   const styles = useStyles();
   const { controller, state, foreground, catalog } = chat;
   useDiscoveryRequests(controller.discovery);
@@ -73,8 +76,8 @@ export function ChatConversation({ chat, hub, active, selected, error = '', scop
   const launchers = useWorkspaceLaunchers();
   const presentations = usePresentationLinks(launchers.launchers.get('files'));
   return <WorkspaceLaunchersContext.Provider value={launchers.register}>
-    <PresentationLinks.Provider value={presentations}>
-    <View style={styles.header}>
+    <PresentationLinks.Provider value={agent ? null : presentations}>
+    {!agent && <View style={styles.header}>
       <ChatListButton client={controller.guiAccounts} active={active && foreground} ready={ready}
         expanded={drawer} onPress={openDrawer} />
       <View style={styles.headerContent}>
@@ -90,14 +93,14 @@ export function ChatConversation({ chat, hub, active, selected, error = '', scop
       <View style={styles.headerTools}>
         {tools}
       </View>
-    </View>
+    </View>}
     {!external && <ChatTaskStatus state={state} />}
     {!!cli.error && <Text accessibilityRole="alert" style={styles.error}>{cliErrorText(cli.error)}</Text>}
     {!!error && <Text accessibilityRole="alert" style={styles.error}>{displayError(error)}</Text>}
     {state.desktopOnly && <Text style={[styles.subtitle, { maxWidth: 400, paddingHorizontal: 16 }]}>
       {t("client.remoteDesktop.theDesktopIsReadyOpenRemoteDesktopAndSignIn")}</Text>}
     {selected && <ChatDrawerSurface {...swipe}>
-    <ChatImageContext.Provider value={{ threadId: hub.id, ready, offline: true,
+    <ChatImageContext.Provider value={{ threadId: hub.id, ready, offline: true, standalone: !!agent,
       load: hub.imagePreview, save: controller.managedPreviews ? controller.savePreviewImage : undefined }}>
       <ImageAiContext.Provider value={{ enabled: active && ready && !state.selectedArchived
         && !state.sending && !state.settingsBusy && !state.workspaceBusy && !state.compacting,
@@ -109,10 +112,11 @@ export function ChatConversation({ chat, hub, active, selected, error = '', scop
       <TaskReviewProvider controller={controller} state={state} active={active && foreground}>
       <ChatRetryProvider controller={controller} state={state}>
       <NativeDetailContext.Provider value={hub.details}>
-      <ChatMessages key={hub.id ?? 'new'} thread={state.olderView?.display ?? state.olderView?.thread ?? thread}
+      <ChatMessages agent={agent?.target} key={hub.id ?? 'new'}
+        thread={state.olderView?.display ?? state.olderView?.thread ?? thread}
         offline={!ready}
         welcome={!hub.installed && !hub.id ? <CliRuntime ready={ready} active={active} /> : undefined}
-        renderUserMessage={!codexActions ? undefined : (item, turn, onOpen) =>
+        renderUserMessage={agent || !codexActions ? undefined : (item, turn, onOpen) =>
           <MobileUserMessage item={item} onOpen={onOpen}
           load={hub.toolDetails} submit={controller.messageEditor.submit}
           target={edit?.turnId === turn.id && edit.itemId === item.id ? edit : undefined} />}
@@ -143,10 +147,11 @@ export function ChatConversation({ chat, hub, active, selected, error = '', scop
       disabled={!ready || state.sending || state.settingsBusy || state.selectedArchived || state.queueBusy
         || state.compacting === state.selected?.id}
       answer={controller.answerAsyncQuestion} />
-    <ChatComposer {...hub.composer} browserClient={browserClient}
+    <ChatComposer {...hub.composer} agentPrompt={agent && t(exampleKeys[agent.target.module])}
+      browserClient={browserClient}
       recoveredEdit={controller.messageEditor.recoveredDrafts.get(state.selected?.id ?? '')}
       consumeRecoveredEdit={() => controller.messageEditor.recoveredDrafts.delete(state.selected?.id ?? '')}
-      suggestions={codexActions && scope ? remotePromptSuggestion(state, controller.suggestNextPrompt,
+      suggestions={!agent && codexActions && scope ? remotePromptSuggestion(state, controller.suggestNextPrompt,
         { scope, storage: Storage }) : undefined}
       browserAnnotationMode={acceptBrowserAnnotation && selected && !hub.archived
         ? state.mode : undefined}
@@ -155,10 +160,11 @@ export function ChatConversation({ chat, hub, active, selected, error = '', scop
       loadComputers={controller.loadRemoteComputers}
       sshProfiles={controller.guiTools.terminal.ssh.profiles}
       dictation={controller.dictation}
-      projectPicker={<ChatProjectSwitch state={state} controller={controller} active={active && foreground}
+      projectPicker={!agent && <ChatProjectSwitch state={state} controller={controller} active={active && foreground}
         pickerActive={active} workspace={hub.workspace} />} connection={connection}
-      goals={codexActions ? controller.goals : undefined}
-      goal={codexActions && state.selected ? state.goals?.[state.selected.id] : null} goalBusy={state.goalBusy}
+      goals={!agent && codexActions ? controller.goals : undefined}
+      goal={!agent && codexActions && state.selected ? state.goals?.[state.selected.id] : null}
+      goalBusy={state.goalBusy}
       contextSettings={controller.contextSettings}
       readUsage={controller.readUsage} usageActive={active && foreground && ready}
       readConversationMetrics={controller.readConversationMetrics}

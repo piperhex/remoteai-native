@@ -25,7 +25,8 @@ interface Props {
   saveCopy: SaveFile;
   onSave?: SaveFile;
   onBack(): void;
-  onDirtyChange?(dirty: boolean): void;
+  editorKey?: number;
+  onDirtyChange?(dirty: boolean, name?: string): void;
   onSavingChange?(saving: boolean): void;
 }
 
@@ -33,6 +34,7 @@ export interface PresentationHandle {
   back(): void;
   guard(proceed: Proceed): void;
   exportCopy(): void;
+  flush(): Promise<boolean>;
 }
 
 function ConfirmLeave({ cancel, discard, save }: { cancel: Proceed; discard: Proceed; save?: Proceed }) {
@@ -79,7 +81,8 @@ function useDocument({ initial, onSave, saveCopy, onDirtyChange, onSavingChange 
   }
   const dirty = changed || (!!onSave && !!name.trim() && name.trim() !== savedName);
   useUnloadWarning(dirty || saving);
-  useEffect(() => { onDirtyChange?.(dirty || saving); }, [dirty, saving, onDirtyChange]);
+  useEffect(() => { onDirtyChange?.(dirty || saving, name.trim() || savedName); },
+    [dirty, saving, name, savedName, onDirtyChange]);
   // A context-menu rename updates the title without replacing the slide editor or its undo history.
   useEffect(() => {
     setSavedName(initial.name);
@@ -122,7 +125,12 @@ export const PresentationWorkspace = forwardRef<PresentationHandle, Props>(funct
     else proceed();
   }
   const back = () => guard(onBack);
-  useImperativeHandle(ref, () => ({ back, guard, exportCopy: () => void editor.current?.save(true) }));
+  useImperativeHandle(ref, () => ({ back, guard, exportCopy: () => void editor.current?.save(true),
+    async flush() {
+      if (!active || pending || !props.onSave || !await editor.current?.save()) return false;
+      props.onDirtyChange?.(false);
+      return true;
+    } }));
   async function leave(save: boolean) {
     const token = visit.current;
     cancel();
@@ -152,7 +160,8 @@ export const PresentationWorkspace = forwardRef<PresentationHandle, Props>(funct
       {sidebar && <button type="button" disabled={doc.saving} title={closeLabel} aria-label={closeLabel}
         onClick={back}><X aria-hidden="true" /></button>}
     </div>
-    <PresentationEditor ref={editor} name={doc.savedName} file={initial.file} loadFrame={props.loadFrame}
+    <PresentationEditor key={props.editorKey} ref={editor} name={doc.savedName} file={initial.file}
+      loadFrame={props.loadFrame}
       active={active} fontScale={props.fontScale} onDirty={doc.setChanged} onSavingChange={doc.setSaving}
       convertLegacyImport={legacyImport.current}
       onSave={doc.save} onSaveCopy={props.onSave && doc.copy} saveCopy={!props.onSave} />

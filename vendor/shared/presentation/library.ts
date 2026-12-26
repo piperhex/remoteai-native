@@ -1,4 +1,5 @@
 import { portableFilename } from '../downloads/portableFilename';
+import type { DocumentSource, SaveStatus } from '../conversation/discoveryDocument';
 import { isPresentation, isPresentationCopy, maxPresentationBytes } from '../file-preview/office/format';
 import type { FolderOwner } from '../library/actions';
 import { folderContents, unchanged, type FolderContents } from '../library/contents';
@@ -38,6 +39,23 @@ export class PresentationLibrary implements FolderOwner {
   rows: PresentationInfo[] = [];
   /** The initial bytes stay stable throughout an editor session. Use read() for the latest saved package. */
   current?: PresentationData;
+  editorKey = 0;
+  editorDirty = false;
+  editorName?: string;
+
+  editorChanged = (dirty: boolean, name?: string) => {
+    const display = dirty ? name : undefined;
+    if (this.editorDirty === dirty && this.editorName === display) return;
+    this.editorDirty = dirty;
+    this.editorName = display;
+    this.emit();
+  };
+
+  private select(data?: PresentationData) {
+    this.editorDirty = false;
+    this.editorName = undefined;
+    this.current = data;
+  }
   issue?: PresentationIssue;
   busy = false;
   replacing = false;
@@ -132,14 +150,14 @@ export class PresentationLibrary implements FolderOwner {
       if (this.current?.info.id === id) return true;
       const data = await this.fetch(id);
       if (!data) return false;
-      this.current = data;
+      this.select(data);
       return true;
     }, true);
   }
 
   close() {
     if (this.busy) return;
-    this.current = undefined;
+    this.select();
     this.notify();
   }
 
@@ -167,7 +185,7 @@ export class PresentationLibrary implements FolderOwner {
     return this.run('saveFailed', false, async () => {
       const info = { id: this.options.randomId(), name, updated: Date.now(), version: 1, size: bytes?.length ?? 0 };
       if (!await this.options.store.write(info, bytes)) return this.conflict();
-      this.current = { info, bytes };
+      this.select({ info, bytes });
       this.update(info);
       if (parentId) {
         if (this.folders.index.folders.has(parentId)) this.folders.place([info.id], parentId);
@@ -183,6 +201,45 @@ export class PresentationLibrary implements FolderOwner {
     if (!isPresentationCopy(bytes)) return this.reject('invalid');
     const { info } = this.current;
     return this.edit(info, presentationName(name?.trim() || info.name), bytes);
+  }
+
+  async copyForAgent(id: string, signal: AbortSignal, flush?: () => Promise<boolean>) {
+    const open = this.current?.info;
+    if (!open || open.id !== id || signal.aborted || this.busy) return;
+    // A new deck has no stored package yet. Use the same revisioned snapshot as the editor's Save.
+    if ((this.editorDirty || !open.size || /\.ppt$/i.test(open.name)) && !await flush?.()) return;
+    if (signal.aborted || this.current?.info.id !== id) return;
+    const source = this.documentSource(id);
+    const copy = await source.read(signal);
+    if (!copy || this.current?.info.id !== id) return;
+    return { name: this.current.info.name, bytes: copy.bytes, source };
+  }
+
+  documentSource(id: string): DocumentSource {
+    return { id, read: async signal => {
+      if (this.busy || signal.aborted) return;
+      const data = await this.options.store.read(id);
+      if (!data?.bytes || signal.aborted || this.busy || this.stale(data.info)
+        || (this.current?.info.id === id && this.editorDirty) || !isPresentationCopy(data.bytes)) return;
+      return { bytes: data.bytes, replace: bytes => this.replaceDocument(data.info, bytes, signal) };
+    } };
+  }
+
+  private replaceDocument(row: PresentationInfo, bytes: Uint8Array, signal: AbortSignal): Promise<SaveStatus> {
+    const open = this.current?.info.id === row.id;
+    if (!isPresentationCopy(bytes)) return Promise.resolve('invalid');
+    if (signal.aborted || this.stale(row) || (open && this.editorDirty)) return Promise.resolve('changed');
+    return this.run<SaveStatus>('saveFailed', 'unavailable', async () => {
+      const info = { ...row, version: row.version + 1, size: bytes.length, updated: Date.now() };
+      if (!await this.options.store.write(info, bytes)) return 'changed';
+      this.update(info);
+      if (!open) return 'saved';
+      // Never replace an editor that received a late input event while the transaction was pending.
+      if (this.editorDirty) { this.issue = 'changed'; return 'changed'; }
+      this.select({ info, bytes });
+      this.editorKey++;
+      return 'saved';
+    }, open);
   }
 
   rename(row: PresentationInfo, name: string) {
@@ -227,7 +284,7 @@ export class PresentationLibrary implements FolderOwner {
         await this.refresh();
         return false;
       }
-      if (this.current && before.files.has(this.current.info.id)) this.current = undefined;
+      if (this.current && before.files.has(this.current.info.id)) this.select();
       this.rows = this.rows.filter(row => !before.files.has(row.id));
       this.folders.remove(before.ids);
       return true;
@@ -237,7 +294,7 @@ export class PresentationLibrary implements FolderOwner {
   remove(row: PresentationInfo) {
     return this.run('saveFailed', false, async () => {
       if (this.stale(row) || !await this.options.store.removeBatch([row])) return this.conflict();
-      if (this.current?.info.id === row.id) this.current = undefined;
+      if (this.current?.info.id === row.id) this.select();
       this.rows = this.rows.filter(item => item.id !== row.id);
       if (this.folders.index.parents.has(row.id)) this.folders.place([row.id], rootFolder);
       return true;

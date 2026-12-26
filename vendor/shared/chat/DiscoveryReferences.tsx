@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRe
 import type { ReactNode } from 'react';
 import { fromByteArray } from 'base64-js';
 import type { AttachmentReference } from '../conversation/attachmentTypes';
-import { DISCOVERY_EVENT, DiscoverySources, documentBytes, type DiscoveryTransport,
+import { DISCOVERY_EVENT, DiscoverySources, documentBytes, isDocumentModule, type DiscoveryTransport,
   type DocumentModule, type DocumentSource } from '../conversation/discoveryDocument';
 import { portableFilename } from '../downloads/portableFilename';
 import { remoteErrorText } from '../localization/errors';
@@ -10,8 +10,10 @@ import { displayText as t } from '../localization/messages';
 import { checkFileUploadSize } from '../remote-chat/policy';
 import type { ConnectionMode } from '../remote-chat/protocol';
 import {
-  DownloadedFileProvider, downloadedFileReferenceError, useReferenceDownloadedFile,
+  appendDownloadedFile, DownloadedFileProvider, downloadedFileReferenceError, useReferenceDownloadedFile,
 } from './DownloadedFileContext';
+import { DiscoveryAgentProvider } from './discovery/agentContext';
+import { useCommittedCallback } from './useCommittedCallback';
 
 type Page = DocumentModule | 'ssh';
 interface Destination {
@@ -28,10 +30,10 @@ type Read = (signal: AbortSignal) => Source | Promise<Source>;
 const Context = createContext<{ page: Page; busy: boolean; run(read: Read): void } | undefined>(undefined);
 const Sources = createContext<DiscoverySources | undefined>(undefined);
 const labels = { notes: 'client.notes.title', boards: 'client.boards.title', workbooks: 'client.workbooks.title',
-  'mind-map': 'client.mindMap.title' } as const;
+  'mind-map': 'client.mindMap.title', presentations: 'client.presentations.title' } as const;
 
 export function isReferencePage(page: string): page is Page {
-  return ['ssh', 'notes', 'workbooks', 'mind-map', 'boards'].includes(page);
+  return page === 'ssh' || isDocumentModule(page);
 }
 
 /** Discovery and Downloads both target the selected composer's account-scoped attachment receiver. */
@@ -118,15 +120,30 @@ function DiscoveryActions({ children, page, owner, openChat, report }: Destinati
     }
   }, [add, page, sources]);
   const value = useMemo(() => isReferencePage(page) ? { page, busy, run } : undefined, [page, busy, run]);
-  return <Context.Provider value={value}>{children}</Context.Provider>;
+  return <Context.Provider value={value}>
+    <DiscoveryAgentProvider page={page} owner={owner} report={report}>{children}</DiscoveryAgentProvider>
+  </Context.Provider>;
 }
 
 export function useDiscoveryReference<T>(page: Page, read: (item: T, signal: AbortSignal) => ReturnType<Read>) {
   const destination = useContext(Context);
+  const sources = useContext(Sources);
+  const attach = useCommittedCallback(async (item: T, signal: AbortSignal, mode: ConnectionMode) => {
+    if (!sources || destination?.page !== page || signal.aborted) throw new Error();
+    const source = await read(item, signal);
+    if (signal.aborted) throw new Error();
+    const file = attachment(source, mode, page, sources);
+    const binding = file.discovery?.binding;
+    return {
+      append: (existing: AttachmentReference[]) => appendDownloadedFile(existing, file, mode),
+      accepted: () => sources.accepted(),
+      remove: () => { if (binding) sources.remove(binding); },
+    };
+  });
   const busy = destination?.page === page && destination.busy;
   const actions = (item: T) => destination?.page === page ? [{
     key: 'reference' as const, label: t('client.discovery.referenceInAgentHub'), disabled: busy,
     run: () => destination.run(signal => read(item, signal)),
   }] : [];
-  return { actions, busy };
+  return { actions, busy, attach };
 }

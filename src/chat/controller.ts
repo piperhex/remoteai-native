@@ -14,14 +14,16 @@ import { chatStorageId } from '../../vendor/shared/remote-chat/devices';
 import type { ChatTarget } from '../../vendor/shared/remote-chat/useChatTarget';
 
 export class ChatController extends SharedController {
-  constructor(session: AuthSession, deviceId: string, { phone, drafts }: ChatTarget = {}) {
+  constructor(session: AuthSession, deviceId: string, { phone, drafts, documentChat }: ChatTarget = {}) {
     const prepare = createHistoryPreparer();
     const storageId = chatStorageId(deviceId, phone);
-    super((events) => new MobileChatConnection({ session, deviceId, ...events }),
-      new SqliteHistoryStore(session, storageId, prepare), prepare ? new AsyncHistoryVersionCache(prepare) : undefined,
+    super((events) => new MobileChatConnection({ session, deviceId, documentChat, ...events }),
+      documentChat ? undefined : new SqliteHistoryStore(session, storageId, prepare),
+      prepare ? new AsyncHistoryVersionCache(prepare) : undefined,
       { sshProfiles: createNativeSshProfiles(session), drafts });
     this.setPhone(phone);
-    this.directoryStorage = nativeDirectoryStorage(session, storageId);
+    this.documentChat = !!documentChat;
+    if (!documentChat) this.directoryStorage = nativeDirectoryStorage(session, storageId);
     this.compactDirectory = true;
     this.deferToolDetails = true;
     this.deferProcessDetails = true;

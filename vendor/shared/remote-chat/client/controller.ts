@@ -107,6 +107,8 @@ export class ChatController {
   };
   /** Enable before start only when the host UI supports loading individual tool details. */
   deferToolDetails = false;
+  /** An embedded conversation has no directory and must not read the account's cached selection. */
+  documentChat = false;
   pagedTurnReviews = false;
   deferProcessDetails = false;
   readonly groups = createRemoteGroups({ ready: () => this.state.ready, generation: () => this.synchronization,
@@ -564,7 +566,9 @@ export class ChatController {
   start() {
     this.stopped = false;
     this.active = true;
-    if (!this.cacheStarted) void this.directory.cached(this.state.archived).catch(this.cacheFailure);
+    if (!this.documentChat && !this.cacheStarted) {
+      void this.directory.cached(this.state.archived).catch(this.cacheFailure);
+    }
     if (this.offline && !this.cacheStarted) { this.cacheStarted = true; void this.listOffline(); }
     this.connection.start();
   }
@@ -884,6 +888,7 @@ export class ChatController {
   };
 
   list(options: { search?: string; archived?: boolean; more?: boolean; background?: boolean; force?: boolean } = {}) {
+    if (this.documentChat && options.background) return Promise.resolve();
     const search = options.search ?? this.state.search;
     const archived = options.archived ?? this.state.archived;
     const cursor = options.more ? this.state.cursor ?? undefined : undefined;

@@ -21,4 +21,5 @@ export interface PresentationSettings {
 }
 
 export type PresentationReply = { type: 'reply'; id: number; data?: unknown; error?: string };
-export type PresentationHostMessage = PresentationSettings | PresentationReply | { type: 'back' };
+export type PresentationHostMessage = PresentationSettings | PresentationReply | { type: 'back' }
+  | { type: 'flush'; id: number };

@@ -15,6 +15,7 @@ import { ChatProcessItems } from './ChatProcessItems';
 import { ChatTurnDuration, ChatTurnSummary } from './ChatTurnSummary';
 import { ChatTurnDetails } from './ChatTurnDetails';
 import { ChatRequestErrorGroup } from './ChatRequestErrorGroup';
+import type { AgentDocument } from '../../vendor/shared/chat/discovery/agentContext';
 import { ChatWelcome } from './ChatWelcome';
 import { findWorkEntry } from './turnPresentation';
 import { activityTimeline, findActivityEntry, latestActivity, type TimelineEntry as Entry } from './activityTimeline';
@@ -100,9 +101,10 @@ const TimelineEntry = memo(function TimelineEntry({ entry, open, onInline, proce
 });
 
 export function ChatMessages({ thread, loading, loadingMore, hasMore, loadOlder, loadNewer, showLatest, historyLoad,
-  offline, processing, active = true, renderUserMessage, welcome, onHistoryScroll,
+  offline, processing, active = true, renderUserMessage, welcome, agent, onHistoryScroll,
   hasNewer = Boolean(showLatest) }: ChatMessagesProps & {
     processing?: ReactNode; active?: boolean; renderUserMessage?: RenderUserMessage; welcome?: ReactElement;
+    agent?: AgentDocument;
   }) {
   const styles = useStyles();
   const color = useThemeColor();
@@ -165,7 +167,7 @@ export function ChatMessages({ thread, loading, loadingMore, hasMore, loadOlder,
         <Text style={styles.subtitle}>{loadingMore ? t("client.mobile.loading") : t("client.chat.loadEarlierMessages")}</Text>
       </Pressable>}
     </View>}
-    ListEmptyComponent={showWelcome ? welcome ?? <ChatWelcome height={welcomeHeight} /> : null}
+    ListEmptyComponent={showWelcome ? welcome ?? <ChatWelcome agent={agent} height={welcomeHeight} /> : null}
     ListFooterComponent={showWelcome ? null : <View style={[styles.messageFooter, { paddingBottom: historyBottomSpace }]}
       onLayout={onFooterLayout}>{runningSummary ? null : processing}</View>} />
     {(showScrollToBottom || hasNewer) && !showInitialLoading && entries.length > 0 && <Pressable

@@ -6,6 +6,7 @@ import { RetainedView } from '../../vendor/shared/RetainedView';
 import { BackHandler, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { AuthSession, RemoteDevice } from '../types';
+import { useReportAgentHost } from '../discovery/NativeAgent';
 import { ChatOverlay } from './ChatOverlay';
 import { useRemoteAgentHub } from '../../vendor/shared/cli-gui/useRemoteAgentHub';
 import { ChatQuotesProvider } from './ChatQuotes';
@@ -79,6 +80,7 @@ export function ChatPage(props: Props) {
   const chats = device ? retained : [...retained, undefined];
   const backgroundError = useChatBackground(retained.length > 0);
   const phone = currentPhone(props.phones ?? [], chosen);
+  useReportAgentHost(device, phone);
   const disconnect = (id: string) => {
     if (id === device?.deviceId) deselect();
     if (notification?.deviceId === id) notificationHandled(notificationId(notification));

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useAgentDocument } from '../chat/discovery/agentContext';
 import { useDiscoveryReference } from '../chat/DiscoveryReferences';
 import { markdownFilename } from './markdownFiles';
 import { useReplicaRefresh } from '../replicas/useRefresh';
@@ -122,6 +123,7 @@ export function useNotes(library: NoteLibrary, onBack: () => void, platform: Not
         { key: 'delete', label: t('client.projectExplorer.delete'), run: () => noteDialog.ask('delete', id) },
       ],
   };
+  useAgentDocument(list, notes.find(entry => entry.selected)?.title, reference.attach);
   return {
     list, active, language, row, copy, newer, status, back, copyText,
     retry, library, files, openDownloads,

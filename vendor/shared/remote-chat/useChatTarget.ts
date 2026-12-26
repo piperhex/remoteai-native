@@ -7,6 +7,8 @@ export interface ChatTarget {
   selected?: boolean;
   phone?: ChatComputer;
   drafts?: DraftScopes;
+  /** The host keeps one conversation subscription per connection. Do not reuse the main view. */
+  documentChat?: boolean;
 }
 
 /** Switching hosts must not change a background connection's phone. */
