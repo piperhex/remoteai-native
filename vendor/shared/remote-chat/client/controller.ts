@@ -469,6 +469,7 @@ export class ChatController {
     // A legacy host can broadcast its ordinary sidebar before answering the handshake.
     if (this.target && !this.directory.enabled) return;
     if (this.pagedTurnReviews) event = pagedReviewEvent(event);
+    this.historyReader.retries.receive(event);
     if (!this.historyActive && isTextDelta(event)) return;
     if (!isTextDelta(event)) this.stream.flush();
     for (const listener of this.eventListeners) listener(event);
@@ -1537,8 +1538,9 @@ export class ChatController {
     }
   };
 
-  async retryStream(threadId: string, turnId: string, errorId: string) {
-    try { return await this.request<boolean>({ operation: 'retryStream', threadId, turnId, errorId }); }
+  async retryStream(threadId: string, turnId: string, errorId: string, cancel = false) {
+    try { return await this.request<boolean>({ operation: 'retryStream', threadId, turnId, errorId,
+      ...(cancel && { cancel }) }); }
     catch (error) { this.failure(error); return false; }
   }
 

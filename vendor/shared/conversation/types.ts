@@ -101,6 +101,8 @@ export interface Turn {
   id: string; status: string; items: Item[]; startedAt?: number | null;
   error?: import("./requestError").RequestError | null;
   retryError?: import("./requestError").RequestError;
+  /** Live host timer for the latest failed turn. Reading history never starts a retry. */
+  connectionRetry?: { errorId: string; retryAtMs: number; attempt: number };
   requestErrors?: import("./turnRequestErrors").TurnRequestError[];
   completedAt?: number | null;
   durationMs?: number | null;
@@ -174,6 +176,7 @@ export interface EventParams extends ComputerUseSetup {
   plan?: PlanStep[];
   tokenUsage?: ThreadTokenUsage;
   error?: import("./requestError").RequestError;
+  errorId?: string;
   willRetry?: boolean;
 }
 export type AutomaticSetupStatus = "installing" | "ready" | "failed";
@@ -291,7 +294,7 @@ export type Request =
   | { operation: "rename"; threadId: string; name: string }
   | { operation: "generateTitle"; threadId: string; prompt: string;
       settings: import('../chat/titleSettings').TitleSettings }
-  | { operation: "retryStream"; threadId: string; turnId: string; errorId: string }
+  | { operation: "retryStream"; threadId: string; turnId: string; errorId: string; cancel?: boolean }
   | { operation: "retryCapacity"; threadId: string; turnId: string; retryAtMs: number }
   | { operation: "interrupt"; threadId: string; turnId: string };
 

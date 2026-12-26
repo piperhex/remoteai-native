@@ -29,11 +29,11 @@ export function notificationId(target: ChatNotificationTarget) {
   return 'chat-' + bytesToHex(sha256(utf8ToBytes(JSON.stringify(target))));
 }
 export function completedChatTarget(event: GuiEvent, context: { account: string; deviceId: string }) {
-  if (event.method !== 'turn/completed' || !['completed', 'failed'].includes(event.params.turn?.status ?? '')) {
-    return null;
-  }
+  const turn = event.params.turn;
+  if (event.method !== 'turn/completed' || !turn || turn.connectionRetry) return null;
+  if (turn.status !== 'completed' && turn.status !== 'failed') return null;
   return parseChatNotification({ kind: 'chat-completed', ...context,
-    threadId: event.params.threadId, turnId: event.params.turn?.id });
+    threadId: event.params.threadId, turnId: turn.id });
 }
 
 export function attentionChatTarget(event: GuiEvent, context: { account: string; deviceId: string }) {

@@ -55,6 +55,8 @@ function historyRequestErrors(snapshot: Turn, live: Turn, receivedError: boolean
 
 function mergeTurn(snapshot: Turn, live: Turn, before: Turn | undefined, options: HistoryMergeOptions): Turn {
   const receivedError = live.requestErrors !== before?.requestErrors;
+  // Full reads include the host's current retry state. Lifecycle-only resumes omit it.
+  const useHostRetry = !options.latestOnly && live.connectionRetry === before?.connectionRetry;
   live = preserveRetryRecovery(live);
   snapshot = preserveRetryRecovery(snapshot);
   ({ snapshot, live } = reconcileProcessHistory(snapshot, live, before));
@@ -73,6 +75,8 @@ function mergeTurn(snapshot: Turn, live: Turn, before: Turn | undefined, options
   const order = mergeItemOrder(snapshotItems, liveItems.filter(item => items.has(item.id)));
   // Live events can carry an estimated start; the PC snapshot corrects it once timing is available.
   return { ...snapshot, ...live,
+    ...(useHostRetry && (live.connectionRetry || snapshot.connectionRetry)
+      && { connectionRetry: snapshot.connectionRetry }),
     historyStartsMidTurn: order[0] === snapshotItems[0]?.id ? snapshot.historyStartsMidTurn : live.historyStartsMidTurn,
     startedAt: snapshot.startedAt ?? live.startedAt,
     requestErrors: mergeErrorHistory(historyRequestErrors(snapshot, live, receivedError),

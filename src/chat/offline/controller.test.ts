@@ -114,6 +114,22 @@ describe('offline chat lifecycle', () => {
     expect(controller.snapshot().selected?.turns?.[0].items[0].text).toBe('new server reply');
   });
 
+  it('persists the error without reviving a host countdown in offline history', async () => {
+    const store = cache();
+    const writer = new OfflineWriter(store, vi.fn());
+    const snapshot = value();
+    const turn = snapshot.thread.turns![0];
+    turn.status = 'failed';
+    turn.error = { eventId: 'one', message: 'connection' };
+    turn.connectionRetry = { errorId: 'one', attempt: 4, retryAtMs: Date.now() + 7000 };
+    writer.remember(snapshot);
+    await writer.flush();
+    const saved = vi.mocked(store.save).mock.calls[0][0].thread.turns![0];
+    expect(saved.error).toEqual(turn.error);
+    expect(saved.connectionRetry).toBeUndefined();
+    expect(turn.connectionRetry.attempt).toBe(4);
+  });
+
   it('coalesces streaming writes, keeps one write in flight and flushes the newest snapshot', async () => {
     vi.useFakeTimers();
     const store = cache();

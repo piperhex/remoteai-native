@@ -136,12 +136,18 @@ export function errorTime(record: TurnRequestError) {
 
 export function requestErrorActions(turn: Turn, record: TurnRequestError) {
   const latest = record.id === visibleTurnRequestErrors(turn).at(-1)?.id;
+  if (latest && turn.status === 'failed' && turn.connectionRetry?.errorId === record.id) {
+    return { retry: false, stream: { turnId: turn.id, retryAtMs: turn.connectionRetry.retryAtMs } };
+  }
   const active = latest && record.willRetry && isRequestErrorVisible(turn, record);
   const stream = active && record.error?.retryAtMs ? { turnId: turn.id, retryAtMs: record.error.retryAtMs } : undefined;
   return { retry: latest && (!record.willRetry || (active && !stream && !!record.error?.eventId)), stream };
 }
 
 export function requestErrorLabel(turn: Turn, record: TurnRequestError) {
+  if (turn.status === 'failed' && turn.connectionRetry?.errorId === record.id) {
+    return 'client.chat.connectionInterruptedCodexIsRetrying';
+  }
   if (proxyRequestInterrupted(record.error)) return 'client.proxyWebSocket.interrupted';
   if (imageInputUnavailable(record.error)) return 'client.imageGeneration.inputUnavailable';
   if (!record.willRetry) return 'client.chat.thisReplyStoppedBecauseOfAProblem';

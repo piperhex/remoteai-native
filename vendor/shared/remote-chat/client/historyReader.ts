@@ -1,4 +1,5 @@
 import { CONNECTION_ERRORS } from '../connectionErrors';
+import { ConnectionRetryHistory } from '../../conversation/connectionRetryHistory';
 import { applyHistoryDelta, HistoryVersionCache, type HistoryVersion } from '../historySync';
 import { hasHistoryCursor, type HistoryWindow, type PagedHistoryDelta } from '../historyPage';
 import type { Thread } from './types';
@@ -8,6 +9,7 @@ type HistoryRequest = { operation: 'syncHistory'; threadId: string; known: Histo
 
 export class HistoryReader {
   private generation = 0;
+  readonly retries = new ConnectionRetryHistory();
   constructor(private readonly request: (body: HistoryRequest) => Promise<PagedHistoryDelta>,
     private readonly versions: HistoryVersionSource = new HistoryVersionCache()) {}
 
@@ -22,12 +24,12 @@ export class HistoryReader {
     const preparation = this.versions.read(selected);
     const known = preparation instanceof Promise ? await preparation : preparation;
     check();
-    const read = async (window: HistoryWindow) => {
+    const read = (window: HistoryWindow) => this.retries.read(selected.id, async () => {
       const result = await this.request({ operation: 'syncHistory', threadId: selected.id, known, window });
       check();
       if (typeof result?.page?.hasMore !== 'boolean') throw new Error(CONNECTION_ERRORS.invalid);
       return { thread: applyHistoryDelta(selected, result), page: result.page };
-    };
+    });
     const result = await read(window);
     // Older PCs truncate from the end of an entire group. Retry by raw item only if that lost the cursor.
     if (window.older && window.start && window.deferProcesses !== false && result.page.hasNewer

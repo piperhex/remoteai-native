@@ -1,5 +1,6 @@
 import type { HistoryPage, HistoryWindow } from '../historyPage';
 import type { Thread } from './types';
+import { withoutConnectionRetries } from '../../conversation/connectionRetryHistory';
 
 export interface CachedConversation { thread: Thread; page: HistoryPage; archived: boolean }
 export interface OfflineHistoryStore {
@@ -56,7 +57,7 @@ export class OfflineWriter {
     while (this.pending.size) {
       const [id, value] = this.pending.entries().next().value!;
       this.pending.delete(id);
-      try { await this.store.save(value); }
+      try { await this.store.save({ ...value, thread: withoutConnectionRetries(value.thread) }); }
       catch { this.last = undefined; this.failed(); }
     }
   }

@@ -19,11 +19,16 @@ export function chatRetryState(state: ChatState) {
 type RetryController = Pick<ChatController, 'snapshot' | 'send'> & Partial<Pick<ChatController, 'retryCapacity' | 'retryStream'>>;
 
 export async function retryChat(controller: RetryController,
-  target: TurnRetryTarget): Promise<TurnRetrySubmission> {
+  target: TurnRetryTarget, cancel = false): Promise<TurnRetrySubmission> {
   const state = controller.snapshot();
   const current = chatRetryState(state);
   if (current.disabled || !sameRetryTarget(current.target, target)) return false;
-  if (target.errorId) return controller.retryStream?.(target.threadId, target.turnId, target.errorId) ?? false;
+  if (cancel && !(target.errorId && target.retryAtMs)) return false;
+  if (target.errorId) {
+    const { threadId, turnId, errorId } = target;
+    if (cancel) return controller.retryStream?.(threadId, turnId, errorId, true) ?? false;
+    return controller.retryStream?.(threadId, turnId, errorId) ?? false;
+  }
   if (target.retryAtMs !== undefined) {
     return controller.retryCapacity?.(target.threadId, target.turnId, target.retryAtMs) ?? false;
   }
@@ -37,7 +42,8 @@ export async function retryChat(controller: RetryController,
 export function ChatRetryProvider({ controller, state, children }: {
   controller: ChatController; state: ChatState; children: ReactNode;
 }) {
-  return <TurnRetryProvider {...chatRetryState(state)} onRetry={target => retryChat(controller, target)}>
+  return <TurnRetryProvider {...chatRetryState(state)}
+    onRetry={(target, cancel) => retryChat(controller, target, cancel)}>
     {children}
   </TurnRetryProvider>;
 }

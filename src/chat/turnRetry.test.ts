@@ -3,6 +3,8 @@ import { chatRetryState, retryChat } from '../../vendor/shared/remote-chat/ChatR
 import { initialChatState, type ChatState } from '../../vendor/shared/remote-chat/client/types';
 import { CONTINUE_MESSAGE } from '../../vendor/shared/remote-chat/composerAction';
 import type { SendInput } from '../../vendor/shared/remote-chat/client/types';
+import { updateThread } from '../../vendor/shared/remote-chat/client/events';
+import { taskIssue } from '../../vendor/shared/remote-chat/taskStatus';
 
 const target = { threadId: 'thread', turnId: 'failed' };
 const state = (): ChatState => ({ ...initialChatState(), ready: true, mode: 'relay',
@@ -40,6 +42,30 @@ it('associates the native retry with its exact enqueue receipt', async () => {
     }) };
   expect(await retryChat(controller, target)).toEqual({ queueItemId: 'retry-queued' });
   expect(controller.send).toHaveBeenCalledOnce();
+});
+
+it('keeps connection retries on the host and restores the failure only after cancellation', async () => {
+  const current = state();
+  const retry = { errorId: 'error', retryAtMs: Date.now() + 7000, attempt: 4 };
+  current.selected!.turns![0].connectionRetry = retry;
+  const controller = { snapshot: () => current, send: vi.fn(), retryStream: vi.fn().mockResolvedValue(true) };
+  const pending = chatRetryState(current).target!;
+  expect(taskIssue(current)).toBeUndefined();
+  expect(await retryChat(controller, target)).toBe(false);
+  expect(await retryChat(controller, pending)).toBe(true);
+  expect(controller.retryStream).toHaveBeenCalledWith('thread', 'failed', 'error');
+  expect(await retryChat(controller, pending, true)).toBe(true);
+  expect(controller.retryStream).toHaveBeenCalledWith('thread', 'failed', 'error', true);
+  const clear = (errorId: string) => updateThread(current.selected!, {
+    method: 'turn/connectionRetry/cleared', params: { ...target, errorId },
+  });
+  expect(clear('old')).toBe(current.selected);
+  current.selected = clear('error');
+  expect(taskIssue(current)?.label).toBe('client.chatReliability.taskUnfinished');
+  expect(chatRetryState(current).target).toEqual(target);
+  expect(await retryChat(controller, pending)).toBe(false);
+  expect(await retryChat(controller, target, true)).toBe(false);
+  expect(controller.send).not.toHaveBeenCalled();
 });
 
 it('releases only explicit cancellations shared by native and web, retaining queued failures', () => {

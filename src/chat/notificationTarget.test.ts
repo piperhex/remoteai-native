@@ -36,6 +36,16 @@ it('notifies completed and failed turns, including chats outside the visible con
   } }, { account, deviceId: 'pc' })).toBeNull();
 });
 
+it('keeps intermediate connection failures quiet until the host stops retrying', () => {
+  const turn = { id: 'turn', status: 'failed', items: [] };
+  const context = { account, deviceId: 'pc' };
+  const event = { method: 'turn/completed', params: { threadId: 'chat', turn } };
+  const connectionRetry = { errorId: 'error', attempt: 5, retryAtMs: Date.now() + 10000 };
+  expect(completedChatTarget({ ...event, params: { ...event.params, turn: { ...turn, connectionRetry } } },
+    context)).toBeNull();
+  expect(completedChatTarget(event, context)).toEqual(target);
+});
+
 it('uses the desktop event identity for both live and cloud approval alerts', () => {
   const turnId = 'request-engine-scoped';
   const notice = attentionChatTarget({ method: 'item/commandExecution/requestApproval', id: 42,

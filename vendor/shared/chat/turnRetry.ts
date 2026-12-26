@@ -8,6 +8,10 @@ export function failedTurnTarget(threadId: string | undefined, turns: Turn[] = [
   const turn = turns.at(-1);
   if (!threadId || !turn || turns.some(entry => entry.status === 'inProgress')) return null;
   if (turn.status !== 'failed' && !(turn.status === 'interrupted' && turn.error)) return null;
+  if (turn.status === 'failed' && turn.connectionRetry) {
+    const { errorId, retryAtMs } = turn.connectionRetry;
+    return { threadId, turnId: turn.id, errorId, retryAtMs };
+  }
   return { threadId, turnId: turn.id };
 }
 

@@ -31,6 +31,9 @@ function executionStatus(turn?: Turn, delivery?: TaskDelivery): TaskStatus | und
   if (delivery?.phase === 'received' && turn?.id === delivery.afterTurnId && users <= (delivery.afterUserCount ?? 0)) {
     return { label: "client.chatReliability.receivedByComputer", detail: "client.chatReliability.waitingForProgressOnThisMessageCheckChatAndThe", kind: 'progress' };
   }
+  if (turn?.status === 'failed' && turn.connectionRetry) return {
+    label: 'client.chat.retrying', detail: 'client.chat.connectionInterruptedCodexIsRetrying', kind: 'progress',
+  };
   if (turn && EXECUTION[turn.status]) return EXECUTION[turn.status];
   if (delivery?.phase === 'received') return { label: "client.chatReliability.receivedByComputer",
     detail: "client.chatReliability.yourComputerConfirmedReceiptWaitingForProgressToSync", kind: 'progress' };
@@ -46,7 +49,8 @@ export function taskStatus(state: ChatState): TaskStatus | undefined {
   if (submission) return submission;
   const turn = thread.turns?.at(-1);
   const queue = state.queue.threads[thread.id] ?? [];
-  if (!liveChat(state) && (turn?.status === 'inProgress' || queue.length || delivery?.phase === 'received')) {
+  const active = turn?.status === 'inProgress' || turn?.connectionRetry;
+  if (!liveChat(state) && (active || queue.length || delivery?.phase === 'received')) {
     return { label: "client.chatReliability.taskStatusNeedsUpdating", detail: "client.chatReliability.disconnectedShowingTheLastKnownStateProgressWillUpdateAfter", kind: 'issue' };
   }
   if (state.approvals.some(event => event.params.threadId === thread.id)) {

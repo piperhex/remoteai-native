@@ -125,11 +125,18 @@ async function checkTimeline(label) {
 async function checkInterruption(label) {
   const key = 'client.proxyWebSocket.interrupted';
   const notice = '连接中断，无法确认请求是否已执行。请先检查对话，再决定是否重试。';
-  const error = { message: JSON.stringify({ type: 'error', status: 400, error: {
+  const error = { eventId: 'socket-error', occurredAtMs: new Date(2026, 11, 26, 23, 2, 41).getTime(),
+    message: JSON.stringify({ type: 'error', status: 400, error: {
     message: key, code: 'upstream_disconnected', proxy_reason: 'service_restart',
   } }) };
   await emit('error', { willRetry: false, error });
-  await emit('turn/completed', { turn: { id: 'scoped-error', status: 'failed', error, items: [] } });
+  await emit('turn/completed', { turn: { id: 'scoped-error', status: 'failed', error, items: [],
+    connectionRetry: { errorId: error.eventId, attempt: 5, retryAtMs: Date.now() + 10_000 } } });
+  const waiting = await waitFor('停止自动重试');
+  assert.ok(waiting.includes('连接暂时中断，Codex 正在重试…'));
+  assert.ok(!waiting.includes(notice) && !waiting.includes('任务未完成'));
+  await screenshot(`${label}-automatic`);
+  await tap('停止自动重试', waiting);
   await waitFor('重试');
   const failed = await waitFor(notice);
   assert.ok(failed.includes('查看报错详情'));

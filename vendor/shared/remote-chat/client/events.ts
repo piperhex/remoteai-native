@@ -10,6 +10,7 @@ import { mergeItemLifecycle } from '../../conversation/itemStatus';
 import { TOOL_PREVIEW_CHARS } from '../../chat/historyBudget';
 import { summarizeTool } from '../../conversation/toolDetails';
 import { applySavedReview } from '../../conversation/savedReview';
+import { clearConnectionRetry } from '../../conversation/connectionRetryHistory';
 
 function mergeItems(previous: Item[], incoming: Item[]) {
   const items = [...previous];
@@ -38,6 +39,9 @@ function reduceThread(thread: Thread, event: GuiEvent, bounded: boolean): Thread
   }
   if (method === 'thread/tokenUsage/updated' && params.tokenUsage) {
     return { ...thread, tokenUsage: params.tokenUsage };
+  }
+  if (method === 'turn/connectionRetry/cleared') {
+    return clearConnectionRetry(thread, thread.id, params);
   }
   const id = params.turnId ?? params.turn?.id
     ?? (method === 'error' ? currentRunningTurn(thread.turns ?? [])?.id : undefined);
