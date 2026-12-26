@@ -22,25 +22,24 @@ function licenseNotices(inputs) {
 
 async function build() {
   const { buildOfficeScript } = await import('../vendor/shared/scripts/build-office-script.mjs');
-  const readers = {
-    docx: '../vendor/shared/file-preview/office/docxFrame.ts',
-    pptx: '../vendor/shared/file-preview/office/pptxFrame.ts',
-  };
-  for (const [format, entry] of Object.entries(readers)) {
-    const script = await buildOfficeScript(path.resolve(__dirname, entry));
-    // Match the embedded editor's escaped multiline strings in tracked JavaScript assets.
-    const { code } = await esbuild.transform(script, {
-      minify: true, legalComments: 'inline', supported: { 'template-literal': false },
-    });
-    writeAsset(path.join(root, 'assets', `office-${format}.txt`), code);
-  }
+  const entry = path.resolve(__dirname, '../vendor/shared/file-preview/office/docxFrame.ts');
+  const script = await buildOfficeScript(entry);
+  const { code } = await esbuild.transform(script, {
+    minify: true, legalComments: 'inline', supported: { 'template-literal': false },
+  });
+  writeAsset(path.join(root, 'assets/office-docx.txt'), code);
+  await buildDocument('../vendor/shared/project-browser/nativeEntry.tsx', 'project-browser');
+  await buildDocument('../vendor/shared/presentation/nativeEntry.tsx', 'presentation');
+}
+
+async function buildDocument(entry, name) {
   const result = await esbuild.build({
     absWorkingDir: root, metafile: true,
-    entryPoints: [path.join(root, 'vendor/shared/project-browser/nativeEntry.tsx')],
+    entryPoints: [path.resolve(__dirname, entry)],
     bundle: true, minify: true, format: 'iife', platform: 'browser', target: ['chrome100', 'safari16'],
     // Escape multiline snippets so generated source has no whitespace-only lines.
     supported: { 'template-literal': false },
-    write: false, outfile: 'project-browser.js', jsx: 'automatic', legalComments: 'inline',
+    write: false, outfile: name + '.js', jsx: 'automatic', legalComments: 'inline',
     plugins: [offlinePdfPlugin(root)],
     // Native supplies the bundled workbook script over the host bridge, without a Vite asset URL.
     define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env.BASE_URL': '""',
@@ -56,7 +55,7 @@ async function build() {
 content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; frame-src about:">
 <style>html,body,#root{height:100%;margin:0;overflow:hidden}body{background:var(--panel,#fff)}
 ${css}</style></head><body><div id="root"></div><script>${script}</script></body></html>`;
-  writeAsset(path.join(root, 'assets/project-browser.html'), html);
+  writeAsset(path.join(root, 'assets', name + '.html'), html);
 }
 
 function writeAsset(target, html) {

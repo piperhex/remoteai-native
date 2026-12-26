@@ -10,18 +10,10 @@ async function licenseNotice(directory, file) {
 
 async function rendererLicenses(entry) {
   const resolve = createRequire(entry).resolve;
-  const slides = entry.endsWith('pptxFrame.ts');
-  const dist = path.dirname(resolve(slides ? '@aiden0z/pptx-renderer/browser' : 'docx-preview'));
+  const dist = path.dirname(resolve('docx-preview'));
   const root = path.dirname(dist);
   const zip = path.dirname(resolve('jszip/package.json'));
   const notices = [licenseNotice(root, 'LICENSE'), licenseNotice(zip, 'LICENSE.markdown')];
-  if (slides) {
-    for (const file of ['THIRD_PARTY_NOTICES.md', 'licenses/ECMA-text-copyright-notice.txt',
-      'licenses/mtx-decompressor-MPL-2.0.txt']) notices.push(licenseNotice(root, file));
-    const charts = path.dirname(resolve('echarts/package.json'));
-    notices.push(licenseNotice(charts, 'NOTICE'), licenseNotice(charts, 'LICENSE'),
-      licenseNotice(path.dirname(resolve('zrender/package.json')), 'LICENSE'));
-  }
   return (await Promise.all(notices)).join('\n');
 }
 

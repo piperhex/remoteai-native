@@ -3,6 +3,7 @@ import Storage from 'expo-sqlite/kv-store';
 import { closeBrowserTab, exitIncognitoTab, createBrowserHome, newBrowserTab, restoreBrowserTabs, serializeBrowserTabs,
   type NativeBrowserTab, type NativeBrowserResource } from './browserTabs';
 import { mappingBrowserUrl } from '../chat/portMapping/useMappingBrowser';
+import { discardResources } from '../../vendor/shared/browser/discardResources';
 
 const MAX_TAB_PREVIEWS = 12;
 const MAX_PREVIEW_CHARS = 256 * 1024;
@@ -57,9 +58,15 @@ export function useNativeBrowserTabs(scope: string) {
   const consumeRequest = (id: string, request: { url: string }) => setState(current => ({ ...current,
     tabs: current.tabs.map(tab => tab.id === id && tab.request === request
       ? { ...tab, url: request.url, request: undefined } : tab) }));
+  const removeMany = (ids: string[]) => {
+    const closing = new Set(ids);
+    discardResources(state.tabs.filter(tab => closing.has(tab.id)).map(tab => tab.resource), () => {
+      setState(current => [...closing].reduce(closeBrowserTab, current));
+    });
+  };
   return { ...state, update, add, visit, setPreview, resetPreviews, consumeRequest,
     exitIncognito: (id: string) => setState(current => exitIncognitoTab(current, id)),
-    closeAll: () => setState(createBrowserHome()),
+    closeAll: () => removeMany(state.tabs.map(tab => tab.id)),
     select: (activeId: string) => setState(current => ({ ...current, activeId })),
-    remove: (id: string) => setState(current => closeBrowserTab(current, id)) };
+    removeMany, remove: (id: string) => removeMany([id]) };
 }

@@ -7,6 +7,9 @@
 .office-tools button:enabled { cursor: pointer; }
 .office-tools button:enabled:hover { background: var(--pf-selection); }
 .office-tools button:disabled { opacity: .4; }
+.office-tools .office-edit { gap: .4em; padding-inline: .75em; color: var(--pf-accent); font-weight: 500; }
+.office-tools .office-edit:enabled { background: var(--pf-selection); }
+.office-tools .office-edit:enabled:hover { box-shadow: inset 0 0 0 1px currentColor; }
 .office-tools svg { width: 16px; height: 16px; }
 .office-tools span { font-variant-numeric: tabular-nums; }
 .file-preview-feedback .office-retry { border: 1px solid var(--pf-accent); border-radius: 6px; padding: 8px 12px;

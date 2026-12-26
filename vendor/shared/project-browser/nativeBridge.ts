@@ -1,3 +1,4 @@
+import { toByteArray } from 'base64-js';
 import { PROJECT_SEARCH_QUERY_LIMIT, type ProjectBrowserClient } from './protocol';
 import type { DocumentsSnapshot } from './documents';
 import { withinPath, type BrowserHost, type EntryAction } from './entryActions';
@@ -8,7 +9,9 @@ import { validCellEdits } from './workbook';
 import { projectSaveError, projectWorkbookLimit } from './fileTransfer';
 import { filePreviewKind } from '../file-preview/kinds';
 import { readNativeBinaryPreview } from './nativePdfPreview';
-import { officeFormat, type OfficeFormat } from '../file-preview/office/format';
+import { isPresentation, maxPresentationBytes, officeFormat, type OfficeScriptFormat }
+  from '../file-preview/office/format';
+import { checkPresentationCopy } from '../presentation/files';
 
 function entryAction(target: Record<string, unknown>): EntryAction {
   if (target.action === 'delete') return { action: 'delete' };
@@ -26,7 +29,7 @@ export interface BrowserSettings {
   language?: import('@remoteai/i18n').EnabledLanguage;
   themeMode?: import('../theme/mode').ThemeMode;
   fontScale?: number;
-  autoSaveDelay?: number; snapshot?: DocumentsSnapshot;
+  autoSaveDelay?: number; snapshot?: DocumentsSnapshot; initialPresentation?: string;
   scripts?: import('./nativeScripts').NativeScriptState;
   capabilities?: Pick<BrowserHost, 'entryActions' | 'downloadDirectory'> & {
     reference: boolean; quoteSelection: boolean; blame?: boolean; canDownload?: boolean;
@@ -37,11 +40,18 @@ export interface BrowserSettings {
 }
 export interface BrowserReply { type: 'reply'; id: number; data?: unknown; error?: string }
 export type BrowserHostMessage = BrowserSettings | BrowserReply | { type: 'close' }
+  | { type: 'openPresentation'; path: string }
   | { type: 'snapshotAck'; id: number };
 
 function object(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown> : {};
+}
+
+function validPresentation(data: unknown): data is string {
+  return typeof data === 'string' && data.startsWith('UEsDB') && data.length % 4 === 0
+    && data.length <= Math.ceil(maxPresentationBytes / 3) * 4
+    && !/[^A-Za-z0-9+/=]/.test(data) && !/=[^=]|===/.test(data);
 }
 
 async function referenceEntry(target: Record<string, unknown>, path: string, host: BrowserHost) {
@@ -55,7 +65,8 @@ async function referenceEntry(target: Record<string, unknown>, path: string, hos
 /** The embedded viewer can only access the project selected by its native host. */
 export async function handleBrowserRequest(raw: string, options: {
   client: ProjectBrowserClient; cwd: string; connected: boolean; host?: BrowserHost; signal?: AbortSignal;
-  officeScript?: (format: OfficeFormat) => Promise<string>;
+  officeScript?: (format: OfficeScriptFormat) => Promise<string>;
+  savePresentationCopy?: (name: string, bytes: Uint8Array) => Promise<boolean>;
   workbookScript?: () => Promise<string>;
 }): Promise<BrowserReply | null> {
   let message: Record<string, unknown>;
@@ -67,12 +78,20 @@ export async function handleBrowserRequest(raw: string, options: {
     if (message.action === 'workbookScript' && options.workbookScript) {
       return { type: 'reply', id, data: await options.workbookScript() };
     }
-    if (!options.connected) throw new Error('连接已断开，重新连接后即可继续。');
     const target = object(message.body);
     if (message.action === 'officeScript' && options.officeScript
-      && (target.format === 'docx' || target.format === 'pptx')) {
+      && (target.format === 'docx' || target.format === 'pptx' || target.format === 'presentation')) {
       return { type: 'reply', id, data: await options.officeScript(target.format) };
     }
+    if (message.action === 'savePresentationCopy') {
+      const { name, presentationData } = target;
+      if (!options.savePresentationCopy || typeof name !== 'string' || name.length > 255 || !isPresentation(name)
+        || /[\\/\0\r\n:]/.test(name) || !validPresentation(presentationData)) throw new Error(projectSaveError);
+      const bytes = toByteArray(presentationData);
+      checkPresentationCopy(bytes);
+      return { type: 'reply', id, data: await options.savePresentationCopy(name, bytes) };
+    }
+    if (!options.connected) throw new Error('连接已断开，重新连接后即可继续。');
     if (message.action === 'list' && (target.directory === undefined || typeof target.directory === 'string')) {
       if (target.query !== undefined && (typeof target.query !== 'string'
         || target.query.length > PROJECT_SEARCH_QUERY_LIMIT || target.query.includes('\0'))) {
@@ -83,6 +102,8 @@ export async function handleBrowserRequest(raw: string, options: {
     }
     if (typeof target.path !== 'string' || target.path.length > 4096) throw new Error('文件暂时无法读取，请重试。');
     const file = { cwd: options.cwd, path: target.path };
+    if (isPresentation(file.path) && (!withinPath(file.path, file.cwd)
+      || file.path.replace(/\\/g, '/').split('/').includes('..'))) throw new Error('client.filePreview.unavailable');
     if (message.action === 'previewPdf' || message.action === 'previewOffice') {
       const pdf = message.action === 'previewPdf';
       if (!withinPath(file.path, options.cwd) || file.path.replace(/\\/g, '/').split('/').includes('..')
@@ -126,6 +147,14 @@ export async function handleBrowserRequest(raw: string, options: {
       return { type: 'reply', id };
     }
     if (message.action === 'read') return { type: 'reply', id, data: await options.client.read(readTarget) };
+    if (message.action === 'save' && (target.presentationData !== undefined || isPresentation(file.path))) {
+      if (!options.client.savePresentation || !validPresentation(target.presentationData)
+        || typeof target.revision !== 'string' || !/^[a-f0-9]{64}$/.test(target.revision)
+        || window || !/\.pptx$/i.test(file.path) || target.text !== undefined
+        || target.workbookData !== undefined || target.edits !== undefined) throw new Error(projectSaveError);
+      return { type: 'reply', id, data: await options.client.savePresentation({
+        ...file, revision: target.revision, presentationData: target.presentationData }) };
+    }
     if (message.action === 'save' && target.workbookData !== undefined) {
       if (!options.client.saveWorkbook || typeof target.workbookData !== 'string'
         || !target.workbookData.startsWith('UEsDB') || target.workbookData.length % 4 !== 0

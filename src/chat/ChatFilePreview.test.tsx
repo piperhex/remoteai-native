@@ -9,7 +9,7 @@ import { PreviewTransferProgress } from './PreviewTransferProgress';
 
 const state = vi.hoisted(() => ({
   file: null as FileReference | null, provider: true, ready: true,
-  original: undefined as string | undefined, imageError: false, load: vi.fn(),
+  original: undefined as string | undefined, imageError: false, load: vi.fn(), openProject: vi.fn(),
   text: undefined as { path: string; text: string } | undefined,
   download: { label: '下载', busy: false, completed: false, sharing: false,
     share: undefined as (() => Promise<void>) | undefined, start: vi.fn(), cancel: vi.fn() },
@@ -21,7 +21,8 @@ vi.mock('react', async importOriginal => ({
   useState: (initial: unknown) => state.provider
     ? [state.file, (file: FileReference | null) => { state.file = file; }]
     : [initial === undefined ? state.text : initial, vi.fn()],
-  useContext: () => ({ threadId: 'thread-with-image', ready: state.ready, offline: true, load: state.load }),
+  useContext: () => ({ threadId: 'thread-with-image', ready: state.ready, offline: true, load: state.load,
+    open: state.openProject }),
 
   useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot(),
 }));
@@ -105,6 +106,19 @@ it('lets the image loader retrieve a cached original while offline', async () =>
   const preview = openFile('./cached.png');
   await expect(ChatImageFilePreview(preview.props).props.load()).resolves.toBe(original);
   expect(state.load).toHaveBeenCalledWith('thread-with-image', './cached.png', true, undefined);
+});
+
+it('opens a project deck in the file editor and falls back to a binary copy for attachments', () => {
+  state.openProject.mockReturnValueOnce(true).mockReturnValue(false);
+  ChatFileProvider(providerProps).props.value({ path: './deck.pptx' });
+  expect(state.openProject).toHaveBeenCalledWith('./deck.pptx');
+  expect(state.file).toBeNull();
+  for (const path of ['/attachments/slides.PPT', '/attachments/slides.pptx']) {
+    const preview = openFile(path);
+    expect(preview.type).toBe('BinaryPreview');
+    expect(preview.props.path).toBe(path);
+  }
+  expect(providerProps.load).not.toHaveBeenCalled();
 });
 
 it('preserves video playback and ordinary file previews', () => {

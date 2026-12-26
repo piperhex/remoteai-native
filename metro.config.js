@@ -16,7 +16,7 @@ require('./scripts/build-note-editor.cjs');
 const projectRoot = __dirname;
 const workspaceRoot = path.join(projectRoot, 'vendor');
 const config = getDefaultConfig(projectRoot);
-for (const extension of ['txt', 'xlsx']) {
+for (const extension of ['txt', 'xlsx', 'ppt', 'pptx']) {
   if (!config.resolver.assetExts.includes(extension)) config.resolver.assetExts.push(extension);
 }
 

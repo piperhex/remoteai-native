@@ -19,16 +19,21 @@ import './treeActions.css';
 import './editorWorkspace.css';
 import type { ProjectPreviewRenderer } from './preview';
 import { BrowserFullscreenButton, BrowserFullscreenContext, useBrowserFullscreen } from './browserFullscreen';
+import { usePresentationRequest } from '../chat/projectPresentation';
+import { projectIdentity } from '../chat/projectPaths';
+import { isPresentation } from '../file-preview/office/format';
 
 export interface ProjectBrowserHandle {
   requestClose: () => void; saveActive: () => void; snapshot: () => DocumentsSnapshot;
-  flushWorkbooks: () => Promise<boolean>;
+  openFile: (path: string) => void;
+  flushEditors: () => Promise<boolean>;
 }
 interface Props {
   client: ProjectBrowserClient; cwd: string; connected: boolean; t: BrowserTranslate; onClose: () => void;
   preferences?: BrowserPreferences;
   host: BrowserHost;
   initialSnapshot?: DocumentsSnapshot;
+  initialPresentation?: string;
   onSnapshot?: (snapshot: DocumentsSnapshot) => void;
   treeOptions?: ProjectTreeOptions;
   renderPreview?: ProjectPreviewRenderer;
@@ -39,7 +44,7 @@ interface Props {
 
 export const ProjectBrowser = forwardRef<ProjectBrowserHandle, Props>(function ProjectBrowser(
   { client, cwd, connected, t, onClose, preferences: suppliedPreferences, initialSnapshot, host: actionsHost,
-    treeOptions, renderPreview, onSnapshot, runScripts, active = true, onFullscreenChange }, ref,
+    treeOptions, renderPreview, onSnapshot, runScripts, active = true, onFullscreenChange, initialPresentation }, ref,
 ) {
   const host = useRef<HTMLDivElement>(null);
   const fullscreen = useBrowserFullscreen({ host, visible: active, onChange: onFullscreenChange });
@@ -60,17 +65,35 @@ export const ProjectBrowser = forwardRef<ProjectBrowserHandle, Props>(function P
     enabled: connected && !actions.pending && !actions.rename && !file.mutationPath });
   const dirty = file.tabs.some(isDirty);
   useEffect(() => {
+    if (!active || (split.narrow && !showFile)) void file.store.flushPresentations();
+  }, [active, split.narrow, showFile, file.store]);
+  useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    const checkpoint = () => { if (document.hidden) void file.store.flushPresentations(); };
     window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+    document.addEventListener('visibilitychange', checkpoint);
+    return () => {
+      window.removeEventListener('beforeunload', warn);
+      document.removeEventListener('visibilitychange', checkpoint);
+    };
+  }, [dirty, file.store]);
   const choose = (path: string) => {
-    setShowFile(true); void file.open(path);
+    // A Windows file URL and the tree can use different case or separators for the same draft.
+    const existing = isPresentation(path) && file.tabs.find(tab => projectIdentity(tab.path) === projectIdentity(path));
+    setShowFile(true); void file.open(existing ? existing.path : path);
   };
+  usePresentationRequest(cwd, active && connected && !file.mutationPath, choose);
+  const opened = useRef<string>();
+  useEffect(() => {
+    if (!initialPresentation || opened.current === initialPresentation
+      || !active || !connected || file.mutationPath) return;
+    opened.current = initialPresentation;
+    choose(initialPresentation);
+  }, [initialPresentation, active, connected, file.mutationPath]);
   const save = () => { if (connected && !actions.pending && !actions.rename) void file.save(); };
   useImperativeHandle(ref, () => ({ requestClose: fullscreen.active ? fullscreen.exit : onClose,
-    saveActive: save, snapshot: file.store.getSnapshot, flushWorkbooks: file.store.flushWorkbooks }));
+    openFile: choose, saveActive: save, snapshot: file.store.getSnapshot, flushEditors: file.store.flushEditors }));
   const pendingPath = actions.pending?.paths[0];
   const pendingTab = file.store.get(pendingPath);
   return <BrowserFullscreenContext.Provider value={fullscreen}>

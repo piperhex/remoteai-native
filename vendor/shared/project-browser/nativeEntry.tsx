@@ -1,4 +1,5 @@
 import { createRef } from 'react';
+import { fromByteArray } from 'base64-js';
 import { createRoot } from 'react-dom/client';
 import { ProjectBrowser, type ProjectBrowserHandle } from './ProjectBrowser';
 import type { BrowserHostMessage, BrowserSettings } from './nativeBridge';
@@ -14,7 +15,7 @@ import { readProjectDocument } from './fileTransfer';
 import { projectRequestToken } from './requestToken';
 import { NativePdfPreview } from './NativePdfPreviewView';
 import OfficePreview from '../file-preview/office/OfficePreview';
-import { officeFormat, type OfficeFormat } from '../file-preview/office/format';
+import { officeFormat, type OfficeScriptFormat } from '../file-preview/office/format';
 import { frameDocument } from '../file-preview/office/frameDocument';
 import type { NativePdfData } from './nativePdfPreview';
 import { checkPreviewSize, filePreviewKind, type PreviewLoader } from '../file-preview/kinds';
@@ -22,6 +23,7 @@ import { setChatPolicy, setChatConnectionMode } from '../remote-chat/policy';
 import { createNativeSnapshots } from './nativeSnapshots';
 import { ProjectDownloadCard } from './views/ProjectDownloadCard';
 import { ProjectWorkbookHost } from './ProjectWorkbookEditor';
+import { projectPresentationPath } from '../chat/projectPresentation';
 
 declare global {
   interface Window {
@@ -42,7 +44,9 @@ const request = <T,>(action: string, body: object) => new Promise<T>((resolve, r
   const finished = new Promise<void>(resolve => { finish = resolve; });
   const timer = setTimeout(() => {
     pending.delete(id); reject(new Error('请求超时，请重试。')); finish();
-  }, ['download', 'previewPdf', 'previewOffice'].includes(action) ? DOWNLOAD_TIMEOUT : REQUEST_TIMEOUT);
+  }, ['download', 'previewPdf', 'previewOffice', 'savePresentationCopy'].includes(action)
+    || (['read', 'save'].includes(action) && 'path' in body && officeFormat(String(body.path)) === 'pptx')
+    ? DOWNLOAD_TIMEOUT : REQUEST_TIMEOUT);
   pending.set(id, { resolve: value => resolve(value as T), reject, timer, action, finished, finish });
   send({ type: 'request', id, action, body });
 });
@@ -56,6 +60,7 @@ const client: ProjectBrowserClient = {
   save: target => request('save', target),
   saveCells: target => request('save', target),
   saveWorkbook: target => request('save', target),
+  savePresentation: target => request('save', target),
   mutate: target => request('mutate', target),
 };
 const blameClient: ProjectBrowserClient = { ...client, blame: target => request('blame', target) };
@@ -69,9 +74,11 @@ const loadBinary: PreviewLoader = async (path, { signal, progress }) => {
   progress(bytes.length, bytes.length);
   return new Blob([bytes], { type: office ? 'application/octet-stream' : 'application/pdf' });
 };
-const nativeOfficeFrame = async (format: OfficeFormat) => frameDocument({
+const nativeOfficeFrame = async (format: OfficeScriptFormat) => frameDocument({
   inline: await request<string>('officeScript', { format }), nonce: projectRequestToken(),
 });
+const savePresentationCopy = (name: string, bytes: Uint8Array) =>
+  request<boolean>('savePresentationCopy', { name, presentationData: fromByteArray(bytes) });
 let workbookScript: Promise<string> | undefined;
 const loadScript = () => workbookScript ??= request<string>('workbookScript', {}).catch(error => {
   workbookScript = undefined;
@@ -94,13 +101,14 @@ window.addEventListener('pagehide', () => checkpoints?.publisher.dispose());
 async function close() {
   if (closing) return;
   closing = true;
-  if (browser.current && !await browser.current.flushWorkbooks()) {
+  if (browser.current && !await browser.current.flushEditors()) {
     closing = false;
     return;
   }
   if (currentSettings) render(currentSettings);
   // Finish writes before disposing the WebView so its saved revisions remain accurate on reopen.
-  await Promise.all([...pending.values()].filter(task => ['save', 'mutate'].includes(task.action))
+  await Promise.all([...pending.values()]
+    .filter(task => ['save', 'mutate', 'savePresentationCopy'].includes(task.action))
     .map(task => task.finished));
   checkpoints?.publisher.dispose();
   send({ type: 'closed', snapshot: browser.current?.snapshot() });
@@ -137,8 +145,10 @@ function render(input: BrowserSettings) {
       client={capabilities?.blame ? blameClient : client} cwd={settings.cwd} host={actionsHost}
       renderPreview={props => {
         const format = officeFormat(props.document.path);
-        if (format && props.active) return <OfficePreview {...props} load={loadBinary}
-          format={format} loadFrame={nativeOfficeFrame} />;
+        if (format && (props.active || format === 'pptx')) return <OfficePreview key={props.editorVersion} {...props}
+          load={loadBinary}
+          format={format} loadFrame={nativeOfficeFrame} saveCopy={savePresentationCopy}
+          fontScale={settings.fontScale} />;
         if (filePreviewKind(props.document.path) === 'pdf') return <NativePdfPreview {...props} load={loadBinary} />;
         if (props.document.kind === 'binary' || props.document.kind === 'large') {
           return <ProjectDownloadCard file={{ cwd: settings.cwd, path: props.document.path }}
@@ -147,7 +157,7 @@ function render(input: BrowserSettings) {
       }}
       treeOptions={nativeSshTreeOptions({ ...settings, connected: settings.connected && !closing }, send)}
       connected={settings.connected && !closing} t={text => settings.labels[text] ?? displayText(text)}
-      initialSnapshot={snapshot} runScripts={!!settings.scripts}
+      initialSnapshot={snapshot} initialPresentation={settings.initialPresentation} runScripts={!!settings.scripts}
       onFullscreenChange={active => send({ type: 'fullscreen', active })}
       onSnapshot={checkpoints.publisher.publish}
       preferences={{ delay: autoSaveDelay(settings.autoSaveDelay),
@@ -160,6 +170,11 @@ window.projectBrowserMessage = message => {
   if (message.type === 'settings') { render(message); return; }
   if (message.type === 'snapshotAck') { checkpoints?.publisher.acknowledge(message.id); return; }
   if (message.type === 'close') { browser.current?.requestClose(); return; }
+  if (message.type === 'openPresentation') {
+    const path = currentSettings?.connected && projectPresentationPath(currentSettings.cwd, message.path);
+    if (path && !closing) browser.current?.openFile(path);
+    return;
+  }
   const task = pending.get(message.id);
   if (!task) return;
   clearTimeout(task.timer); pending.delete(message.id);

@@ -1,0 +1,19 @@
+// Isolate the discovery, conversation and project browser test from installed user data.
+gradle.afterProject { project ->
+    if (project.path != ':app') return
+    project.layout.buildDirectory.set(new File(project.projectDir, 'build-presentation'))
+    project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.presentationtest'
+    project.android.buildTypes.debug.debuggable = false
+    def react = project.extensions.getByName('react')
+    def root = project.rootDir.parentFile
+    react.entryFile = new File(root, 'e2e/PresentationFixture.tsx')
+    react.debuggableVariants = []
+    project.tasks.matching { it.name.startsWith('createBundle') }.configureEach {
+        ['vendor/source-lock.json', 'package-lock.json', 'metro.config.js',
+         'e2e/PresentationFixture.tsx', 'e2e/presentationFiles.ts', 'e2e/chatBrowserDownloads.ts',
+         'assets/presentation.html', 'assets/project-browser.html',
+         'vendor/packages/ppt/editor.txt', 'vendor/packages/ppt/preview.txt'
+        ].each { path -> inputs.file(new File(root, path)) }
+        inputs.files(project.fileTree(new File(root, 'src')))
+    }
+}

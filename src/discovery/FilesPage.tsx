@@ -11,6 +11,7 @@ import { ContextPressable } from '../components/ContextPressable';
 import { FileEntryActions, useEntryActions } from './FileEntryActions';
 import { IndicatorScrollView } from '../components/IndicatorScrollView';
 import { ChatDevices } from '../chat/ChatDevices';
+import { ProjectBrowser } from '../chat/ProjectBrowser';
 import { displayError, displayText, t, useLanguage, getLocale } from '../i18n';
 import { useThemeColor } from '../theme/store';
 import type { RemoteDevice } from '../types';
@@ -109,7 +110,7 @@ export function FilesPage(props: DiscoveryFilesProps<RemoteDevice>) {
     : browser.directory ? t(textKey('up')) : t('client.discovery.back');
   const [volume, tail] = splitVolume(browser.directory);
   useEffect(() => {
-    if (!active) return;
+    if (!active || actions.presentation) return;
     const handler = BackHandler.addEventListener('hardwareBackPress', () => {
       if (actions.prompt) actions.cancel();
       else if (actions.entry) actions.close();
@@ -129,7 +130,7 @@ export function FilesPage(props: DiscoveryFilesProps<RemoteDevice>) {
     </View>
       {browser.file && <Text accessibilityRole="header" style={styles.title}>{t(textKey('details'))}</Text>}
       <View style={styles.tools}>
-        {browser.file && actions.canPreview(browser.file) && <IconButton label={t('client.filePreview.openInBuiltInBrowser')}
+        {browser.file && actions.canPreview(browser.file) && <IconButton label={t(actions.previewLabel(browser.file))}
           icon="eye-outline" press={() => actions.preview(browser.file!)} />}
         {!browser.file && <>
         <IconButton label={t(textKey('search'))} icon="search-outline"
@@ -171,5 +172,9 @@ export function FilesPage(props: DiscoveryFilesProps<RemoteDevice>) {
     {browser.panel === 'options' && <FileOptions browser={browser} />}
     {active && browser.panel === 'devices' && <ChatDevices devices={props.devices} requireOnline onClose={browser.closePanel}
       choose={id => { browser.closePanel(); props.chooseDevice(id); }} />}
+    {actions.presentation && <ProjectBrowser active={active} connected={props.ready}
+      client={actions.presentation.client} cwd={actions.presentation.cwd}
+      initialPresentation={actions.presentation.path}
+      host={actions.presentationHost} onClose={actions.closePresentation} />}
   </GestureHandlerRootView>;
 }

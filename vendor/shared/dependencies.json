@@ -1,6 +1,5 @@
 {
   "dependencies": {
-    "@aiden0z/pptx-renderer": "1.4.0",
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.1",
     "@codemirror/lang-json": "^6.0.2",

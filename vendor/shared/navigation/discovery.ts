@@ -3,6 +3,7 @@ const catalog = [
   { page: 'mailbox', label: 'client.mail.title' },
   { page: 'notes', label: 'client.notes.title' },
   { page: 'workbooks', label: 'client.workbooks.title' },
+  { page: 'presentations', label: 'client.presentations.title' },
   { page: 'mind-map', label: 'client.mindMap.title' },
   { page: 'boards', label: 'client.boards.title' },
   { page: 'browser', label: 'client.configLabels.browser' },
@@ -32,8 +33,9 @@ export function discoveryEntriesFor<Icons extends object>(icons: Icons, layout: 
     Object.prototype.hasOwnProperty.call(icons, entry.page));
 }
 
-// Older Web and Native releases use the fixed list and have no board editor.
-export const discoveryEntries = catalog.filter(entry => entry.page !== 'boards' && entry.page !== 'android-display');
+// Older Web and Native releases consume a fixed list and cannot render new destinations.
+export const discoveryEntries = catalog.filter(entry =>
+  entry.page !== 'boards' && entry.page !== 'android-display' && entry.page !== 'presentations');
 export type DiscoveryPage = typeof discoveryEntries[number]['page'];
 
 export function isDiscoveryPage(page: string): page is Entry['page'] {

@@ -28,6 +28,16 @@ it('renders Codex output citations as ordinary file links, preserving the comple
   expect(descendants(parseMarkdown(citation)).some(node => node.token.type === 'link_open')).toBe(false);
 });
 
+it('links presentation files in prose and inline code without nesting links or changing fenced examples', () => {
+  const nodes = descendants(parseMarkdown('演示文稿：项目.pptx、`C:/docs/First Draft.ppt`'
+    + ' [label.pptx](./other.pptx) https://files.test/deck.pptx\n\n~~~\n./code.pptx\n~~~'));
+  const links = nodes.filter(node => node.token.type === 'link_open');
+  expect(links.map(node => node.token.attrGet('href'))).toEqual([
+    '项目.pptx', 'C:/docs/First Draft.ppt', './other.pptx', 'https://files.test/deck.pptx',
+  ]);
+  expect(links[1].children[0].token.type).toBe('code_inline');
+});
+
 it('resolves Windows screenshots in native Markdown tables to readable image paths', () => {
   const directory = 'F:/projects/codex-switch/.codex-tmp/lightning-vm';
   const paths = ['normal', 'fast', 'ultrafast'].map(mode => `${directory}/lightning-${mode}.jpg`);

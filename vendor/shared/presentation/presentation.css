@@ -1,0 +1,109 @@
+.presentation-page {
+  --pf-ink: var(--ink, #202c29);
+  --pf-muted: var(--muted, #718078);
+  --pf-surface: var(--panel, var(--card, #fff));
+  --pf-border: var(--line, #dfe5e1);
+  --pf-subtle: var(--canvas, var(--pf-surface));
+  --pf-hover: #16877210;
+  --pf-selection: #16877220;
+  --pf-accent: var(--app-accent, var(--green-dark, #087f65));
+  --pf-on-accent: #fff;
+  --presentation-control: 34px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--pf-ink);
+  background: var(--pf-surface);
+  line-height: 1.5;
+}
+.presentation-page[hidden] { display: none; }
+.presentation-page[data-mobile=true] {
+  --pf-accent: var(--app-accent, var(--green, #0b9b7c));
+  --presentation-control: 44px;
+  padding-top: env(safe-area-inset-top);
+}
+.presentation-page[data-fullscreen=true] {
+  position: fixed; z-index: 1100; inset: 0; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
+}
+.presentation-page[data-fullscreen=true]::backdrop { background: transparent; }
+.presentation-page :is(.presentation-bar, .presentation-actions) button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 4px 8px;
+  min-width: var(--presentation-control); min-height: var(--presentation-control);
+  border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; font: inherit;
+}
+.presentation-page :is(.presentation-bar, .presentation-actions) svg { flex: none; width: 1.35em; height: 1.35em; }
+.presentation-page :is(.presentation-bar, .presentation-actions) button:disabled { cursor: default; opacity: .5; }
+.presentation-page :is(.presentation-bar, .presentation-actions) :focus-visible {
+  outline: 2px solid var(--pf-accent); outline-offset: 2px;
+}
+.presentation-bar {
+  display: flex; align-items: center; flex: none; gap: 6px; padding: 5px 10px;
+  border-bottom: 1px solid var(--pf-border);
+}
+.presentation-page:not([data-open]) .presentation-bar { border-color: transparent; }
+.presentation-bar > input {
+  flex: 1; min-width: 0; border-radius: 6px; border: 1px solid transparent; padding: 5px 8px;
+  color: inherit; font: inherit; font-weight: 600; background: transparent; text-overflow: ellipsis;
+}
+.presentation-bar > input:hover { border-color: var(--pf-border); }
+.presentation-bar > span { color: var(--pf-muted); font-size: .94em; }
+.presentation-bar > button:enabled:hover { background: var(--pf-hover); }
+.presentation-welcome { display: flex; flex: 1; overflow: auto; min-height: 0; }
+.presentation-start {
+  min-width: 0; margin: auto; padding: 24px 18px clamp(24px, 10vh, 110px); text-align: center;
+  overflow-wrap: anywhere;
+}
+.presentation-cover {
+  --size: clamp(76px, 12vmin, 118px);
+  width: var(--size); height: calc(var(--size) * .64); margin: 12px auto 32px; position: relative;
+  z-index: 0; transform: rotate(-6deg);
+}
+.presentation-cover::before, .presentation-cover::after, .presentation-cover > span {
+  content: ''; position: absolute; inset: 0; border-radius: 10%;
+  box-shadow: 0 5px 14px #7630391a, inset 0 0 0 1px #a548311a;
+}
+.presentation-cover::before { transform: rotate(18deg); background: #ffba6a; }
+.presentation-cover::after { transform: rotate(9deg); background: #e77149; }
+.presentation-cover > span {
+  z-index: 1;
+  background: linear-gradient(#963e45 0 0) 76% 30% / 36% 8% no-repeat,
+    repeating-linear-gradient(#e1b2a8 0 13%, transparent 13% 30%) 81% 69% / 40% 31% no-repeat, #fff4e9;
+}
+.presentation-cover > span::before {
+  content: ''; position: absolute; width: 32%; aspect-ratio: 1; top: 25%; left: 11%; border-radius: 50%;
+  background: conic-gradient(#ffbc60 25%, #963e45 25% 62%, #df5435 62%);
+}
+.presentation-start h1 { margin: 0; font: inherit; font-size: 1.65em; font-weight: 650; }
+.presentation-start p { color: var(--pf-muted); max-width: 400px; margin: 10px auto 24px; line-height: 1.6; }
+.presentation-start p[role=alert] { color: var(--danger, #c44545); margin: 16px auto 0; }
+.presentation-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.presentation-page .presentation-actions button {
+  padding: 7px 16px; font-weight: 550; border: 1px solid var(--pf-border); overflow-wrap: anywhere;
+}
+.presentation-page .presentation-actions button:enabled:hover { background: var(--pf-hover); }
+.presentation-page .presentation-actions .presentation-open {
+  color: var(--pf-on-accent); border-color: transparent; background: var(--pf-accent);
+}
+.presentation-page .presentation-actions .presentation-open:enabled:hover {
+  filter: brightness(.94); background: var(--pf-accent);
+}
+:root:is([data-theme=dark],[data-theme-mode=dark],.dark) .presentation-page {
+  --pf-on-accent: #122a23; --pf-accent: var(--app-accent, var(--green, #61d6ad));
+}
+.presentation-page dialog {
+  box-sizing: border-box; max-width: min(380px, 92%); padding: 20px; border-radius: 12px;
+  border: 1px solid var(--pf-border); color: inherit; background: var(--pf-surface);
+}
+.presentation-page dialog::backdrop { background: rgb(0 0 0 / 42%); }
+.presentation-page dialog h2 { font: inherit; font-size: 1.16em; font-weight: 600; margin: 0; }
+.presentation-page dialog p { margin: 10px 0 20px; }
+.presentation-page dialog .presentation-actions { justify-content: flex-end; }
+.presentation-page dialog .presentation-discard { color: var(--danger, #c44545); }
+@media (max-height: 420px) { .presentation-cover { display: none; } }

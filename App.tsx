@@ -94,6 +94,7 @@ import { BoardsPage } from './src/boards/BoardsPage';
 import { useNativeLibraries } from './src/useNativeLibraries';
 import { RetainedView } from './vendor/shared/RetainedView';
 import { WorkbooksPage } from './src/workbooks/WorkbooksPage';
+import { PresentationPage } from './src/discovery/PresentationPage';
 import { RecentWorkbooksContext } from './vendor/shared/workbooks/useWorkbookPreview';
 import { MindMapPage } from './src/discovery/MindMapPage';
 import { useNativeMap } from './src/discovery/nativeMindMap';
@@ -612,7 +613,7 @@ function DeviceManagementPage({
 
 type AppPage = 'port-mappings' | 'accounts' | 'devices' | 'chat' | 'discover' | 'totp' | 'admin' | 'settings' | 'about'
   | 'token-summary' | 'downloads' | 'lounge' | 'mailbox' | 'ssh' | 'browser' | 'files' | 'ports'
-  | 'mind-map' | 'notes' | 'boards' | 'workbooks';
+  | 'mind-map' | 'notes' | 'boards' | 'workbooks' | 'presentations';
 const DEFAULT_APP_PAGE: AppPage = 'chat';
 
 function DeviceSwitchDrawer({ account, devices, switching, onClose, onSwitch }: {
@@ -701,6 +702,7 @@ function AppContent() {
     activePage, session ? downloadOwner(session) : undefined, setActivePage,
   );
   const [editingWorkbook, setEditingWorkbook] = useState(false);
+  const [editingPresentation, setEditingPresentation] = useState(false);
   const [browserReturnPage, setBrowserReturnPage] = useState<'mailbox' | 'lounge' | 'notes'>();
   useEffect(() => { if (activePage !== 'browser') setBrowserReturnPage(undefined); }, [activePage]);
   const [desktopDeviceId, setDesktopDeviceId] = useState<string>();
@@ -989,7 +991,7 @@ function AppContent() {
     // Android's system Back action also covers the edge-swipe gesture. Keep
     // top-level tabs in the app before allowing the Activity to finish.
     const ownBack = [DEFAULT_APP_PAGE, 'admin', 'downloads', 'browser', 'files', 'ports',
-      'mailbox', 'mind-map', 'notes', 'boards', 'workbooks'];
+      'mailbox', 'mind-map', 'notes', 'boards', 'workbooks', 'presentations'];
     if (!session || ownBack.includes(activePage)) {
       return undefined;
     }
@@ -1248,8 +1250,9 @@ function AppContent() {
       else setActivePage('browser');
     } else if (activePage === 'browser') setActivePage(browserReturnPage ?? 'discover');
   }, [activePage, browserReturnPage, selectTab]);
-  const workbookFullscreen = activePage === 'workbooks' && editingWorkbook;
-  const showBottomNavigation = showsBottomNavigation(activePage) && !workbookFullscreen;
+  const editorFullscreen = (activePage === 'workbooks' && editingWorkbook)
+    || (activePage === 'presentations' && editingPresentation);
+  const showBottomNavigation = showsBottomNavigation(activePage) && !editorFullscreen;
   if (initializing) return <View style={styles.boot}><ThemeStatusBar /><ActivityIndicator size="large" color={color(COLORS.green, 'accent')} /><Text style={styles.bootText}>Remote AI</Text></View>;
   if (!session) return <View style={styles.app}>
     <ThemeStatusBar /><LoginScreen initialBaseUrl={DEFAULT_CLOUD_BASE_URL} onLoggedIn={handleLogin} />
@@ -1263,7 +1266,7 @@ function AppContent() {
       onReferenced={() => setActivePage('chat')}
       active={activePage === 'browser'} onActiveChange={handleBrowserActiveChange} returnAtStart={!!browserReturnPage}
       openDownloads={() => { setDownloadsBack('browser'); setActivePage('downloads'); }}
-      footer={!workbookFullscreen && <BrowserBottomNavigation activePage={activePage} owner={downloadOwner(session)}
+      footer={!editorFullscreen && <BrowserBottomNavigation activePage={activePage} owner={downloadOwner(session)}
         loungeUnread={lounge.state.unread} mailUnread={mailUnread} onChange={selectTab} />}>
     <SafeAreaView edges={showBottomNavigation ? ['left', 'right'] : ['left', 'right', 'bottom']}
     style={[styles.app, activePage === 'totp' && totpPageStyles.page,
@@ -1288,6 +1291,9 @@ function AppContent() {
       {notes && workbooks && <RetainedView active={activePage === 'workbooks'} key={'workbooks:' + notes.options.scope}>
         <WorkbooksPage library={workbooks} onEditingChange={setEditingWorkbook}
           onBack={() => setActivePage('discover')} />
+      </RetainedView>}
+      {notes && <RetainedView active={activePage === 'presentations'} key={'presentations:' + notes.options.scope}>
+        <PresentationPage onEditingChange={setEditingPresentation} onBack={() => setActivePage('discover')} />
       </RetainedView>}
       {boards && <RetainedView active={activePage === 'boards'} key={'boards:' + boards.options.scope}>
         <BoardsPage library={boards} onBack={() => setActivePage('discover')} />
@@ -1319,6 +1325,7 @@ function AppContent() {
     discover: <DiscoveryPage owner={session ? downloadOwner(session) : undefined}
       loungeUnread={lounge.state.unread} mailUnread={mailUnread} onOpen={card => {
         setDownloadsBack('discover'); setActivePage(card);
+        if (card === 'presentations') return; // Not registered in the discovery analytics contract.
         // The list is available offline and on servers predating click reports.
         void adminRequest<void>(session, '/api/v1/discovery/clicks', {
           method: 'POST', body: JSON.stringify({ card, platform: Platform.OS }),
@@ -1344,7 +1351,7 @@ function AppContent() {
     {activePage === 'ssh' && directSsh && <SshPage client={directSsh} onBack={() => setActivePage('discover')} />}
     {isDiscoveryPage(activePage)
       && !['files', 'ports', 'downloads', 'token-summary', 'lounge', 'mailbox', 'mind-map', 'notes',
-        'boards', 'workbooks', 'port-mappings', 'totp', 'devices', 'ssh', 'browser']
+        'boards', 'workbooks', 'presentations', 'port-mappings', 'totp', 'devices', 'ssh', 'browser']
         .includes(activePage)
       && <DiscoveryBackButton onBack={() => setActivePage('discover')} />}
     {activePage === 'port-mappings'

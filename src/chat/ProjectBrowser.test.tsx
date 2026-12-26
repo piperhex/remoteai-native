@@ -7,10 +7,12 @@ import { readBrowserSession } from './projectBrowserSessions';
 
 const runtime = vi.hoisted(() => ({
   cursor: 0, state: [] as unknown[], refs: [] as { current: unknown }[], refCursor: 0,
-  inject: vi.fn(), fontScale: 1,
+  inject: vi.fn(), fontScale: 1, claim: vi.fn(() => true),
+  pending: undefined as { cwd: string; path: string } | undefined,
 }));
 vi.mock('react', async original => ({ ...await original<typeof React>(),
   useEffect: vi.fn(), useMemo: <T,>(create: () => T) => create(),
+  useContext: () => ({ request: runtime.pending, claim: runtime.claim }),
   useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot(),
   useState: (initial: unknown) => {
     const slot = runtime.cursor++;
@@ -43,6 +45,7 @@ vi.mock('../theme/useWebviewSource', () => ({ useWebviewSource: (html: string) =
 vi.mock('../settings/filePreferences', () => ({ useFilePreferences: () => ({ ready: true, delay: 1000 }),
   setFileAutoSave: vi.fn() }));
 vi.mock('./projectBrowserHost', () => ({ projectBrowserHost: () => ({}) }));
+vi.mock('../discovery/presentationFiles', () => ({ savePresentationCopy: vi.fn() }));
 vi.mock('../../vendor/shared/chat/ChatFileReferences', () => ({
   useChatFileReference: () => vi.fn(), useChatFileSelection: () => vi.fn(),
 }));
@@ -68,6 +71,7 @@ beforeEach(() => {
   vi.stubGlobal('React', React); vi.clearAllMocks();
   runtime.refs = []; runtime.state = ['<html/>', '', 'mounted', false, 0];
   runtime.fontScale = 1;
+  runtime.pending = undefined;
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -88,6 +92,22 @@ function updateEffects(api: ProjectBrowserClient, active: boolean) {
   }
   return view;
 }
+
+it('forwards a presentation link only to its active project after the WebView is mounted', () => {
+  const api = client();
+  runtime.pending = { cwd: '/other', path: '/other/deck.pptx' };
+  updateEffects(api, true);
+  runtime.pending = { cwd: '/project', path: '/project/deck.pptx' };
+  updateEffects(api, false);
+  runtime.state[2] = 'loading';
+  updateEffects(api, true);
+  expect(runtime.claim).not.toHaveBeenCalled();
+  runtime.state[2] = 'mounted';
+  updateEffects(api, true);
+  expect(runtime.claim).toHaveBeenCalledWith(runtime.pending);
+  expect(runtime.inject).toHaveBeenLastCalledWith(expect.stringContaining(
+    '"type":"openPresentation","path":"/project/deck.pptx"'));
+});
 
 it('updates the spreadsheet scale without remounting the browser or replacing a draft', () => {
   const api = client();

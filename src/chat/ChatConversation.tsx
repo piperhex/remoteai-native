@@ -36,6 +36,8 @@ import { ChatTaskStatus } from './ChatTaskStatus';
 import { TaskReviewProvider } from '../../vendor/shared/remote-chat/TaskReviewContext';
 import { ChatRetryProvider } from '../../vendor/shared/remote-chat/ChatRetryProvider';
 import { compactUnavailableReason } from '../../vendor/shared/remote-chat/client/composerCommands';
+import { PresentationLinks, usePresentationLinks } from '../../vendor/shared/chat/projectPresentation';
+import { WorkspaceLaunchersContext, useWorkspaceLaunchers } from '../../vendor/shared/chat/workspaceLaunchers';
 
 interface Props {
   chat: ReturnType<typeof useChat>;
@@ -66,7 +68,10 @@ export function ChatConversation({ chat, hub, active, selected, error = '', scop
   const runningTurn = ready ? hub.runningTurn : undefined;
   const edit = mobileEditTarget(state, active && foreground);
   const browserClient = useMemo(() => remoteBrowserClient(controller), [controller]);
-  return <>
+  const launchers = useWorkspaceLaunchers();
+  const presentations = usePresentationLinks(launchers.launchers.get('files'));
+  return <WorkspaceLaunchersContext.Provider value={launchers.register}>
+    <PresentationLinks.Provider value={presentations}>
     <View style={styles.header}>
       <ChatListButton client={controller.guiAccounts} active={active && foreground} ready={ready}
         expanded={drawer} onPress={openDrawer} />
@@ -163,5 +168,5 @@ export function ChatConversation({ chat, hub, active, selected, error = '', scop
       settingsError={hub.settingsError} active={active}
       upload={state.upload} reconnecting={state.mode === 'connecting' || state.mode === 'offline'}
       />
-  </>;
+  </PresentationLinks.Provider></WorkspaceLaunchersContext.Provider>;
 }

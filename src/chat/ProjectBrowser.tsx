@@ -26,10 +26,12 @@ import { readBrowserSession, saveBrowserSession } from './projectBrowserSessions
 import type { DocumentsSnapshot } from '../../vendor/shared/project-browser/documents';
 import { projectBrowserHost } from './projectBrowserHost';
 import { readOfficeScript } from './officeScript';
+import { savePresentationCopy } from '../discovery/presentationFiles';
 import { readWorkbookScript } from '../workbooks/editorScript';
 import type { ScriptPanel } from '../../vendor/shared/terminal/TerminalWorkspaceProvider';
 import { handleNativeScriptAction, nativeScriptState } from '../../vendor/shared/project-browser/nativeScripts';
 import { useChatFileReference, useChatFileSelection } from '../../vendor/shared/chat/ChatFileReferences';
+import { usePresentationRequest } from '../../vendor/shared/chat/projectPresentation';
 import { getChatPolicy, isDirectChat, subscribeChatPolicy } from '../../vendor/shared/remote-chat/policy';
 
 // The initial checkpoint can arrive before the WebView has painted its first frame.
@@ -37,11 +39,12 @@ const notifyAfterPaint = `requestAnimationFrame(() => requestAnimationFrame(() =
   window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'painted' })))); true;`;
 
 export function ProjectBrowser({ client, cwd, connected, active, onClose, onHide, onPrepared, title, subtitle,
-  host: suppliedHost, ssh, children, scripts }: {
+  host: suppliedHost, ssh, children, scripts, initialPresentation }: {
   client: ProjectBrowserClient; cwd: string; connected: boolean; active: boolean; onClose: () => void;
   title?: string; subtitle?: string; host?: BrowserHost; children?: ReactNode;
   onHide?: () => void;
   onPrepared?: () => void;
+  initialPresentation?: string;
   scripts?: ScriptPanel;
   ssh?: { settings: NonNullable<BrowserSettings['ssh']>; onAction: (action: NativeSshBrowserAction) => void;
     initialView?: ReactNode };
@@ -100,7 +103,8 @@ export function ProjectBrowser({ client, cwd, connected, active, onClose, onHide
     return () => { cancelled = true; };
   }, []);
   const update = (restore = false) => {
-    const settings: BrowserSettings = { type: 'settings', language, cwd, themeMode: mode, fontScale,
+    const settings: BrowserSettings = {
+      type: 'settings', language, cwd, themeMode: mode, fontScale, initialPresentation,
       pdfPreview: { policy, mode: previewMode },
       connected: browserConnected && preferences.ready,
       autoSaveDelay: active ? preferences.delay : 0,
@@ -122,8 +126,10 @@ export function ProjectBrowser({ client, cwd, connected, active, onClose, onHide
   };
   useEffect(() => { if (ready) update(); },
     [ready, active, browserConnected, cwd, language, fontScale, color, mode, preferences, host, ssh, scripts, policy,
-      previewMode]);
+      previewMode, initialPresentation]);
   const preparing = !!onPrepared;
+  usePresentationRequest(cwd, active && ready && preferences.ready && browserConnected && !ssh,
+    path => emit({ type: 'openPresentation', path }));
   useEffect(() => {
     if (preparing && renderState === 'mounted' && preferences.ready) webview.current?.injectJavaScript(notifyAfterPaint);
   }, [preparing, renderState, preferences.ready, generation]);
@@ -173,7 +179,7 @@ export function ProjectBrowser({ client, cwd, connected, active, onClose, onHide
       return;
     }
     void handleBrowserRequest(raw, { client, cwd, host, connected: browserConnected, officeScript: readOfficeScript,
-      workbookScript: readWorkbookScript, signal: transfer.signal })
+      workbookScript: readWorkbookScript, savePresentationCopy, signal: transfer.signal })
       .then(reply => { if (reply) emit(reply); });
   };
   return <ProjectBrowserWindow active={active} preparing={preparing} onHide={onHide} onClose={close}>

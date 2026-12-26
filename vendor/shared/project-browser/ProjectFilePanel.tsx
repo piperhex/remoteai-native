@@ -5,6 +5,7 @@ import { ProjectEditor } from './ProjectEditor';
 import { WorkbookEditor } from './WorkbookEditor';
 import { ProjectWorkbookEditor } from './ProjectWorkbookEditor';
 import type { ProjectWorkbook } from './workbookSession';
+import type { ProjectPresentation } from './presentationSession';
 import type { CellEdit } from './workbook';
 import { isDirty, type DocumentTab } from './documents';
 import type { BrowserTranslate } from './ProjectTree';
@@ -13,10 +14,11 @@ import type { ProjectPreviewRenderer } from './preview';
 import type { EditorPaneOptions } from './ProjectEditorPane';
 
 export function ProjectFilePanel({ tab, active, connected, edit, editCell, save, t, quoteSelection, renderPreview, openFile,
-  prepareScript, blame, page, workbook }: {
+  prepareScript, blame, page, workbook, presentation }: {
   tab: DocumentTab; active: boolean; connected: boolean; edit: (text: string) => void;
   editCell: (cell: CellEdit) => void;
   workbook?: ProjectWorkbook;
+  presentation?: ProjectPresentation;
   save: () => void; t: BrowserTranslate;
   quoteSelection?: BrowserHost['quoteSelection'];
   renderPreview?: ProjectPreviewRenderer;
@@ -42,7 +44,8 @@ export function ProjectFilePanel({ tab, active, connected, edit, editCell, save,
       return <WorkbookEditor key={tab.editorVersion} tab={tab} edit={editCell} t={t}
         disabled={document.readOnly || !connected || tab.loading} />;
     }
-    return renderPreview?.({ document, text: tab.text, active, connected, editor, openFile });
+    return renderPreview?.({ document, text: tab.text, active, connected, editor, openFile, presentation,
+      editorVersion: tab.editorVersion });
   }
   return <div className="pf-file-panel" role="tabpanel" aria-label={filename} hidden={!active}>
     {tab.error && <div className="pf-feedback" role="alert">{remoteErrorText(tab.error)}</div>}
@@ -62,7 +65,7 @@ export function ProjectFilePanel({ tab, active, connected, edit, editCell, save,
 }
 
 function fileStatus(tab: DocumentTab) {
-  if (tab.document?.readOnly) return 'client.projectBrowser.readOnly';
   if (isDirty(tab)) return 'client.projectBrowser.unsaved';
+  if (tab.document?.readOnly || tab.presentation?.copyOnly) return 'client.projectBrowser.readOnly';
   return tab.saved ? 'client.configHelp.saved' : 'client.projectBrowser.editable';
 }

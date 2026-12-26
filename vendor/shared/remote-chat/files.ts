@@ -11,7 +11,7 @@ export interface FileMetadata {
 }
 export interface FileActionResult { path: string; text?: string; saved: boolean; metadata?: FileMetadata }
 export interface MappingConsumer { deviceId: string; name?: string }
-export type PreviewKind = import('../file-preview/kinds').FilePreviewKind | 'text';
+export type PreviewKind = import('../file-preview/kinds').FilePreviewKind | 'text' | 'presentation';
 export interface FilePreviewData extends FileReference {
   sessionId: string; name: string; kind: PreviewKind; text: string | null; url: string;
   size?: number;

@@ -56,7 +56,11 @@ export function useMappingBrowser(initialUrl: string, resource?: NativeBrowserRe
       setHomeReturn('goForward'); setHomeVisible(true); setAddress(''); return;
     }
     if (resourceVisible) {
-      if (action === 'reload') setResourceGeneration(value => value + 1);
+      if (action === 'reload') {
+        const reload = () => setResourceGeneration(value => value + 1);
+        if (resource?.beforeDiscard) resource.beforeDiscard(reload);
+        else reload();
+      }
       if (action === 'goForward' && currentUrl) { setResourceVisible(false); setAddress(currentUrl); }
       return;
     }

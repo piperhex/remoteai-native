@@ -65,6 +65,29 @@ it('allocates independent tabs for repeated previews and never restores conversa
   act(() => root.unmount());
 });
 
+it('defers closing an edited attachment and its siblings until the user confirms', () => {
+  const root = createRoot(document.createElement('div'));
+  let browser!: ReturnType<typeof useNativeBrowserTabs>;
+  function Harness() { browser = useNativeBrowserTabs('presentations'); return null; }
+  act(() => root.render(<Harness />));
+  let approve!: () => void;
+  const resource = { title: 'deck.pptx', url: 'file:///deck.pptx', render: () => null,
+    beforeDiscard: vi.fn((proceed: () => void) => { approve = proceed; }), release: vi.fn() };
+  act(() => { browser.add(resource.url, resource); browser.add('https://example.test'); });
+  const id = browser.tabs[1].id;
+  act(() => browser.remove(id));
+  expect(browser.tabs).toHaveLength(3);
+  act(() => browser.closeAll());
+  expect(browser.tabs).toHaveLength(3);
+  expect(resource.beforeDiscard).toHaveBeenCalledTimes(2);
+  expect(resource.release).not.toHaveBeenCalled();
+  act(() => approve());
+  expect(resource.release).toHaveBeenCalledOnce();
+  expect(browser.tabs).toHaveLength(1);
+  expect(browser.tabs[0].url).toBe('');
+  act(() => root.unmount());
+});
+
 it('closes every retained resource and persists only a fresh browser homepage', () => {
   const root = createRoot(document.createElement('div'));
   let browser!: ReturnType<typeof useNativeBrowserTabs>;

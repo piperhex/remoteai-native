@@ -26,6 +26,8 @@ import { filePreviewError } from '../../vendor/shared/remote-chat/fileErrors';
 import { filePreviewKind } from '../../vendor/shared/file-preview/kinds';
 import { useBrowserFilePreview } from './useBrowserFilePreview';
 import { ChatBinaryFilePreview } from './ChatBinaryFilePreview';
+import { usePresentationLinksContext } from '../../vendor/shared/chat/projectPresentation';
+import { isPresentation } from '../../vendor/shared/file-preview/office/format';
 
 export const ChatFileContext = createContext<((file: FileReference) => void) | null>(null);
 interface Props {
@@ -41,7 +43,7 @@ interface Props {
 
 export type ChatFileOptions = Omit<Props, 'children' | 'active'>;
 type PreviewProps = Omit<Props, 'children'> & {
-  file: FileReference; close: () => void; embedded?: boolean;
+  file: FileReference; close: () => void; embedded?: boolean; onDirtyChange?: (dirty: boolean) => void;
 };
 
 function FilePreview({ file, threadId, ready, load, files, close, embedded }: PreviewProps) {
@@ -131,8 +133,9 @@ export function FilePreviewContent(props: PreviewProps) {
     close={close} embedded={embedded} active={active} />;
   if (isVideoPath(file.path)) return <VideoViewer path={file.path} threadId={threadId}
     ready={ready} client={videos} files={files} close={close} embedded={embedded} active={active} />;
-  if (kind && kind !== 'html' && kind !== 'markdown') return <ChatBinaryFilePreview
+  if (isPresentation(file.path) || (kind && kind !== 'html' && kind !== 'markdown')) return <ChatBinaryFilePreview
     key={JSON.stringify([threadId, file.path])} path={file.path} deviceId={props.deviceId}
+    onDirtyChange={props.onDirtyChange}
     threadId={threadId} ready={ready} files={files} close={close} embedded={embedded} active={active} />;
   return <FilePreview {...props} />;
 }
@@ -141,11 +144,13 @@ export function ChatFileProvider({ children, active = true, ...options }: Props)
   useLanguage();
   const [file, setFile] = useState<FileReference | null>(null);
   const browserPreview = useBrowserFilePreview(options);
+  const presentations = usePresentationLinksContext();
   const open = useCallback((value: FileReference) => {
     Keyboard.dismiss();
+    if (isPresentation(value.path) && presentations?.open(value.path)) return;
     if (browserPreview) browserPreview(value);
     else setFile(value);
-  }, [browserPreview]);
+  }, [browserPreview, presentations]);
   return <ChatFileContext.Provider value={open}>
     {children}
     {active && file && <FilePreviewContent key={file.path} {...options} file={file} close={() => setFile(null)} />}

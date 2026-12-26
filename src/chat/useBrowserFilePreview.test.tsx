@@ -2,6 +2,7 @@
 import React, { act, createContext } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
+import { Alert } from 'react-native';
 import { useBrowserFilePreview } from './useBrowserFilePreview';
 import { useChatImagePreview } from './ChatImagePreview';
 import { NativeBrowserContext } from '../browser/context';
@@ -16,7 +17,8 @@ vi.mock('./ChatFilePreview', () => ({ ChatFileContext: createContext(null), File
     description: 'Document image', options: null })}>Open image</button>;
 } }));
 vi.mock('./ChatImage', () => ({ ChatImageContext: createContext(null) }));
-vi.mock('react-native', () => ({ Keyboard: { dismiss: vi.fn() } }));
+vi.mock('react-native', () => ({ Keyboard: { dismiss: vi.fn() }, Alert: { alert: vi.fn() } }));
+vi.mock('../i18n', () => ({ t: (key: string) => key }));
 vi.mock('./ImageViewer', () => ({ ImageViewer: ({ description }: { description: string }) => <div>{description}</div> }));
 vi.stubGlobal('React', React);
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -49,6 +51,17 @@ it('creates a new scoped resource on each click and updates retained connection 
   expect(tab.textContent).not.toContain('Document image');
   render(false);
   expect(preview.mock.calls.at(-1)?.[0]).toMatchObject({ threadId: 'original', ready: false });
+  act(() => open?.({ path: 'C:/report.pptx' }));
+  act(() => page.render(resources[2].render({ active: true, close: vi.fn() })));
+  const dirty = preview.mock.calls.at(-1)?.[0].onDirtyChange;
+  dirty(true);
+  const close = vi.fn();
+  resources[2].beforeDiscard?.(close);
+  expect(close).not.toHaveBeenCalled();
+  expect(Alert.alert).toHaveBeenCalledWith('report.pptx', 'client.presentations.discardHint',
+    [expect.objectContaining({ style: 'cancel' }), expect.objectContaining({ onPress: close })]);
+  dirty(false);
+  expect(resources[2].beforeDiscard).toBeUndefined();
   act(() => page.unmount());
   act(() => root.unmount());
 });

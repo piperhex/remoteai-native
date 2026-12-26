@@ -12,6 +12,8 @@ import { displayError, t, useLanguage } from '../i18n';
 import { FilePreviewSheet } from './FilePreviewSheet';
 import { loadBinaryPreview } from './binaryPreview';
 import { useStyles } from './styles';
+import { isPresentation } from '../../vendor/shared/file-preview/office/format';
+import { PresentationPage } from '../discovery/PresentationPage';
 
 function MediaPreview({ bytes, path, active }: { bytes: Uint8Array; path: string; active: boolean }) {
   const webview = useRef<WebView>(null);
@@ -45,14 +47,18 @@ function BinaryContent({ path, data, active, source }: {
   return <MediaPreview bytes={data.bytes} path={path} active={active} />;
 }
 
-export function ChatBinaryFilePreview({ path, threadId, deviceId, ready, files, close, embedded, active = true }: {
+export function ChatBinaryFilePreview({ path, threadId, deviceId, ready, files, close, embedded, active = true,
+  onDirtyChange }: {
   deviceId?: string;
   path: string; threadId: string | null; ready: boolean; files: FileClient; close: () => void;
-  embedded?: boolean; active?: boolean;
+  embedded?: boolean; active?: boolean; onDirtyChange?: (dirty: boolean) => void;
 }) {
   useLanguage();
   const styles = useStyles();
   const [data, setData] = useState<Awaited<ReturnType<typeof loadBinaryPreview>>>();
+  const presentationBack = useRef<(() => void) | null>(null);
+  const presentation = useMemo(() => data && isPresentation(path)
+    ? { name: path.split(/[\\/]/).at(-1) ?? path, bytes: data.bytes } : undefined, [path, data]);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [progress, setProgress] = useState(0);
@@ -60,7 +66,7 @@ export function ChatBinaryFilePreview({ path, threadId, deviceId, ready, files, 
   const status = failed ? 'client.filePreview.unavailable'
     : ready ? 'client.chat.loadingFile' : 'client.mobile.connectToYourComputerToViewTheFile';
   useEffect(() => {
-    if (!threadId || !ready) return;
+    if (!threadId || !ready || presentation) return;
     const controller = new AbortController();
     setFailed(false); setProgress(0);
     void loadBinaryPreview({ client: files, threadId, path, signal: controller.signal,
@@ -68,8 +74,9 @@ export function ChatBinaryFilePreview({ path, threadId, deviceId, ready, files, 
     }).then(value => { if (!controller.signal.aborted) setData(value); },
       () => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
-  }, [path, threadId, ready, files, attempt]);
-  return <FilePreviewSheet path={path} previewable close={close} embedded={embedded} actions={[
+  }, [path, threadId, ready, files, attempt, presentation]);
+  return <FilePreviewSheet path={path} previewable close={() => (presentationBack.current ?? close)()}
+    embedded={embedded} actions={[
     ...(download.share ? [{ label: t('client.downloads.shareFile'), icon: 'share-variant' as const,
       onPress: download.share, loading: download.sharing, disabled: download.busy }] : []),
     { label: download.label, icon: 'download', onPress: download.busy ? download.cancel : download.start,
@@ -77,7 +84,9 @@ export function ChatBinaryFilePreview({ path, threadId, deviceId, ready, files, 
     ...(failed ? [{ label: t('client.mobile.retryPreview'), icon: 'reload' as const,
       onPress: () => setAttempt(value => value + 1), disabled: !ready }] : []),
   ]}>
-    {data ? <BinaryContent path={path} data={data} active={active}
+    {presentation ? <PresentationPage key={path} active={active} onBack={close} closeRef={presentationBack}
+      initial={presentation} onDirtyChange={onDirtyChange} />
+      : data ? <BinaryContent path={path} data={data} active={active}
       source={remoteWorkbookSource(path, threadId, deviceId)} />
       : <Text style={styles.subtitle}>{t(status)}
         {ready && !failed ? ` ${Math.round(progress)}%` : ''}</Text>}

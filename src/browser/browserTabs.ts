@@ -1,7 +1,8 @@
 import { nearestRegularTab } from '../../vendor/shared/browser/incognitoTabs';
+import type { EditableResource } from '../../vendor/shared/browser/discardResources';
 import type { ReactNode } from 'react';
 
-export interface NativeBrowserResource {
+export interface NativeBrowserResource extends EditableResource {
   url: string;
   title: string;
   release?: () => void;

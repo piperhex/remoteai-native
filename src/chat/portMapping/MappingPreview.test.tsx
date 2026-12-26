@@ -373,6 +373,20 @@ it('retains the resource when browsing websites and reloads the selected website
   expect(current().currentUrl).toBe('https://example.test/');
 });
 
+it('keeps an edited presentation mounted until a reload is explicitly approved', () => {
+  let approve!: () => void;
+  const resource = { url: 'file:///deck.pptx', title: 'deck.pptx', render: () => null,
+    beforeDiscard: (proceed: () => void) => { approve = proceed; } };
+  const current = () => {
+    runtime.cursor = 0; runtime.refCursor = 0;
+    return useMappingBrowser(resource.url, resource);
+  };
+  current().navigate('reload');
+  expect(current().resourceGeneration).toBe(0);
+  approve();
+  expect(current().resourceGeneration).toBe(1);
+});
+
 it('returns home without replacing a resource and restores it with Back', () => {
   const resource = { url: 'file:///report.md', title: 'report.md', render: () => null };
   const current = () => {

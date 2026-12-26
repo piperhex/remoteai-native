@@ -100,7 +100,7 @@ function BrowserProviderContents({ scope, channel, children, devices = [], foote
   };
   const context = useMemo(() => ({ visible, hasBottomNavigation, close,
     tabs: browser.tabs.map(tab => ({ id: tab.id, at: tab.visitedAt ?? 0 })),
-    closeTabs: (ids: string[]) => ids.forEach(id => browser.remove(id)),
+    closeTabs: browser.removeMany,
     clearSiteData,
     open: (url?: string) => { if (url) browser.visit(url); reveal(); },
     openTab: (url: string) => { browser.add(url); reveal(); },
@@ -136,7 +136,7 @@ function BrowserProviderContents({ scope, channel, children, devices = [], foote
             importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}>
             <BrowserInspectorDock inspector={inspector} obscured={visible && inspectorObscured}
               fullscreen={visible && fullscreen}>
-              {browser.tabs.filter(tab => resident.includes(tab.id)).map(tab => {
+              {browser.tabs.filter(tab => resident.includes(tab.id) || tab.resource?.beforeDiscard).map(tab => {
                 const selected = browser.activeId === tab.id;
                 const active = visible && !manager && selected;
                 return <View key={tab.id} style={[StyleSheet.absoluteFill, !active && styles.hidden]}

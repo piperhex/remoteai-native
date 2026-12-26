@@ -1,4 +1,4 @@
-const frameAsset = /^(?:mind-map\/runtime|office\/office-(?:docx|pptx))-[\w-]+\.js$/;
+const frameAsset = /^(?:mind-map\/runtime|office\/office-(?:docx|pptx|presentation))-[\w-]+\.js$/;
 const workbookAsset = /^workbooks\/editor-[0-9a-f]{16}\.js$/;
 
 /** A sandboxed WebKit frame must also satisfy the parent page's per-response script policy. */

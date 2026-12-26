@@ -1,15 +1,18 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Pencil, ZoomIn, ZoomOut } from 'lucide-react';
+import { toByteArray } from 'base64-js';
 import { displayText as t } from '../../localization/messages';
 import type { ProjectPreviewProps } from '../../project-browser/preview';
 import { usePreviewFile } from '../usePreviewFile';
 import { useFrameStartup } from '../useFrameStartup';
 import type { PreviewLoader } from '../kinds';
-import type { OfficeFormat } from './format';
+import { presentationMime, type OfficeFormat, type OfficeScriptFormat } from './format';
+import { PresentationEditor, type PresentationEditorHandle } from './PresentationEditor';
+import type { PresentationView } from '../../project-browser/presentationSession';
 import '../browserFilePreview.css';
 import './office.css';
 
-export type OfficeFrameLoader = (format: OfficeFormat) => Promise<string>;
+export type OfficeFrameLoader = (format: OfficeScriptFormat) => Promise<string>;
 
 function StartupError({ retry }: { retry(): void }) {
   return <div className="file-preview-feedback" role="alert">
@@ -58,7 +61,9 @@ function useOfficeReader(file: Blob) {
   return { page, count, zoom, busy, error, failed, retry, connect, change };
 }
 
-function OfficeReader({ file, html, name, slides }: { file: Blob; html: string; name: string; slides: boolean }) {
+function OfficeReader({ file, html, name, slides, edit }: {
+  file: Blob; html: string; name: string; slides: boolean; edit?: (page: number) => void;
+}) {
   const { page, count, zoom, busy, error, failed, retry, connect, change } = useOfficeReader(file);
   if (error) return <p className="file-preview-feedback" role="alert">{t(error)}</p>;
   if (failed) return <StartupError retry={retry} />;
@@ -77,6 +82,8 @@ function OfficeReader({ file, html, name, slides }: { file: Blob; html: string; 
         disabled={!count || busy} onClick={() => change(page, 1)}>{Math.round(zoom * 100)}%</button>
       <button aria-label={t('client.filePreview.pdfZoomIn')} disabled={!count || busy || zoom >= 3}
         onClick={() => change(page, zoom + 0.25)}><ZoomIn /></button>
+      {slides && <button type="button" className="office-edit" disabled={!edit || !count || busy}
+        onClick={() => edit?.(page)}><Pencil aria-hidden="true" />{t('client.presentations.edit')}</button>}
     </div>
     {!count && <p className="file-preview-feedback" role="status">{t('client.projectBrowser.loading')}</p>}
     <iframe title={name} srcDoc={html} sandbox="allow-scripts" referrerPolicy="no-referrer"
@@ -84,25 +91,74 @@ function OfficeReader({ file, html, name, slides }: { file: Blob; html: string; 
   </div>;
 }
 
-export default function OfficePreview(props: ProjectPreviewProps & {
-  load: PreviewLoader; format: OfficeFormat; loadFrame: OfficeFrameLoader;
+interface OfficePreviewProps extends ProjectPreviewProps {
+  load: PreviewLoader; format: OfficeFormat; loadFrame: OfficeFrameLoader; fontScale?: number;
+  saveCopy: (name: string, bytes: Uint8Array) => Promise<boolean>;
+}
+
+function ReaderFrame({ file, format, loadFrame, name, edit }: Pick<OfficePreviewProps, 'format' | 'loadFrame'> & {
+  file: Blob; name: string; edit?: (page: number) => void;
 }) {
-  const { load, format, loadFrame, document, active, connected } = props;
-  const result = usePreviewFile({ load, document, connected, enabled: active });
   const [html, setHtml] = useState('');
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let current = true;
     setHtml(''); setFailed(false);
-    if (active) void loadFrame(format).then(value => { if (current) setHtml(value); })
+    void loadFrame(format).then(value => { if (current) setHtml(value); })
       .catch(() => { if (current) setFailed(true); });
     return () => { current = false; };
-  }, [loadFrame, format, active, attempt]);
-  if (result.error) return <p className="file-preview-feedback" role="alert">{t(result.error)}</p>;
+  }, [loadFrame, format, attempt]);
   if (failed) return <StartupError retry={() => setAttempt(value => value + 1)} />;
-  if (!result.file || !html) return <p className="file-preview-feedback" role="status">
+  if (!html) return <p className="file-preview-feedback" role="status">
     {t('client.projectBrowser.loading')}</p>;
-  return <OfficeReader key={document.revision} file={result.file} html={html} name={document.path.split(/[\\/]/).at(-1)!}
-    slides={format === 'pptx'} />;
+  return <OfficeReader file={file} html={html} name={name} slides={format === 'pptx'} edit={edit} />;
+}
+
+export default function OfficePreview(props: OfficePreviewProps) {
+  const { load, format, loadFrame, document, active, connected, presentation } = props;
+  const name = document.path.split(/[\\/]/).at(-1)!;
+  const legacy = /\.ppt$/i.test(name);
+  const editor = useRef<PresentationEditorHandle>(null);
+  const view = useMemo<PresentationView>(() => ({
+    getSnapshot: () => editor.current!.getSnapshot(),
+    save: () => editor.current?.save() ?? Promise.resolve(false),
+  }), []);
+  // Keep the frame and its original input stable across saves, theme updates and tab changes.
+  const [editing, setEditing] = useState<{ file: Blob; slide: number }>();
+  const data = presentation?.current.data;
+  const file = useMemo(() => !editing && active && data
+    ? new Blob([toByteArray(data)], { type: presentationMime }) : undefined, [editing, active, data]);
+  const result = usePreviewFile({ load, document, connected, enabled: active && !editing && !data });
+  const source = file ?? result.file;
+  const edit = (slide: number) => {
+    if (source && (!presentation || presentation.attach(view))) setEditing({ file: source, slide });
+  };
+  useLayoutEffect(() => () => presentation?.detach(view), [presentation, view]);
+  useEffect(() => {
+    if (!active || !connected) void presentation?.flush();
+  }, [active, connected, presentation]);
+  useEffect(() => {
+    if (active && source && !editing && !presentation?.editing && (legacy || presentation?.current.dirty)) edit(1);
+  }, [active, source, editing, legacy, presentation, presentation?.editing]);
+  if (editing) {
+    const copyOnly = presentation?.current.copyOnly ?? true;
+    const copy = (bytes: Uint8Array) => props.saveCopy(name, bytes);
+    const save = (bytes: Uint8Array) => {
+      if (!presentation) return copy(bytes);
+      if (!copyOnly && !connected) return Promise.resolve(false);
+      return presentation.saveFrom(view, bytes, copyOnly ? () => copy(bytes) : undefined);
+    };
+    return <PresentationEditor ref={editor} name={name} file={editing.file} loadFrame={loadFrame}
+      active={active} initialSlide={editing.slide} fontScale={props.fontScale}
+      onDirty={dirty => presentation?.changed(view, dirty)} onSave={save} saveCopy={copyOnly}
+      disabledSave={!connected && !copyOnly} onSaveCopy={copyOnly ? undefined : copy} />;
+  }
+  if (!active) return null;
+  if (result.error && !file) return <p className="file-preview-feedback" role="alert">{t(result.error)}</p>;
+  if (!source || legacy) return <p className="file-preview-feedback" role="status">
+    {t(legacy && presentation?.editing ? 'client.projectBrowser.readOnly' : 'client.projectBrowser.loading')}</p>;
+  return <ReaderFrame key={[document.revision, presentation?.current.checkpoint].join(':')}
+    file={source} name={name} format={format}
+    loadFrame={loadFrame} edit={presentation?.editing ? undefined : edit} />;
 }

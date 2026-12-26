@@ -2,6 +2,7 @@ import MarkdownIt from 'markdown-it';
 import texmath from 'markdown-it-texmath';
 import katex from 'katex';
 import { parseFileReference } from '../../vendor/shared/chat/fileReference';
+import { presentationReferences } from '../../vendor/shared/chat/presentationReferences';
 import { mathOptions, normalizeMarkdownSource } from '../../vendor/shared/chat/mathMarkdown';
 
 function createParser(html: boolean) {
@@ -50,12 +51,30 @@ function markTasks(nodes: MarkdownNode[]) {
   }
 }
 
+function linkPresentations(nodes: MarkdownNode[]): MarkdownNode[] {
+  return nodes.flatMap(node => {
+    const { token } = node;
+    if (token.type === 'link_open' || token.type === 'image') return [node];
+    if (node.children.length) node.children = linkPresentations(node.children);
+    if (token.type !== 'text' && token.type !== 'code_inline') return [node];
+    return presentationReferences(token.content, token.type === 'code_inline')?.map(({ text, href }) => {
+      const label = new MarkdownIt.Token(token.type, token.tag, 0);
+      label.content = text;
+      const child = { token: label, children: [] };
+      if (!href) return child;
+      const link = new MarkdownIt.Token('link_open', 'a', 1);
+      link.attrSet('href', href);
+      return { token: link, children: [child] };
+    }) ?? [node];
+  });
+}
+
 /** Keep complete blocks intact so large fenced code stays formatted and copies in full. */
 export function parseMarkdown(text: string, user = false, { fileCitations = false } = {}): MarkdownNode[] {
   const source = normalizeMarkdownSource(text, { fileCitations });
   const nodes = tree((user ? userParser : parser).parse(source, {}));
   markTasks(nodes);
-  return nodes;
+  return /\.ppt/i.test(text) ? linkPresentations(nodes) : nodes;
 }
 
 export function hasMarkdownImage(node: MarkdownNode): boolean {

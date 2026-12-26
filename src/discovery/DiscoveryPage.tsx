@@ -15,6 +15,7 @@ const entryIcons = {
   boards: 'easel-outline',
   notes: 'document-text-outline',
   workbooks: 'grid-outline',
+  presentations: 'albums-outline',
   'mind-map': 'git-network-outline',
   lounge: 'cafe-outline',
   files: 'folder-open-outline',

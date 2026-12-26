@@ -7,7 +7,8 @@ export function useAutoSave(options: {
   const { tabs, store, delay, enabled } = options;
   useEffect(() => {
     if (!enabled || !delay) return;
-    const timers = tabs.filter(tab => canSave(tab) && !tab.error && !tab.workbook?.editing
+    // A presentation round trip can alter unsupported markup. Only an explicit save replaces the source.
+    const timers = tabs.filter(tab => !tab.presentation && canSave(tab) && !tab.error && !tab.workbook?.editing
       && !tab.workbook?.pending).map(tab =>
       setTimeout(() => { void store.save(tab.path); }, Math.max(0, tab.editedAt + delay - Date.now())));
     return () => timers.forEach(clearTimeout);

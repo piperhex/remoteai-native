@@ -61,6 +61,7 @@ export function ProjectEditorPane({ group, frame, options }: {
     {tabs.map(tab => <ProjectFilePanel key={tab.path} tab={tab} active={tab.path === group.activePath}
       connected={connected} edit={text => store.edit(tab.path, text)}
       editCell={cell => store.editCell(tab.path, cell)} workbook={store.workbook(tab.path)}
+      presentation={store.presentation(tab.path)}
       prepareScript={options.runScripts ? async () => connected && !blocked && await store.saveAll([tab.path]) : undefined}
       quoteSelection={options.quoteSelection}
       renderPreview={options.renderPreview}

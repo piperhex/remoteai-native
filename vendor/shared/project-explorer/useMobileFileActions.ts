@@ -1,4 +1,6 @@
 import type { MessageKey } from '@remoteai/i18n';
+import { useState } from 'react';
+import { isPresentation } from '../file-preview/office/format';
 import { useReferenceDownloadedFile } from '../chat/DownloadedFileContext';
 import { projectFileReference } from '../chat/useProjectFileCandidates';
 import { canPreviewCompletedDownload } from '../downloads/previewCompletedDownload';
@@ -22,6 +24,9 @@ const labels = {
 } as const satisfies Partial<Record<Command, MessageKey>>;
 type MobileCommand = keyof typeof labels;
 const volume = (path: string) => pathParts(path)[0].path;
+function previewLabel(item: ExplorerEntry) {
+  return isPresentation(item.name) ? 'client.chat.preview' : labels.preview;
+}
 
 function menuItems(item: ExplorerEntry, options: {
   directory: string; clipboard?: ExplorerEntry; preview: boolean; download: boolean;
@@ -33,7 +38,8 @@ function menuItems(item: ExplorerEntry, options: {
     && !pathParts(item.path).some(parent => samePath(source.path, parent.path));
   const commands: { key: MobileCommand; label: MessageKey; disabled: boolean }[] = [];
   const add = (key: MobileCommand, disabled = false) => commands.push({ key, disabled,
-    label: key === 'download' && item.directory ? 'client.projectBrowser.downloadAsZip' : labels[key] });
+    label: key === 'preview' ? previewLabel(item) :
+      key === 'download' && item.directory ? 'client.projectBrowser.downloadAsZip' : labels[key] });
   if (options.preview) add('preview');
   add('reference');
   if (item.directory) { add('createFile'); add('createFolder'); }
@@ -49,6 +55,9 @@ export function useMobileFileActions(browser: ReturnType<typeof useMobileFiles>,
   preview?: (entry: ExplorerEntry) => void;
 }) {
   const reference = useReferenceDownloadedFile();
+  const [selected, setSelected] = useState<{ client: ProjectBrowserClient; path: string; cwd: string }>();
+  const presentation = selected?.client === props.client ? selected : undefined;
+  const closePresentation = () => { setSelected(undefined); browser.refresh(); };
   const mutate = async (request: EntryRequest) => {
     const result = await props.client.mutate({ ...request, cwd: volume(request.path) });
     if (browser.file && samePath(browser.file.path, request.path)) browser.setFile(undefined);
@@ -63,17 +72,25 @@ export function useMobileFileActions(browser: ReturnType<typeof useMobileFiles>,
   const tree = useTreeActions({ host, connected: props.ready, cwd: volume(browser.directory), documents: { mutate },
     choose: () => {} });
   const entry: ExplorerEntry | undefined = tree.menu?.entry;
-  const canPreview = (item: ExplorerEntry) => props.ready && !!props.preview && !!props.client.transfer
-    && !item.directory && canPreviewCompletedDownload({ name: item.name, size: item.size ?? 0 }, props.client.previewMode);
+  const canPreview = (item: ExplorerEntry) => props.ready && !item.directory && (isPresentation(item.name)
+    || (!!props.preview && !!props.client.transfer
+      && canPreviewCompletedDownload({ name: item.name, size: item.size ?? 0 }, props.client.previewMode)));
   const items = entry ? menuItems(entry, { directory: browser.directory, clipboard: tree.clipboard?.entry,
     preview: canPreview(entry), download: !!download }) : [];
-  const preview = (item: ExplorerEntry) => { if (canPreview(item)) props.preview?.(item); };
+  const preview = (item: ExplorerEntry) => {
+    if (!canPreview(item)) return;
+    // Keep the file service's revision and save capability instead of opening a detached download.
+    if (!isPresentation(item.name)) { props.preview?.(item); return; }
+    const cwd = pathParts(item.path).at(-2)?.path;
+    if (cwd) setSelected({ client: props.client, path: item.path, cwd });
+  };
   const select = (key: MobileCommand) => {
     if (!entry || !props.ready || !items.some(item => item.key === key && !item.disabled)) return;
     if (key === 'preview') { tree.close(); preview(entry); }
     else tree.command(entry, key);
   };
-  return { ...tree, entry, items, select, preview, canPreview,
+  return { ...tree, entry, items, select, preview, canPreview, previewLabel, presentation, closePresentation,
+    presentationHost: props.host,
     showEntry: (entry: ExplorerEntry) => tree.show({ entry, x: 0, y: 0 }) };
 }
 export type MobileFileActions = ReturnType<typeof useMobileFileActions>;

@@ -13,6 +13,7 @@ import type { AuthSession } from '../types';
 import { ProjectBrowser } from './ProjectBrowser';
 import { useHasProjectBrowserWindowHost } from './ProjectBrowserWindow';
 import type { DownloadClient } from '../../vendor/shared/remote-chat/downloads';
+import { useWorkspaceLauncher } from '../../vendor/shared/chat/workspaceLaunchers';
 
 interface Props {
   client: GuiToolsClient; cwd: string; active: boolean; connected: boolean; deviceName?: string;
@@ -47,6 +48,8 @@ export function ChatTools(props: Props) {
   } };
   const visible = props.active;
   const live = visible && (props.foreground ?? true);
+  useWorkspaceLauncher({ id: 'files', tabId: 'files', cwd: props.cwd,
+    enabled: live && props.connected && Boolean(props.cwd), open: showFiles });
   const pending = live && menu?.preparing === props.cwd ? menu.preparing : undefined;
   useEffect(() => {
     if (!live || (menu?.preparing && menu.preparing !== props.cwd)) setMenu(null);
