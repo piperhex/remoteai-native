@@ -1,3 +1,4 @@
+import { useDiscoveryRequests } from '../../vendor/shared/chat/DiscoveryReferences';
 import { useMemo, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { t, displayError, displayText } from '../i18n';
@@ -62,6 +63,7 @@ export function ChatConversation({ chat, hub, active, selected, error = '', scop
   acceptDownload, connection, swipe, device, fileDeviceId, drawer, openDrawer, tools }: Props) {
   const styles = useStyles();
   const { controller, state, foreground, catalog } = chat;
+  useDiscoveryRequests(controller.discovery);
   const { ready } = state;
   const { thread, external, state: cli, codexActions } = hub;
   const title = thread ? threadPresentation(thread, state.sidebar, displayText).title : t('client.chat.newChat');

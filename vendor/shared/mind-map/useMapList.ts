@@ -6,6 +6,7 @@ import { getInterfaceLanguage, subscribeInterfaceLanguage } from '../localizatio
 import { localeForLanguage } from '../localization/language';
 import { displayText as t } from '../localization/messages';
 import type { MapController } from './controller';
+import { mapDocumentSource } from './documentSource';
 import type { MapFileSession, MapSidebarHost } from './fileSession';
 import type { MapLibrary } from './library';
 import { mapReferenceFile } from './rmind';
@@ -67,7 +68,8 @@ export function useMapList(library: MapLibrary, active: boolean, onBack: () => v
     if (signal.aborted) return;
     if (map === library.current()) await files?.finishEditing();
     if (signal.aborted || map.file.deleted || map.state.conflict) return;
-    return mapReferenceFile(map.tree, library.displayName(map) || t('client.mindMap.title'));
+    return { ...mapReferenceFile(map.tree, library.displayName(map) || t('client.mindMap.title')),
+      source: mapDocumentSource(library, id) };
   });
   const entries = Array.from(records, ([id, item]) => {
     const modified = library.modified(item);

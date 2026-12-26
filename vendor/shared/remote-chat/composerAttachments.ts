@@ -1,4 +1,5 @@
 import type { AttachmentReference } from '../conversation/attachmentTypes';
+import { discoveryReference } from '../conversation/discoveryDocument';
 import { COMPUTER_REFERENCE_PATTERN } from '../conversation/computerReferences';
 import { SSH_REFERENCE_PATTERN } from '../conversation/sshReferences';
 import type { ConnectionMode } from './protocol';
@@ -42,6 +43,9 @@ export function remoteAttachments(value: unknown, mode?: ConnectionMode): Attach
   }
   const attachments = value.map((entry: unknown): AttachmentReference => {
     const item = entry && typeof entry === 'object' ? entry as Record<string, unknown> : {};
+    if (item.discovery !== undefined && (item.kind !== 'file' || item.data === undefined || item.path !== '')) {
+      throw new UploadPolicyError('client.discovery.referenceReadFailed');
+    }
     if (typeof item.name !== 'string' || !item.name.trim() || item.name.length > MAX_NAME_LENGTH
       || /[\x00-\x1f\x7f]/u.test(item.name)) throw new UploadPolicyError('附件名称无效，请重新选择。');
     if (item.kind === 'plugin' && typeof item.path === 'string' && item.path.length <= MAX_PLUGIN_PATH_LENGTH
@@ -68,7 +72,9 @@ export function remoteAttachments(value: unknown, mode?: ConnectionMode): Attach
       || item.data.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(item.data)) {
       throw new UploadPolicyError('文件无法读取，请重新选择。');
     }
-    return { kind: 'file', name: item.name, path: '', data: item.data };
+    const discovery = discoveryReference(item.discovery, item.name);
+    if (!discovery && item.discovery !== undefined) throw new UploadPolicyError('client.discovery.referenceReadFailed');
+    return { kind: 'file', name: item.name, path: '', data: item.data, ...(discovery && { discovery }) };
   });
   validateUploadedFiles(attachments, mode);
   return attachments;

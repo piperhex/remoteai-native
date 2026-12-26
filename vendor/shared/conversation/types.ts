@@ -236,6 +236,7 @@ export type ApprovalReply = {
   answers?: Record<string, { answers: string[] }>;
 };
 export type Request =
+  | import('./discoveryDocument').DiscoveryRequest
   | import('./recovery/types').RecoveryRequest
   | { operation: 'runningAgents'; threadIds: string[] }
   | ({ operation: 'toolDetails' } & NonNullable<Item['detailsRef']>)

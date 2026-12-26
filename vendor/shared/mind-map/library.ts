@@ -50,6 +50,7 @@ export class MapLibrary {
   private remote = new Map<string, RemoteFile>();
   private downloads = new MapDownloads();
   private active?: MapController;
+  private editor?: { controller: MapController; finish(): Promise<void> };
   private pendingDownload?: MapDownloadReader;
   private listeners = new Set<() => void>();
   private flight?: Promise<void>;
@@ -290,6 +291,18 @@ export class MapLibrary {
 
   ensureSaved() {
     if (this.active?.state.status === 'saveError') throw new Error('client.mindMap.unsavedMap');
+  }
+
+  bindEditor(controller: MapController, finish: () => Promise<void>) {
+    const editor = { controller, finish };
+    this.editor = editor;
+    return () => { if (this.editor === editor) this.editor = undefined; };
+  }
+
+  /** A reference can outlive the editor that created it. Flush only the current session. */
+  async finishEditing() {
+    if (this.editor && this.active === this.editor.controller) await this.editor.finish();
+    this.ensureSaved();
   }
 
   open(id: string) {

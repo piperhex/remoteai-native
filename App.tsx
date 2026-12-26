@@ -119,6 +119,7 @@ import { SettingsPage } from './src/settings/SettingsPage';
 import { AndroidDeviceProvider } from './src/androidDevice/AndroidDeviceProvider';
 import { DownloadManagerPage } from './src/downloads/DownloadManagerPage';
 import { DiscoveryReferenceProvider, isReferencePage } from './vendor/shared/chat/DiscoveryReferences';
+import { randomUUID } from 'expo-crypto';
 import { useTotpVault } from './src/totp/useTotpVault';
 import {
   createDeviceStatusReceiver,
@@ -1260,7 +1261,7 @@ function AppContent() {
   return <MappingProvider key={JSON.stringify([session.baseUrl, session.email])} session={session} devices={devices}>
     <AndroidDeviceProvider session={session}>
     <RecentWorkbooksContext.Provider value={workbooks?.recents}>
-    <DiscoveryReferenceProvider owner={downloadOwner(session)} page={activePage}
+    <DiscoveryReferenceProvider owner={downloadOwner(session)} page={activePage} newId={randomUUID}
       openChat={openChat} report={message => Toast.fail(message)}>
     <NativeBrowserProvider baseUrl={session.baseUrl} session={session} scope={JSON.stringify([session.baseUrl, session.email])}
       channel={lounge.controller.bookmarks} devices={devices}

@@ -1,5 +1,6 @@
 // Use the -PreferencesTest APK and a fresh desktop e2e/mobile-fixture.mjs on a loopback port.
 import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
 import { createConnection } from 'node:net';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -12,7 +13,10 @@ const port = Number(CHAT_TEST_API_PORT);
 assert.ok(serial && output && Number.isInteger(port) && port > 0 && port < 65536);
 const peer = 'http://127.0.0.1:' + port;
 const state = () => fetch(peer + '/test/state').then(response => response.json());
-assert.equal((await state()).connectedMobiles, 0);
+const initial = await state();
+assert.equal(initial.connectedMobiles, 0);
+const saveMap = process.argv.includes('--save-map');
+if (saveMap) assert.ok(initial.discoveryAgent, 'Run a fresh mobile fixture with CHAT_TEST_DISCOVERY=1');
 
 // Route only the two chat sockets to the test host. All file and account data remains in this fixture.
 function upgrade(request, socket, head) {
@@ -109,11 +113,56 @@ async function checkRow([kind, name, extension], prefix) {
   assert.deepEqual(await menu(name, false), choices);
   await capture(prefix + '-' + kind + '-touch');
   await tap(reference);
-  const remove = label('nativeChat.removeAttachment').replace('{value1}', name + extension);
+  const filename = extension ? `[${title(kind)}] ${name}${extension}` : name;
+  const remove = label('nativeChat.removeAttachment').replace('{value1}', filename);
   await find(remove);
   assert.equal((await find(label('chat.chatMessage'))).text, 'Draft');
   await capture(prefix + '-' + kind + '-draft');
-  await tap(remove);
+  if (!saveMap) await tap(remove);
+}
+
+async function waitForAgent(read) {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const value = read((await state()).discoveryAgent);
+    if (value) return value;
+    await delay(250);
+  }
+  throw new Error('Timed out waiting for the test document response');
+}
+
+const digest = value => createHash('sha256').update(value).digest('hex');
+
+async function documentRequest(source, command) {
+  const requestId = randomUUID();
+  const response = await fetch(peer + '/test/chat-event', { method: 'POST', body: JSON.stringify({
+    method: 'discovery/document', params: { requestId, challenge: digest(requestId + ':' + source.binding) },
+    command: { ...command, module: source.module, id: source.id, limit: 2 * 1024 * 1024 },
+  }) });
+  assert.ok(response.ok);
+  return waitForAgent(agent => agent.requestId === requestId && agent.result);
+}
+
+async function verifyMapSave(prefix) {
+  const map = files.find(([kind]) => kind === 'mindMap');
+  await checkRow(map, prefix);
+  await tap(label('shared.sendMessage'));
+  const source = await waitForAgent(agent => agent.attachments?.[0]?.discovery);
+  assert.equal(source.module, 'mind-map');
+  const read = await documentRequest(source, { action: 'read' });
+  assert.equal(read.status, 'read');
+  const bytes = Buffer.from(read.data, 'base64');
+  const book = JSON.parse(bytes.toString('utf8'));
+  book.sheets[0].root.topic = '发布准备';
+  const edit = { action: 'save', revision: digest(bytes), data: Buffer.from(JSON.stringify(book)).toString('base64') };
+  assert.equal((await documentRequest(source, edit)).status, 'saved');
+  assert.equal((await documentRequest(source, edit)).status, 'changed');
+  const saved = await documentRequest(source, { action: 'read' });
+  assert.equal(JSON.parse(Buffer.from(saved.data, 'base64').toString()).sheets[0].root.topic, '发布准备');
+  await discoveryList();
+  await tap(title('mindMap'), true);
+  await tap(map[1]);
+  await find('发布准备', true, 24);
+  await capture(prefix + '-mindMap-saved');
 }
 
 try {
@@ -121,7 +170,7 @@ try {
     const scaleNow = await adb('shell', 'settings', 'get', 'system', 'font_scale');
     const layouts = [['light', '1.0'], ['dark', '1.3']];
     if (scaleNow === '1.3') layouts.reverse();
-    if (process.argv.includes('--current-scale')) {
+    if (saveMap || process.argv.includes('--current-scale')) {
       assert.equal(layouts[0][1], scaleNow, 'Run at the current font scale of 1.0 or 1.3 only');
       layouts.pop();
       console.log('Verifying one layout only at font scale', scaleNow);
@@ -133,6 +182,10 @@ try {
       await tap(label('chat.chatMessage'));
       await input('text', 'Draft');
       await driver.dismissKeyboard();
+      if (saveMap) {
+        await verifyMapSave(theme + '-' + scale);
+        continue;
+      }
       for (const file of files) await checkRow(file, theme + '-' + scale);
       const { operations } = await state();
       assert.equal(operations.some(row => ['send', 'steer', 'queueEnqueue'].includes(row.operation)), false);

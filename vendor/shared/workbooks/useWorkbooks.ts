@@ -89,7 +89,11 @@ export function useWorkbooks(library: WorkbookLibrary, onBack: () => void) {
   })), { active, locale: localeForLanguage(language), create: id => void library.create(id),
     open: id => void library.open(id) });
   const recent = useRecentTree(library, base, date, active);
-  const reference = useDiscoveryReference('workbooks', (id: string) => library.copyForReference(id));
+  const reference = useDiscoveryReference('workbooks', async (id: string) => {
+    const copy = await library.copyForReference(id);
+    if (!copy || isRecent(id)) return copy;
+    return { ...copy, source: library.documentSource(id) };
+  });
   const { tree } = recent;
   const notice = useNotice(library, exported, () => setExported(false));
   const privacy = library.signedIn ? t('client.workbooks.privacy') : t('client.workbooks.localOnly');

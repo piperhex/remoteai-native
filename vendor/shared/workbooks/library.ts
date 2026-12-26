@@ -1,9 +1,11 @@
+import type { DocumentSource, SaveStatus } from '../conversation/discoveryDocument';
 import { folderContents, unchanged, type FolderContents } from '../library/contents';
 import { LibraryFolders } from '../library/folders';
 import { folderPreferences, type FolderPreferences } from '../library/preferences';
 import { rootFolder, type TreeItem } from '../library/tree';
 import { displayText as t } from '../localization/messages';
-import { checkFile, copyName, exportName, isPackage, outdated, workbookName, type PickedWorkbook, type WorkbookFiles,
+import { checkFile, copyName, exportName, isPackage, maxWorkbookBytes, outdated, workbookName,
+  type PickedWorkbook, type WorkbookFiles,
   type WorkbookInfo, type WorkbookIssue, type WorkbookStore } from './model';
 import type { EditorCommand, EditorEvent } from './protocol';
 import { FileSession } from './session';
@@ -364,6 +366,35 @@ export class WorkbookLibrary {
 
   copyForReference(id: string) {
     return this.run('loadFailed', () => this.copyFile(id, 'reference'));
+  }
+
+  documentSource(id: string): DocumentSource {
+    return { id, read: async signal => {
+      if (isRecent(id) || this.locked || signal.aborted) return;
+      const session = this.session?.info.id === id ? this.session : undefined;
+      if (session && (session.editing || session.saving || !session.backup)) return;
+      const data = await this.options.store.read(id);
+      if (!data || signal.aborted || outdated(data.info)) return;
+      if (session && session.info.version !== data.info.version) return;
+      return { bytes: data.bytes, replace: bytes => this.replaceDocument(data.info, bytes, signal) };
+    } };
+  }
+
+  /** WorkbookStore atomically rejects another tab's edit, deletion or newer server version. */
+  private async replaceDocument(before: WorkbookInfo, bytes: Uint8Array, signal: AbortSignal): Promise<SaveStatus> {
+    if (!isPackage(bytes) || bytes.length > maxWorkbookBytes) return 'invalid';
+    const session = this.session?.info.id === before.id ? this.session : undefined;
+    if (this.locked || signal.aborted || session?.editing || session?.saving
+      || (session && session.info.version !== before.version)) return 'changed';
+    const result = await this.run('saveFailed', async () => {
+      const next = { ...before, updated: Date.now(), version: before.version + 1 };
+      if (!await this.options.store.write(next, bytes)) return 'changed';
+      if (signal.aborted) return 'unavailable';
+      this.update(next);
+      if (session && this.session === session && !session.editing && !session.saving) this.start(next, bytes);
+      return 'saved';
+    });
+    return result ?? 'unavailable';
   }
 
   async exportFile(id: string) {

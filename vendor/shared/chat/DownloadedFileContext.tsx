@@ -20,9 +20,12 @@ export function downloadedFileReferenceError(cause: unknown,
 export function draftUpload(existing: readonly AttachmentReference[], file: AttachmentReference) {
   if (file.data === undefined) return file;
   const base = portableFilename(file.name);
-  const uploads = new Map(existing.filter(item => item.data !== undefined).map(item => [item.name, item.data]));
+  const uploads = new Map(existing.filter(item => item.data !== undefined).map(item => [item.name, item]));
   let name = base;
-  for (let n = 2; n <= uploads.size + 1 && uploads.has(name) && uploads.get(name) !== file.data; n++) {
+  for (let n = 2; n <= uploads.size + 1 && uploads.has(name); n++) {
+    const entry = uploads.get(name)!;
+    if (entry.data === file.data && entry.discovery?.module === file.discovery?.module
+      && entry.discovery?.id === file.discovery?.id) break;
     name = portableFilename(`(${n}) ${base}`);
   }
   return name === file.name ? file : { ...file, name };

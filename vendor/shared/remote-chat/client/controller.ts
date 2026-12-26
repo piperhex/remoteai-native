@@ -308,6 +308,10 @@ export class ChatController {
     this.eventListeners.add(listener);
     return () => { this.eventListeners.delete(listener); };
   };
+  readonly discovery: import('../../conversation/discoveryDocument').DiscoveryTransport = {
+    request: body => this.connection.request('request', body),
+    subscribe: this.subscribeEvents,
+  };
   readonly cliGui: import('../../cli-gui/types').CliTransport = {
     subscribeAccountChange: listener => this.subscribeEvents(event => {
       if (event.method === 'guiAccounts/selectionChanged' || event.method === 'claudeAccounts/changed') listener();

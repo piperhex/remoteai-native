@@ -1,3 +1,5 @@
+import type { DocumentSource, SaveStatus } from '../conversation/discoveryDocument';
+import { decodeChatUtf8 } from '../remote-chat/utf8';
 import { folderContents, unchanged, type FolderContents } from '../library/contents';
 import { LibraryFolders, type FolderNotice } from '../library/folders';
 import { folderPreferences } from '../library/preferences';
@@ -165,6 +167,46 @@ export class ReplicaLibrary<Body extends object, Options extends ReplicaOptions<
     // Exporting another row must not replace the editor or change the saved selection.
     const result = await receiveReplica(row.remote, this.options, signal, this.format);
     if (!signal.aborted && this.rows.get(id) === row) return result;
+  }
+
+  /** Read a fresh body by ID without selecting it or exposing private synchronization metadata. */
+  documentSource(id: string): DocumentSource {
+    return { id, read: async signal => {
+      await this.writes;
+      const row = this.record(id);
+      if (!row || this.closed || this.unsaved.has(id)) return;
+      const copy = await this.copyForExport(id, signal, true);
+      if (!copy || this.record(id) !== row || signal.aborted) return;
+      return { bytes: this.format.serialize(copy), replace: async bytes => {
+        let body: Body;
+        try { body = this.format.parse(decodeChatUtf8(bytes)); }
+        catch { return 'invalid'; }
+        const draft = { ...copy, ...body, salt: this.options.newId(), modified: Date.now() };
+        if (!fitsTransfer(draft, this.format)) return 'invalid';
+        return this.replaceDocument(row, { ...row, draft }, signal);
+      } };
+    } };
+  }
+
+  /** A failed agent write must not create an unsaved edit in the active editor. */
+  private replaceDocument(row: ReplicaRecord<Body>, next: ReplicaRecord<Body>, signal: AbortSignal) {
+    const write = this.writes.then(async (): Promise<SaveStatus> => {
+      if (this.closed || signal.aborted || this.record(row.id) !== row) return 'changed';
+      const conflicts = await this.options.store.write([next]);
+      if (this.record(row.id) !== row || this.closed || signal.aborted) return 'changed';
+      if (conflicts?.length) {
+        this.mergeTab(conflicts[0]);
+        this.emit();
+        return 'changed';
+      }
+      this.rows.set(row.id, next);
+      if (this.active === row.id) this.editorKey++;
+      this.emit();
+      this.schedule();
+      return 'saved';
+    });
+    this.writes = write.then(() => undefined, () => undefined);
+    return write;
   }
 
   record(id: string) {

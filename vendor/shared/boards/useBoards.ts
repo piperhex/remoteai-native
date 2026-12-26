@@ -78,7 +78,7 @@ export function useBoards(library: BoardLibrary, onBack: () => void) {
     const board = await library.copyForExport(id, signal);
     if (!board) return;
     const title = boardFormat.title(board.title).replace(/[\\/]/g, '_').replace(/\.excalidraw$/i, '');
-    return { name: title + '.excalidraw', bytes: board.scene };
+    return { name: title + '.excalidraw', bytes: board.scene, source: library.documentSource(id) };
   });
   const list: LibraryList = {
     tree, dialog, kind: 'boards', active, busy: reference.busy,

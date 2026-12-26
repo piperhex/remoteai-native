@@ -51,6 +51,7 @@ export class MapFileSession {
   private abort = new AbortController();
   private busy = false;
   private finishing?: Promise<void>;
+  private detachEditor?: () => void;
   private counter = 0;
   private pending?: { token: number; reply(message?: Message): void };
 
@@ -62,6 +63,7 @@ export class MapFileSession {
   }
 
   close() {
+    this.detachEditor?.();
     this.host.sidebar?.attach();
     this.host.sidebar?.busy(false);
     this.abort.abort();
@@ -210,6 +212,9 @@ export class MapFileSession {
     if (!data || typeof data !== 'object' || !('type' in data) || !this.current) return false;
     const message = data as Message;
     if (message.type === 'ready') {
+      if (this.host.controller && !this.detachEditor) {
+        this.detachEditor = this.host.library.bindEditor(this.host.controller, () => this.finishEditing());
+      }
       this.host.sidebar?.attach(this);
       const read = this.host.library.takeDownload();
       if (read) void this.run({ type: 'importMap' }, read);

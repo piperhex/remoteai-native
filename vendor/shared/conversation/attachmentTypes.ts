@@ -6,6 +6,8 @@ export interface AttachmentReference {
   devicePlatform?: 'android';
   /** Uploaded file bytes; materialized on the target computer before sending. */
   data?: string;
+  /** Only selected Discover uploads have a source. Ordinary files never acquire one by extension. */
+  discovery?: import('./discoveryDocument').DiscoveryReference;
 }
 export const MAX_ATTACHMENTS = 32;
 

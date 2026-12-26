@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { utf8ToBytes } from '@noble/hashes/utils';
 import { fromByteArray } from 'base64-js';
 import type { AttachmentReference } from '../conversation/attachmentTypes';
+import { DISCOVERY_EVENT, DiscoverySources, documentBytes, type DiscoveryTransport,
+  type DocumentModule, type DocumentSource } from '../conversation/discoveryDocument';
 import { portableFilename } from '../downloads/portableFilename';
-import type { LibraryKind } from '../library/preferences';
 import { remoteErrorText } from '../localization/errors';
 import { displayText as t } from '../localization/messages';
 import { checkFileUploadSize } from '../remote-chat/policy';
@@ -13,18 +13,22 @@ import {
   DownloadedFileProvider, downloadedFileReferenceError, useReferenceDownloadedFile,
 } from './DownloadedFileContext';
 
-type Page = LibraryKind | 'ssh';
+type Page = DocumentModule | 'ssh';
 interface Destination {
   children: ReactNode;
   owner: string;
+  newId?: () => string;
   page: string;
   openChat(): void;
   report(message: string): void;
 }
-interface DocumentCopy { name: string; bytes: string | Uint8Array }
+interface DocumentCopy { name: string; bytes: string | Uint8Array; source?: DocumentSource }
 type Source = AttachmentReference | DocumentCopy | undefined;
 type Read = (signal: AbortSignal) => Source | Promise<Source>;
 const Context = createContext<{ page: Page; busy: boolean; run(read: Read): void } | undefined>(undefined);
+const Sources = createContext<DiscoverySources | undefined>(undefined);
+const labels = { notes: 'client.notes.title', boards: 'client.boards.title', workbooks: 'client.workbooks.title',
+  'mind-map': 'client.mindMap.title' } as const;
 
 export function isReferencePage(page: string): page is Page {
   return ['ssh', 'notes', 'workbooks', 'mind-map', 'boards'].includes(page);
@@ -32,21 +36,47 @@ export function isReferencePage(page: string): page is Page {
 
 /** Discovery and Downloads both target the selected composer's account-scoped attachment receiver. */
 export function DiscoveryReferenceProvider(props: Destination) {
-  return <DownloadedFileProvider owner={props.owner}>
+  const sources = useMemo(() => new DiscoverySources(props.newId), [props.owner, props.newId]);
+  useLayoutEffect(() => () => sources.clear(), [sources]);
+  return <Sources.Provider value={sources}><DownloadedFileProvider owner={props.owner}>
     <DiscoveryActions {...props} />
-  </DownloadedFileProvider>;
+  </DownloadedFileProvider></Sources.Provider>;
 }
 
-function attachment(source: Source, mode: ConnectionMode): AttachmentReference {
-  if (!source) throw new Error();
+/** Retained chat connections may receive a request even when another page is visible. */
+export function useDiscoveryRequests(transport?: DiscoveryTransport) {
+  const sources = useContext(Sources);
+  useLayoutEffect(() => {
+    if (!sources || !transport) return;
+    let closed = false;
+    let unsubscribe: (() => void) | undefined;
+    const subscription = transport.subscribe(event => {
+      if (closed || event.method !== DISCOVERY_EVENT) return;
+      // An interrupted transport expires on the host. Never replay a possible write.
+      void sources.receive(transport, event.params).catch(() => undefined);
+    });
+    void Promise.resolve(subscription).then(stop => {
+      if (closed) stop();
+      else unsubscribe = stop;
+    }).catch(() => undefined);
+    return () => { closed = true; unsubscribe?.(); };
+  }, [sources, transport]);
+}
+
+function attachment(source: Source, mode: ConnectionMode, page: string, sources: DiscoverySources): AttachmentReference {
+  if (!source || !isReferencePage(page)) throw new Error();
   if ('kind' in source) return source;
-  const bytes = typeof source.bytes === 'string' ? utf8ToBytes(source.bytes) : source.bytes;
+  if (page === 'ssh' || (!source.source && page !== 'workbooks')) throw new Error();
+  const bytes = documentBytes(source.bytes);
   checkFileUploadSize(bytes.length, mode);
-  return { kind: 'file', name: portableFilename(source.name), path: '', data: fromByteArray(bytes) };
+  const name = portableFilename(`[${t(labels[page])}] ${portableFilename(source.name)}`);
+  return { kind: 'file', name, path: '', data: fromByteArray(bytes),
+    discovery: source.source ? sources.bind(page, source.source, mode) : { module: page } };
 }
 
 function DiscoveryActions({ children, page, owner, openChat, report }: Destination) {
   const add = useReferenceDownloadedFile();
+  const sources = useContext(Sources)!;
   const callbacks = useRef({ openChat, report });
   useLayoutEffect(() => { callbacks.current = { openChat, report }; }, [openChat, report]);
   const pending = useRef<AbortController | undefined>(undefined);
@@ -62,16 +92,21 @@ function DiscoveryActions({ children, page, owner, openChat, report }: Destinati
   const run = useCallback(async (read: Read) => {
     if (pending.current) return;
     const request = new AbortController();
+    let binding: string | undefined;
     pending.current = request;
     setBusy(true);
     try {
       await add(async mode => {
         const source = await read(request.signal);
         if (request.signal.aborted) throw new Error();
-        return attachment(source, mode);
+        const file = attachment(source, mode, page, sources);
+        binding = file.discovery?.binding;
+        return file;
       }, request.signal);
+      sources.accepted();
       if (!request.signal.aborted) callbacks.current.openChat();
     } catch (cause) {
+      if (binding) sources.remove(binding);
       if (request.signal.aborted) return;
       const message = downloadedFileReferenceError(cause, 'client.discovery.referenceReadFailed');
       callbacks.current.report(remoteErrorText(message));
@@ -81,7 +116,7 @@ function DiscoveryActions({ children, page, owner, openChat, report }: Destinati
         setBusy(false);
       }
     }
-  }, [add]);
+  }, [add, page, sources]);
   const value = useMemo(() => isReferencePage(page) ? { page, busy, run } : undefined, [page, busy, run]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

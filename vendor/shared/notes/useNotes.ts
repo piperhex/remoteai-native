@@ -77,7 +77,8 @@ export function useNotes(library: NoteLibrary, onBack: () => void, platform: Not
   const reference = useDiscoveryReference('notes', async (id: string, signal) => {
     const note = await library.copyForExport(id, signal);
     // Empty uploads are invalid. A blank Markdown line keeps an untitled or empty note usable.
-    return note && { name: markdownFilename(note.title), bytes: note.markdown || '\n' };
+    return note && { name: markdownFilename(note.title), bytes: note.markdown || '\n',
+      source: library.documentSource(id) };
   });
   const newer = row?.remote && copy && row.remote.revision > copy.revision
     ? t('client.notes.newer', { version: row.remote.revision }) : '';
