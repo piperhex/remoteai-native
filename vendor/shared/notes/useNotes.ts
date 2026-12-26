@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useDiscoveryReference } from '../chat/DiscoveryReferences';
+import { markdownFilename } from './markdownFiles';
 import { useReplicaRefresh } from '../replicas/useRefresh';
 import { useViewActive } from '../RetainedView';
 import { getInterfaceLanguage, subscribeInterfaceLanguage } from '../localization/interfaceLanguage';
@@ -72,6 +74,11 @@ export function useNotes(library: NoteLibrary, onBack: () => void, platform: Not
   });
   const dialog = noteDialog.dialog ?? tree.dialog;
   const files = useNoteFiles(library, active, { files: platform, owner: downloads.owner, clearSearch: tree.clear });
+  const reference = useDiscoveryReference('notes', async (id: string, signal) => {
+    const note = await library.copyForExport(id, signal);
+    // Empty uploads are invalid. A blank Markdown line keeps an untitled or empty note usable.
+    return note && { name: markdownFilename(note.title), bytes: note.markdown || '\n' };
+  });
   const newer = row?.remote && copy && row.remote.revision > copy.revision
     ? t('client.notes.newer', { version: row.remote.revision }) : '';
   const status = library.saving ? t('client.notes.saving') : row && describe(row, library);
@@ -97,7 +104,8 @@ export function useNotes(library: NoteLibrary, onBack: () => void, platform: Not
   const importFile = { label: t('client.notes.import'), run: (id?: string) => id ? files.pickInto(id) : files.pick() };
   const createLabel = t('client.notes.create');
   const list: LibraryList = {
-    tree, dialog, kind: 'notes', active, busy: files.busy, loaded: library.loaded, loadingFailed: library.storageError,
+    tree, dialog, kind: 'notes', active, busy: files.busy || reference.busy,
+    loaded: library.loaded, loadingFailed: library.storageError,
     selected: row?.id, title: t('client.notes.title'), noResults: t('client.notes.noResults'),
     searchLabel: t('client.notes.search'), createLabel, importFile, empty: t('client.notes.empty'),
     select: t('client.notes.select'), hint: privacy, back: onBack,
@@ -106,6 +114,7 @@ export function useNotes(library: NoteLibrary, onBack: () => void, platform: Not
     } : undefined,
     actions: ({ kind, id }): LibraryAction[] => kind === 'folder'
       ? folderActions(tree, id, { create: createLabel, importFile, archive: files.downloadFolder }) : [
+        ...reference.actions(id),
         { key: 'rename', label: t('client.projectExplorer.rename'), run: () => noteDialog.ask('rename', id) },
         { key: 'import', label: importFile.label, run: files.pick },
         { key: 'export', label: t('client.notes.export'), run: () => files.exportNote(id) },

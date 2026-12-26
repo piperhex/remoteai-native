@@ -8,7 +8,7 @@ import zh from '@remoteai/i18n/catalogs/client/zh';
 import { hierarchy, prepareHierarchy } from '../vendor/apps/desktop/e2e/android-hierarchy.mjs';
 
 export function replicaDriver(kind, { serial, output, port, title }) {
-  assert.ok(['notes', 'boards', 'workbooks', 'library'].includes(kind));
+  assert.ok(['notes', 'boards', 'workbooks', 'library', 'references'].includes(kind));
   assert.ok(serial && output && title && /^\d+$/.test(port));
   const app = 'com.codexswitch.mobile.' + (kind === 'workbooks' ? 'workbooksync' : kind) + 'test';
   const fixture = 'tcp:18427';
@@ -22,6 +22,7 @@ export function replicaDriver(kind, { serial, output, port, title }) {
 
   async function focusedWindow() {
     const windows = await adb('shell', 'dumpsys', 'window');
+    if (windows.includes('isKeyguardShowing=true')) return;
     const display = windows.match(/mTopFocusedDisplayId=(\d+)/)?.[1];
     if (display && display !== '0') return;
     return windows.split('\n').find(line => line.includes('mCurrentFocus=') && !line.includes('mCurrentFocus=null'));
@@ -107,13 +108,19 @@ export function replicaDriver(kind, { serial, output, port, title }) {
     throw new Error('Discover tab did not settle');
   }
 
-  async function launch(theme, scale, section = kind) {
-    const heading = zh['client.' + section + '.title'];
+  async function start(theme, scale) {
     await state('theme=' + theme);
     await adb('shell', 'am', 'force-stop', app);
-    await adb('shell', 'settings', 'put', 'system', 'font_scale', scale);
+    if (await adb('shell', 'settings', 'get', 'system', 'font_scale') !== scale) {
+      await adb('shell', 'settings', 'put', 'system', 'font_scale', scale);
+    }
     await adb('shell', 'am', 'start', '-W', '-n', app + '/com.codexswitch.mobile.MainActivity');
     await delay(1500);
+  }
+
+  async function launch(theme, scale, section = kind) {
+    const heading = zh['client.' + section + '.title'];
+    await start(theme, scale);
     await openDiscovery();
     await find(heading);
     // Give any transient startup message time to clear the header before capturing Discover.
@@ -127,14 +134,18 @@ export function replicaDriver(kind, { serial, output, port, title }) {
     if ((await adb('shell', 'dumpsys', 'input_method')).includes('mInputShown=true')) await input('keyevent', '4');
   }
 
-  async function verify(exercise) {
+  async function verify(exercise, target = 'device') {
     await mkdir(output, { recursive: true });
     assert.ok((await adb('shell', 'pm', 'path', app)).includes('package:'));
-    assert.notEqual(await adb('shell', 'getprop', 'ro.kernel.qemu'), '1');
+    const emulator = await adb('shell', 'getprop', 'ro.kernel.qemu') === '1';
+    if (target === 'emulator') {
+      assert.ok(emulator && serial.startsWith('emulator-') && kind === 'references');
+      console.log('Supplementary emulator screenshots only. Physical verification is still required.');
+    } else assert.ok(!emulator, 'Physical device required');
     assert.ok(!(await adb('reverse', '--list')).includes(fixture));
-    await prepareHierarchy({ adb, output });
     const focus = await focusedWindow();
     assert.ok(focus && (/launcher/i.test(focus) || focus.includes(app + '/')), 'Device is being used by another app');
+    await prepareHierarchy({ adb, output });
     const originalScale = await adb('shell', 'settings', 'get', 'system', 'font_scale');
     await adb('reverse', fixture, 'tcp:' + port);
     try {
@@ -147,12 +158,14 @@ export function replicaDriver(kind, { serial, output, port, title }) {
       await adb('shell', 'am', 'force-stop', app).catch(() => {});
       const reset = originalScale === 'null' ? ['delete', 'system', 'font_scale']
         : ['put', 'system', 'font_scale', originalScale];
-      await adb('shell', 'settings', ...reset);
+      if (await adb('shell', 'settings', 'get', 'system', 'font_scale') !== originalScale) {
+        await adb('shell', 'settings', ...reset);
+      }
       await adb('reverse', '--remove', fixture);
       assert.equal(await adb('shell', 'settings', 'get', 'system', 'font_scale'), originalScale);
     }
   }
 
   return { app, label, adb, hasFocus, foreground, screen, find, input, tap, capture, state,
-    launch, dismissKeyboard, verify };
+    launch, start, openDiscovery, dismissKeyboard, verify };
 }

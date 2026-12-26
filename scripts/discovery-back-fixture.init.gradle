@@ -13,7 +13,8 @@ gradle.afterProject { project ->
                 inputs.file(new File(root, 'e2e/DiscoveryBackFixture.tsx'))
             }
         }
-        def product = ['notes', 'boards', 'library', 'workbookSync', 'totp', 'discoveryTabs', 'discoveryClicks'].find {
+        def product = ['notes', 'boards', 'library', 'references', 'workbookSync',
+                       'totp', 'discoveryTabs', 'discoveryClicks'].find {
             project.hasProperty(it + 'Test')
         }
         if (product) {
@@ -32,6 +33,10 @@ gradle.afterProject { project ->
                     inputs.file(new File(root, 'src/api/client.ts'))
                 }
                 inputs.files(project.fileTree(new File(root, 'src/discovery')))
+                if (product == 'references') {
+                    inputs.files(project.fileTree(new File(root, 'src/chat')))
+                    inputs.file(new File(root, 'src/components/ContextPressable.tsx'))
+                }
                 inputs.file(new File(root, 'src/useNativeLibraries.ts'))
                 inputs.files(project.fileTree(new File(root, 'src/downloads')))
                 inputs.file(new File(root, 'src/chat/fileDownloadTarget.ts'))

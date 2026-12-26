@@ -1,0 +1,97 @@
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { utf8ToBytes } from '@noble/hashes/utils';
+import { fromByteArray } from 'base64-js';
+import type { AttachmentReference } from '../conversation/attachmentTypes';
+import { portableFilename } from '../downloads/portableFilename';
+import type { LibraryKind } from '../library/preferences';
+import { remoteErrorText } from '../localization/errors';
+import { displayText as t } from '../localization/messages';
+import { checkFileUploadSize } from '../remote-chat/policy';
+import type { ConnectionMode } from '../remote-chat/protocol';
+import {
+  DownloadedFileProvider, downloadedFileReferenceError, useReferenceDownloadedFile,
+} from './DownloadedFileContext';
+
+type Page = LibraryKind | 'ssh';
+interface Destination {
+  children: ReactNode;
+  owner: string;
+  page: string;
+  openChat(): void;
+  report(message: string): void;
+}
+interface DocumentCopy { name: string; bytes: string | Uint8Array }
+type Source = AttachmentReference | DocumentCopy | undefined;
+type Read = (signal: AbortSignal) => Source | Promise<Source>;
+const Context = createContext<{ page: Page; busy: boolean; run(read: Read): void } | undefined>(undefined);
+
+export function isReferencePage(page: string): page is Page {
+  return ['ssh', 'notes', 'workbooks', 'mind-map', 'boards'].includes(page);
+}
+
+/** Discovery and Downloads both target the selected composer's account-scoped attachment receiver. */
+export function DiscoveryReferenceProvider(props: Destination) {
+  return <DownloadedFileProvider owner={props.owner}>
+    <DiscoveryActions {...props} />
+  </DownloadedFileProvider>;
+}
+
+function attachment(source: Source, mode: ConnectionMode): AttachmentReference {
+  if (!source) throw new Error();
+  if ('kind' in source) return source;
+  const bytes = typeof source.bytes === 'string' ? utf8ToBytes(source.bytes) : source.bytes;
+  checkFileUploadSize(bytes.length, mode);
+  return { kind: 'file', name: portableFilename(source.name), path: '', data: fromByteArray(bytes) };
+}
+
+function DiscoveryActions({ children, page, owner, openChat, report }: Destination) {
+  const add = useReferenceDownloadedFile();
+  const callbacks = useRef({ openChat, report });
+  useLayoutEffect(() => { callbacks.current = { openChat, report }; }, [openChat, report]);
+  const pending = useRef<AbortController | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  useLayoutEffect(() => {
+    setBusy(false);
+    return () => {
+      pending.current?.abort();
+      pending.current = undefined;
+    };
+  }, [page, owner]);
+
+  const run = useCallback(async (read: Read) => {
+    if (pending.current) return;
+    const request = new AbortController();
+    pending.current = request;
+    setBusy(true);
+    try {
+      await add(async mode => {
+        const source = await read(request.signal);
+        if (request.signal.aborted) throw new Error();
+        return attachment(source, mode);
+      }, request.signal);
+      if (!request.signal.aborted) callbacks.current.openChat();
+    } catch (cause) {
+      if (request.signal.aborted) return;
+      const message = downloadedFileReferenceError(cause, 'client.discovery.referenceReadFailed');
+      callbacks.current.report(remoteErrorText(message));
+    } finally {
+      if (pending.current === request) {
+        pending.current = undefined;
+        setBusy(false);
+      }
+    }
+  }, [add]);
+  const value = useMemo(() => isReferencePage(page) ? { page, busy, run } : undefined, [page, busy, run]);
+  return <Context.Provider value={value}>{children}</Context.Provider>;
+}
+
+export function useDiscoveryReference<T>(page: Page, read: (item: T, signal: AbortSignal) => ReturnType<Read>) {
+  const destination = useContext(Context);
+  const busy = destination?.page === page && destination.busy;
+  const actions = (item: T) => destination?.page === page ? [{
+    key: 'reference' as const, label: t('client.discovery.referenceInAgentHub'), disabled: busy,
+    run: () => destination.run(signal => read(item, signal)),
+  }] : [];
+  return { actions, busy };
+}

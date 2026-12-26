@@ -41,7 +41,7 @@ function directory() {
 }
 
 /** One isolated Discover account, with a separate directory for each service. */
-export async function serveLibraries() {
+export async function serveLibraries({ routes: extraRoutes, upgrade } = {}) {
   let theme = 'light';
   const libraries = { boards: directory(), workbooks: directory(), mindMap: directory(), notes: directory() };
   const server = createServer(async (req, res) => {
@@ -54,6 +54,7 @@ export async function serveLibraries() {
       '/api/mailbox/providers': { providers: [] }, '/api/mailbox/accounts': { accounts: [] },
       '/sync/mind-map/limits': { mindMapRequestMaxKiB: 1024, mindMapNodeLimit: 6000,
         mindMapAttachmentLimit: 512, mindMapAttachmentMaxMiB: 32 },
+      ...extraRoutes,
     };
     if (path === '/fixture/state') theme = url.searchParams.get('theme') || theme;
     const [, , , service, id] = path.split('/');
@@ -62,6 +63,7 @@ export async function serveLibraries() {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(result || {}));
   });
+  if (upgrade) server.on('upgrade', upgrade);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   return { libraries, port: String(server.address().port), close: () => server.close() };

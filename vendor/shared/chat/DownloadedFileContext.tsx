@@ -1,23 +1,40 @@
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import type { AttachmentReference } from '../conversation/attachmentTypes';
+import { portableFilename } from '../downloads/portableFilename';
 import { remoteAttachments } from '../remote-chat/composerAttachments';
 import { UploadPolicyError } from '../remote-chat/policy';
 import type { ConnectionMode } from '../remote-chat/protocol';
 
-type AddFile = (file: AttachmentReference, mode: ConnectionMode) => void;
+type AddFile = (file: AttachmentReference, mode: ConnectionMode) => void | boolean;
 interface Receiver { mode: ConnectionMode; add: AddFile }
 const Context = createContext<{ current: Receiver | null } | null>(null);
 const unavailable = 'client.projectBrowser.unableToAddTheReferenceCheckThatChatIsAvailable';
 
-export function downloadedFileReferenceError(cause: unknown) {
+export function downloadedFileReferenceError(cause: unknown,
+  fallback = 'client.chat.couldNotAddTheFilePleaseChooseItAgain') {
   if (cause instanceof UploadPolicyError) return cause.message;
-  return cause instanceof Error && cause.message === unavailable ? unavailable
-    : 'client.chat.couldNotAddTheFilePleaseChooseItAgain';
+  return cause instanceof Error && cause.message === unavailable ? unavailable : fallback;
 }
 
-export function appendDownloadedFile(existing: AttachmentReference[], file: AttachmentReference, mode: ConnectionMode) {
-  const next = [...existing.filter(entry => file.path ? entry.path !== file.path
-    : !(entry.name === file.name && entry.data === file.data)), file];
+/** The draft keys uploads by name. Preserve an existing file when a different document has the same title. */
+export function draftUpload(existing: readonly AttachmentReference[], file: AttachmentReference) {
+  if (file.data === undefined) return file;
+  const base = portableFilename(file.name);
+  const uploads = new Map(existing.filter(item => item.data !== undefined).map(item => [item.name, item.data]));
+  let name = base;
+  for (let n = 2; n <= uploads.size + 1 && uploads.has(name) && uploads.get(name) !== file.data; n++) {
+    name = portableFilename(`(${n}) ${base}`);
+  }
+  return name === file.name ? file : { ...file, name };
+}
+
+export function appendDownloadedFile(existing: AttachmentReference[], source: AttachmentReference,
+  mode: ConnectionMode) {
+  const file = draftUpload(existing, source);
+  const index = existing.findIndex(entry => file.path ? entry.path === file.path
+    : entry.name === file.name && entry.data === file.data);
+  const next = [...existing];
+  next[index < 0 ? next.length : index] = file;
   remoteAttachments(next, mode);
   return next;
 }
@@ -43,11 +60,11 @@ export function useDownloadedFileReceiver({ mode, scope, add }: {
 
 export function useReferenceDownloadedFile() {
   const target = useContext(Context);
-  return async (load: (mode: ConnectionMode) => Promise<AttachmentReference>) => {
+  return useCallback(async (load: (mode: ConnectionMode) => Promise<AttachmentReference>, signal?: AbortSignal) => {
     const receiver = target?.current;
     if (!receiver) throw new Error(unavailable);
     const file = await load(receiver.mode);
-    if (target.current !== receiver) throw new Error(unavailable);
-    receiver.add(file, receiver.mode);
-  };
+    if (signal?.aborted || target.current !== receiver) throw new Error(unavailable);
+    if (receiver.add(file, receiver.mode) === false) throw new Error(unavailable);
+  }, [target]);
 }

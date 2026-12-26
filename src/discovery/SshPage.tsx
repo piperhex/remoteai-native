@@ -1,5 +1,11 @@
+import { useEffect, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { BackHandler, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useDiscoveryReference } from '../../vendor/shared/chat/DiscoveryReferences';
+import { sshReference } from '../../vendor/shared/conversation/sshReferences';
+import { ContextPressable, type MenuPoint } from '../components/ContextPressable';
+import { DiscoveryMenu } from './LibraryMenu';
 import type { GuiToolsClient } from '../../vendor/shared/remote-chat/guiTools';
 import { sshLabel } from '../../vendor/shared/terminal/sshProfiles';
 import { useSshDiscovery } from '../../vendor/shared/terminal/useSshDiscovery';
@@ -21,7 +27,19 @@ export function SshPage({ client, onBack }: {
   const styles = useStyles();
   const color = useThemeColor();
   const { saved, profile, choose, close, panel, editor, edit, closeEditor } = useSshDiscovery(client, true, true);
-  return <View style={styles.page}>
+  const reference = useDiscoveryReference('ssh', sshReference);
+  const [anchor, setAnchor] = useState<MenuPoint & { id: string; title: string }>();
+  const target = anchor && saved.profiles.find(item => item.id === anchor.id);
+  useEffect(() => {
+    if (!anchor) return;
+    if (!target || saved.loading || saved.error) { setAnchor(undefined); return; }
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      setAnchor(undefined);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [anchor, target, saved.loading, saved.error]);
+  return <GestureHandlerRootView style={styles.page}>
     <View style={styles.header}>
       <View style={styles.headerSide}><DiscoveryBackButton onBack={onBack} /></View>
       <Text accessibilityRole="header" style={styles.title}>{t('client.discovery.ssh')}</Text>
@@ -43,14 +61,15 @@ export function SshPage({ client, onBack }: {
       </View>
       {!!saved.error && <Text accessibilityRole="alert" style={styles.error}>{displayError(saved.error)}</Text>}
       {saved.profiles.map(item => <View key={item.id} style={styles.row}>
-        <Pressable accessibilityRole="button"
-        disabled={saved.loading || !!saved.error} onPress={() => choose(item)}
-        style={({ pressed }) => [styles.connection, pressed && styles.pressed]}>
-        <SshIcon size={24} color={color('#07b775', 'accent')} />
-        <View style={styles.labels}><Text style={styles.name}>{item.name || sshLabel(item)}</Text>
-          {!!item.name && <Text style={styles.hint}>{sshLabel(item)}</Text>}</View>
-        <Ionicons name="chevron-forward" size={20} color={color('#777', 'muted')} />
-        </Pressable>
+        <ContextPressable title={item.name || sshLabel(item)} disabled={saved.loading || !!saved.error}
+          select={() => { if (!anchor) choose(item); }}
+          openMenu={point => setAnchor({ ...point, id: item.id, title: item.name || sshLabel(item) })}
+          style={({ pressed }) => [styles.connection, pressed && styles.pressed]}>
+          <SshIcon size={24} color={color('#07b775', 'accent')} />
+          <View style={styles.labels}><Text style={styles.name}>{item.name || sshLabel(item)}</Text>
+            {!!item.name && <Text style={styles.hint}>{sshLabel(item)}</Text>}</View>
+          <Ionicons name="chevron-forward" size={20} color={color('#777', 'muted')} />
+        </ContextPressable>
         <Pressable accessibilityRole="button"
           accessibilityLabel={t('client.ssh.editConnection', { name: item.name || sshLabel(item) })}
           disabled={saved.loading || !!saved.error} onPress={() => edit(item)}
@@ -63,12 +82,14 @@ export function SshPage({ client, onBack }: {
         <Text style={styles.hint}>{t('client.ssh.emptyConnectionsHint')}</Text>
       </View>}
     </ScrollView>
+    {anchor && target && <DiscoveryMenu anchor={anchor} actions={reference.actions(target)}
+      busy={reference.busy} close={() => setAnchor(undefined)} />}
     <ChatTerminal client={client} cwd="" active connected hideTrigger panel={panel} sshOnly />
     {editor && <SshConnectionSheet settingsOnly api={client.ssh} initial={editor.profile} cwd=""
       connected={panel.adopt} dispose={client.close} close={closeEditor} />}
     {profile && <SshQuickConnectSheet key={profile.id} api={client.ssh} profile={profile} cwd=""
       connected={panel.adopt} dispose={client.close} close={close} />}
-  </View>;
+  </GestureHandlerRootView>;
 }
 
 const useStyles = createThemedStyles(color => ({

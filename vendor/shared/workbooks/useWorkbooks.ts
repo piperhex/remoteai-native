@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useDiscoveryReference } from '../chat/DiscoveryReferences';
 import { folderActions, folderMessage, type LibraryDialogModel, type LibraryList } from '../library/actions';
 import { isFolderNotice } from '../library/folders';
 import { useLibraryTree } from '../library/useLibraryTree';
@@ -88,6 +89,7 @@ export function useWorkbooks(library: WorkbookLibrary, onBack: () => void) {
   })), { active, locale: localeForLanguage(language), create: id => void library.create(id),
     open: id => void library.open(id) });
   const recent = useRecentTree(library, base, date, active);
+  const reference = useDiscoveryReference('workbooks', (id: string) => library.copyForReference(id));
   const { tree } = recent;
   const notice = useNotice(library, exported, () => setExported(false));
   const privacy = library.signedIn ? t('client.workbooks.privacy') : t('client.workbooks.localOnly');
@@ -151,7 +153,7 @@ export function useWorkbooks(library: WorkbookLibrary, onBack: () => void) {
   const createLabel = t('client.workbooks.create');
   const records = new Map(library.rows.map(row => [row.id, row]));
   const list: LibraryList = {
-    tree, dialog, kind: 'workbooks', active, busy: library.locked, loaded: library.loaded,
+    tree, dialog, kind: 'workbooks', active, busy: library.locked || reference.busy, loaded: library.loaded,
     loadingFailed: !!library.issue, offline: library.offline, hint, selected: current?.id, createLabel, importFile,
     title: t('client.workbooks.title'), searchLabel: t('client.workbooks.search'),
     empty: t('client.workbooks.empty'), noResults: t('client.workbooks.noResults'),
@@ -162,12 +164,16 @@ export function useWorkbooks(library: WorkbookLibrary, onBack: () => void) {
       run: () => void library.refresh(),
     } : undefined,
     actions({ kind, id }) {
-      if (isRecent(id)) return recent.actions(id);
+      if (isRecent(id)) {
+        const actions = recent.actions(id);
+        return kind === 'folder' ? actions : [...reference.actions(id), ...actions];
+      }
       if (kind === 'folder') return folderActions(tree, id, { create: createLabel, importFile });
       const row = records.get(id)!;
-      return (['rename', 'import', 'export', 'delete'] as const).map(key => ({
+      const actions = (['rename', 'import', 'export', 'delete'] as const).map(key => ({
         key, label: t('client.workbooks.' + key), run: () => run(key, row),
       }));
+      return [...reference.actions(id), ...actions];
     },
   };
   return { library, language, active, current, receive, ...notice, list, dialog, back };

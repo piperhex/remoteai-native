@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useDiscoveryReference } from '../chat/DiscoveryReferences';
 import { folderActions, folderMessage, type LibraryList } from '../library/actions';
 import { useLibraryTree } from '../library/useLibraryTree';
 import { getInterfaceLanguage, subscribeInterfaceLanguage } from '../localization/interfaceLanguage';
@@ -7,6 +8,7 @@ import { displayText as t } from '../localization/messages';
 import type { MapController } from './controller';
 import type { MapFileSession, MapSidebarHost } from './fileSession';
 import type { MapLibrary } from './library';
+import { mapReferenceFile } from './rmind';
 import { mapError, useMapDialog } from './useMapDialog';
 
 function status(file: MapController) {
@@ -60,6 +62,13 @@ export function useMapList(library: MapLibrary, active: boolean, onBack: () => v
   const { run, open } = useMapNavigation(library, active, hint, files);
   const file = useMapDialog(library, active);
   const records = new Map(library.entries.map(entry => [entry.file.id!, entry]));
+  const reference = useDiscoveryReference('mind-map', async (id: string, signal) => {
+    const map = await library.prepare(id, true);
+    if (signal.aborted) return;
+    if (map === library.current()) await files?.finishEditing();
+    if (signal.aborted || map.file.deleted || map.state.conflict) return;
+    return mapReferenceFile(map.tree, library.displayName(map) || t('client.mindMap.title'));
+  });
   const entries = Array.from(records, ([id, item]) => {
     const modified = library.modified(item);
     return { id, title: library.displayName(item) || t('client.mindMap.title'), local: item.file.stored,
@@ -87,7 +96,8 @@ export function useMapList(library: MapLibrary, active: boolean, onBack: () => v
     void run(() => { library.back(); onBack(); });
   };
   const list: LibraryList = {
-    kind: 'mind-map', active, tree, dialog, busy, back, createLabel, importFile, selected: current?.file.id,
+    kind: 'mind-map', active, tree, dialog, busy: busy || reference.busy, back, createLabel, importFile,
+    selected: current?.file.id,
     loaded: library.loaded, loadingFailed: library.status === 'storage', offline: library.status === 'offlineFiles',
     title: t('client.mindMap.title'), searchLabel: t('client.mindMap.searchFiles'),
     empty: t('client.mindMap.emptyFiles'), select: t('client.mindMap.selectFile'),
@@ -103,6 +113,7 @@ export function useMapList(library: MapLibrary, active: boolean, onBack: () => v
       const row = records.get(id)!;
       const locked = !row.file.stored || row.state.conflict;
       return [
+        ...reference.actions(id),
         { key: 'rename', label: t('client.mindMap.rename'), disabled: locked, run: () => ask('rename', row) },
         { key: 'duplicate', label: t('client.mindMap.duplicate'), disabled: !row.file.stored,
           run: () => ask('duplicate', row) },

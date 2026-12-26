@@ -147,11 +147,11 @@ export class WorkbookLibrary {
     this.emit();
   };
 
-  private async run(failure: WorkbookIssue, operation: () => Promise<void>) {
+  private async run<T>(failure: WorkbookIssue, operation: () => Promise<T>) {
     if (this.locked || !this.loaded) return;
     this.busy = true;
     this.emit();
-    try { await operation(); }
+    try { return await operation(); }
     catch { this.notify(failure); }
     finally { this.busy = false; this.emit(); }
   }
@@ -266,7 +266,7 @@ export class WorkbookLibrary {
     return this.refresh();
   }
 
-  private async read(id: string, action: 'open' | 'latest' | 'export') {
+  private async read(id: string, action: 'open' | 'latest' | 'export' | 'reference') {
     const generation = this.readGeneration;
     const cached = await this.options.store.read(id);
     if (generation !== this.readGeneration) return;
@@ -293,7 +293,9 @@ export class WorkbookLibrary {
       if (cached && action === 'open') return cached;
       const issue = error instanceof WorkbookCacheError ? 'saveFailed'
         : error instanceof InvalidWorkbook ? 'invalid' : 'missing';
-      this.notify(issue, () => action === 'export' ? this.exportFile(id) : this.open(id, action === 'latest'));
+      // A retry after leaving the page must never attach to a different conversation.
+      const retry = () => action === 'export' ? this.exportFile(id) : this.open(id, action === 'latest');
+      this.notify(issue, action === 'reference' ? undefined : retry);
     } finally {
       this.transfer = undefined;
       this.emit();
@@ -349,22 +351,26 @@ export class WorkbookLibrary {
     });
   }
 
+  private async copyFile(id: string, action: 'export' | 'reference') {
+    const session = this.session;
+    if (session && session.info.id === id) {
+      if (!await session.flush() && this.issue !== 'saveFailed') return;
+      if (!session.backup) { this.notify('saveFailed'); return; }
+      return { name: exportName(session.info.name), bytes: session.backup };
+    }
+    const data = isRecent(id) ? await this.recents?.read(id) : await this.read(id, action);
+    if (data) return { name: exportName(data.info.name), bytes: data.bytes };
+  }
+
+  copyForReference(id: string) {
+    return this.run('loadFailed', () => this.copyFile(id, 'reference'));
+  }
+
   async exportFile(id: string) {
-    let managed = false;
-    const save = async (name: string, bytes: Uint8Array) => {
-      managed = await this.options.files.save(exportName(name), bytes) === undefined;
-    };
-    await this.run('exportFailed', async () => {
-      if (this.session && this.current?.id === id) {
-        if (!await this.flush() && this.issue !== 'saveFailed') return;
-        if (!this.session.backup) return this.notify('saveFailed');
-        return save(this.session.info.name, this.session.backup);
-      }
-      const data = isRecent(id) ? await this.recents?.read(id) : await this.read(id, 'export');
-      if (!data) return;
-      await save(data.info.name, data.bytes);
+    return !!await this.run('exportFailed', async () => {
+      const file = await this.copyFile(id, 'export');
+      return !!file && await this.options.files.save(file.name, file.bytes) === undefined;
     });
-    return managed;
   }
 
   rename(row: WorkbookInfo, input: string) {

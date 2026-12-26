@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import { Asset } from 'expo-asset';
 import { readAsStringAsync } from 'expo-file-system';
 import { WebView } from 'react-native-webview';
@@ -43,8 +43,12 @@ export function NativeBoard({ view }: { view: BoardsView }) {
   }, [ready, library, key, loaded, language, dark, color]);
 
   const backgroundColor = color('#fff', 'surface');
+  // Android's injectedJavaScript wraps the whole editor in a second Java string, exhausting
+  // smaller heaps before a newly created board can return to the list. Send the bundle once.
+  const android = Platform.OS === 'android';
   return <View style={{ flex: 1, backgroundColor }}>
-    {!!script && <WebView ref={editor} source={source} injectedJavaScript={script}
+    {!!script && <WebView ref={editor} source={source} injectedJavaScript={android ? undefined : script}
+      onLoad={android ? () => editor.current?.injectJavaScript(script) : undefined}
       style={{ flex: 1, backgroundColor }}
       originWhitelist={['*']} onShouldStartLoadWithRequest={request => request.url === 'about:blank'}
       allowFileAccess={false} allowFileAccessFromFileURLs={false} allowUniversalAccessFromFileURLs={false}

@@ -118,7 +118,7 @@ import { useChatNotificationNavigation } from './src/chat/useChatNotificationNav
 import { SettingsPage } from './src/settings/SettingsPage';
 import { AndroidDeviceProvider } from './src/androidDevice/AndroidDeviceProvider';
 import { DownloadManagerPage } from './src/downloads/DownloadManagerPage';
-import { DownloadedFileProvider } from './vendor/shared/chat/DownloadedFileContext';
+import { DiscoveryReferenceProvider, isReferencePage } from './vendor/shared/chat/DiscoveryReferences';
 import { useTotpVault } from './src/totp/useTotpVault';
 import {
   createDeviceStatusReceiver,
@@ -1260,7 +1260,8 @@ function AppContent() {
   return <MappingProvider key={JSON.stringify([session.baseUrl, session.email])} session={session} devices={devices}>
     <AndroidDeviceProvider session={session}>
     <RecentWorkbooksContext.Provider value={workbooks?.recents}>
-    <DownloadedFileProvider owner={downloadOwner(session)}>
+    <DiscoveryReferenceProvider owner={downloadOwner(session)} page={activePage}
+      openChat={openChat} report={message => Toast.fail(message)}>
     <NativeBrowserProvider baseUrl={session.baseUrl} session={session} scope={JSON.stringify([session.baseUrl, session.email])}
       channel={lounge.controller.bookmarks} devices={devices}
       onReferenced={() => setActivePage('chat')}
@@ -1312,7 +1313,7 @@ function AppContent() {
       deviceDesktop={activePage === 'devices' && desktopDeviceId
         ? { deviceId: desktopDeviceId, close: () => setDesktopDeviceId(undefined) } : undefined}
       acceptBrowserAnnotation={activePage === 'browser'}
-      acceptDownload={activePage === 'downloads' || activePage === 'files'}
+      acceptDownload={isReferencePage(activePage) || activePage === 'downloads' || activePage === 'files'}
       onFilesReferenced={() => setActivePage('chat')}
       active={['chat', 'token-summary', 'files', 'ports'].includes(activePage)}
       portsBack={activePage === 'ports' ? () => setActivePage('discover') : undefined}
@@ -1380,7 +1381,7 @@ function AppContent() {
     {totpBinding.prompt && !totpManager.syncing && !syncingServer &&
       <AccountBindingSheet key={totpBinding.prompt.key} prompt={totpBinding.prompt} />}
     </IncomingShareProvider>
-  </SafeAreaView></NativeBrowserProvider></DownloadedFileProvider></RecentWorkbooksContext.Provider>
+  </SafeAreaView></NativeBrowserProvider></DiscoveryReferenceProvider></RecentWorkbooksContext.Provider>
   </AndroidDeviceProvider></MappingProvider>;
 }
 

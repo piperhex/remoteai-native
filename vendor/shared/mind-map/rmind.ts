@@ -48,6 +48,11 @@ export function bookForFile(tree: MapTopic): MapBook {
   }] };
 }
 
+/** Share all sheets as readable JSON without resolving linked originals or including private sync state. */
+export function mapReferenceFile(tree: MapTopic, name: string) {
+  return { name: safeMapTitle(name) + '.json', bytes: JSON.stringify(bookForFile(tree)) };
+}
+
 function originals(tree: MapTopic) {
   const files = new Map<string, MapFile>();
   for (const node of topics(tree)) {

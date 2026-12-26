@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useDiscoveryReference } from '../chat/DiscoveryReferences';
 import { folderActions, folderMessage, type LibraryList } from '../library/actions';
 import { isFolderNotice } from '../library/folders';
 import { useLibraryTree } from '../library/useLibraryTree';
@@ -73,8 +74,15 @@ export function useBoards(library: BoardLibrary, onBack: () => void) {
     else onBack();
   };
   const createLabel = t('client.boards.create');
+  const reference = useDiscoveryReference('boards', async (id: string, signal) => {
+    const board = await library.copyForExport(id, signal);
+    if (!board) return;
+    const title = boardFormat.title(board.title).replace(/[\\/]/g, '_').replace(/\.excalidraw$/i, '');
+    return { name: title + '.excalidraw', bytes: board.scene };
+  });
   const list: LibraryList = {
-    tree, dialog, kind: 'boards', active, busy: false, loaded: library.loaded, loadingFailed: library.storageError,
+    tree, dialog, kind: 'boards', active, busy: reference.busy,
+    loaded: library.loaded, loadingFailed: library.storageError,
     title: t('client.boards.title'), selected: row?.id, searchLabel: t('client.boards.search'),
     noResults: t('client.boards.noResults'), empty: t('client.boards.empty'), select: t('client.boards.select'),
     createLabel, hint: t(library.signedIn ? 'client.boards.privacy' : 'client.boards.localOnly'), back: onBack,
@@ -82,6 +90,7 @@ export function useBoards(library: BoardLibrary, onBack: () => void) {
       label: t('client.boards.refresh'), busy: library.syncing || library.fetching, run: retry,
     } : undefined,
     actions: ({ kind, id }) => kind === 'folder' ? folderActions(tree, id, { create: createLabel }) : [
+      ...reference.actions(id),
       { key: 'rename', label: t('client.projectExplorer.rename'), run: () => file.ask('rename', id) },
       { key: 'delete', label: t('client.boards.delete'), run: () => file.ask('delete', id) },
     ],
