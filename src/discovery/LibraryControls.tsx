@@ -19,15 +19,16 @@ export function LibraryAction({ label, icon, onPress, disabled }: ActionProps) {
   </Pressable>;
 }
 
-export function LibraryWelcome({ icon, title, createLabel, privacy, create }: {
+export function LibraryWelcome({ icon, title, createLabel, privacy, create, balancePrivacy }: {
   icon: React.ComponentProps<typeof Ionicons>['name']; title: string; createLabel: string; privacy: string; create(): void;
+  balancePrivacy?: boolean;
 }) {
   const styles = useLibraryStyles();
   const color = useThemeColor();
   return <View style={styles.welcome}>
     <View style={styles.emblem}><Ionicons name={icon} size={36} color={color('#078762', 'accent')} /></View>
     <Text style={styles.emptyTitle}>{title}</Text>
-    <Text style={styles.caption}>{privacy}</Text>
+    <Text style={styles.caption} textBreakStrategy={balancePrivacy ? 'balanced' : undefined}>{privacy}</Text>
     <Pressable accessibilityRole="button" onPress={create}
       style={({ pressed }) => [styles.primary, pressed && styles.pressed]}>
       <Ionicons name="add" size={17} color={color('#fff', 'canvas')} />

@@ -5,7 +5,7 @@ import { randomUUID } from 'expo-crypto';
 import { BoardLibrary, boardsPath, type BoardBody, type BoardOptions } from '../vendor/shared/boards/library';
 import { NoteLibrary } from '../vendor/shared/notes/library';
 import { directoryPath, type NoteOptions, type NoteBody } from '../vendor/shared/notes/model';
-import { folderPreferences, type PreferenceStorage } from '../vendor/shared/library/preferences';
+import { folderPreferences } from '../vendor/shared/library/preferences';
 import { notePreferences } from '../vendor/shared/notes/preferences';
 import { createWorkbookLibrary } from '../vendor/shared/workbooks/library';
 import { recentScope } from '../vendor/shared/workbooks/recent';
@@ -16,13 +16,9 @@ import { nativeWorkbookFiles } from './workbooks/storage';
 import { downloadOwner } from './downloads/manager';
 import { adminRequest } from './api/client';
 import { nativeReplicaStore } from './discovery/nativeReplicaStore';
+import { nativeLibraryStorage as storage } from './discovery/nativeLibraryStorage';
 import type { AuthSession } from './types';
 
-const storage: PreferenceStorage = {
-  getItem: key => Storage.getItemSync(key),
-  setItem: (key, value) => Storage.setItemSync(key, value),
-  removeItem: key => Storage.removeItemSync(key),
-};
 const preferences = notePreferences(storage);
 
 export function useNativeLibraries(session: AuthSession | null,

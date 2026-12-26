@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Platform, Pressable,
   Text, useWindowDimensions, View } from 'react-native';
 import { WebView } from 'react-native-webview';
@@ -12,11 +12,13 @@ import { useThemeColor, useThemeMode } from '../theme/store';
 import { createThemedStyles } from '../theme/styles';
 import { textMetrics } from '../theme/text';
 import { useWebviewSource } from '../theme/useWebviewSource';
-import { PresentationTransfer, type InitialPresentation } from './presentationTransfer';
+import { PresentationTransfer, type InitialPresentation, type SavePresentation } from './presentationTransfer';
 
 interface Props {
   active?: boolean;
-  initial?: InitialPresentation;
+  initial: InitialPresentation;
+  onSave?: SavePresentation;
+  reload?(): Promise<InitialPresentation | undefined>;
   closeRef?: Ref<() => void>;
   onBack(): void;
   onEditingChange?(editing: boolean): void;
@@ -48,26 +50,35 @@ function usePage(active: boolean) {
   return { html, failed, ready, setReady, fail: () => setFailed(true) };
 }
 
-function useTransfer(initial?: InitialPresentation) {
+function useTransfer(initial: InitialPresentation, save?: SavePresentation) {
   const transfer = useRef<PresentationTransfer | undefined>(undefined);
   useEffect(() => {
-    const service = new PresentationTransfer(initial);
+    const service = new PresentationTransfer(initial, save);
     transfer.current = service;
     return () => {
       transfer.current = undefined;
       void service.dispose().catch(() => console.warn('Could not clean up presentation transfer.'));
     };
-  }, [initial]);
+  }, [initial, save]);
   return transfer;
 }
 
 export function PresentationPage(props: Props) {
-  const [attempt, setAttempt] = useState(0);
+  const { initial, onEditingChange, reload } = props;
+  const [session, setSession] = useState({ initial, attempt: 0 });
+  useLayoutEffect(() => {
+    onEditingChange?.(true);
+    return () => onEditingChange?.(false);
+  }, [onEditingChange]);
+  async function retry() {
+    const file = reload ? await reload() : initial;
+    if (file) setSession(({ attempt }) => ({ initial: file, attempt: attempt + 1 }));
+  }
   // Each renderer needs a new token and separate transfer state so an old reply cannot reach it.
-  return <PageSession key={attempt} {...props} retry={() => setAttempt(current => current + 1)} />;
+  return <PageSession key={session.attempt} {...props} initial={session.initial} retry={retry} />;
 }
 
-function PageSession({ active: visible, initial, onBack, onEditingChange, onDirtyChange, closeRef, retry }:
+function PageSession({ active: visible, initial, onBack, onSave, onDirtyChange, closeRef, retry }:
   Props & { retry(): void }) {
   const retained = useViewActive();
   const active = retained && visible !== false;
@@ -82,20 +93,18 @@ function PageSession({ active: visible, initial, onBack, onEditingChange, onDirt
   });
   const frame = useRef<WebView>(null);
   const [token] = useState(() => randomUUID());
-  const [file] = useState(initial);
-  const transfer = useTransfer(file);
+  const transfer = useTransfer(initial, onSave);
   const emit = useCallback((message: PresentationHostMessage) => {
     frame.current?.injectJavaScript('window.presentationMessage?.(' + JSON.stringify(message) + '); true;');
   }, []);
 
   useEffect(() => {
     if (!ready || failed) return;
-    emit({ type: 'settings', token, mode, language, fontScale, active, initial: !!file,
+    emit({ type: 'settings', token, mode, language, fontScale, active, library: !!onSave,
       theme: { '--ink': color('#17251f', 'ink'), '--panel': color('#fff', 'surface'),
         '--muted': color('#718079', 'muted'), '--line': color('#dfe8e3', 'border'),
         '--app-accent': color('#0b9b7c', 'accent'), '--danger': color('#c44545', 'danger') } });
-  }, [ready, failed, token, mode, language, fontScale, active, file, emit, color]);
-  useEffect(() => () => onEditingChange?.(false), [onEditingChange]);
+  }, [ready, failed, token, mode, language, fontScale, active, onSave, emit, color]);
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
   const back = useCallback(() => {
     if (ready && !failed) emit({ type: 'back' });
@@ -103,13 +112,14 @@ function PageSession({ active: visible, initial, onBack, onEditingChange, onDirt
   }, [ready, failed, emit, onBack]);
   useImperativeHandle(closeRef, () => back, [back]);
   useEffect(() => {
-    if (!active) return;
+    // LibraryPage routes hardware back through closeRef, including after resuming a retained view.
+    if (!active || onSave) return;
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
       back();
       return true;
     });
     return () => listener.remove();
-  }, [active, back]);
+  }, [active, back, onSave]);
 
   function receive(raw: string) {
     let message: Record<string, unknown>;
@@ -119,11 +129,10 @@ function PageSession({ active: visible, initial, onBack, onEditingChange, onDirt
     // Only the trusted outer page receives the session token, never the document iframe.
     if (message.token !== token) return;
     if (message.type === 'close') { if (active) onBack(); return; }
-    if (message.type === 'editing' && typeof message.editing === 'boolean') return onEditingChange?.(message.editing);
     if (message.type === 'dirty' && typeof message.dirty === 'boolean') return onDirtyChange?.(message.dirty);
     const id = message.id;
     if (typeof id !== 'number' || !Number.isSafeInteger(id) || !transfer.current) return;
-    if (!active && (message.type === 'pick' || (message.type === 'write' && message.offset === 0))) {
+    if (!active && (message.type === 'write' || message.type === 'store') && message.offset === 0) {
       return emit({ type: 'reply', id, error: 'client.filePreview.unavailable' });
     }
     void transfer.current.run(message).then(data => emit({ type: 'reply', id, data })).catch(error =>

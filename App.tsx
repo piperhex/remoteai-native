@@ -94,7 +94,7 @@ import { BoardsPage } from './src/boards/BoardsPage';
 import { useNativeLibraries } from './src/useNativeLibraries';
 import { RetainedView } from './vendor/shared/RetainedView';
 import { WorkbooksPage } from './src/workbooks/WorkbooksPage';
-import { PresentationPage } from './src/discovery/PresentationPage';
+import { PresentationLibraryPage } from './src/discovery/PresentationLibraryPage';
 import { RecentWorkbooksContext } from './vendor/shared/workbooks/useWorkbookPreview';
 import { MindMapPage } from './src/discovery/MindMapPage';
 import { useNativeMap } from './src/discovery/nativeMindMap';
@@ -1295,7 +1295,8 @@ function AppContent() {
           onBack={() => setActivePage('discover')} />
       </RetainedView>}
       {notes && <RetainedView active={activePage === 'presentations'} key={'presentations:' + notes.options.scope}>
-        <PresentationPage onEditingChange={setEditingPresentation} onBack={() => setActivePage('discover')} />
+        <PresentationLibraryPage scope={notes.options.scope} onEditingChange={setEditingPresentation}
+          onBack={() => setActivePage('discover')} />
       </RetainedView>}
       {boards && <RetainedView active={activePage === 'boards'} key={'boards:' + boards.options.scope}>
         <BoardsPage library={boards} onBack={() => setActivePage('discover')} />

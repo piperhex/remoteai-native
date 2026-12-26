@@ -17,7 +17,7 @@ type Menu = { open(anchor: LibraryAnchor): void; select(item: TreeRow): void };
 export type LibraryPreview = (id: string, visible: boolean) => ReactNode;
 type TreeProps = { view: LibraryList; menu: Menu; children: ReactNode; thumbnail?: LibraryPreview };
 const icons = { notes: 'document-text-outline', workbooks: 'grid-outline', boards: 'easel-outline',
-  'mind-map': 'git-network-outline' } as const;
+  presentations: 'albums-outline', 'mind-map': 'git-network-outline' } as const;
 type Drag = ReturnType<typeof useTreeDrag>;
 
 function TreeTools({ view, drag, preview }: Pick<TreeProps, 'view'> & Drag) {
@@ -147,6 +147,7 @@ export function LibraryTree({ view, menu, children, thumbnail }: TreeProps) {
         {loaded && !entries.length && (search.trim()
           ? <Text style={styles.caption}>{view.noResults}</Text>
           : <LibraryWelcome icon={kind === 'notes' ? 'create-outline' : icons[kind]}
+            balancePrivacy={kind === 'presentations'}
             title={view.empty} createLabel={view.createLabel} privacy={view.hint} create={tree.create} />)}
         {entries.map(item => <TreeNode key={item.id} view={view} item={item} menu={menu}
           thumbnail={thumbnail} offset={offset} {...state} />)}

@@ -1,4 +1,4 @@
-export type LibraryKind = 'notes' | 'boards' | 'workbooks' | 'mind-map';
+export type LibraryKind = 'notes' | 'boards' | 'workbooks' | 'mind-map' | 'presentations';
 
 export interface PreferenceStorage {
   getItem(key: string): string | null;

@@ -1,11 +1,11 @@
 import * as Picker from 'expo-document-picker';
 import * as Files from 'expo-file-system';
 import { randomUUID } from 'expo-crypto';
-import { fromByteArray } from 'base64-js';
+import { fromByteArray, toByteArray } from 'base64-js';
 import { presentationMime } from '../../vendor/shared/file-preview/office/format';
 import { checkPresentationCopy, copyFilename, presentationIssue } from '../../vendor/shared/presentation/files';
 import { presentationChunkBytes as chunkSize } from '../../vendor/shared/presentation/nativeProtocol';
-import { DownloadCancelled } from '../../vendor/shared/remote-chat/fileDownload';
+import { DownloadCancelled, validateChunk } from '../../vendor/shared/remote-chat/fileDownload';
 import { nativeDownloadTarget } from '../chat/fileDownloadTarget';
 
 export async function pickPresentation() {
@@ -13,22 +13,24 @@ export async function pickPresentation() {
   const selection = await Picker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
   if (selection.canceled) return;
   const { name, uri } = selection.assets[0];
-  const dispose = async () => {
-    if (Files.cacheDirectory && uri.startsWith(Files.cacheDirectory)) {
-      await Files.deleteAsync(uri, { idempotent: true });
-    }
-  };
   try {
     const info = await Files.getInfoAsync(uri);
     if (!info.exists || info.isDirectory) throw new Error('client.presentations.invalid');
     const size = info.size;
     const issue = presentationIssue({ name, size });
     if (issue) throw new Error(issue);
-    return { name, size, dispose, read: (position: number, length: number) =>
-      Files.readAsStringAsync(uri, { encoding: Files.EncodingType.Base64, position, length }) };
-  } catch (error) {
-    await dispose();
-    throw error;
+    const bytes = new Uint8Array(size);
+    for (let offset = 0; offset < size; offset += chunkSize) {
+      const length = Math.min(chunkSize, size - offset);
+      const data = await Files.readAsStringAsync(uri, { encoding: Files.EncodingType.Base64, position: offset, length });
+      validateChunk({ data, offset }, offset, length);
+      bytes.set(toByteArray(data), offset);
+    }
+    return { name, bytes };
+  } finally {
+    if (Files.cacheDirectory && uri.startsWith(Files.cacheDirectory)) {
+      await Files.deleteAsync(uri, { idempotent: true });
+    }
   }
 }
 

@@ -5,15 +5,15 @@ import type { ThemeMode } from '../theme/mode';
 export const presentationChunkBytes = 192 * 1024;
 
 export type PresentationTransferRequest =
-  | { type: 'initial' | 'pick' | 'script' }
+  | { type: 'initial' | 'script' }
   | { type: 'read'; offset: number }
-  | { type: 'write'; offset: number; data: string; size: number; name: string };
+  | { type: 'write' | 'store'; offset: number; data: string; size: number; name: string };
 
 export interface PresentationSettings {
   type: 'settings';
   token: string;
   active: boolean;
-  initial: boolean;
+  library: boolean;
   language: Language;
   mode: ThemeMode;
   fontScale: number;

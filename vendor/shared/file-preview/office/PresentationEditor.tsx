@@ -16,9 +16,12 @@ export interface PresentationEditorProps {
   active: boolean;
   loadFrame: OfficeFrameLoader;
   onDirty?: (dirty: boolean) => void;
+  onSavingChange?: (saving: boolean) => void;
   onSave: SaveAction;
   onSaveCopy?: SaveAction;
   saveCopy?: boolean;
+  /** A local import is a separate working copy. The original .ppt is never a write target. */
+  convertLegacyImport?: boolean;
   disabledSave?: boolean;
   fontScale?: number;
   initialSlide?: number;
@@ -26,7 +29,7 @@ export interface PresentationEditorProps {
 
 export interface PresentationEditorHandle {
   getSnapshot(): Promise<PresentationSnapshot>;
-  save(): Promise<boolean>;
+  save(copy?: boolean): Promise<boolean>;
 }
 
 function useEditor(props: PresentationEditorProps) {
@@ -59,11 +62,12 @@ function useEditor(props: PresentationEditorProps) {
     const session = frame.channel.current;
     if (!history || !session) return false;
     setSaving(true);
+    props.onSavingChange?.(true);
     setStatus('');
     try {
       const snapshot = await getSnapshot();
       if (session !== frame.channel.current) return false;
-      if (snapshot.keepOriginal && !copy && !props.saveCopy) {
+      if (snapshot.keepOriginal && !copy && !props.saveCopy && !props.convertLegacyImport) {
         setStatus('client.presentations.keepOriginal');
         return false;
       }
@@ -82,6 +86,7 @@ function useEditor(props: PresentationEditorProps) {
       return false;
     } finally {
       setSaving(false);
+      props.onSavingChange?.(false);
     }
   }
 
@@ -138,7 +143,7 @@ function Toolbar({ editor, props }: { editor: ReturnType<typeof useEditor>; prop
 export const PresentationEditor = forwardRef<PresentationEditorHandle, PresentationEditorProps>(
   function PresentationEditor(props, ref) {
     const editor = useEditor(props);
-    useImperativeHandle(ref, () => ({ getSnapshot: editor.getSnapshot, save: () => editor.save() }));
+    useImperativeHandle(ref, () => ({ getSnapshot: editor.getSnapshot, save: editor.save }));
     if (editor.invalid) return <p role="alert" className="file-preview-feedback">
       {t('client.presentations.invalid')}
     </p>;

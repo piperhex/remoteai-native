@@ -1,76 +1,41 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from 'react';
-import { ChevronLeft, FolderOpen, Plus } from 'lucide-react';
-import { presentationAccept } from '../file-preview/office/format';
+import { X } from 'lucide-react';
 import type { OfficeFrameLoader } from '../file-preview/office/OfficePreview';
-import { PresentationEditor } from '../file-preview/office/PresentationEditor';
+import { PresentationEditor, type PresentationEditorHandle } from '../file-preview/office/PresentationEditor';
+import { FileSidebarButton } from '../library/FileSidebarButton';
+import type { FileSidebar } from '../library/useFileSidebar';
 import { getInterfaceLanguage, subscribeInterfaceLanguage } from '../localization/interfaceLanguage';
 import { displayText as t } from '../localization/messages';
 import { BrowserFullscreenButton, BrowserFullscreenContext, useBrowserFullscreen }
   from '../project-browser/browserFullscreen';
-import { presentationIssue, presentationMiB, type OpenPresentation } from './files';
+import { copyFilename, type OpenPresentation } from './files';
 import './presentation.css';
+
+type SaveFile = (name: string, bytes: Uint8Array) => Promise<boolean>;
+type Proceed = () => void;
 
 interface Props {
   active: boolean;
   mobile: boolean;
   fontSize?: number;
   fontScale?: number;
-  initial?: OpenPresentation;
+  initial: OpenPresentation;
+  sidebar?: FileSidebar;
   loadFrame: OfficeFrameLoader;
-  pick?(): Promise<File | undefined>;
-  saveCopy(name: string, bytes: Uint8Array): Promise<boolean>;
+  saveCopy: SaveFile;
+  onSave?: SaveFile;
   onBack(): void;
-  onEditingChange?(editing: boolean): void;
   onDirtyChange?(dirty: boolean): void;
+  onSavingChange?(saving: boolean): void;
 }
 
-export interface PresentationHandle { back(): void }
-
-function Welcome({ open, pick, create }: {
-  open(file: File): void; pick?: Props['pick']; create(): void;
-}) {
-  const input = useRef<HTMLInputElement>(null);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  function accept(file?: File) {
-    if (!file) return;
-    const issue = presentationIssue(file);
-    if (issue) setError(issue);
-    else open(file);
-  }
-  async function choose() {
-    setError('');
-    if (!pick) return input.current?.click();
-    setBusy(true);
-    try { accept(await pick()); }
-    catch (error) {
-      setError(error instanceof Error && error.message === 'client.presentations.tooLarge'
-        ? error.message : 'client.presentations.invalid');
-    } finally { setBusy(false); }
-  }
-  return <div className="presentation-welcome" aria-busy={busy}>
-    <div className="presentation-start">
-      <div className="presentation-cover" aria-hidden="true"><span /></div>
-      <h1>{t('client.presentations.title')}</h1>
-      <p>{t('client.presentations.hint')}</p>
-      <div className="presentation-actions">
-        <button type="button" className="presentation-open" disabled={busy} onClick={choose}>
-          <FolderOpen aria-hidden="true" />{t('client.presentations.open')}
-        </button>
-        <button type="button" disabled={busy} onClick={create}>
-          <Plus aria-hidden="true" />{t('client.presentations.new')}
-        </button>
-      </div>
-      {!pick && <input ref={input} hidden type="file" accept={presentationAccept} onChange={event => {
-        accept(event.currentTarget.files?.[0]);
-        event.currentTarget.value = '';
-      }} />}
-      {error && <p role="alert">{t(error, { size: presentationMiB })}</p>}
-    </div>
-  </div>;
+export interface PresentationHandle {
+  back(): void;
+  guard(proceed: Proceed): void;
+  exportCopy(): void;
 }
 
-function DiscardChanges({ cancel, discard }: { cancel(): void; discard(): void }) {
+function ConfirmLeave({ cancel, discard, save }: { cancel: Proceed; discard: Proceed; save?: Proceed }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const element = dialog.current!;
@@ -78,14 +43,18 @@ function DiscardChanges({ cancel, discard }: { cancel(): void; discard(): void }
     else element.open = true;
     return () => element.close?.();
   }, []);
-  return <dialog ref={dialog} aria-label={t('client.presentations.discard')} onCancel={cancel}>
-    <h2>{t('client.presentations.discard')}</h2>
-    <p>{t('client.presentations.discardHint')}</p>
+  const title = t(save ? 'client.presentations.saveChanges' : 'client.presentations.discard');
+  return <dialog ref={dialog} aria-label={title} onCancel={cancel}>
+    <h2>{title}</h2>
+    <p>{t(save ? 'client.presentations.saveChangesHint' : 'client.presentations.discardHint')}</p>
     <div className="presentation-actions">
       <button type="button" onClick={cancel}>{t('client.projectExplorer.cancel')}</button>
       <button className="presentation-discard" type="button" onClick={discard}>
         {t('client.presentations.discardAction')}
       </button>
+      {save && <button className="presentation-confirm" type="button" onClick={save}>
+        {t('client.presentations.save')}
+      </button>}
     </div>
   </dialog>;
 }
@@ -99,73 +68,95 @@ function useUnloadWarning(dirty: boolean) {
   }, [dirty]);
 }
 
-export const PresentationWorkspace = forwardRef<PresentationHandle, Props>(function PresentationWorkspace(props, ref) {
-  const { active, initial, mobile, onBack, onEditingChange, onDirtyChange } = props;
-  useSyncExternalStore(subscribeInterfaceLanguage, getInterfaceLanguage);
-  const [current, setCurrent] = useState(initial);
-  const [name, setName] = useState(initial?.name ?? '');
-  const [dirty, setDirty] = useState(false);
-  const [confirm, setConfirm] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const host = useRef<HTMLDivElement>(null);
-  const expanded = useBrowserFullscreen({ host, visible: active && !!current && !mobile });
+function useDocument({ initial, onSave, saveCopy, onDirtyChange, onSavingChange }: Props) {
+  const [name, setName] = useState(initial.name);
+  const [savedName, setSavedName] = useState(initial.name);
+  const [changed, setChanged] = useState(false);
+  const [saving, updateSaving] = useState(false);
+  function setSaving(value: boolean) {
+    updateSaving(value);
+    onSavingChange?.(value);
+  }
+  const dirty = changed || (!!onSave && !!name.trim() && name.trim() !== savedName);
   useUnloadWarning(dirty || saving);
   useEffect(() => { onDirtyChange?.(dirty || saving); }, [dirty, saving, onDirtyChange]);
-  useEffect(() => { onEditingChange?.(!!current); }, [current, onEditingChange]);
-  useEffect(() => { if (!active) setConfirm(false); }, [active]);
-  function open(deck: OpenPresentation) {
-    setCurrent(deck);
-    setName(deck.name);
-  }
-  function leave() {
-    setConfirm(false);
-    setDirty(false);
-    if (!current || initial) onBack();
-    else setCurrent(undefined);
-  }
-  function back() {
-    if (saving) return;
-    if (confirm) return setConfirm(false);
-    if (dirty) return setConfirm(true);
-    leave();
-  }
-  useImperativeHandle(ref, () => ({ back }));
+  // A context-menu rename updates the title without replacing the slide editor or its undo history.
+  useEffect(() => {
+    setSavedName(initial.name);
+    setName(initial.name);
+  }, [initial.name]);
+
+  const filename = name.trim() || savedName;
+  const copy = (bytes: Uint8Array) => saveCopy(filename, bytes);
   async function save(bytes: Uint8Array) {
-    if (!current || saving) return false;
-    setSaving(true);
-    try { return await props.saveCopy(name.trim() || current.name, bytes); }
-    finally { setSaving(false); }
+    if (!onSave) return copy(bytes);
+    const target = copyFilename(filename);
+    if (!await onSave(target, bytes)) return false;
+    setName(target);
+    setSavedName(target);
+    return true;
   }
-  const backLabel = t(current ? 'client.mobile.back' : 'client.discovery.back');
+  return { name, savedName, dirty, saving, save, copy, setName, setSaving, setChanged };
+}
+
+/** One editor per selected document. Layout, theme and title updates must keep the iframe mounted. */
+export const PresentationWorkspace = forwardRef<PresentationHandle, Props>(function PresentationWorkspace(props, ref) {
+  const { active, initial, mobile, onBack, sidebar } = props;
+  useSyncExternalStore(subscribeInterfaceLanguage, getInterfaceLanguage);
+  const doc = useDocument(props);
+  const editor = useRef<PresentationEditorHandle>(null);
+  const legacyImport = useRef(!!props.onSave && /\.ppt$/i.test(initial.name));
+  const [pending, setPending] = useState<Proceed>();
+  const visit = useRef(0);
+  const host = useRef<HTMLDivElement>(null);
+  const expanded = useBrowserFullscreen({ host, visible: active && !mobile });
+  useEffect(() => {
+    if (!active) setPending(undefined);
+    return () => { visit.current++; };
+  }, [active]);
+  const cancel = () => setPending(undefined);
+  function guard(proceed: Proceed) {
+    if (doc.saving || !active) return;
+    if (pending) return cancel();
+    if (doc.dirty) setPending(() => proceed);
+    else proceed();
+  }
+  const back = () => guard(onBack);
+  useImperativeHandle(ref, () => ({ back, guard, exportCopy: () => void editor.current?.save(true) }));
+  async function leave(save: boolean) {
+    const token = visit.current;
+    cancel();
+    if (save && !await editor.current?.save()) return;
+    if (visit.current === token) pending?.();
+  }
+
+  const closeLabel = t('client.projectBrowser.closeFile');
   return <div ref={host} role="region" aria-label={t('client.presentations.title')} hidden={!active}
-    className="presentation-page" data-open={current ? '' : undefined} data-mobile={mobile}
-    data-fullscreen={expanded.active} style={{ fontSize: props.fontSize }}
-    onKeyDown={event => {
-      if (event.key === 'Escape' && expanded.active && !confirm) expanded.exit();
+    className="presentation-page" data-open="" data-mobile={mobile} data-fullscreen={expanded.active}
+    style={{ fontSize: props.fontSize }} onKeyDown={event => {
+      if (event.key === 'Escape' && expanded.active && !pending) expanded.exit();
     }}>
     <div className="presentation-bar">
-      <button type="button" disabled={saving} aria-label={backLabel} onClick={back} title={backLabel}>
-        <ChevronLeft aria-hidden="true" />{!current && t('client.discovery.title')}
-      </button>
-      {current && <>
-        <input aria-label={t('client.presentations.name')} type="text" value={name} placeholder={current.name}
-          disabled={saving} onChange={event => setName(event.currentTarget.value)} maxLength={255}
-          onBlur={() => { if (!name.trim()) setName(current.name); }}
-          onKeyDown={event => {
-            if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur();
-          }}
-        />
-        {dirty && <span role="status">{t('client.presentations.unsaved')}</span>}
-        {!mobile && <BrowserFullscreenContext.Provider value={expanded}>
-          <BrowserFullscreenButton t={t} />
-        </BrowserFullscreenContext.Provider>}
-      </>}
+      {!expanded.active && <FileSidebarButton sidebar={sidebar} backLabel={t('client.mobile.back')} onBack={back} />}
+      <input aria-label={t('client.presentations.name')} type="text" value={doc.name} placeholder={doc.savedName}
+        disabled={doc.saving} onChange={event => doc.setName(event.currentTarget.value)} maxLength={255}
+        onBlur={() => { if (!doc.name.trim()) doc.setName(doc.savedName); }}
+        onKeyDown={event => {
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur();
+        }}
+      />
+      {doc.dirty && <span role="status">{t('client.presentations.unsaved')}</span>}
+      {!mobile && <BrowserFullscreenContext.Provider value={expanded}>
+        <BrowserFullscreenButton t={t} />
+      </BrowserFullscreenContext.Provider>}
+      {sidebar && <button type="button" disabled={doc.saving} title={closeLabel} aria-label={closeLabel}
+        onClick={back}><X aria-hidden="true" /></button>}
     </div>
-    {current ? <PresentationEditor name={current.name} file={current.file} key={current.name}
-      loadFrame={props.loadFrame} active={active} fontScale={props.fontScale} onDirty={setDirty}
-      onSave={save} saveCopy />
-      : <Welcome pick={props.pick} open={file => open({ name: file.name, file })} create={() =>
-        open({ name: t('client.presentations.untitled') + '.pptx', file: null })} />}
-    {active && confirm && <DiscardChanges cancel={() => setConfirm(false)} discard={leave} />}
+    <PresentationEditor ref={editor} name={doc.savedName} file={initial.file} loadFrame={props.loadFrame}
+      active={active} fontScale={props.fontScale} onDirty={doc.setChanged} onSavingChange={doc.setSaving}
+      convertLegacyImport={legacyImport.current}
+      onSave={doc.save} onSaveCopy={props.onSave && doc.copy} saveCopy={!props.onSave} />
+    {active && pending && <ConfirmLeave cancel={cancel} discard={() => void leave(false)}
+      save={props.onSave && (() => void leave(true))} />}
   </div>;
 });

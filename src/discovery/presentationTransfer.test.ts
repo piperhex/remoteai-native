@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { maxPresentationBytes, presentationMime } from '../../vendor/shared/file-preview/office/format';
 import { presentationChunkBytes as chunkSize } from '../../vendor/shared/presentation/nativeProtocol';
 import { DownloadCancelled } from '../../vendor/shared/remote-chat/fileDownload';
-import { savePresentationCopy } from './presentationFiles';
+import { pickPresentation, savePresentationCopy } from './presentationFiles';
 import { PresentationTransfer } from './presentationTransfer';
 
 const files = vi.hoisted(() => ({
@@ -21,6 +21,7 @@ vi.mock('../chat/officeScript', () => ({ readOfficeScript: files.script }));
 const name = '季度计划.pptx';
 const uri = 'file:///cache/selection';
 const bytes = Buffer.from([80, 75, 3, 4, 253, 255]);
+const initial = { name, bytes };
 const write = { type: 'write', name, size: bytes.length, offset: 0, data: bytes.toString('base64') };
 
 beforeEach(() => {
@@ -32,9 +33,11 @@ beforeEach(() => {
   files.script.mockResolvedValue('offline');
 });
 
-it('reads only the user-selected file in sequence, releases it and loads the bundled script', async () => {
-  const bridge = new PresentationTransfer();
-  expect(await bridge.run({ type: 'pick', path: '/ignored' })).toEqual({ name, size: bytes.length });
+it('imports only the selected file, releases its picker cache and transfers the stored deck in sequence', async () => {
+  const selected = await pickPresentation();
+  expect(selected).toEqual({ name, bytes: new Uint8Array(bytes) });
+  const bridge = new PresentationTransfer(selected!);
+  expect(await bridge.run({ type: 'initial' })).toEqual({ name, size: bytes.length });
   expect(await bridge.run({ type: 'read', offset: 0, path: '/ignored' })).toBe(write.data);
   expect(files.read).toHaveBeenCalledExactlyOnceWith(uri, { encoding: 'base64', position: 0, length: bytes.length });
   expect(files.remove).toHaveBeenCalledExactlyOnceWith(uri, { idempotent: true });
@@ -46,36 +49,86 @@ it('reads only the user-selected file in sequence, releases it and loads the bun
 it('can open a conversation attachment without allowing a replacement file or a different path', async () => {
   const bridge = new PresentationTransfer({ name: 'old.PPT', bytes });
   await expect(bridge.run({ type: 'pick' })).rejects.toThrow();
+  await expect(bridge.run({ ...write, type: 'store' })).rejects.toThrow();
   expect(await bridge.run({ type: 'initial' })).toEqual({ name: 'old.PPT', size: bytes.length });
   expect(await bridge.run({ type: 'read', offset: 0 })).toBe(write.data);
   expect(files.pick).not.toHaveBeenCalled();
   expect(files.read).not.toHaveBeenCalled();
 });
 
-it('treats a cancelled selection as a no-op and never reads stale file data', async () => {
-  const bridge = new PresentationTransfer();
-  await bridge.run({ type: 'pick' });
+it('treats a cancelled selection as a no-op and never reads stale data', async () => {
   files.pick.mockResolvedValueOnce({ canceled: true });
-  expect(await bridge.run({ type: 'pick' })).toBeUndefined();
-  await expect(bridge.run({ type: 'read', offset: 0 })).rejects.toThrow();
-  expect(files.remove).toHaveBeenCalledExactlyOnceWith(uri, { idempotent: true });
+  expect(await pickPresentation()).toBeUndefined();
+  expect(files.remove).not.toHaveBeenCalled();
   expect(files.read).not.toHaveBeenCalled();
 });
 
 it('rejects oversized or truncated files and removes only picker cache copies', async () => {
-  const bridge = new PresentationTransfer();
   files.info.mockResolvedValueOnce({ exists: true, size: maxPresentationBytes + 1 });
-  await expect(bridge.run({ type: 'pick' })).rejects.toThrow('client.presentations.tooLarge');
+  await expect(pickPresentation()).rejects.toThrow('client.presentations.tooLarge');
   expect(files.read).not.toHaveBeenCalled();
   files.pick.mockResolvedValueOnce({ assets: [{ name, uri: 'content://original' }] });
-  await bridge.run({ type: 'pick' });
   files.read.mockResolvedValueOnce('AQ==');
-  await expect(bridge.run({ type: 'read', offset: 0 })).rejects.toThrow();
+  await expect(pickPresentation()).rejects.toThrow();
   expect(files.remove).toHaveBeenCalledExactlyOnceWith(uri, { idempotent: true });
 });
 
+it('imports a multi-chunk file without mixing offsets or accepting a partial packet', async () => {
+  const part = Buffer.alloc(chunkSize);
+  bytes.copy(part);
+  files.info.mockResolvedValueOnce({ exists: true, size: chunkSize + 1 });
+  files.read.mockResolvedValueOnce(part.toString('base64')).mockResolvedValueOnce('AQ==');
+  const selected = await pickPresentation();
+  expect(files.read).toHaveBeenNthCalledWith(1, uri, { encoding: 'base64', position: 0, length: chunkSize });
+  expect(files.read).toHaveBeenNthCalledWith(2, uri, { encoding: 'base64', position: chunkSize, length: 1 });
+  expect(selected?.bytes.length).toBe(chunkSize + 1);
+  expect(selected?.bytes[chunkSize]).toBe(1);
+  const bridge = new PresentationTransfer(selected!);
+  await bridge.run({ type: 'initial' });
+  await expect(bridge.run({ type: 'read', offset: chunkSize })).rejects.toThrow();
+  await bridge.run({ type: 'initial' });
+  expect(await bridge.run({ type: 'read', offset: 0 })).toBe(part.toString('base64'));
+  expect(await bridge.run({ type: 'read', offset: chunkSize })).toBe('AQ==');
+});
+
+it('accepts a blank library deck only for the editable library and propagates save conflicts', async () => {
+  const blank = { name, bytes: null };
+  const save = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  const bridge = new PresentationTransfer(blank, save);
+  expect(await bridge.run({ type: 'initial' })).toEqual({ name, size: 0 });
+  await expect(bridge.run({ type: 'read', offset: 0 })).rejects.toThrow();
+  await expect(new PresentationTransfer(blank).run({ type: 'initial' })).rejects.toThrow();
+  expect(await bridge.run({ ...write, type: 'store' })).toBe(true);
+  expect(save).toHaveBeenCalledExactlyOnceWith(name, new Uint8Array(bytes));
+  expect(await bridge.run({ ...write, type: 'store' })).toBe(false);
+  expect(files.target).not.toHaveBeenCalled();
+  expect(await bridge.run(write)).toBe(true);
+  expect(files.finish).toHaveBeenCalledOnce();
+  expect(save).toHaveBeenCalledTimes(2);
+});
+
+it('commits library bytes only once, in order, without letting a download continue a library save', async () => {
+  const save = vi.fn().mockResolvedValue(true);
+  const bridge = new PresentationTransfer(initial, save);
+  const size = chunkSize + 1;
+  const first = Buffer.alloc(chunkSize);
+  bytes.copy(first);
+  const packet = { ...write, type: 'store', size, data: first.toString('base64') };
+  const final = { ...write, type: 'store', size, data: 'AQ==', offset: chunkSize };
+  await bridge.run(packet);
+  await expect(bridge.run({ ...final, type: 'write' })).rejects.toThrow();
+  expect(save).not.toHaveBeenCalled();
+  await bridge.run(packet);
+  expect(await bridge.run(final)).toBe(true);
+  expect(save).toHaveBeenCalledOnce();
+  expect(save.mock.calls[0][1].length).toBe(size);
+  expect(save.mock.calls[0][1][chunkSize]).toBe(1);
+  await expect(bridge.run(final)).rejects.toThrow();
+  expect(files.target).not.toHaveBeenCalled();
+});
+
 it('stages a bounded multichunk copy and publishes it only after the final byte', async () => {
-  const bridge = new PresentationTransfer();
+  const bridge = new PresentationTransfer(initial);
   const size = chunkSize + 1;
   const first = Buffer.alloc(chunkSize);
   bytes.copy(first);
@@ -94,7 +147,7 @@ it('stages a bounded multichunk copy and publishes it only after the final byte'
 });
 
 it('blocks invalid, oversized, non-PPTX and path-bearing downloads before any filesystem action', async () => {
-  const bridge = new PresentationTransfer();
+  const bridge = new PresentationTransfer(initial);
   for (const override of [{ data: 'AQ==' }, { name: '../sample.pptx' }, { name: 'old.ppt' }, { offset: -1 },
     { size: maxPresentationBytes + 1 }, { data: 'AAAAAAAA' },
     { data: Buffer.from([80, 75, 3, 5, 253, 255]).toString('base64') }]) {
@@ -106,7 +159,7 @@ it('blocks invalid, oversized, non-PPTX and path-bearing downloads before any fi
 });
 
 it('rejects overlapping writes and never publishes when the renderer exits during a save', async () => {
-  const bridge = new PresentationTransfer();
+  const bridge = new PresentationTransfer(initial);
   let release!: () => void;
   files.write.mockReturnValueOnce(new Promise<void>(resolve => { release = resolve; }));
   const pending = bridge.run(write);

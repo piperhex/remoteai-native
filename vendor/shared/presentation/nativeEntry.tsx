@@ -8,7 +8,8 @@ import { DEFAULT_FONT_SIZE } from '../appearance/fontSize';
 import '../appearance/textCaret.css';
 import { frameDocument } from '../file-preview/office/frameDocument';
 import { legacyPresentationMime, presentationMime } from '../file-preview/office/format';
-import { checkPresentationCopy, copyFilename, presentationIssue, type PresentationFile } from './files';
+import { checkPresentationCopy, copyFilename, presentationIssue, type OpenPresentation, type PresentationFile }
+  from './files';
 import { presentationChunkBytes as chunkSize, type PresentationHostMessage, type PresentationSettings,
   type PresentationTransferRequest } from './nativeProtocol';
 import { PresentationWorkspace, type PresentationHandle } from './PresentationWorkspace';
@@ -20,7 +21,7 @@ const host = window as Window & {
   presentationMessage(message: PresentationHostMessage): void;
 };
 let current: PresentationSettings | undefined;
-let initial: File | undefined;
+let initial: OpenPresentation | undefined;
 const pending = new Map<number, {
   timer: ReturnType<typeof setTimeout>;
   resolve(data: unknown): void;
@@ -43,9 +44,9 @@ function request<T>(message: PresentationTransferRequest): Promise<T> {
   });
 }
 
-async function readFile(type: 'initial' | 'pick') {
-  const file = await request<PresentationFile | undefined>({ type });
-  if (!file) return;
+async function readFile(): Promise<OpenPresentation> {
+  const file = await request<PresentationFile>({ type: 'initial' });
+  if (current?.library && file.size === 0 && /\.pptx$/i.test(file.name)) return { name: file.name, file: null };
   const issue = presentationIssue(file);
   if (issue) throw new Error(issue);
   const parts: ArrayBuffer[] = [];
@@ -56,15 +57,15 @@ async function readFile(type: 'initial' | 'pick') {
     parts.push(bytes.slice().buffer);
   }
   const mime = /\.ppt$/i.test(file.name) ? legacyPresentationMime : presentationMime;
-  return new File(parts, file.name, { type: mime });
+  return { name: file.name, file: new File(parts, file.name, { type: mime }) };
 }
 
-async function saveCopy(filename: string, bytes: Uint8Array) {
+async function transfer(type: 'write' | 'store', filename: string, bytes: Uint8Array) {
   checkPresentationCopy(bytes);
   const name = copyFilename(filename);
   for (let offset = 0; offset < bytes.length; offset += chunkSize) {
     const data = fromByteArray(bytes.subarray(offset, offset + chunkSize));
-    const saved = await request<boolean>({ type: 'write', name, size: bytes.length, offset, data });
+    const saved = await request<boolean>({ type, name, size: bytes.length, offset, data });
     if (!saved) return false;
   }
   return true;
@@ -75,7 +76,8 @@ async function loadFrame() {
   return frameDocument({ inline, nonce: randomUUID().replaceAll('-', '') });
 }
 
-function onEditingChange(editing: boolean) { send({ type: 'editing', editing }); }
+function saveCopy(name: string, bytes: Uint8Array) { return transfer('write', name, bytes); }
+function save(name: string, bytes: Uint8Array) { return transfer('store', name, bytes); }
 function onDirtyChange(dirty: boolean) { send({ type: 'dirty', dirty }); }
 function onBack() { send({ type: 'close' }); }
 
@@ -88,17 +90,17 @@ function render(settings: PresentationSettings) {
   element.style.setProperty('--app-font-scale', String(fontScale));
   for (const [key, value] of Object.entries(theme)) element.style.setProperty(key, value);
   setInterfaceLanguage(settings.language);
-  if (settings.initial && !initial) return;
+  if (!initial) return;
   root.render(<PresentationWorkspace ref={workspace} mobile active={active}
-    initial={initial && { file: initial, name: initial.name }} loadFrame={loadFrame}
-    pick={() => readFile('pick')} saveCopy={saveCopy} onEditingChange={onEditingChange} onDirtyChange={onDirtyChange}
+    initial={initial} loadFrame={loadFrame}
+    onSave={settings.library ? save : undefined} saveCopy={saveCopy} onDirtyChange={onDirtyChange}
     onBack={onBack} fontSize={DEFAULT_FONT_SIZE * fontScale} fontScale={fontScale} />);
 }
 
 async function openInitial() {
   try {
-    initial = await readFile('initial');
-    if (!initial || !current) throw new Error('client.presentations.invalid');
+    initial = await readFile();
+    if (!current) throw new Error('client.presentations.invalid');
     render(current);
   } catch {
     root.render(<div className="presentation-page">
@@ -112,7 +114,7 @@ async function openInitial() {
 
 host.presentationMessage = message => {
   if (message.type === 'settings') {
-    const opening = !current && message.initial;
+    const opening = !current;
     current = message;
     render(message);
     if (opening) void openInitial();
