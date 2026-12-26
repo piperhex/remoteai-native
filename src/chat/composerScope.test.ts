@@ -31,6 +31,96 @@ beforeEach(() => {
 
 async function select(id: string) { state.selected = thread(id); await composer.select(); }
 
+function withSpeed(id: string | null, speed: ComposerSettings['speed'], revision = 1) {
+  const record = snapshot(id, 'high', revision);
+  return { ...record, speedByThread: true, settings: { ...record.settings, speed } };
+}
+
+it('separates speed across navigation, a delayed save and a phone-created thread', async () => {
+  saved.set(null, withSpeed(null, 'ultrafast'));
+  saved.set('a', withSpeed('a', 'normal'));
+  saved.set('b', withSpeed('b', 'ultrafast'));
+  await composer.load(); await select('a');
+  let finish!: (value: ComposerSnapshot) => void;
+  request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  composer.set({ speed: 'fast' });
+  await select('b');
+  finish(withSpeed('a', 'fast', 2));
+  composer.receive(withSpeed('a', 'normal', 3));
+  await Promise.resolve();
+  expect(state.settings.speed).toBe('ultrafast');
+  expect(request).toHaveBeenCalledWith({ operation: 'composerSet', threadId: 'a', settings: { speed: 'fast' } });
+  const previous = { ...state.settings, speed: 'normal' as const };
+  state.selected = null;
+  await composer.select(previous);
+  await vi.waitFor(() => expect(state.settingsBusy).toBe(false));
+  expect(state.settings.speed).toBe('ultrafast');
+  const draft = state.settings;
+  composer.receive(withSpeed(null, 'fast', 20));
+  await composer.created('created', draft);
+  expect(saved.get('created')?.settings.speed).toBe('ultrafast');
+  expect(state.settings.speed).toBe('fast');
+});
+
+it('routes CLI speed changes and retries to the agent without changing the underlying Codex thread', async () => {
+  saved.set(null, withSpeed(null, 'normal'));
+  saved.set('a', withSpeed('a', 'fast'));
+  saved.set('route-one', withSpeed('route-one', 'normal'));
+  saved.set('route-two', withSpeed('route-two', 'fast'));
+  composer.selectAgentRoute('route-one');
+  await composer.load(); await select('a');
+  await vi.waitFor(() => expect(state.agentSpeed?.value).toBe('normal'));
+  state.ready = false; composer.reset();
+  composer.setAgentSpeed('route-one', 'ultrafast');
+  composer.selectAgentRoute('route-two');
+  state.ready = true;
+  await composer.load(); composer.selectAgentRoute('route-two'); composer.retry();
+  await vi.waitFor(() => expect(saved.get('route-one')?.settings.speed).toBe('ultrafast'));
+  expect(state.agentSpeed).toMatchObject({ threadId: 'route-two', value: 'fast' });
+  composer.receive(withSpeed('route-one', 'normal', 5));
+  expect(state.agentSpeed?.value).toBe('fast');
+  composer.receive(withSpeed('route-two', 'ultrafast', 5));
+  expect(state.agentSpeed?.value).toBe('ultrafast');
+  expect(state.settings.speed).toBe('fast');
+  expect(saved.get(null)?.settings.speed).toBe('normal');
+});
+
+it('never writes a CLI route or copies speed into a created thread on a host with global speed', async () => {
+  const old = snapshot(null);
+  old.settings.speed = 'fast';
+  saved.set(null, old);
+  await composer.load(); composer.selectAgentRoute('unsupported');
+  composer.setAgentSpeed('unsupported', 'ultrafast');
+  await composer.created('new', state.settings);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(saved.get('new')?.settings.speed).toBeUndefined();
+  expect(state.agentSpeed).toBeUndefined();
+});
+
+it('waits for per-thread support before replaying an offline speed change to a reconnected host', async () => {
+  saved.set(null, withSpeed(null, 'normal'));
+  saved.set('a', withSpeed('a', 'fast'));
+  await composer.load(); await select('a');
+  state.ready = false; composer.reset();
+  composer.set({ speed: 'ultrafast' });
+  state.selected = null;
+  const legacy = snapshot(null);
+  legacy.settings.speed = 'normal';
+  saved.set(null, legacy);
+  request.mockClear();
+  state.ready = true;
+  composer.retry();
+  await composer.load();
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(saved.get('a')?.settings.speed).toBe('fast');
+  expect(state.settings.speed).toBe('normal');
+  composer.reset();
+  saved.set(null, withSpeed(null, 'normal'));
+  await composer.load(); composer.retry();
+  await vi.waitFor(() => expect(saved.get('a')?.settings.speed).toBe('ultrafast'));
+  expect(state.settings.speed).toBe('normal');
+});
+
 it('ignores another PC conversation and global legacy events after scoped synchronization', async () => {
   await composer.load(); await select('a');
   composer.receive(snapshot(null, 'low', 100));

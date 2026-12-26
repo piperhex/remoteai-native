@@ -59,9 +59,9 @@ export function ChatSettings({ models, selection, saving, ready, error, updateSe
   useEffect(() => { setContextOpen(false); }, [threadId, ready]);
   const warning = error === MODEL_CATALOG_TIMEOUT ? error : undefined;
   const notice = settingsNotice({ saving, ready, error });
-  const fields = external ? cliSettingsFields(cli.state, ready) : composerSettingsFields(models, selection);
+  const fields = external ? cliSettingsFields(cli.state, ready, selection) : composerSettingsFields(models, selection);
   const selectInline = (field: SettingField, value: string) => {
-    if (external) return cli.controller.patch(cliSettingsPatch(cli.state, field, value));
+    if (external && field !== 'speed') return cli.controller.patch(cliSettingsPatch(cli.state, field, value));
     if (value !== selection[field] || error) void updateSettings({ [field]: value });
   };
   const choose = async (value: string) => {
@@ -95,8 +95,8 @@ export function ChatSettings({ models, selection, saving, ready, error, updateSe
         onPress={() => { onClose(); void cli.controller.install(); }}>
         <Text style={styles.buttonText}>{t('client.cliGui.update')}</Text>
       </Pressable>}
-      {(!external || warning) && !!notice && <Text accessibilityRole={error ? 'alert' : undefined}
-        style={error ? styles.error : styles.subtitle}>{displayError(notice)}</Text>}
+      {(!external || error || selection.speed) && !!notice && <Text accessibilityRole={error ? 'alert' : undefined}
+        style={error ? menu.error : menu.notice}>{displayError(notice)}</Text>}
       {!!error && !warning && <Pressable accessibilityRole="button" style={styles.button}
         onPress={() => { void updateSettings(selection); }}><Text style={styles.buttonText}>{t("client.chat.saveAgain")}</Text></Pressable>}
   </ChatSettingsSheet>;

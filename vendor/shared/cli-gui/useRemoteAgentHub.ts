@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useLayoutEffect, useMemo } from 'react';
 import { currentRunningTurn } from '../chat/runningTurn';
 import type { ChatState } from '../remote-chat/client/types';
 import type { ChatController } from '../remote-chat/client/controller';
@@ -7,6 +7,7 @@ import { MODEL_CATALOG_TIMEOUT, type ComposerSettings } from '../remote-chat/com
 import { useAgentHub } from './useAgentHub';
 import { useCliGui } from './context';
 import { sessionKey } from './threadLinks';
+import { hubSpeedThreadId } from './hubSession';
 
 export function useRemoteAgentHub(state: ChatState, controller: ChatController) {
   const id = state.selected?.id;
@@ -36,9 +37,23 @@ export function useRemoteAgentHub(state: ChatState, controller: ChatController) 
   const details = useMemo(() => ({ toolDetails: hub.toolDetails, processDetails: controller.processDetails }),
     [hub.toolDetails, controller]);
   const runningTurn = currentRunningTurn(hub.thread?.turns);
-  const settings = hub.external ? { ...state.settings, model: cli.model, effort: cli.effort } : state.settings;
+  const speedId = hubSpeedThreadId(cli, hub.id);
+  const agentRoute = hub.external && speedId ? speedId : undefined;
+  useLayoutEffect(() => {
+    if (!agentRoute) return;
+    controller.selectAgentRoute(agentRoute);
+    return () => controller.selectAgentRoute();
+  }, [controller, state.ready, agentRoute]);
+  const agent = state.agentSpeed?.threadId === agentRoute ? state.agentSpeed : undefined;
+  const speed = agentRoute ? agent?.value : speedId === (id ?? null) ? state.settings.speed : undefined;
+  const settings = hub.external ? { ...state.settings, model: cli.model, effort: cli.effort, speed }
+    : speed === state.settings.speed ? state.settings : { ...state.settings, speed };
   const updateSettings = async (selection: Partial<ComposerSettings>) => {
     if (!hub.external) return controller.setSettings(selection);
+    if (selection.speed && agentRoute) return controller.setAgentSpeed(agentRoute, selection.speed);
+    if (selection.speed && speedId === null) return controller.setSettings({ speed: selection.speed });
+    if (agent?.error && agentRoute) return controller.selectAgentRoute(agentRoute);
+    if (!selection.model && selection.effort === undefined) return;
     hub.controller.patch({ model: selection.model ?? cli.model, effort: selection.effort ?? cli.effort });
   };
   const refreshModels = async () => {
@@ -48,8 +63,9 @@ export function useRemoteAgentHub(state: ChatState, controller: ChatController) 
   };
   const archived = cli.origin?.archived ?? state.selectedArchived;
   const accountCatalog = !hub.external || cli.catalog?.usesGuiModels;
-  const settingsError = !hub.external || (accountCatalog && state.settingsError === MODEL_CATALOG_TIMEOUT)
-    ? state.settingsError : '';
+  const catalogTimedOut = accountCatalog && state.settingsError === MODEL_CATALOG_TIMEOUT;
+  const settingsError = !hub.external || speedId === null || catalogTimedOut
+    ? state.settingsError : agent?.error ?? '';
   const composer = {
     threadId: hub.id, draftScope, cwd: hub.cwd, models: hub.external ? hub.models : state.models,
     selection: settings, updateSettings, refreshModels,
@@ -57,7 +73,7 @@ export function useRemoteAgentHub(state: ChatState, controller: ChatController) 
     running: !!runningTurn || hub.running, send: hub.send, interrupt: hub.interrupt,
     queue: hub.external ? hub.queue : queue,
     tokenUsage: hub.external ? undefined : state.selected?.tokenUsage,
-    settingsBusy: !!state.workspaceBusy || !hub.ready || Boolean(accountCatalog && state.settingsBusy),
+    settingsBusy: !!state.workspaceBusy || !hub.ready || Boolean(agent?.busy || (accountCatalog && state.settingsBusy)),
     interrupted: !hub.external && hub.thread?.turns?.at(-1)?.status === 'interrupted',
   };
   const workspace = hub.attached ? { cwd: hub.cwd, disabled: true,

@@ -354,6 +354,9 @@ export class ChatController {
     if (!this.historyActive && patch.selected?.turns) patch = { ...patch, selected: { ...patch.selected, turns: undefined } };
     if ('error' in patch) this.readErrorSource = readErrorSource;
     const previous = this.state;
+    if (patch.selected !== undefined && patch.selected?.id !== previous.selected?.id && !patch.settings) {
+      patch = { ...patch, settings: this.composer.withThreadSpeed(patch.selected?.id ?? null, previous.settings) };
+    }
     if (patch.selected !== undefined && (previous.selected?.id !== patch.selected?.id || !patch.selected?.turns)) {
       this.expandedHistory = false;
       patch = { ...patch, olderView: patch.selected?.turns ? patch.olderView : undefined };
@@ -866,6 +869,8 @@ export class ChatController {
   }
 
   async setSettings(settings: Partial<ComposerSettings>) { this.composer.set(settings); }
+  selectAgentRoute = this.composer.selectAgentRoute;
+  setAgentSpeed = this.composer.setAgentSpeed;
   refreshModels = () => this.composer.refreshModels().catch(() => {
     // The settings panel displays discovery failures and keeps sending blocked until recovery.
   });

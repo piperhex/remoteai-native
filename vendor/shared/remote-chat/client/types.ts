@@ -63,6 +63,7 @@ export interface ChatState extends ComputerUseSetup {
   selectedArchived: boolean;
   models: Model[];
   settings: ComposerSettings;
+  agentSpeed?: { threadId: string; value?: ComposerSettings['speed']; busy: boolean; error: string };
   settingsBusy: boolean;
   settingsError: string;
   sidebar: SidebarSnapshot;

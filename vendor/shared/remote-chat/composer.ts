@@ -12,6 +12,8 @@ export interface ComposerSnapshot {
   catalogTimedOut?: boolean;
   /** Omitted by older hosts; null is the new-conversation draft. */
   threadId?: string | null;
+  /** Older hosts may scope models but still have a single global speed. */
+  speedByThread?: boolean;
 }
 export interface ComposerModelsResponse { data: Model[]; nextCursor: string | null; composer?: ComposerSnapshot }
 export const COMPOSER_EVENT = 'chat/composer/updated';

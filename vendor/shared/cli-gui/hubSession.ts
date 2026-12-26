@@ -40,6 +40,15 @@ export function hubServiceIds(state: CliState | null | undefined, threadId: stri
   return { codexId, contextId: codexId, metricsId: codexId };
 }
 
+/** Only a fresh conversation may change the draft. Direct providers have no GUI proxy route. */
+export function hubSpeedThreadId(state: CliState | null | undefined, threadId: string | null) {
+  const { metricsId } = hubServiceIds(state, threadId);
+  if (metricsId) return metricsId;
+  if (threadId || state?.origin || state?.selected) return undefined;
+  if (state && state.engine !== 'codex' && !state.catalog?.usesGuiModels) return undefined;
+  return null;
+}
+
 export function sessionBusy(session?: CliSession | null) {
   return !!(session && (session.status === 'running' || session.permissionCount || session.permissions.length));
 }

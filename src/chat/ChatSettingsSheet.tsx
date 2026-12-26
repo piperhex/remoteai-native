@@ -27,6 +27,8 @@ export const useChatSettingsStyles = createThemedStyles(color => ({
   content: { paddingHorizontal: CHAT_SETTINGS_SHEET_LAYOUT.horizontalPadding, paddingBottom: 14,
     gap: CHAT_SETTINGS_SHEET_LAYOUT.gap },
   options: { maxWidth: SHEET_READABLE_WIDTH },
+  notice: { ...textMetrics(13, 20), maxWidth: 400, color: color(palette.muted, 'muted') },
+  error: { ...textMetrics(12, 18), maxWidth: 400, paddingHorizontal: 12, color: color(palette.danger, 'danger') },
   title: { flexShrink: 1, ...textMetrics(15, 22), color: color(palette.ink, 'ink'), fontWeight: '600' },
   entry: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 42 },
   value: { flex: 1, textAlign: 'right', color: color(palette.green, 'accent'), ...textMetrics(14, 22) },

@@ -1,5 +1,5 @@
 import { COMPOSER_FIELDS, DEFAULT_COMPOSER, MODEL_CATALOG_ERROR, MODEL_CATALOG_TIMEOUT, composerPatch,
-  type ComposerModelsResponse, type ComposerSettings, type ComposerSnapshot } from '../composer';
+  type ComposerModelsResponse, type ComposerSettings, type ComposerSnapshot, type RequestSpeed } from '../composer';
 import { resolveModelSelection } from '../../conversation/modelSelection';
 import type { ChatState } from './types';
 
@@ -12,6 +12,7 @@ interface Host {
 interface Entry {
   remote?: ComposerSnapshot;
   pending: Partial<ComposerSettings>;
+  pendingThreadSpeed?: boolean;
   saving?: Promise<void>;
   reading?: Promise<void>;
   failed: string;
@@ -25,6 +26,8 @@ const errorMessage = (error: unknown) => error instanceof Error ? error.message 
 /** Retains edits in their original conversation, including across navigation and reconnects. */
 export class RemoteComposerSettings {
   private scoped = false;
+  private speedByThread?: boolean;
+  private agentRoute?: string;
   private retryTimer?: ReturnType<typeof setTimeout>;
   private generation = 0;
   private readRevision = 0;
@@ -43,6 +46,7 @@ export class RemoteComposerSettings {
 
   reset() {
     this.generation++;
+    this.speedByThread = undefined;
     clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
     for (const entry of this.entries.values()) {
@@ -51,10 +55,22 @@ export class RemoteComposerSettings {
     }
   }
 
+  /** Navigation can finish offline, before a fresh snapshot from the host is possible. */
+  withThreadSpeed(threadId: string | null, settings: ComposerSettings): ComposerSettings {
+    if (!this.scoped) return settings;
+    const entry = this.entries.get(threadId);
+    const speed = entry?.pending.speed ?? entry?.remote?.settings.speed;
+    return speed === settings.speed ? settings : { ...settings, speed };
+  }
+
   private show() {
     const entry = this.entry(this.scope());
+    const agent = this.agentRoute && (this.speedByThread || !this.host.ready()) && this.entry(this.agentRoute);
     const warning = entry.remote?.catalogTimedOut ? MODEL_CATALOG_TIMEOUT : '';
     this.host.update({ ...(entry.remote ? { models: entry.remote.models } : {}),
+      agentSpeed: this.agentRoute && agent ? { threadId: this.agentRoute,
+        value: agent.pending.speed ?? agent.remote?.settings.speed,
+        busy: Boolean(agent.saving || agent.reading || agent.pending.speed), error: agent.failed } : undefined,
       settings: { ...(entry.remote?.settings ?? DEFAULT_COMPOSER), ...entry.pending },
       settingsBusy: Boolean(entry.remote?.syncing || entry.reading || entry.saving || entry.failed || entry.readFailed
         || entry.catalogUnavailable || Object.keys(entry.pending).length || (this.scoped && !entry.remote)),
@@ -78,15 +94,14 @@ export class RemoteComposerSettings {
       entry.failed = '';
       entry.readFailed = false;
     }
-    if (id === this.scope()) this.show();
+    if (id === this.scope() || id === this.agentRoute) this.show();
     if (!entry.catalogUnavailable && (wasSyncing || Object.keys(entry.pending).length)) {
       queueMicrotask(() => this.flush());
     }
   }
 
-  async load(refresh = false): Promise<void> {
-    const threadId = this.host.snapshot().selected?.id ?? null;
-    const entry = this.entry(this.scope());
+  async load(refresh = false, threadId = this.host.snapshot().selected?.id ?? null): Promise<void> {
+    const entry = this.entry(this.scoped ? threadId : null);
     if (entry.reading) return entry.reading;
     const generation = this.generation;
     const revision = this.readRevision;
@@ -113,7 +128,9 @@ export class RemoteComposerSettings {
     for (const entry of this.entries.values()) entry.reading = undefined;
     clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
-    return this.load(true);
+    return this.load(true).finally(() => {
+      if (this.agentRoute) this.selectAgentRoute(this.agentRoute);
+    });
   };
 
   private async read(threadId: string | null, current: () => boolean, refresh: boolean) {
@@ -125,6 +142,10 @@ export class RemoteComposerSettings {
       if (result.composer.threadId !== undefined) {
         if (result.composer.threadId !== threadId) throw new Error('聊天设置尚未同步，请重试。');
         this.scoped = true;
+        if (!this.speedByThread && result.composer.speedByThread) {
+          this.speedByThread = true;
+          if (this.agentRoute && threadId !== this.agentRoute) this.selectAgentRoute(this.agentRoute);
+        }
       }
       this.receive(result.composer);
     } else {
@@ -132,6 +153,7 @@ export class RemoteComposerSettings {
       this.receive({ models: result.data, revision: 0,
         settings: { ...this.host.snapshot().settings, ...selection } });
     }
+    this.speedByThread ??= false;
     const entry = this.entry(this.scoped ? threadId : null);
     entry.failed = '';
     entry.readFailed = false;
@@ -142,10 +164,30 @@ export class RemoteComposerSettings {
 
   select(inherit?: Pick<ComposerSettings, 'model' | 'effort' | 'access'>): Promise<void> {
     if (!this.scoped) return Promise.resolve();
-    if (inherit) this.set(inherit);
+    if (inherit) this.set({ model: inherit.model, effort: inherit.effort, access: inherit.access });
     this.show();
     return this.load().catch(() => { /* The settings panel displays the failed read and blocks sending. */ });
   }
+
+  /** A proxied CLI may be visible while a different Codex thread stays attached in the background. */
+  selectAgentRoute = (id?: string) => {
+    this.agentRoute = id;
+    if (!id) return;
+    if (!this.host.ready()) return this.show();
+    if (!this.speedByThread) return;
+    void this.load(false, id).catch(() => { /* Never fall back to a different conversation's speed. */ });
+  };
+
+  setAgentSpeed = (id: string, speed: RequestSpeed) => {
+    const entry = this.entry(id);
+    if (id !== this.agentRoute || !entry.remote?.speedByThread) return;
+    entry.pending.speed = speed;
+    entry.pendingThreadSpeed = true;
+    entry.failed = '';
+    this.show();
+    if (entry.readFailed || entry.catalogUnavailable) return this.selectAgentRoute(id);
+    this.flush();
+  };
 
   set(input: Partial<ComposerSettings>) {
     const patch = composerPatch(input);
@@ -155,6 +197,7 @@ export class RemoteComposerSettings {
       patch.effort = resolveModelSelection(state.models, { model: patch.model, effort: patch.effort ?? '' }).effort;
     }
     const entry = this.entry(this.scope());
+    if (patch.speed && !entry.pending.speed) entry.pendingThreadSpeed = entry.remote?.speedByThread;
     entry.pending = { ...entry.pending, ...patch };
     entry.failed = '';
     this.show();
@@ -176,6 +219,14 @@ export class RemoteComposerSettings {
     if (entry.saving) return entry.saving;
     if (!this.host.ready() || entry.reading || entry.remote?.syncing || entry.catalogUnavailable
       || !Object.keys(entry.pending).length) return;
+    // A reconnected computer may still have a global speed. Never replay a thread edit as a global one.
+    if (entry.pending.speed && entry.pendingThreadSpeed && !this.speedByThread) {
+      if (this.speedByThread === false) {
+        entry.failed = 'client.composer.updateTheDesktopAppBeforeChangingTheSpeedMode';
+        if (id === this.scope() || id === this.agentRoute) this.show();
+      }
+      return;
+    }
     const generation = this.generation;
     const patch = { ...entry.pending };
     const saving = this.write({ id, patch, generation }).catch((error: unknown) => {
@@ -186,7 +237,7 @@ export class RemoteComposerSettings {
       if (!entry.failed) this.flush();
     });
     entry.saving = saving;
-    if (id === this.scope()) this.show();
+    if (id === this.scope() || id === this.agentRoute) this.show();
     return saving;
   }
 
@@ -211,7 +262,9 @@ export class RemoteComposerSettings {
     if (!this.scoped) return;
     const entry = this.entry(threadId);
     entry.remote = { threadId, settings, models: this.host.snapshot().models, revision: -1 };
-    entry.pending = { model: settings.model, effort: settings.effort, access: settings.access };
+    entry.pending = { model: settings.model, effort: settings.effort, access: settings.access,
+      ...(this.speedByThread && settings.speed && { speed: settings.speed }) };
+    entry.pendingThreadSpeed = !!entry.pending.speed;
     await this.save(threadId);
     if (Object.keys(entry.pending).length) throw new Error(entry.failed || SAVE_ERROR);
   }
@@ -220,10 +273,13 @@ export class RemoteComposerSettings {
     if (this.retryTimer) return;
     this.retryTimer = setTimeout(() => {
       this.retryTimer = undefined;
-      const entry = this.entry(this.scope());
-      if (!this.host.ready() || entry.remote?.catalogTimedOut) return;
-      if (!entry.readFailed && !entry.catalogUnavailable) return;
-      void this.load().catch(() => undefined);
+      if (!this.host.ready()) return;
+      for (const id of [this.scope(), this.agentRoute]) {
+        if (id === undefined) continue;
+        const entry = this.entry(id);
+        if (entry.remote?.catalogTimedOut || (!entry.readFailed && !entry.catalogUnavailable)) continue;
+        void this.load(false, id).catch(() => undefined);
+      }
     }, MODEL_RETRY_MS);
   }
 
