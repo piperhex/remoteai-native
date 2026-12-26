@@ -25,12 +25,21 @@ function StartupError({ retry }: { retry(): void }) {
 function useOfficeReader(file: Blob) {
   const port = useRef<MessagePort>();
   const { phase, ready, waitForReply, retry } = useFrameStartup();
-  const [page, setPage] = useState(1);
-  const [count, setCount] = useState(0);
-  const [zoom, setZoom] = useState(1);
-  const [busy, setBusy] = useState(false);
+  const [view, setView] = useState({ page: 1, count: 0, zoom: 1, busy: false });
+  const viewRef = useRef(view);
   const [error, setError] = useState('');
   const failed = phase === 'failed' || !!error;
+  // A swipe can reach the port before React has rendered the previous button press or page response.
+  const update = (patch: Partial<typeof view>) => {
+    viewRef.current = { ...viewRef.current, ...patch };
+    setView(viewRef.current);
+  };
+  const change = (page: number, zoom: number) => {
+    if (!port.current || viewRef.current.busy || page < 1 || page > viewRef.current.count) return;
+    update({ zoom, busy: true });
+    port.current.postMessage({ page, zoom });
+  };
+  const turn = (step: -1 | 1) => change(viewRef.current.page + step, viewRef.current.zoom);
   // Disconnect the old frame before a retry can attach a new port.
   useLayoutEffect(() => () => {
     port.current?.close(); port.current = undefined;
@@ -43,7 +52,8 @@ function useOfficeReader(file: Blob) {
       if (!frame.isConnected || channel.port1 !== port.current) return;
       if (data.opening) { ready(); return; }
       if (data.failed) { setError('client.downloads.cannotPreviewTheFileCheckThatItIsReadableAnd'); return; }
-      setCount(data.count); setPage(data.page); setBusy(false);
+      if (data.step === -1 || data.step === 1) return turn(data.step);
+      update({ count: data.count, page: data.page, busy: false });
     };
     try {
       const bytes = await file.arrayBuffer();
@@ -54,27 +64,23 @@ function useOfficeReader(file: Blob) {
       if (port.current === channel.port1) setError('client.filePreview.unavailable');
     }
   };
-  const change = (nextPage: number, nextZoom: number) => {
-    setBusy(true); setZoom(nextZoom);
-    port.current?.postMessage({ page: nextPage, zoom: nextZoom });
-  };
-  return { page, count, zoom, busy, error, failed, retry, connect, change };
+  return { ...view, error, failed, retry, connect, change, turn };
 }
 
 function OfficeReader({ file, html, name, slides, edit }: {
   file: Blob; html: string; name: string; slides: boolean; edit?: (page: number) => void;
 }) {
-  const { page, count, zoom, busy, error, failed, retry, connect, change } = useOfficeReader(file);
+  const { page, count, zoom, busy, error, failed, retry, connect, change, turn } = useOfficeReader(file);
   if (error) return <p className="file-preview-feedback" role="alert">{t(error)}</p>;
   if (failed) return <StartupError retry={retry} />;
   return <div className="office-preview">
     <div className="office-tools">
       {slides && <>
         <button aria-label={t('client.mobile.previousPage')} disabled={busy || page <= 1}
-          onClick={() => change(page - 1, zoom)}><ChevronLeft /></button>
+          onClick={() => turn(-1)}><ChevronLeft /></button>
         <span role="status">{count ? `${page} / ${count}` : '…'}</span>
         <button aria-label={t('client.mobile.nextPage')} disabled={busy || page >= count}
-          onClick={() => change(page + 1, zoom)}><ChevronRight /></button>
+          onClick={() => turn(1)}><ChevronRight /></button>
       </>}
       <button aria-label={t('client.filePreview.pdfZoomOut')} disabled={!count || busy || zoom <= 0.5}
         onClick={() => change(page, zoom - 0.25)}><ZoomOut /></button>

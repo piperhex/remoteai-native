@@ -4,8 +4,10 @@ export interface OfficePage {
   show: (page: number) => Promise<void>;
 }
 
+type OpenOfficeFile = (bytes: ArrayBuffer, paper: HTMLElement, turn: (step: -1 | 1) => void) => Promise<OfficePage>;
+
 /** A single private port carries only a document and viewport controls. */
-export function receiveOfficeFile(open: (bytes: ArrayBuffer, paper: HTMLElement) => Promise<OfficePage>) {
+export function receiveOfficeFile(open: OpenOfficeFile) {
   const receive = async (event: MessageEvent) => {
     if (event.source !== parent || event.data?.type !== 'office-file' || !event.ports[0]) return;
     window.removeEventListener('message', receive);
@@ -14,7 +16,7 @@ export function receiveOfficeFile(open: (bytes: ArrayBuffer, paper: HTMLElement)
     const paper = document.getElementById('paper')!;
     const surface = document.getElementById('surface')!;
     try {
-      const viewer = await open(event.data.bytes, paper);
+      const viewer = await open(event.data.bytes, paper, step => port.postMessage({ step }));
       let zoom = 1;
       let page = 1;
       const layout = () => {
