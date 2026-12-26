@@ -77,7 +77,9 @@
   function flush() {
     if (!editor || composing || baseline === undefined) return;
     observeMode();
-    changed(editor.getValue());
+    const value = editor.getValue();
+    changed(value);
+    return value;
   }
 
   function toggleMode() {
@@ -435,6 +437,8 @@
           input.setAttribute('role', 'textbox');
           input.setAttribute('aria-multiline', 'true');
         }
+        reading.resume();
+        bookmark.ready(reading.bookmark);
       },
     });
   }
@@ -465,11 +469,14 @@
   });
   bindNoteLinks(host, send);
   window.addEventListener('pagehide', flush);
+  const bookmark = bindNoteBookmarks({ host, composing: () => composing, flush, send });
+  if (native) window.requestNoteBookmark = bookmark.request;
   window.receiveNote = settings => {
     try { initialize(settings); } catch { send({ type: 'failed' }); }
   };
   if (!native) window.addEventListener('message', event => {
     if (event.source !== window.parent) return;
+    if (event.data?.type === 'bookmark') bookmark.request(event.data.request);
     if (event.data?.type === 'render') window.receiveNote(event.data);
     if (event.data?.type === 'codeCopyResult') window.noteCodeCopied?.(event.data.copied === true);
     if (['toggle', 'table', 'find'].includes(event.data?.type)) pageShortcut?.(event.data.type);

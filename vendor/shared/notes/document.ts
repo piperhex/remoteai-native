@@ -2,6 +2,7 @@ import { localeForLanguage, type Language } from '../localization/language';
 import { displayText } from '../localization/messages';
 import { pageUrl } from '../provider-market/pageLink';
 import { webLinks } from '../browser/textLinks';
+import { bookmarkMessage } from './editorBookmark';
 import { isEditorMode, isNoteSplit, isNoteWriting, minNoteSplit } from './preferences';
 import { isNoteShortcuts, shortcutOptions } from './shortcuts';
 
@@ -110,6 +111,7 @@ export function editorMessage(data: unknown) {
   if (!data || typeof data !== 'object' || !('type' in data)) return;
   if (data.type === 'ready' || data.type === 'failed' || data.type === 'save') return { type: data.type } as const;
   if (data.type === 'openLink') return explicitLink(data);
+  if (data.type === 'bookmark') return bookmarkMessage(data);
   if (data.type === 'textLink') return textLink(data);
   if (data.type === 'copyCode' && 'text' in data && typeof data.text === 'string' && data.text.length) {
     return { type: 'copyCode', text: data.text } as const;

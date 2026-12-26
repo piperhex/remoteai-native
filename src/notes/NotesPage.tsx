@@ -39,7 +39,7 @@ function Notice({ view }: { view: NotesView }) {
 }
 
 function NoteEditor({ view }: { view: NotesView }) {
-  const { library, row, copy, language } = view;
+  const { library, row, copy } = view;
   const styles = useTreeStyles();
   const color = useThemeColor();
   return <>
@@ -47,7 +47,7 @@ function NoteEditor({ view }: { view: NotesView }) {
     <TextInput style={styles.name} placeholderTextColor={color('#718078', 'muted')} editable={!!copy}
       accessibilityLabel={t('client.notes.titleHint')} placeholder={t('client.notes.titleHint')}
       value={copy?.title ?? row?.remote?.title ?? ''} onChangeText={title => library.edit({ title })} />
-    {copy ? <NativeEditor key={library.editorKey + language} view={view} />
+    {copy ? <NativeEditor key={library.editorKey} view={view} />
       : library.fetching && <ActivityIndicator />}
   </>;
 }

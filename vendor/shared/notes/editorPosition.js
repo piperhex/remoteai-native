@@ -5,11 +5,6 @@ const noteDecorations = [
   '[data-type=toc-block]', '[contenteditable=false]', 'wbr',
 ].join(',');
 
-function noteScrollRatio(viewport) {
-  const room = viewport.scrollHeight - viewport.clientHeight;
-  return room > 0 ? viewport.scrollTop / room : 0;
-}
-
 // Measuring a textarea by newline count alone loses the position as soon as a line wraps.
 function noteSourceMirror(source) {
   const style = getComputedStyle(source);
@@ -158,16 +153,17 @@ function noteRichPoint({ runs, markers }, offset, end) {
   return [next.node, next.padding];
 }
 
-function notePositionSnapshot(state) {
+function notePositionSnapshot(state, scrollTop) {
   const mode = state.currentMode;
   const input = state[mode].element;
-  const ratio = noteScrollRatio(input);
+  const top = scrollTop ?? input.scrollTop;
+  const ratio = noteScrollRatio(input, top);
   if (mode === 'sv') {
     const start = input.selectionStart;
     const end = input.selectionEnd;
     const backwards = input.selectionDirection === 'backward';
-    const top = noteSourceTop(input, backwards ? start : end);
-    const visible = top >= input.scrollTop && top < input.scrollTop + input.clientHeight;
+    const caret = noteSourceTop(input, backwards ? start : end);
+    const visible = caret >= top && caret < top + input.clientHeight;
     return { mode, ratio, visible, markdown: input.value, selection: { start, end, backwards } };
   }
   const current = window.getSelection();
@@ -175,7 +171,8 @@ function notePositionSnapshot(state) {
   const range = current.getRangeAt(0);
   const caret = range.getBoundingClientRect();
   const box = input.getBoundingClientRect();
-  const visible = caret.bottom >= box.top && caret.top <= box.bottom;
+  const shift = top - input.scrollTop;
+  const visible = caret.bottom >= box.top + shift && caret.top <= box.bottom + shift;
   return { mode, ratio, input, visible, range: range.cloneRange(),
     backwards: current.focusNode === range.startContainer && current.focusOffset === range.startOffset };
 }
@@ -249,14 +246,17 @@ function notePositionSource(input, offsets) {
   return noteSourceTop(input, backwards ? start : end);
 }
 
-function noteRestorePosition(editor, saved) {
+function noteRestorePosition(editor, saved, resume = false) {
   const state = editor.vditor;
   const mode = state.currentMode;
   const input = state[mode].element;
   const markdown = saved.markdown ?? (mode === 'sv' ? input.value : editor.getValue());
   const offsets = noteSavedOffsets(saved, markdown);
   let top;
-  if (offsets && document.activeElement === input) {
+  // On WebKit a newly loaded frame can have focus while focus() on its editable is still
+  // ignored. Setting the range in that frame restores the editing context as well.
+  const active = document.activeElement === input;
+  if (offsets && (active || resume && document.hasFocus() && document.activeElement === document.body)) {
     top = mode === 'sv' ? notePositionSource(input, offsets) : notePositionRich(input, offsets, markdown);
   }
   let scroll = saved.ratio * (input.scrollHeight - input.clientHeight);
@@ -266,46 +266,80 @@ function noteRestorePosition(editor, saved) {
   input.scrollTop = scroll;
 }
 
-function noteSourceEdge(event, input) {
-  if ((!event.ctrlKey && !event.metaKey) || event.isComposing || event.shiftKey) return;
-  if (event.key === 'Home' && input.selectionStart === 0) return 'start';
-  if (event.key === 'End' && input.selectionEnd === input.textLength) return 'end';
+function noteBookmark(editor, markdown) {
+  const state = editor.vditor;
+  const mode = state.currentMode;
+  const input = state[mode].element;
+  // WebKit may scroll to the first paragraph between a panel closing and the next paint.
+  // Carry the intended position if another language switch arrives during that interval.
+  const top = notePanelPositions.get(input)?.scroll.top;
+  const clamp = value => Math.max(0, Math.min(1, value));
+  const position = { mode, ratio: clamp(noteScrollRatio(input, top)) };
+  const preview = state.preview.element;
+  if (mode === 'sv' && preview.scrollHeight > preview.clientHeight) position.preview = clamp(noteScrollRatio(preview));
+  if (document.activeElement !== input || !document.hasFocus()) return position;
+  const snapshot = notePositionSnapshot(state, top);
+  const selection = noteSavedOffsets(snapshot, markdown);
+  if (selection) {
+    position.selection = { ...selection, backwards: !!selection.backwards };
+    position.visible = snapshot.visible;
+  } else if (!input.textContent) {
+    // An empty editable has no text runs yet, but should still accept the first keystroke.
+    position.selection = { start: 0, end: 0, backwards: false };
+  }
+  return position;
 }
 
-// Textareas keep the same pixel offset when wrapping changes. Preserve reading progress
-// across window and outline resizes, but let the split divider manage a drag itself.
-function bindNoteSourceResize(state, host) {
-  const input = state.sv.element;
-  let width = 0;
-  let progress = 0;
-  function record() {
-    if (width && width === input.clientWidth) progress = noteScrollRatio(input);
+function bindNoteBookmarks({ host, composing, flush, send }) {
+  let pending;
+  let snapshot;
+  function reply() {
+    if (pending === undefined || !snapshot || composing()) return;
+    const id = pending;
+    pending = undefined;
+    const markdown = flush();
+    send({ type: 'bookmark', request: id, position: snapshot(markdown) });
   }
-  new ResizeObserver(() => {
-    const next = input.clientWidth;
-    const dragging = host.querySelector('.note-splitter[data-dragging]');
-    if (next && width && next !== width && !dragging) {
-      input.scrollTop = progress * (input.scrollHeight - input.clientHeight);
-    }
-    width = next;
-    record();
-  }).observe(input);
-  input.addEventListener('scroll', record, { passive: true });
-  input.addEventListener('input', record);
-  // Home or End can be followed by a resize before the browser delivers the scroll event.
-  input.addEventListener('keyup', event => {
-    const edge = noteSourceEdge(event, input);
-    if (!edge) return;
-    for (const view of [input, state.preview.element]) view.scrollTop = edge === 'start' ? 0 : view.scrollHeight;
-    record();
+  function request(id) {
+    if (!Number.isSafeInteger(id) || id < 0) return;
+    pending = id;
+    if (composing()) send({ type: 'bookmark', request: id, composing: true });
+    else reply();
+  }
+  // A second switch may arrive after the frame handshake but before Vditor has rendered the first.
+  function ready(capture) {
+    snapshot = capture;
+    reply();
+  }
+  host.addEventListener('compositionend', () => {
+    if (pending !== undefined) queueMicrotask(reply);
+  });
+  return { request, ready };
+}
+
+function resumeNotePosition(editor, position, focus) {
+  const state = editor.vditor;
+  const input = state[position.mode].element;
+  if (!position.selection || !focus) return noteRestorePosition(editor, position);
+  function restore() {
+    input.focus({ preventScroll: true });
+    noteRestorePosition(editor, position, true);
+  }
+  restore();
+  // WebKit can drop focus during the first layout of a new sandbox. Only retry while
+  // the frame still owns focus and no other control or view has taken over.
+  requestAnimationFrame(() => {
+    if (state.currentMode !== position.mode || !document.hasFocus()) return;
+    if (document.activeElement === document.body) restore();
   });
 }
 
 function bindNotePosition(editor, host) {
   const state = editor.vditor;
-  bindNoteSourceResize(state, host);
+  const resize = bindNoteViewport(state, host);
   let saved;
   let pending;
+  let previewRatio;
   function remember(target) {
     if (target && target !== state.currentMode) saved = notePositionSnapshot(state);
   }
@@ -317,8 +351,20 @@ function bindNotePosition(editor, host) {
     remember({ Digit7: 'wysiwyg', Digit8: 'ir', Digit9: 'sv' }[event.code]);
   }, true);
   return {
+    bookmark(markdown) {
+      resize();
+      return noteBookmark(editor, markdown);
+    },
+    resume(position, focus) {
+      if (!position || position.mode !== state.currentMode) return;
+      resumeNotePosition(editor, position, focus);
+      if (state.currentMode !== 'sv') return;
+      previewRatio = position.preview;
+      pending = state.sv.element.value;
+    },
     restore() {
       pending = undefined;
+      previewRatio = undefined;
       const snapshot = saved;
       saved = undefined;
       if (!snapshot || snapshot.mode === state.currentMode) return;
@@ -334,12 +380,15 @@ function bindNotePosition(editor, host) {
     },
     preview() {
       const request = pending;
+      const progress = previewRatio;
       pending = undefined;
+      previewRatio = undefined;
       if (!request || request !== state.sv.element.value) return;
       requestAnimationFrame(() => {
         if (state.currentMode !== 'sv' || request !== state.sv.element.value) return;
         const preview = state.preview.element;
-        preview.scrollTop = noteScrollRatio(state.sv.element) * (preview.scrollHeight - preview.clientHeight);
+        const ratio = progress ?? noteScrollRatio(state.sv.element);
+        preview.scrollTop = ratio * (preview.scrollHeight - preview.clientHeight);
       });
     },
   };

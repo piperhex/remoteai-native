@@ -262,6 +262,11 @@ function bindNoteReading({ editor, host, settings, send, saved, composing, previ
   const position = bindNotePosition(editor, host);
   return {
     find,
+    bookmark: position.bookmark,
+    resume() {
+      position.resume(settings.position, settings.resume);
+      if (previewCurrent()) position.preview();
+    },
     edited() {
       statistics();
       outline.edited();

@@ -10,7 +10,8 @@ const stylesheets = [
 ];
 const modules = [
   'editorShortcuts.js', 'editorFormatting.js', 'editorIndent.js', 'editorLinks.js',
-  'editorPosition.js', 'editorOutline.js', 'editorWriting.js', 'editorFind.js', 'editorReading.js', 'editorCodeCopy.js',
+  'editorViewport.js', 'editorPosition.js', 'editorOutline.js', 'editorWriting.js', 'editorFind.js',
+  'editorReading.js', 'editorCodeCopy.js',
   'tableMarkdown.js', 'editorTables.js', 'tablePopup.js', 'tableToolbar.js', 'editor.js',
 ].map(file => 'notes/' + file);
 // The standalone Web and Native snapshots must contain every file read by the offline bundler.
