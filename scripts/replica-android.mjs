@@ -20,9 +20,15 @@ export function replicaDriver(kind, { serial, output, port, title }) {
     return (await run('adb', ['-s', serial, ...args], options)).stdout.trim();
   };
 
-  async function hasFocus(expected) {
+  async function focusedWindow() {
     const windows = await adb('shell', 'dumpsys', 'window');
-    return windows.split('\n').some(line => line.includes('mCurrentFocus=') && line.includes(expected + '/'));
+    const display = windows.match(/mTopFocusedDisplayId=(\d+)/)?.[1];
+    if (display && display !== '0') return;
+    return windows.split('\n').find(line => line.includes('mCurrentFocus=') && !line.includes('mCurrentFocus=null'));
+  }
+
+  async function hasFocus(expected) {
+    return !!(await focusedWindow())?.includes(expected + '/');
   }
 
   async function foreground(expected = app) {
@@ -41,6 +47,7 @@ export function replicaDriver(kind, { serial, output, port, title }) {
     return [...xml.matchAll(/<node\b([^>]*)>/g)].map(match => {
       const node = Object.fromEntries([...match[1].matchAll(/([\w-]+)="([^"]*)"/g)].map(a => [a[1], a[2]]));
       return { text: node.text, label: node['content-desc'], package: node.package,
+        actionable: node.enabled === 'true' && node.clickable === 'true',
         type: node.class, bounds: node.bounds.match(/-?\d+/g).map(Number) };
     }).filter(node => node.package === expected);
   }
@@ -83,6 +90,23 @@ export function replicaDriver(kind, { serial, output, port, title }) {
     return response.json();
   }
 
+  // The first layout can precede the safe-area update after Android changes the font scale.
+  async function openDiscovery() {
+    const name = zh['client.discovery.title'];
+    let previous;
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const tab = (await screen()).find(item => item.label === name && item.actionable);
+      const [left, top, right, bottom] = tab?.bounds ?? [];
+      if (right > left && bottom > top && previous === tab.bounds.join()) {
+        await input('tap', (left + right) >> 1, (top + bottom) >> 1);
+        return;
+      }
+      previous = tab?.bounds.join();
+      await delay(300);
+    }
+    throw new Error('Discover tab did not settle');
+  }
+
   async function launch(theme, scale, section = kind) {
     const heading = zh['client.' + section + '.title'];
     await state('theme=' + theme);
@@ -90,7 +114,7 @@ export function replicaDriver(kind, { serial, output, port, title }) {
     await adb('shell', 'settings', 'put', 'system', 'font_scale', scale);
     await adb('shell', 'am', 'start', '-W', '-n', app + '/com.codexswitch.mobile.MainActivity');
     await delay(1500);
-    await tap(zh['client.discovery.title']);
+    await openDiscovery();
     await find(heading);
     // Give any transient startup message time to clear the header before capturing Discover.
     if (kind !== 'notes') await delay(2500);
@@ -109,10 +133,8 @@ export function replicaDriver(kind, { serial, output, port, title }) {
     assert.notEqual(await adb('shell', 'getprop', 'ro.kernel.qemu'), '1');
     assert.ok(!(await adb('reverse', '--list')).includes(fixture));
     await prepareHierarchy({ adb, output });
-    if (kind !== 'notes') {
-      const focus = (await adb('shell', 'dumpsys', 'window')).split('\n').find(line => line.includes('mCurrentFocus='));
-      assert.ok(focus && (/launcher/i.test(focus) || focus.includes(app + '/')), 'Device is being used by another app');
-    }
+    const focus = await focusedWindow();
+    assert.ok(focus && (/launcher/i.test(focus) || focus.includes(app + '/')), 'Device is being used by another app');
     const originalScale = await adb('shell', 'settings', 'get', 'system', 'font_scale');
     await adb('reverse', fixture, 'tcp:' + port);
     try {

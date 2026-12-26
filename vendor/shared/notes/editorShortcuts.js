@@ -166,7 +166,7 @@ function moveNoteBlock(editor, flush, up) {
   block.scrollIntoView({ block: 'nearest' });
 }
 
-function bindNoteShortcuts({ editor, host, settings, toggle, save, send, composing, table, flush }) {
+function bindNoteShortcuts({ editor, host, settings, toggle, save, send, composing, table, find, flush }) {
   const { shortcutOptions: options } = settings;
   const labels = { ...window.VditorI18n, ...settings.shortcutLabels };
   const button = action => host.querySelector('.vditor-toolbar [data-type="' + action + '"]');
@@ -195,15 +195,18 @@ function bindNoteShortcuts({ editor, host, settings, toggle, save, send, composi
       if (!event.repeat) dialog.assign(modifier, code);
       return;
     }
-    if (!modifier || document.querySelector('.note-table-popup[open]')) return;
+    if (!modifier || document.querySelector('dialog[open]')) return;
     const wysiwyg = event.target === editor.vditor.wysiwyg.element;
-    const action = noteShortcutAction(shortcuts, options.defaults, modifier + '+' + code, wysiwyg);
+    const value = modifier + '+' + code;
+    const action = noteShortcutAction(shortcuts, options.defaults, value, wysiwyg)
+      ?? (value === 'Ctrl+F' || value === 'Cmd+F' ? 'find' : undefined);
     if (!action || (isNoteMove(action) && !wysiwyg)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     if (isNoteMove(action)) return moveNoteBlock(editor, flush, action === 'moveUp');
     if (event.repeat || action === 'disabled') return;
     if (action === 'toggle') toggle();
+    else if (action === 'find') find();
     else if (action === 'table') table();
     else if (action === 'save') save();
     else button(action).dispatchEvent(new CustomEvent(/iPhone/.test(navigator.userAgent) ? 'touchstart' : 'click'));
@@ -212,6 +215,7 @@ function bindNoteShortcuts({ editor, host, settings, toggle, save, send, composi
   return action => {
     if (document.querySelector('dialog[open]')) return;
     if (action === 'table') table();
+    else if (action === 'find') find();
     else if (action === 'toggle') toggle();
   };
 }

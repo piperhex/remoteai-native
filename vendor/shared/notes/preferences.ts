@@ -4,6 +4,7 @@ import { defaultShortcuts, isNoteShortcuts, type NoteShortcuts } from './shortcu
 const modeKey = 'remoteai:notes:editor-mode';
 const splitKey = (mobile: boolean) => 'remoteai:notes:source-' + (mobile ? 'height' : 'width');
 const shortcutsKey = 'remoteai:notes:shortcuts';
+const writingKey = 'remoteai:notes:writing';
 const openNoteKey = (scope: string) => 'remoteai:notes:open:' + scope;
 type EditorMode = 'wysiwyg' | 'ir' | 'sv';
 
@@ -12,6 +13,14 @@ export function isEditorMode(value: unknown): value is EditorMode {
 }
 
 export const minNoteSplit = 0.1;
+
+export interface NoteWriting { focus: boolean; typewriter: boolean }
+
+export function isNoteWriting(value: unknown): value is NoteWriting {
+  return !!value && typeof value === 'object' && Object.keys(value).length === 2 &&
+    'focus' in value && typeof value.focus === 'boolean' &&
+    'typewriter' in value && typeof value.typewriter === 'boolean';
+}
 
 export function isNoteSplit(value: unknown): value is number {
   return typeof value === 'number' && value >= minNoteSplit && value <= 1 - minNoteSplit;
@@ -26,6 +35,16 @@ export function notePreferences(storage: PreferenceStorage) {
       return isEditorMode(saved) ? saved : 'ir';
     },
     saveMode: (mode: EditorMode) => write(modeKey, mode),
+    writing(): NoteWriting {
+      try {
+        const saved: unknown = JSON.parse(read(writingKey) ?? 'null');
+        if (isNoteWriting(saved)) return saved;
+      } catch { /* A damaged preference must not prevent opening the note. */ }
+      return { focus: false, typewriter: false };
+    },
+    saveWriting(value: NoteWriting) {
+      if (isNoteWriting(value)) write(writingKey, JSON.stringify(value));
+    },
     splitRatio(mobile: boolean) {
       const ratio = Number(read(splitKey(mobile)));
       return isNoteSplit(ratio) ? ratio : 0.5;

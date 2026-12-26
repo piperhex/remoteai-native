@@ -1,0 +1,13 @@
+/* Caret browsing can place a caret in any text, including labels and menus mounted under body.
+   Inherit the default without changing selection, copying or keyboard focus. */
+:root { caret-color: transparent; }
+
+:where(input, textarea, [contenteditable]):read-write { caret-color: auto; }
+
+/* Editors such as CodeMirror can set their own caret color even in read-only previews. */
+:root :is(input, textarea, [contenteditable]):is(:read-only, [aria-readonly="true"]) {
+  caret-color: transparent;
+}
+
+/* CodeMirror draws the insertion cursor separately from the selection highlight. */
+.cm-content[aria-readonly="true"] ~ .cm-cursorLayer { display: none; }

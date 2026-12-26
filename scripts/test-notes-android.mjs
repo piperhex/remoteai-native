@@ -7,9 +7,10 @@ import { noteTableChecks } from './notes-android-tables.mjs';
 // The parent's notes-android Playwright suite supplies a real browser peer and an isolated account.
 const { ANDROID_SERIAL: serial, NOTES_OUTPUT: output, NOTES_PORT: port,
   NOTES_TITLE: title, NOTES_MARKER: marker } = process.env;
-assert.ok(serial && output && title && marker && /^\d+$/.test(port));
+assert.ok(serial && output && title && (marker || process.env.NOTES_READING) && /^\d+$/.test(port));
+const driver = replicaDriver('notes', { serial, output, port, title });
 const { app, label, adb, hasFocus, foreground, screen, find, input, tap, capture, state, launch,
-  dismissKeyboard, verify } = replicaDriver('notes', { serial, output, port, title });
+  dismissKeyboard, verify } = driver;
 
 async function applyFormats() {
   // Work backwards so a formatted word never changes the offset of the next selection.
@@ -41,14 +42,18 @@ async function shortcuts() {
 async function splitState() {
   const { bounds: [left, top, right, bottom] } = await find(source, true);
   const nodes = await screen();
-  const view = nodes.find(node => node.type.endsWith('WebView') && node.bounds[3] > bottom);
+  const view = nodes.findLast(node => node.type.endsWith('WebView') && node.bounds[3] > bottom);
   assert.ok(view, 'The source and preview should share the editor WebView.');
   const label = zh['client.projectBrowser.resizeEditorPanes'];
   const divider = nodes.find(node => [node.text, node.label].some(text => text?.includes(label)));
   // Some Android WebViews omit ARIA separators from the accessibility hierarchy.
   const dpi = Number((await adb('shell', 'wm', 'density')).match(/\d+/g).at(-1));
   const gutter = divider ? divider.bounds[3] - divider.bounds[1] : Math.round(24 * dpi / 160);
-  const size = view.bounds[3] - top - gutter;
+  const footer = nodes.find(row => [row.label, row.text].includes(zh['client.notes.outline']));
+  assert.ok(footer && footer.bounds[1] > bottom, 'The reading controls should sit below the preview.');
+  // The WebView and its accessibility children round CSS pixels independently.
+  assert.ok(Math.abs(footer.bounds[3] - view.bounds[3]) <= Math.ceil(dpi / 160));
+  const size = footer.bounds[1] - top - gutter;
   const ratio = (bottom - top) / size;
   return { x: (left + right) >> 1, y: bottom + (gutter >> 1), size, ratio };
 }
@@ -255,6 +260,13 @@ async function testMarkdownFiles(editor = false) {
   }
 }
 
+async function toggleTypewriter() {
+  await tap(label('writingModes'), true);
+  await tap(label('typewriterMode'), true);
+  await input('keyevent', 'KEYCODE_BACK');
+  await find(label('outline'), true);
+}
+
 async function exercise() {
   await launch('light', '1.0');
   await capture('light-1.0-remote');
@@ -264,12 +276,16 @@ async function exercise() {
   await state('offline');
   await tap(label('refresh'));
   await find(label('offline'));
+  await toggleTypewriter();
   const [l, t, r, b] = (await find(marker, true)).bounds;
   await input('tap', (l + r) >> 1, Math.min(t + 42, (t + b) >> 1));
   await input('keyevent', 'KEYCODE_MOVE_END');
   await input('text', 'Weekend');
   await find('Weekend', true);
+  await capture('light-1.0-typewriter');
   await dismissKeyboard();
+  await capture('light-1.0-typewriter-expanded');
+  await toggleTypewriter();
   await capture('light-1.0-offline');
   await resumeEditor();
   await input('keyevent', '4');
@@ -305,4 +321,7 @@ async function scroll(name) {
   await capture(name + '-end');
 }
 
-await verify(exercise);
+if (process.env.NOTES_READING) {
+  const { checkNoteReading } = await import('./notes-android-reading.mjs');
+  await verify(() => checkNoteReading(driver, title, process.env.NOTES_READING));
+} else await verify(exercise);

@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, useWindowDimensions } from 'react-native';
 import { Asset } from 'expo-asset';
 import { setStringAsync } from 'expo-clipboard';
 import { readAsStringAsync } from 'expo-file-system';
 import { randomUUID } from 'expo-crypto';
 import { WebView } from 'react-native-webview';
-import { editorMessage, editorSettings, noteDocument } from '../../vendor/shared/notes/document';
+import { copyNoteCode, editorMessage, editorSettings, noteDocument } from '../../vendor/shared/notes/document';
 import { currentCopy } from '../../vendor/shared/notes/model';
 import type { NotesView } from '../../vendor/shared/notes/useNotes';
 import { useNativeBrowser } from '../browser/context';
 import { useThemeColor, useThemeMode } from '../theme/store';
+
+export const NoteClipboard = createContext<(text: string) => Promise<unknown>>(setStringAsync);
 
 async function loadEditor() {
   const asset = Asset.fromModule(require('../../assets/note-editor.txt'));
@@ -22,6 +24,7 @@ async function loadEditor() {
 export function NativeEditor({ view }: { view: NotesView }) {
   const { library, language } = view;
   const browser = useNativeBrowser();
+  const writeClipboard = useContext(NoteClipboard);
   const editor = useRef<WebView>(null);
   const key = useRef(library.editorKey).current;
   const [html, setHtml] = useState('');
@@ -52,6 +55,7 @@ export function NativeEditor({ view }: { view: NotesView }) {
     if (!ready || !library.selected || library.editorKey !== key) return;
     const settings = { ...editorSettings(language, dark, 16 * fontScale), mobile: true,
       mode: library.options.preferences.mode(), shortcuts: library.options.preferences.shortcuts(),
+      writing: library.options.preferences.writing(),
       splitRatio: library.options.preferences.splitRatio(true),
       markdown: currentCopy(library.selected)?.markdown, palette: {
         paper: color('#fff', 'surface'), ink: color('#181818', 'ink'), muted: color('#718078', 'muted'),
@@ -80,10 +84,17 @@ export function NativeEditor({ view }: { view: NotesView }) {
       if (data?.type === 'failed') library.notify('invalid');
       if (data?.type === 'save') void library.refresh();
       if (data?.type === 'mode') library.options.preferences.saveMode(data.mode);
+      if (data?.type === 'writing') library.options.preferences.saveWriting(data.writing);
       if (data?.type === 'split') library.options.preferences.saveSplitRatio(true, data.ratio);
       if (data?.type === 'shortcuts') library.options.preferences.saveShortcuts(data.shortcuts);
       if (data?.type === 'editorDialog') setDialogOpen(data.open);
-      if (data?.type === 'copyTable') void view.copyText(setStringAsync, data.markdown);
+      if (data?.type === 'copyCode' && view.active && !view.dialog && !dialogOpen) {
+        void copyNoteCode(writeClipboard, data.text).then(copied => {
+          if (key !== library.editorKey) return;
+          editor.current?.injectJavaScript('window.noteCodeCopied?.(' + JSON.stringify(copied) + ');true;');
+        });
+      }
+      if (data?.type === 'copyTable') void view.copyText(writeClipboard, data.markdown);
       if (data?.type === 'input') library.edit({ markdown: data.markdown });
     }} />;
 }

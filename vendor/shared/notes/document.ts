@@ -2,7 +2,7 @@ import { localeForLanguage, type Language } from '../localization/language';
 import { displayText } from '../localization/messages';
 import { pageUrl } from '../provider-market/pageLink';
 import { webLinks } from '../browser/textLinks';
-import { isEditorMode, isNoteSplit, minNoteSplit } from './preferences';
+import { isEditorMode, isNoteSplit, isNoteWriting, minNoteSplit } from './preferences';
 import { isNoteShortcuts, shortcutOptions } from './shortcuts';
 
 interface EditorDocument {
@@ -46,13 +46,31 @@ function tableLabels() {
   };
 }
 
+function readingLabels(language: Language) {
+  const label = (key: string) => displayText('client.notes.' + key, undefined, language);
+  const search = (key: string) => displayText('client.projectBrowser.' + key, undefined, language);
+  return {
+    find: search('find'), previous: search('previous'), next: search('next'), matchCase: search('matchCase'),
+    currentMatch: search('currentMatch'), close: search('close'),
+    copyCode: displayText('client.chat.copyCode', undefined, language),
+    copied: displayText('client.chat.copied', undefined, language),
+    copyFailed: displayText('client.chat.copyFailedSelectTheTextAndCopyItManually', undefined, language),
+    outline: label('outline'), emptyOutline: label('emptyOutline'), statistics: label('statistics'),
+    document: label('document'), selection: label('selection'), words: label('words'),
+    characters: label('characters'), lines: label('lines'), readingTime: label('readingTime'),
+    minutes: displayText('client.notes.minutes', { minutes: '{minutes}' }, language),
+    writingModes: label('writingModes'), focus: label('focusMode'), focusHint: label('focusHint'),
+    typewriter: label('typewriterMode'), typewriterHint: label('typewriterHint'),
+  };
+}
+
 export function editorSettings(language: Language, dark: boolean, size: number) {
   return {
     locale: localeForLanguage(language).replace('-', '_'), dark, size,
     label: displayText('client.notes.editor'), placeholder: displayText('client.notes.bodyHint'),
     dividerLabel: displayText('client.projectBrowser.resizeEditorPanes'), minNoteSplit,
     highlight: displayText('client.notes.highlight'),
-    shortcutOptions, tableLabels: tableLabels(), tableCellLimit,
+    shortcutOptions, tableLabels: tableLabels(), tableCellLimit, readingLabels: readingLabels(language),
     shortcutLabels: {
       title: displayText('client.notes.shortcuts'), hint: displayText('client.notes.shortcutHint'),
       toggle: displayText('client.notes.toggleMode'), pair: displayText('client.notes.modePair'),
@@ -80,13 +98,27 @@ function explicitLink(data: object) {
   if (url) return { type: 'openLink', url: url.href } as const;
 }
 
+export async function copyNoteCode(write: (text: string) => Promise<unknown>, text: string) {
+  try {
+    return (await write(text)) !== false;
+  } catch {
+    return false;
+  }
+}
+
 export function editorMessage(data: unknown) {
   if (!data || typeof data !== 'object' || !('type' in data)) return;
   if (data.type === 'ready' || data.type === 'failed' || data.type === 'save') return { type: data.type } as const;
   if (data.type === 'openLink') return explicitLink(data);
   if (data.type === 'textLink') return textLink(data);
+  if (data.type === 'copyCode' && 'text' in data && typeof data.text === 'string' && data.text.length) {
+    return { type: 'copyCode', text: data.text } as const;
+  }
   if (data.type === 'mode' && 'mode' in data && isEditorMode(data.mode)) {
     return { type: data.type, mode: data.mode } as const;
+  }
+  if (data.type === 'writing' && 'writing' in data && isNoteWriting(data.writing)) {
+    return { type: data.type, writing: data.writing } as const;
   }
   if (data.type === 'split' && 'ratio' in data && isNoteSplit(data.ratio)) {
     return { type: data.type, ratio: data.ratio } as const;

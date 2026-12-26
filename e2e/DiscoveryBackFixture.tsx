@@ -10,6 +10,7 @@ import { downloadManager } from '../src/downloads/manager';
 import { mailAttachmentFilename } from '../vendor/shared/mailbox/attachmentName';
 import { setLanguage } from '../src/i18n/preference';
 import { setThemeMode } from '../src/theme/preference';
+import { NoteClipboard } from '../src/notes/NativeEditor';
 import App from '../App';
 
 const fetchLocal = global.fetch;
@@ -61,6 +62,12 @@ async function prepare() {
   }
 }
 
+// Verify copied note content with the local peer without changing the device's clipboard.
+async function copyNote(text: string) {
+  const response = await fetchLocal('http://127.0.0.1:18427/fixture/note-clipboard', { method: 'POST', body: text });
+  return response.ok;
+}
+
 // Exercise production routing and every real Discover page without accessing a user's account.
 function DiscoveryBackFixture() {
   const [ready, setReady] = useState(false);
@@ -68,7 +75,7 @@ function DiscoveryBackFixture() {
   useEffect(() => {
     void prepare().then(() => setReady(true));
   }, []);
-  return ready && fonts ? <App /> : null;
+  return ready && fonts ? <NoteClipboard.Provider value={copyNote}><App /></NoteClipboard.Provider> : null;
 }
 
 registerRootComponent(DiscoveryBackFixture);

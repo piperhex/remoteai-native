@@ -1,0 +1,224 @@
+/* Keep the title, formatting tools and reading controls stationary while the document scrolls. */
+#editor {
+  --note-bar-height: max(32px, 2.2rem);
+}
+.mobile #editor { --note-bar-height: max(40px, 2.25rem); }
+.note-document { display: flex; flex: 1; min-height: 0; min-width: 0; }
+#editor .note-document > .vditor-content { min-width: 0; min-height: 0; flex: 1; }
+#editor.note-typewriter :is(.vditor-ir, .vditor-wysiwyg) .vditor-reset {
+  padding-top: calc(1.25rem + var(--note-writing-space, 0px)) !important;
+  padding-bottom: max(1.25rem, 50vh - var(--note-writing-space, 0px)) !important;
+}
+.note-reading, .note-reading-panel, .note-outline-dock, .note-find {
+  color: var(--ink);
+  background: var(--paper);
+  font: inherit;
+  font-size: .9rem;
+  line-height: 1.5;
+  caret-color: transparent;
+  box-sizing: border-box;
+  --reading-accent: color-mix(in srgb, var(--accent) 85%, var(--ink));
+  --reading-surface: color-mix(in srgb, var(--accent) 9%, var(--paper));
+  --reading-secondary: color-mix(in srgb, var(--muted) 80%, var(--ink));
+}
+.note-reading {
+  container-type: inline-size;
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  border-top: 1px solid var(--line);
+  padding-inline: 8px;
+  flex: 0 0 var(--note-bar-height);
+  font-size: .86rem;
+  color: var(--reading-secondary);
+  z-index: 1;
+}
+:is(.note-reading, .note-reading-panel, .note-outline-dock, .note-find) button {
+  background: none;
+  border: 0;
+  padding: 3px 8px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  text-align: start;
+  line-height: 1.5;
+  min-width: 0;
+}
+:is(.note-reading, .note-reading-panel, .note-outline-dock, .note-find) button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+:is(.note-reading, .note-reading-panel, .note-outline-dock, .note-find) button:active,
+.note-reading button:is([aria-expanded=true], .note-selected) {
+  color: var(--reading-accent);
+  background: var(--reading-surface);
+}
+@media (hover: hover) {
+  :is(.note-reading, .note-reading-panel, .note-outline-dock, .note-find) button:hover {
+    background: var(--reading-surface);
+    color: var(--reading-accent);
+  }
+}
+:is(.note-reading, .note-reading-panel, .note-outline-dock, .note-find) svg {
+  width: 1.08rem; height: 1.08rem; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.note-reading button:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: .48em;
+  white-space: nowrap;
+  border-radius: 6px;
+  margin-block: 2px;
+}
+.note-reading button[hidden], .note-outline-dock[hidden] { display: none; }
+.note-outline-button { max-width: 62%; margin-inline-end: auto; }
+.note-outline-button bdi { min-width: 0; text-overflow: ellipsis; overflow: hidden; color: var(--ink); }
+.note-outline-button bdi:not(:empty) {
+  padding-inline-start: .65em;
+  margin-inline-start: .15em;
+  border-inline-start: 1px solid var(--line);
+  line-height: 1.2;
+}
+.note-outline-button bdi:empty { display: none; }
+.note-reading :is(.note-writing-button, .note-find-button) { flex: none; justify-content: center; min-width: 2.3em; }
+.note-reading .note-statistics-button { flex: none; max-width: 56%; font-variant-numeric: tabular-nums; }
+.note-statistics-button bdi { font-weight: 550; overflow: hidden; text-overflow: ellipsis; }
+.note-statistics-button span { overflow: hidden; text-overflow: ellipsis; }
+.note-outline-button span { flex: none; }
+.note-statistics-button::after {
+  content: ''; width: .38em; height: .38em; flex: none;
+  border-top: 1px solid; border-left: 1px solid; transform: translateY(.1em) rotate(45deg);
+  margin-inline-start: .22em;
+}
+.note-reading-panel, .note-outline-dock {
+  overscroll-behavior: contain;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 0 0 6px;
+}
+.note-reading-panel {
+  margin: 0;
+  position: fixed;
+  inset: auto 8px max(36px, 2.6rem) auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  width: min(22rem, 400px, calc(100% - 16px));
+  max-width: calc(100% - 16px);
+  max-height: min(75vh, calc(100% - 52px));
+  box-shadow: 0 5px 22px rgb(0 0 0 / 13%);
+}
+.note-reading-panel::backdrop { background: rgb(0 0 0 / 8%); }
+#note-outline { left: 8px; right: auto; }
+.note-outline-dock {
+  flex: 0 0 clamp(184px, 23%, 270px);
+  font-size: .95rem;
+  border-inline-end: 1px solid var(--line);
+  min-width: 0;
+  min-height: 0;
+}
+:is(.note-reading-panel, .note-outline-dock) header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 6px 6px 14px;
+  background: var(--paper);
+  position: sticky; top: 0; z-index: 1;
+  margin-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+}
+:is(.note-reading-panel, .note-outline-dock) header button {
+  display: grid; place-items: center;
+  border-radius: 7px;
+  width: 2.25em; height: 2.25em;
+  color: var(--reading-secondary);
+}
+.note-outline-list { display: flex; flex-direction: column; }
+.note-outline-list p { margin: 0; padding: 12px 16px; color: var(--reading-secondary); }
+.note-outline-list button.note-outline-row {
+  display: flex;
+  align-items: baseline;
+  gap: .5em;
+  padding: .58em 12px .58em calc(12px + var(--depth) * 1em);
+  scroll-margin-block: 4em .5em;
+}
+.note-outline-row span { color: var(--muted); font-size: .82em; flex: none; font-variant-numeric: tabular-nums; }
+.note-outline-row bdi { min-width: 0; }
+.note-outline-row[data-level="1"] bdi { font-weight: 600; }
+.note-outline-list .note-outline-row[aria-current] {
+  background: var(--reading-surface); color: var(--reading-accent); box-shadow: inset 3px 0 var(--accent);
+  font-weight: 600;
+}
+.note-outline-row[aria-current] span { color: inherit; }
+#note-statistics table {
+  width: 100%; border-spacing: 0; border-collapse: separate; font: inherit; font-variant-numeric: tabular-nums;
+  padding: 0 8px;
+}
+#note-statistics :is(th, td) { padding: .45em 6px; text-align: end; vertical-align: middle; }
+#note-statistics th { color: var(--reading-secondary); font-weight: 450; }
+#note-statistics th[scope=row] { text-align: start; }
+#note-statistics table:not(.has-selection) :is(thead, td:first-of-type) { display: none; }
+#note-statistics td:nth-child(2) { color: var(--reading-accent); font-weight: 600; }
+#note-statistics { container-type: inline-size; }
+@container (max-width: 17em) {
+  #note-statistics .has-selection :is(thead, tbody) { display: block; }
+  #note-statistics table.has-selection { display: block; }
+  #note-statistics .has-selection tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #note-statistics .has-selection thead td { display: none; }
+  #note-statistics .has-selection :is(th, td) { padding: 0 4px; text-align: end; line-height: 1.3; }
+  #note-statistics .has-selection th { font-size: .88em; }
+  #note-statistics .has-selection th[scope=row] {
+    grid-column: 1 / -1;
+    text-align: start;
+    padding-top: .32em;
+  }
+}
+#note-writing > button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: .7em 14px;
+  gap: 12px;
+}
+#note-writing > button strong { font-weight: 550; }
+#note-writing > button small { display: block; color: var(--reading-secondary); font-size: .95em; }
+#note-writing > button::after {
+  content: ''; flex: none; width: 2.4em; height: 1.35em; border-radius: 2em;
+  background: radial-gradient(circle at .7em center, var(--paper) .45em, transparent .5em)
+    color-mix(in srgb, var(--muted) 56%, var(--paper));
+}
+#note-writing > button[aria-checked=true]::after {
+  background: radial-gradient(circle at 1.7em center, var(--paper) .45em, transparent .5em) var(--accent);
+}
+.mobile .note-reading { padding-inline: 6px; }
+.mobile .note-reading button:not([hidden]) { margin-block: 0; }
+.mobile .note-reading :is(.note-writing-button, .note-find-button) { min-width: 40px; }
+.mobile .note-reading-panel { bottom: max(44px, 2.5rem); }
+.mobile .note-reading-panel header { padding-block: 2px; }
+.mobile .note-reading-panel header button { min-width: 40px; min-height: 40px; }
+.mobile .note-outline-list button.note-outline-row { min-height: 44px; }
+@container (max-width: 360px) or (max-width: 27em) {
+  .note-reading .note-outline-button:not(:has(bdi:empty)) span,
+  .note-reading .note-statistics-button.note-selected span { display: none; }
+  .note-outline-button bdi:not(:empty) { border: 0; padding: 0; margin: 0; }
+  .note-reading .note-statistics-button.note-selected { max-width: calc(100% - 136px); gap: .25em; }
+  .note-reading:has(.note-statistics-button.note-selected) .note-outline-button span { display: none; }
+  .note-reading .note-statistics-button.note-selected::after { display: none; }
+}
+@container (max-width: 21em) {
+  .note-reading .note-outline-button span, .note-reading .note-statistics-button span { display: none; }
+  .note-reading .note-outline-button { min-width: 40px; }
+  .note-reading button:not([hidden]) { padding-inline: 5px; gap: .22em; }
+  .note-reading .note-statistics-button { max-width: calc(100% - 136px); }
+  .note-reading .note-statistics-button::after { display: none; }
+  .note-reading:has(.note-writing-button[hidden]) .note-statistics-button.note-selected {
+    max-width: calc(100% - 92px);
+  }
+}
+@media (max-height: 280px) {
+  .note-reading-panel { max-height: calc(100% - 12px); bottom: 6px !important; }
+}

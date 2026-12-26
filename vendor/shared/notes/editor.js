@@ -19,13 +19,17 @@
   let composing = false;
   let pageShortcut;
   let updateSplit;
+  let reading;
   let markdownSource;
   let previewSource;
 
   function persist(markdown) {
     if (markdownSource === markdown) return;
     markdownSource = markdown;
+    // An empty source clears Vditor's preview without a parse callback, even if the text is then restored.
+    if (mode === 'sv' && !/\S/.test(markdown)) previewSource = undefined;
     send({ type: 'input', markdown });
+    reading?.edited();
   }
 
   function editorValue(markdown = editor.getValue()) {
@@ -57,6 +61,7 @@
       if (source !== input.value) input.value = source;
     }
     baseline = editorValue();
+    reading?.modeChanged();
     send({ type: 'mode', mode });
   }
 
@@ -362,6 +367,9 @@
     appearance(settings);
     if (editor || settings.markdown === undefined) return;
     bindDrop(settings.dropLabel);
+    bindNoteCodeCopy(host, send);
+    const labels = settings.readingLabels;
+    window.noteCodeCopied = copied => editor.tip(copied ? labels.copied : labels.copyFailed, 1800);
     markdownSource = settings.markdown;
     editor = new window.Vditor(host, {
       i18n: window.noteLocales[settings.locale] || window.noteLocales.en_US,
@@ -371,26 +379,35 @@
       link: { isOpen: false }, image: { isPreview: false },
       theme: settings.dark ? 'dark' : 'classic',
       preview: { theme: { current: '' }, actions: [], render: { media: { enable: false } },
+        hljs: { renderMenu: noteCodeMenu(labels.copyCode) },
         markdown: { sanitize: true, toc: false, mark: true }, mode: 'both',
-        parse: () => { previewSource = editor.vditor.sv.element.value; } },
+        parse: () => {
+          previewSource = editor.vditor.sv.element.value;
+          reading?.preview();
+        } },
       input: changed,
       after: () => {
         mode = editor.getCurrentMode();
         baseline = editorValue();
+        const previewCurrent = () => previewSource === editor.vditor.sv.element.value;
+        reading = bindNoteReading({ editor, host, settings, send, composing: () => composing, previewCurrent,
+          saved: () => markdownSource });
         updateSplit = bindSplit(settings);
+        bindNoteUndo(editor.vditor, host, () => composing);
         bindFormatting();
         bindCodeLanguageHints();
         bindNoteHighlight(editor, host);
         bindNoteIndent(editor, host, flush, () => composing);
         const table = bindNoteTables({
           editor, host, settings, send, composing: () => composing, flush, persist, saved: () => markdownSource,
-          previewCurrent: () => previewSource === editor.vditor.sv.element.value,
+          previewCurrent,
         });
         pageShortcut = bindNoteShortcuts({
-          editor, host, settings, table, toggle: toggleMode, send, composing: () => composing, flush,
+          editor, host, settings, table, find: reading.find, toggle: toggleMode, send,
+          composing: () => composing, flush,
           save: () => { flush(); send({ type: 'save' }); },
         });
-        if (native) document.querySelectorAll('dialog').forEach(nativeIndicator);
+        if (native) document.querySelectorAll('dialog:not(#note-find)').forEach(nativeIndicator);
         // Menu actions and keyboard shortcuts also update the selection in unfocused WebViews.
         const selection = new MutationObserver(observeMode);
         for (const button of host.querySelectorAll('.vditor-toolbar [data-mode]')) {
@@ -408,8 +425,14 @@
     });
   }
 
-  host.addEventListener('compositionstart', () => { composing = true; }, true);
-  host.addEventListener('compositionend', () => { composing = false; queueMicrotask(flush); }, true);
+  host.addEventListener('compositionstart', event => {
+    if (!event.target.closest('#note-find')) composing = true;
+  }, true);
+  host.addEventListener('compositionend', event => {
+    if (event.target.closest('#note-find')) return;
+    composing = false;
+    queueMicrotask(flush);
+  }, true);
   host.addEventListener('input', event => {
     const input = event.target;
     // Deleting a selection across blocks can leave several empty paragraphs. Vditor only clears a single one.
@@ -434,7 +457,8 @@
   if (!native) window.addEventListener('message', event => {
     if (event.source !== window.parent) return;
     if (event.data?.type === 'render') window.receiveNote(event.data);
-    if (event.data?.type === 'toggle' || event.data?.type === 'table') pageShortcut?.(event.data.type);
+    if (event.data?.type === 'codeCopyResult') window.noteCodeCopied?.(event.data.copied === true);
+    if (['toggle', 'table', 'find'].includes(event.data?.type)) pageShortcut?.(event.data.type);
   });
   send({ type: 'ready' });
 })();

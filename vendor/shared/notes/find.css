@@ -1,0 +1,75 @@
+.note-find[open] {
+  position: static;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  flex: none;
+  gap: 2px;
+  padding: 5px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  overflow: visible;
+}
+.note-find > div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 max(128px, 7em);
+  max-width: 26rem;
+  min-width: 0;
+  padding: 0 2px 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.note-find > div:focus-within { border-color: var(--accent); }
+.note-find section { display: flex; align-items: center; }
+.note-find input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 1rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  outline: none;
+}
+.note-find output {
+  white-space: nowrap;
+  font-size: .95em;
+  font-variant-numeric: tabular-nums;
+  color: var(--reading-secondary);
+}
+.note-find output:not(:empty) { padding-inline: .42em; }
+.note-find output.note-unmatched { color: #bd3e37; }
+:root[data-theme=dark] .note-find output.note-unmatched { color: #ff948a; }
+.note-find button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--reading-secondary);
+  font-weight: 550;
+  padding: 0;
+  border-radius: 6px;
+  width: max(30px, 2.2em);
+  height: max(30px, 2.2em);
+}
+.note-find button[aria-pressed=true] { color: var(--reading-accent); background: var(--reading-surface); }
+.note-find button:disabled { cursor: default; opacity: .38; }
+.mobile .note-find[open] { padding: 3px 6px; }
+.mobile .note-find button { min-width: 40px; min-height: 40px; }
+@media (max-width: 24rem) {
+  .note-find[open] { gap: 0; }
+  .note-find output { font-size: .82em; }
+  .note-find button { width: 40px; }
+}
+::highlight(note-matches) { color: #362905; background: #ffed94; }
+::highlight(note-match) { color: #fff; background: #08785d; }
+:root[data-theme=dark] ::highlight(note-matches) { color: #fff8d7; background: #775b16; }
+:root[data-theme=dark] ::highlight(note-match) { color: #102b22; background: #74e4bd; }
+.note-find-highlight { pointer-events: none; position: fixed; overflow: hidden; }
+.note-find-highlight span { position: absolute; background: var(--accent); opacity: .34; border-radius: 2px; }

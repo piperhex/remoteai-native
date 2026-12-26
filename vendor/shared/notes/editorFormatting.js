@@ -1,14 +1,49 @@
-// Keep toolbar actions atomic even when the last keystroke still awaits Vditor's undo snapshot.
-function editNoteContent(editor, flush, edit) {
-  const state = editor.vditor;
+function noteUndoCheckpoint(state) {
   const mode = state.currentMode;
   const input = state[mode].element;
   const content = mode === 'sv' ? input.value : input.innerHTML;
   const last = state.undo[mode].lastText.replace('<wbr>', '');
   if (!state.undo[mode].undoStack.length || content !== last) state.undo.addToUndoStack(state);
+}
+
+const pendingNoteCheckpoints = new WeakMap();
+
+function cancelNoteCheckpoint(view) {
+  // Commands such as Tab dispatch input and then record their own atomic edit. Do not add
+  // another undo step for the highlighted preview that Vditor regenerates afterwards.
+  clearTimeout(pendingNoteCheckpoints.get(view));
+  pendingNoteCheckpoints.delete(view);
+  clearTimeout(view.processTimeoutId);
+  clearTimeout(view.afterRenderTimeoutId);
+}
+
+// Vditor routes both the shortcut and the toolbar through the same Undo button. If the user
+// presses it before the last keystroke's delayed snapshot, Undo would skip that edit.
+function bindNoteUndo(state, host, composing) {
+  const undo = host.querySelector('.vditor-toolbar [data-type=undo]');
+  host.addEventListener('input', event => {
+    const view = state[state.currentMode];
+    if (event.target !== view.element) return;
+    clearTimeout(pendingNoteCheckpoints.get(view));
+    const timeout = setTimeout(() => pendingNoteCheckpoints.delete(view), state.options.undoDelay);
+    pendingNoteCheckpoints.set(view, timeout);
+  });
+  function checkpoint() {
+    const view = state[state.currentMode];
+    if (!pendingNoteCheckpoints.has(view) || composing()) return;
+    cancelNoteCheckpoint(view);
+    noteUndoCheckpoint(state);
+  }
+  undo.addEventListener('click', checkpoint, true);
+  undo.addEventListener('touchstart', checkpoint, true);
+}
+
+// Keep toolbar actions atomic even when the last keystroke still awaits Vditor's undo snapshot.
+function editNoteContent(editor, flush, edit) {
+  const state = editor.vditor;
+  noteUndoCheckpoint(state);
   edit();
-  clearTimeout(state[mode].processTimeoutId);
-  clearTimeout(state[mode].afterRenderTimeoutId);
+  cancelNoteCheckpoint(state[state.currentMode]);
   state.undo.addToUndoStack(state);
   flush();
 }
