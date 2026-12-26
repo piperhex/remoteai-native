@@ -1,6 +1,6 @@
 import type { DocumentModule } from '../../conversation/discoveryDocument';
 
-export interface Size { width: number; height: number }
+export interface Size { width: number; height: number; editorLeft?: number }
 export interface Frame extends Size { left: number; top: number }
 export type Handle = 'move' | 'nw' | 'se';
 
@@ -21,11 +21,15 @@ export function windowBounds(size: Size, saved?: Frame, module?: DocumentModule)
   const { width: w, height: h } = size;
   const inset = Math.min(w < 600 ? 8 : 12, Math.floor(Math.min(w, h) / 4));
   const mobile = w < 600;
-  const width = clamp(saved?.width ?? (mobile ? w - 32 : 440), Math.min(302, w - 2 * inset), w - 2 * inset);
+  // Prefer the library column when it can fit a usable chat without hiding slide content or cells.
+  const available = (size.editorLeft ?? 0) - 24 - inset;
+  const beside = !mobile && available >= 360;
+  const initialWidth = beside ? Math.min(440, available) : mobile ? w - 32 : 440;
+  const width = clamp(saved?.width ?? initialWidth, Math.min(302, w - 2 * inset), w - 2 * inset);
   const height = clamp(saved?.height ?? initialHeight(h, mobile, module),
     Math.min(300, h - 2 * inset), h - 2 * inset);
   // The desktop canvas is centered to the right of the navigation and file list.
-  const overList = !mobile && (module === 'mind-map' || module === 'boards');
+  const overList = beside || (!mobile && (module === 'mind-map' || module === 'boards'));
   const left = overList ? 24 : w - width - (mobile ? 16 : 24);
   return { width, height,
     left: clamp(saved?.left ?? left, inset, w - width - inset),

@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "20614a8974163279917f59b288b9e1e5964f3c48",
+  "revision": "b016fe3386ff58ba441a2a510c8f8cdf0569f40c",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "829536ceeff47b87734d82b709d51cf1f7859ae9"
+    "revision": "a1939b2795beb310a590828c85860b74e10eb7d1"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.169/remoteai-i18n-0.1.169.tgz",
   "workbookEditor": {
@@ -560,7 +560,7 @@
     "shared/mind-map/thumbnail.ts": "a871aecc5dfb22c026c05c1e94e76b4decfea162a68cfcf69d890103578b5da1",
     "shared/mind-map/model.ts": "a09ff560ad964260ccc2999c5638a71f3c3b0a1d770471c6cd3aadf6a4efaa7c",
     "shared/mind-map/voice.ts": "db9b7a75fc51114ad50e1f30b9e9eb7bf97fbe661102403911de16e5d6320b8a",
-    "shared/chat/discovery/windowBounds.ts": "d790e8c5236266115f8f649ece2b35f3f0f8039c21167627610d0f7ca03aedc2",
+    "shared/chat/discovery/windowBounds.ts": "5634daf2b07aa88cff0844272dda44e8e6cf5f82f268e2acfb161ec2a22a9bcb",
     "shared/library/preferences.ts": "dc9963e93dd5eff26f26f2f7b0906bb3956e332dbb39936364922609d0b45138",
     "shared/lounge/attachmentExchange.ts": "16fdf3e638f48b7a575cf98d2cc8b4a575deb6df3518664c011b1e1d1f43e183",
     "shared/mind-map/transfer.ts": "a4fcef8e4e65ff918a82c0775b38fd09ab6fd27a07e0fc6794f77a575cf2d4f5",
