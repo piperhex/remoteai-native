@@ -1,11 +1,13 @@
 import { createThemedStyles } from '../theme/styles';
 import { t, useLanguage } from '../i18n';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { randomUUID } from 'expo-crypto';
 import { Pressable, Text, View } from 'react-native';
 import { HtmlPreviewDocument } from './html/HtmlPreviewDocument';
 import type { HtmlFileContext } from './html/HtmlPreparation';
 import { SheetScrollView } from '../components/SheetScrollView';
 import { ChatCodeBlock } from './ChatCodeBlock';
+import { hasLongCodeLine } from './codeHighlight';
 import { textMetrics } from '../theme/text';
 import { filePreviewKind } from '../../vendor/shared/file-preview/kinds';
 
@@ -22,7 +24,11 @@ export function ChatHtmlPreview({ text, context, source: controlledSource }: {
   useLanguage();
   const [mode, setMode] = useState<'preview' | 'source'>('preview');
   const source = controlledSource ?? mode === 'source';
-  const [failed, setFailed] = useState(false);
+  const wrapSource = useMemo(() => source && hasLongCodeLine(text), [source, text]);
+  // Replace both WebViews together so late media from an old file cannot enter the next preview.
+  const documentId = useMemo(() => randomUUID(), [text, context?.path, context?.threadId, context?.client]);
+  const [failedId, setFailedId] = useState<string>();
+  const failed = failedId === documentId;
   return <View style={styles.container}>
     {controlledSource === undefined && <View style={styles.tabs} accessibilityRole="tablist">
       {PREVIEW_MODES.map(item => <Pressable key={item.value} accessibilityRole="tab"
@@ -32,16 +38,17 @@ export function ChatHtmlPreview({ text, context, source: controlledSource }: {
       </Pressable>)}
     </View>}
     {source && <SheetScrollView style={styles.content}>
-      <ChatCodeBlock text={text} label={t("client.mobile.fullText")} language="html" lineNumbers copyLabel={t("client.chat.copyFileContents")} />
+      <ChatCodeBlock text={text} label={t("client.mobile.fullText")} language="html" lineNumbers
+        defaultWrap={wrapSource} copyLabel={t("client.chat.copyFileContents")} />
     </SheetScrollView>}
     {!source && failed && <View style={styles.notice}>
       <Text accessibilityRole="alert" style={styles.message}>{t("client.mobile.pageUnavailableTryAgainOrViewTheSource")}</Text>
-      <Pressable accessibilityRole="button" onPress={() => setFailed(false)} style={styles.tab}>
+      <Pressable accessibilityRole="button" onPress={() => setFailedId(undefined)} style={styles.tab}>
         <Text style={styles.tabText}>{t("client.mobile.retryPreview")}</Text>
       </Pressable>
     </View>}
-    {!source && !failed && <HtmlPreviewDocument text={text} context={context}
-      onError={() => setFailed(true)} />}
+    {!source && !failed && <HtmlPreviewDocument key={documentId} text={text} context={context}
+      onError={() => setFailedId(documentId)} />}
   </View>;
 }
 

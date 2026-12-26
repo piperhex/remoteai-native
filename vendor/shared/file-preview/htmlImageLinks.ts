@@ -1,4 +1,4 @@
-import { filePreviewKind } from './kinds';
+import { filePreviewKind } from './fileTypes';
 
 export interface HtmlImageLink { url: string; path: string; description: string }
 const IMAGE_LINK_PREFIX = 'https://html-preview.invalid/image/';

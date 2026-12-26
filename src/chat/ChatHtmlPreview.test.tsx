@@ -2,13 +2,14 @@ import * as React from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ChatHtmlPreview, isHtmlPath } from './ChatHtmlPreview';
 
-const state = vi.hoisted(() => ({ mode: 'preview', failed: false }));
+const state = vi.hoisted(() => ({ mode: 'preview', failedId: undefined as string | undefined, id: 'preview' }));
+vi.mock('expo-crypto', () => ({ randomUUID: () => state.id }));
 vi.mock('react', async importOriginal => ({
   ...await importOriginal<typeof React>(),
   useMemo: (create: () => unknown) => create(),
   useState: (initial: unknown) => initial === 'preview'
     ? [state.mode, (mode: string) => { state.mode = mode; }]
-    : [state.failed, (failed: boolean) => { state.failed = failed; }],
+    : [state.failedId, (id?: string) => { state.failedId = id; }],
 
   useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot(),
 }));
@@ -39,7 +40,7 @@ function button(label: string) {
 
 beforeEach(() => {
   vi.stubGlobal('React', React);
-  state.mode = 'preview'; state.failed = false;
+  state.mode = 'preview'; state.failedId = undefined; state.id = 'preview';
 });
 
 it('recognizes HTML and HTM files without treating other source files as pages', () => {
@@ -65,4 +66,20 @@ it('offers a retry and keeps source available after a rendering error', () => {
   button('预览').props.onPress();
   button('重新预览').props.onPress();
   expect(render().some(node => node.type === 'Preview')).toBe(true);
+});
+
+it('does not cover a new document with a late failure from an earlier one', () => {
+  const previous = render().find(node => node.type === 'Preview')!;
+  state.id = 'next';
+  previous.props.onError();
+  const next = descendants(ChatHtmlPreview({ text: '<h1>Next</h1>' })).find(node => node.type === 'Preview');
+  expect(next?.key).toBe('next');
+});
+
+it('wraps generated HTML source without trimming or modifying what can be copied', () => {
+  const dense = '<!doctype html>\n' + '<img src="item.png">'.repeat(600);
+  const source = (text: string) => descendants(ChatHtmlPreview({ source: true, text }))
+    .find(node => node.type === 'Code')!.props;
+  expect(source(dense)).toMatchObject({ text: dense, defaultWrap: true, lineNumbers: true });
+  expect(source(html).defaultWrap).toBe(false);
 });

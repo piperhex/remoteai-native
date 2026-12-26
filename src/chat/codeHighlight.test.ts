@@ -25,3 +25,13 @@ it('recognizes the same file extensions as the desktop code viewer', () => {
   expect(fileLanguage('config.toml')).toBe('ini');
   expect(fileLanguage('README')).toBe('');
 });
+
+it('avoids styling hundreds of spans on one HTML line while retaining ordinary markup colors', () => {
+  const line = '<img src="photo.png">'.repeat(280);
+  const dense = '<!doctype html>\n' + line;
+  expect(highlightCode(dense, 'html')).toEqual([{ text: dense }]);
+  const formatted = line.replaceAll('>', '>\n');
+  const spans = highlightCode(formatted, 'html');
+  expect(spans.some(span => span.color)).toBe(true);
+  expect(spans.map(span => span.text).join('')).toBe(formatted);
+});

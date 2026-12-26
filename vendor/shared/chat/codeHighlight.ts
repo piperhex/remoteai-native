@@ -4,6 +4,7 @@ import type { RootContent } from 'hast';
 const highlighter = createLowlight(common);
 const MAX_HIGHLIGHT_CHARACTERS = 30_000;
 const MAX_HIGHLIGHT_SPANS = 2_000;
+const MAX_HIGHLIGHT_LINE = 4_096;
 const FILE_LANGUAGES: Record<string, string> = {
   ts: 'typescript', tsx: 'typescript', js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript',
   rs: 'rust', py: 'python', json: 'json', css: 'css', less: 'less', scss: 'scss', html: 'xml', svg: 'xml',
@@ -41,9 +42,21 @@ function collectSpans(nodes: RootContent[], spans: CodeSpan[], inheritedColor?: 
   }
 }
 
+/** A single generated HTML line can contain hundreds of styled spans even on the first page. */
+export function hasLongCodeLine(text: string) {
+  let start = 0;
+  while (text.length - start > MAX_HIGHLIGHT_LINE) {
+    const end = text.indexOf('\n', start);
+    if (end < 0 || end - start > MAX_HIGHLIGHT_LINE) return true;
+    start = end + 1;
+  }
+  return false;
+}
+
 /** Bound native text spans for large generated files while preserving every character. */
 export function highlightCode(text: string, language: string): CodeSpan[] {
   if (!language || text.length > MAX_HIGHLIGHT_CHARACTERS || !highlighter.registered(language)) return [{ text }];
+  if (language === 'html' && hasLongCodeLine(text)) return [{ text }];
   const spans: CodeSpan[] = [];
   collectSpans(highlighter.highlight(language, text).children, spans);
   return spans.length > MAX_HIGHLIGHT_SPANS ? [{ text }] : spans;

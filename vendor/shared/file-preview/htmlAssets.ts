@@ -1,4 +1,5 @@
-import { checkPreviewSize, filePreviewKind, PREVIEW_BYTE_LIMIT, type PreviewLoader } from './kinds';
+import { checkByteLimit, filePreviewKind, PREVIEW_BYTE_LIMIT } from './fileTypes';
+import type { PreviewLoader } from './kinds';
 import { loadHtmlAsset } from './htmlAssetLoad';
 import { deferCssImage, deferHtmlMedia, type HtmlMediaAsset } from './htmlMedia';
 import { prepareHtmlImageLinks } from './htmlImageLinks';
@@ -124,7 +125,7 @@ function createAssetResolver(load: PreviewLoader, signal: AbortSignal, deferred:
   async function readAsset(reference: { path: string; url: string }, ancestors: readonly string[]) {
     const file = await loadHtmlAsset({ load, path: reference.path, signal });
     signal.throwIfAborted();
-    checkPreviewSize(file.size);
+    checkByteLimit(file.size, PREVIEW_BYTE_LIMIT);
     bytes += file.size;
     if (bytes > PREVIEW_BYTE_LIMIT) throw new Error('Preview assets exceed memory limit');
     if (/\.css$/i.test(reference.path)) {
