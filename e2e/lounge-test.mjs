@@ -34,6 +34,7 @@ import { verifyNativeModeratorOpening } from './lounge-moderator-opening-check.m
 import { verifyNativeGroupReads } from './lounge-group-reads-check.mjs';
 import { verifyImageDelivery } from '../scripts/verify-lounge-image-delivery.mjs';
 import { verifyLoungeLinks } from '../scripts/verify-lounge-links-android.mjs';
+import { verifyLoungeComposer } from '../scripts/verify-lounge-composer-android.mjs';
 
 const exec = promisify(execFile);
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -85,6 +86,7 @@ let savedContacts = [];
 const reportedVersions = [];
 const namesEnabled = process.env.LOUNGE_NAMES_ONLY === '1' || process.env.LOUNGE_VERSIONS_ONLY === '1';
 const linksOnly = process.env.LOUNGE_LINKS_ONLY === '1';
+const composerOnly = process.env.LOUNGE_COMPOSER_ONLY === '1';
 const linkRequests = [];
 const server = createServer((request, response) => {
   if (linksOnly && request.url?.startsWith('/ChristopherVR/')) {
@@ -190,6 +192,7 @@ sockets.on('connection', socket => socket.on('message', raw => {
   if (frame.type === 'message') {
     if (frame.to && resetAvailable && directState === 'new') directState = 'waiting';
     sent.push(frame);
+    if (composerOnly && !frame.to) return;
     socket.send(JSON.stringify({ ...frame,
       groupReceipt: groupReadsMode && !frame.to && moderator ? `fixture-group-${frame.id}` : undefined,
       sender: { id: 'alice', account: 'alice@example.test', avatar: frame.avatar,
@@ -448,6 +451,11 @@ try {
       continue;
     }
     await tap('群聊'); await find('真机中文测试：忙里偷闲，聊点轻松的 ☕');
+    if (composerOnly) {
+      await verifyLoungeComposer({ adb, tap, find, nodes, screenshot, scale, sent, broadcast,
+        incoming, assertEventually, hideKeyboard });
+      continue;
+    }
     if (process.env.LOUNGE_GESTURES_ONLY === '1') {
       await verifyNativeGestures({ adb, tap, find, nodes, screenshot, hideKeyboard, longPress,
         scale, sent, broadcast, incoming });
@@ -595,7 +603,7 @@ try {
   syncSockets.close();
   sockets.close(); server.close();
   const packages = await adb('shell', 'pm', 'list', 'packages', 'com.codexswitch.mobile');
-  if (!linksOnly && packages.split(/\r?\n/).includes('package:com.codexswitch.mobile')) {
+  if (!linksOnly && !composerOnly && packages.split(/\r?\n/).includes('package:com.codexswitch.mobile')) {
     await adb('shell', 'am', 'start', '-W', '-n', 'com.codexswitch.mobile/com.codexswitch.mobile.MainActivity');
   }
 }

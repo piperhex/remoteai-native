@@ -44,6 +44,7 @@ export const useLoungeStyles = createLoungeStyles(color => ({
   composer: { backgroundColor: color('#fff', 'surface'), padding: 10,
     borderTopWidth: 1, borderTopColor: color('#e6e8ec', 'border') },
   toolbar: { flexDirection: 'row', alignItems: 'flex-end', gap: 4 },
+  failedDraft: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 400 },
   iconButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   jumpLatest: { position: 'absolute', bottom: 8, alignSelf: 'center', maxWidth: '90%',
     width: 44, height: 44, borderRadius: 22, borderWidth: 1,

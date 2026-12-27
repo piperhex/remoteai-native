@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "b7bb1799c602c029ebcea1bc8d83a7621df44b53",
+  "revision": "8f3c47adb0f6b0ec1377334121b4140f83d5f627",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "c43467c731c60bbb17192699e40300d395cd6a5f"
+    "revision": "d2a0f42c09f845a4446944f4d064c827106f65a6"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.170/remoteai-i18n-0.1.170.tgz",
   "workbookEditor": {
@@ -612,11 +612,11 @@
     "shared/lounge/filePresentation.ts": "018630e696126ddf989916507f53460d45721ea9340fed36e137ffc5ee25c09c",
     "shared/lounge/useLoungeImageTransfer.ts": "b1a266f62fbd64c5ec547b4971ecab41dfb66b587b8102c3b74fd091b7c0d3e7",
     "shared/lounge/conversationActions.ts": "e730e10ea51f961c3a629f6c04432e6f9d992a462691e1faff8d6e221cc435b8",
-    "shared/lounge/useMobileLounge.ts": "d3233c4fcdd0b9d05b539dbb2ccf8d88573a3603169dc5fcfa97e479b10ee225",
+    "shared/lounge/useMobileLounge.ts": "f550590c9719c9a4331f0a56974c00e74a257ccacee5bcf84fac9d20a1badde2",
     "shared/lounge/clientVersion.ts": "2d4ee008f33107e4bb296bd71330d69739eb14bd10dc33abff2bb21dccdba587",
     "shared/lounge/useLoungeAttachmentLimit.ts": "9fd15f402fdfe19d486410999cae852489f2723746a8ec62ac81fa354a2f9e95",
     "shared/lounge/reply.ts": "ac5d367eb0d062ec8334e804b351ae31a0ffd4a073aef8ddc6241c66a6856663",
-    "shared/lounge/useComposerDraft.ts": "0727b3c3ab5c2a434360ed5f67e3d3028ba8752b2f8ab45124ec7ac224b38708",
+    "shared/lounge/useComposerDraft.ts": "f7b0b21ffee944513f8e8c494ab87ec1a8eb386ca20cacefea54ab4b6815bd97",
     "shared/lounge/mention.ts": "963b4978f80dd119ab70ed1accd4eef08d5643a483bcdae855e7f5b02ceb7d5f",
     "shared/lounge/emoji.ts": "1ae0508bfb7e9e034643ed944198136cc64287734d37b84d8b0ed81617cf8656",
     "shared/lounge/useFileActions.ts": "41570a0a43e52b2cc87942fb4b752b40eafc8a0a6a608cb2abb303c4fc94f16f",

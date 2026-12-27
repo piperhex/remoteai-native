@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type SetStateAction } from 'react';
 import type { LoungeController } from './controller';
-import type { LoungeAccount, LoungeDraft, LoungeMessage } from './types';
+import type { LoungeAccount, LoungeMessage } from './types';
+import type { ComposerDraft } from './useComposerDraft';
 import { quoteMessage, type LoungeReply } from './reply';
 import { useLoungeNavigation } from './useLoungeNavigation';
 import { useLoungeNotificationSettings } from './useLoungeNotificationSettings';
 
 export type LoungeSheet = 'members' | 'about' | 'extras' | 'new-chat' | undefined;
-const EMPTY_DRAFT: LoungeDraft = { text: '', images: [] };
+const EMPTY_DRAFT: ComposerDraft = { text: '', images: [] };
 const READ_RECEIPT_BOTTOM_DISTANCE = 48;
 export const LOUNGE_SCROLL_EDGE_TOLERANCE = 1;
 
@@ -17,7 +18,7 @@ export function useMobileLounge(controller: LoungeController, active = true) {
   const navigation = useLoungeNavigation(controller, state);
   const [chats, setChats] = useState(true);
   const [sheet, setSheet] = useState<LoungeSheet>();
-  const [drafts, setDrafts] = useState<Record<string, LoungeDraft>>({});
+  const [drafts, setDrafts] = useState<Record<string, ComposerDraft>>({});
   const offsets = useRef(new Map<string, number>());
   const scrollPositions = useRef(new Map<string, number>());
   const [history, setHistory] = useState(false);
@@ -46,7 +47,7 @@ export function useMobileLounge(controller: LoungeController, active = true) {
     // Following new messages and offering a one-page shortcut have different thresholds.
     setShowLatest(viewportHeight > 0 && offset >= viewportHeight);
   }, [conversation, navigation.focus]);
-  const change = (update: SetStateAction<LoungeDraft>) => setDrafts(current => ({ ...current,
+  const change = (update: SetStateAction<ComposerDraft>) => setDrafts(current => ({ ...current,
     [conversation]: typeof update === 'function' ? update(current[conversation] ?? EMPTY_DRAFT) : update }));
   const draft = drafts[conversation] ?? EMPTY_DRAFT;
   const contact = state.contacts.find(value => value.user.id === conversation);
@@ -84,13 +85,16 @@ export function useMobileLounge(controller: LoungeController, active = true) {
     } catch { setDeleteError(true); }
     finally { setDeleteBusy(false); }
   };
-  const quote = (message: LoungeMessage) => { change({ ...draft, reply: quoteMessage(message) }); setHistory(false); };
+  const quote = (message: LoungeMessage) => {
+    change(current => ({ ...current, reply: quoteMessage(message) }));
+    setHistory(false);
+  };
   const locate = async (reference: LoungeReply) => {
     if (!await navigation.locate(reference)) return;
     setHistory(false); setChats(false); setSheet(undefined); setAtBottom(false); setFollowing(false);
   };
   const latest = () => { navigation.clear(); setAtBottom(true); setFollowing(true); setShowLatest(false); };
-  const cancelReply = () => change({ ...draft, reply: undefined });
+  const cancelReply = () => change(current => ({ ...current, reply: undefined }));
   useEffect(() => {
     if (!active) return;
     controller.setGroupViewing({ thread: !chats && !sheet && !history && !avatar && !preview

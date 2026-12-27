@@ -11,7 +11,6 @@ import { pickLoungeImages } from './images';
 import { useLoungeStyles } from './styles';
 import type { LoungeReply } from '../../vendor/shared/lounge/reply';
 import { LoungeReplyPreview } from './LoungeReplyPreview';
-import { sendError } from '../../vendor/shared/lounge/contacts';
 import { useComposerDraft, type ComposerDraftState } from '../../vendor/shared/lounge/useComposerDraft';
 import { LoungeSheet } from './LoungeSheet';
 import { LoungeComposerAction } from './LoungeComposerAction';
@@ -32,8 +31,8 @@ export function LoungeComposer({ connected, send, onHistory, reply, cancelReply,
   const styles = useLoungeStyles();
   const imageLimit = useLoungeAttachmentLimit('image', direct);
   const color = useLoungeColor();
-  const { text, setText, images, setImages, clearSent } = useComposerDraft(draftState);
-  const [busy, setBusy] = useState(false);
+  const editor = useComposerDraft(draftState);
+  const { text, setText, images, setImages, busy, failed } = editor;
   const [processing, setProcessing] = useState(false);
   const [extras, setExtras] = useState(false);
   const [editingImage, setEditingImage] = useState(false);
@@ -43,7 +42,7 @@ export function LoungeComposer({ connected, send, onHistory, reply, cancelReply,
   }, [extras, editingImage, onOverlayChange]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState(false);
-  const locked = useRef(false);
+  const adding = useRef(false);
   const input = useRef<TextInput>(null);
   const emoji = useLoungeEmoji({ input, text, setText, viewportHeight });
   useImperativeHandle(composerRef, () => ({ mention: user => {
@@ -52,9 +51,9 @@ export function LoungeComposer({ connected, send, onHistory, reply, cancelReply,
   } }));
   useEffect(() => { if (reply) input.current?.focus(); }, [reply]);
   const addImages = async () => {
-    if (locked.current || editingImage) return;
+    if (adding.current || busy || editingImage) return;
     if (images.length >= MAX_IMAGES) { setError('client.lounge.tooManyImages'); return; }
-    locked.current = true; setProcessing(true); setError('');
+    adding.current = true; setProcessing(true); setError('');
     try {
       const result = await pickLoungeImages({ remaining: MAX_IMAGES - images.length,
         maxBytes: attachmentByteLimit('image', direct) });
@@ -62,19 +61,16 @@ export function LoungeComposer({ connected, send, onHistory, reply, cancelReply,
     } catch (failure) {
       setError(failure instanceof Error && failure.message.startsWith('client.lounge.')
         ? failure.message : 'client.lounge.imageFailed');
-    } finally { locked.current = false; setProcessing(false); }
+    } finally { adding.current = false; setProcessing(false); }
   };
-  const submit = async () => {
-    if (locked.current || editingImage || !connected || !text.trim() && !images.length) return;
-    if ([...text].length > MAX_TEXT) { setError('client.lounge.tooLong'); return; }
-    locked.current = true; setBusy(true); setError('');
-    const sent = { text, images, reply };
-    try {
-      await send(sent); clearSent(sent); setNotice(false);
-    }
-    catch (failure) {
-      setError(sendError(failure));
-    } finally { locked.current = false; setBusy(false); }
+  const disabled = !connected || busy || processing || editingImage;
+  const sendDisabled = disabled || !text.trim() && !images.length;
+  const alert = error || editor.error;
+  const submit = async (retry = false) => {
+    if (disabled || adding.current) return;
+    if (!retry && [...text].length > MAX_TEXT) { setError('client.lounge.tooLong'); return; }
+    setError('');
+    if (await editor.submit(send, retry, reply)) setNotice(false);
   };
   return <View style={styles.composer}>
     {reply && <LoungeReplyPreview reply={reply} cancel={() => cancelReply()} />}
@@ -96,13 +92,19 @@ export function LoungeComposer({ connected, send, onHistory, reply, cancelReply,
         <Ionicons name="add" size={24} color={color('#687c89', 'muted')} /></Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={t(busy ? 'client.lounge.sending' : 'client.lounge.send')}
         onPress={() => void submit()}
-        disabled={!connected || busy || processing || editingImage || !text.trim() && !images.length}
-        style={[styles.send,
-          (!connected || busy || processing || editingImage || !text.trim() && !images.length) && styles.disabled]}>
+        disabled={sendDisabled} style={[styles.send, sendDisabled && styles.disabled]}>
         <Ionicons name="arrow-up" size={22} color={color('#fff', 'canvas')} /></Pressable>
     </View>
     {processing && <Text style={styles.muted}>{t('client.lounge.preparingImage')}</Text>}
-    {!!error && <Text accessibilityRole="alert" style={styles.error}>{displayText(error)}</Text>}
+    {!!alert && <Text accessibilityRole="alert" style={styles.error}>{displayText(alert)}</Text>}
+    {failed && <View style={styles.failedDraft}>
+      <Text style={[styles.muted, styles.spacer]} numberOfLines={1}>
+        {failed.text.trim() || t('client.lounge.quotedImages', { count: failed.images.length })}</Text>
+      <Pressable accessibilityRole="button" disabled={disabled} style={[styles.iconButton, disabled && styles.disabled]}
+        onPress={() => void submit(true)}><Text style={styles.link}>{t('client.lounge.historyRetry')}</Text></Pressable>
+      <Pressable accessibilityRole="button" style={styles.iconButton} onPress={editor.dismiss}>
+        <Text style={styles.link}>{t('client.lounge.cancel')}</Text></Pressable>
+    </View>}
     {notice && <Text style={styles.muted}>{t('client.lounge.stillImage')}</Text>}
     {emoji.open && <LoungeEmojiPanel height={emoji.panelHeight} insert={emoji.insert} />}
     {extras && <LoungeSheet title={t('client.lounge.more')} close={() => setExtras(false)} actions>
