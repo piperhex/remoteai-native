@@ -1,0 +1,13 @@
+.workbook-preview {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+.workbook-preview .workbook-editor { display: block; flex: 1; min-height: 0; width: 100%; border: 0; }
+.workbook-preview .workbook-editor[hidden] { display: none; }
+.workbook-preview [role=status] { margin: auto; }
+.chat-file-preview-sheet .workbook-preview { height: 65dvh; }

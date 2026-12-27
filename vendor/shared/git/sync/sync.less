@@ -1,0 +1,91 @@
+@import (reference) '../../chat/threadScrollbar.less';
+
+.git-sync-dialog {
+  .git-sync-content {
+    padding: 2px 0; margin: 0; border: none; min-inline-size: 0;
+    p { margin: 0; }
+    small { color: var(--git-muted); font-size: .92em; }
+    button:not(.ant-btn), input, select { color: inherit; font: inherit; }
+    select {
+      box-sizing: border-box; display: block; max-width: 100%; min-width: 0; width: 100%;
+      border: 1px solid var(--git-border); border-radius: 6px; padding: .38em .58em;
+      background: var(--git-surface); overflow: hidden; text-overflow: ellipsis;
+    }
+    select:focus-visible, button:not(.ant-btn):focus-visible, summary:focus-visible {
+      outline: 2px solid var(--git-focus); outline-offset: -2px;
+    }
+    .ant-input { min-width: 0; }
+    .ant-btn-icon { display: inline-flex; align-items: center; }
+    .ant-btn { text-align: start; }
+  }
+  .git-sync-field {
+    display: flex; flex-direction: column; gap: 4px; flex: 1 1 12em;
+    min-width: 0; max-width: 100%; align-self: stretch; justify-content: flex-end;
+    & > span:first-child { color: var(--git-muted); }
+  }
+  .git-tools-stack > .git-sync-field { flex-basis: auto; }
+  .git-sync-grow { flex: 1 1 12em; min-width: 0; }
+  .git-sync-box {
+    padding: 12px; border: 1px solid var(--git-border);
+    border-radius: 8px; min-width: 0;
+    &[data-selected='true'] { background: var(--git-subtle); }
+    &[data-complete='true'] { border-color: var(--git-accent); }
+  }
+  .git-sync-row {
+    display: flex; align-items: center; gap: 10px; padding: .55em .75em;
+    border: 0; background: transparent; text-align: start; overflow-wrap: anywhere;
+    width: 100%; min-width: 0; cursor: pointer;
+    .git-sync-label { flex: 1; min-width: 0; }
+    &:hover:not(:disabled) { background: var(--git-hover) !important; }
+    &[aria-pressed='true'] { background: var(--git-accent-bg) !important; font-weight: 600; }
+    &:disabled { opacity: .65; cursor: default; }
+    svg { flex-shrink: 0; }
+  }
+  .git-sync-list {
+    max-height: min(32vh, 20em); border: 1px solid var(--git-border);
+    border-radius: 8px; background: var(--git-surface);
+    .thread-scrollbar(var(--git-muted));
+    overflow: auto; overscroll-behavior: contain;
+    & > p { padding: .75em; }
+  }
+  .git-sync-path {
+    font-family: var(--mono, Consolas, monospace); color: var(--git-muted);
+    white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  .git-sync-add { color: var(--git-staged); }
+  .git-sync-remove { color: var(--git-conflict); }
+  .git-sync-tabs { padding-bottom: 8px; border-bottom: 1px solid var(--git-border); }
+  .git-sync-content .git-sync-tools {
+    align-items: flex-end;
+    .git-sync-field, .git-sync-grow { flex: 1 1 8em; }
+  }
+  .git-sync-arrow { margin-top: 1.25em; }
+  .git-sync-note { padding: 9px 12px; border-radius: 6px; background: var(--git-accent-bg); }
+  .git-sync-add-files { padding-inline-start: 1.5em; margin: 0; }
+  .git-sync-code {
+    max-height: min(28vh, 18em); border: 1px solid var(--git-border);
+    border-radius: 6px; background: var(--git-surface); margin: 0;
+    & > span { display: block; padding-inline: 10px; }
+  }
+  .git-sync-status { display: inline-flex; align-items: center; gap: .4em; color: var(--git-accent); }
+  @media(max-width: 560px) {
+    .git-sync-box { padding: 10px; }
+    .git-sync-row, .git-sync-content select, .git-sync-content input:not([type='checkbox']), .ant-btn {
+      min-height: 38px;
+    }
+    .git-sync-arrow { display: none; }
+    .git-sync-tabs {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 4px;
+    }
+    .git-sync-tabs .ant-btn { text-align: center; height: 100%; padding-inline: 6px; }
+    .git-sync-field, .git-sync-grow { flex-basis: 100%; }
+    .git-sync-content .git-sync-targets {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 8px;
+      > label:first-child:nth-last-child(4), > label:only-child { grid-column: span 2; }
+    }
+    .git-sync-content .git-sync-actions .ant-btn { padding-inline: 7px; }
+    .git-sync-content .git-sync-grow .ant-input { min-height: auto; }
+  }
+}

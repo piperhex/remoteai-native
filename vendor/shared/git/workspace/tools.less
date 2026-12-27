@@ -1,0 +1,97 @@
+@import (reference) '../../chat/threadScrollbar.less';
+
+.git-workflow-strip {
+  display: flex; align-items: stretch; flex: 0 0 auto; gap: 4px;
+  padding: 0 16px 8px; min-width: 0; container-type: inline-size;
+  button {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    background: transparent; border: 1px solid var(--git-border); border-radius: 7px;
+    min-height: 32px; min-width: 0; flex: 1; padding: 4px 6px; color: var(--git-ink); overflow-wrap: anywhere;
+    &:last-child { flex: 0 0 36px; }
+    &:hover:not(:disabled), &[aria-expanded="true"] {
+      border-color: var(--git-focus); color: var(--git-accent); background: var(--git-accent-bg);
+    }
+    svg { flex-shrink: 0; }
+  }
+}
+@container (max-width: 340px) {
+  .git-workflow-strip button { gap: 3px; padding-inline: 2px; }
+  .git-workflow-strip button > span { font-size: .94em; }
+}
+@container (max-width: 225px) {
+  .git-workflow-strip button > span { display: none; }
+}
+.git-panel-embedded, .git-panel-embedded > .chat-git { height: 100%; min-height: 0; }
+.git-panel-embedded { background: var(--git-surface); color: var(--git-ink); }
+.git-workspace-dialog {
+  .git-extra-list {
+    display: flex; flex-direction: column; max-height: 34vh; margin: 0; padding: 0;
+    border-radius: 8px; border: 1px solid var(--git-border);
+    &:empty { display: none; }
+  }
+  .git-extra-group, .git-extra-item {
+    padding: 10px 12px; overflow-wrap: anywhere; flex-shrink: 0;
+    &:not(:last-child) { border-bottom: 1px solid var(--git-border); }
+    &[data-active="true"] { background: var(--git-accent-bg); }
+  }
+  .git-extra-item { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .git-extra-button, .git-extra-name, .git-extra-line {
+    margin: 0; border: none; text-align: start; color: inherit; background: transparent;
+    cursor: pointer; font: inherit; min-width: 0; overflow-wrap: anywhere;
+    &:hover:not(:disabled) { color: var(--git-accent); background: var(--git-hover); }
+    &:focus-visible { outline: 2px solid var(--git-focus); outline-offset: -2px; }
+  }
+  .git-extra-button > svg { flex-shrink: 0; }
+  .git-extra-name, .git-extra-column { flex: 1; min-width: 0; }
+  .git-extra-column { display: flex; flex-direction: column; gap: 3px; }
+  .git-extra-name {
+    padding: 3px;
+    &:hover:not(:disabled) { color: var(--git-ink); }
+  }
+  .git-extra-flex { flex: 1 1 9em; min-width: 0; max-width: 100%; }
+  .git-extra-diff {
+    max-height: 36vh; padding: 12px; border-radius: 8px;
+    font-size: .97em; background: var(--git-subtle); color: var(--git-ink);
+  }
+  .git-extra-busy { align-self: center; }
+  .git-extra-badge { padding: 1px 6px; border-radius: 4px; color: var(--git-accent); background: var(--git-accent-bg); }
+  small, time { color: var(--git-muted); font-size: .92em; }
+  .ant-segmented { max-width: 100%; }
+  .ant-segmented-group { flex-wrap: wrap; }
+  .ant-segmented-item-label { white-space: normal; text-align: center; }
+  .git-extra-line {
+    display: block; width: 100%; font: inherit; padding: 2px 6px; white-space: pre-wrap; text-align: start;
+    &[data-kind="+"] { color: var(--git-staged); background: var(--git-staged-bg); }
+    &[data-kind="-"] { color: var(--git-conflict); background: var(--git-conflict-bg); }
+    &[aria-pressed="true"] {
+      box-shadow: inset 3px 0 var(--git-action);
+      color: var(--git-ink); background: var(--git-accent-bg);
+    }
+  }
+  .git-extra-line > span { display: inline-block; min-width: 3em; opacity: .8; user-select: none; }
+  .git-extra-discussion { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .git-extra-title { font-size: 1.05em; font-weight: 600; }
+  @media (max-width: 560px) {
+    .git-tree-modes {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px;
+      .ant-segmented-group { flex-wrap: nowrap; }
+      .ant-segmented-item { flex: auto; min-width: 0; }
+      .ant-segmented-item-label {
+        display: flex; align-items: center; justify-content: center;
+        height: 100%; padding-inline: .16em; line-height: 1.5; overflow-wrap: anywhere;
+      }
+    }
+  }
+  @media (pointer: coarse) {
+    .git-extra-item, .git-extra-line { min-height: 36px; }
+  }
+}
+.git-view-tree {
+  display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 16px;
+  > span { flex: 1; overflow-wrap: anywhere; }
+}
+.chat-git {
+  .git-files, .git-history, .git-diff-scroll, .git-branch-list, .git-menu {
+    .thread-scrollbar(var(--git-muted));
+  }
+}

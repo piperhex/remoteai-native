@@ -45,7 +45,7 @@ export type ProjectBrowserRequest =
     searchAllDirectories?: boolean; searchCursor?: string } & Pick<ProjectFileTarget, 'cwd'>)
   | ({ operation: 'projectFileRead'; workbook?: boolean; workbookPackage?: boolean; presentationPackage?: boolean;
     chunk?: { offset: number; length: number } } & ProjectFileRead)
-  | ({ operation: 'projectFileBlame'; revision: string } & ProjectFileTarget)
+  | ({ operation: 'projectFileBlame'; revision: string } & ProjectFileRead)
   | ({ operation: 'projectEntryAction' } & EntryRequest)
   | ({ operation: 'projectFileWrite' } & ProjectFileSave)
   | ({ operation: 'projectFileWrite' } & WorkbookSave)
@@ -58,6 +58,7 @@ export interface ProjectFileUpload {
 }
 
 export interface ProjectBrowserClient {
+  timeline?: import('../remote-chat/gitExtras/timeline').TimelineClient;
   previewMode?: import('../remote-chat/protocol').ConnectionMode;
   list: (cwd: string, directory?: string, query?: string, searchCursor?: string) => Promise<ProjectFilesResponse>;
   read: (target: ProjectFileRead, signal?: AbortSignal) => Promise<ProjectDocument>;
@@ -67,7 +68,7 @@ export interface ProjectBrowserClient {
   saveWorkbook?: (target: ProjectWorkbookSave) => Promise<ProjectDocument>;
   savePresentation?: (target: ProjectPresentationSave) => Promise<ProjectDocument>;
   mutate: (request: EntryRequest) => Promise<EntryChange>;
-  blame?: (target: ProjectFileTarget & { revision: string }) => Promise<ProjectBlame>;
+  blame?: (target: ProjectFileRead & { revision: string }) => Promise<ProjectBlame>;
   transfer?: DownloadClient;
 }
 

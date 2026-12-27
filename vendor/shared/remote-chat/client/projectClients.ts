@@ -19,6 +19,7 @@ export class ProjectClients {
     const project = createGuiToolsClient(request);
     const tools: Tools = {
       ...this.agent, files: project.files, projectBrowser: project.projectBrowser, projects: project.projects,
+      review: project.review,
       workspace: project.workspace, git: { ...project.git, savedReview: this.agent.git.savedReview },
       terminal: { ...project.terminal, ssh: this.agent.terminal.ssh },
     };

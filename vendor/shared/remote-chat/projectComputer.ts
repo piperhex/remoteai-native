@@ -1,3 +1,6 @@
+import type { AttachmentReference } from '../conversation/attachmentTypes';
+import type { SendInput } from './client/types';
+
 /** Keep different computers' identical paths separate in drafts, directories and conversation history.
  * This key is never passed to an OS. An older host rejects it as a non-absolute path. */
 export const PROJECT_PREFIX = 'remoteai-project://';
@@ -39,4 +42,24 @@ export function projectRelative(root: ProjectLocation, path: string) {
     || folder.some((part, index) => windows ? selected[index]?.toLowerCase() !== part.toLowerCase()
       : selected[index] !== part)) throw new Error('client.cliGui.unsupportedContent');
   return selected.slice(folder.length).join('/');
+}
+
+export function projectReference(project: ProjectLocation, item: AttachmentReference): AttachmentReference {
+  if (item.kind === 'conversation') return item;
+  if ((item.kind !== 'file' && item.kind !== 'folder') || !item.path || item.data !== undefined) {
+    throw new Error('client.cliGui.unsupportedContent');
+  }
+  const path = item.path.startsWith(PROJECT_PREFIX) ? item.path : projectKey(project.deviceId, item.path);
+  projectRelative(project, path);
+  return { ...item, path };
+}
+
+/** Qualify before enqueueing. A delayed send cannot resolve a bare filename on a different computer. */
+export function projectMessage(input: SendInput, key: string): SendInput {
+  if (!key.startsWith(PROJECT_PREFIX)) return input;
+  const project = projectLocation(key);
+  if (!project) throw new Error(PROJECT_UNAVAILABLE);
+  if (input.skills?.length) throw new Error('client.cliGui.unsupportedContent');
+  return !input.attachments?.length ? input
+    : { ...input, attachments: input.attachments.map(item => projectReference(project, item)) };
 }

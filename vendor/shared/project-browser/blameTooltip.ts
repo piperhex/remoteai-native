@@ -7,6 +7,8 @@ const POINTER_OFFSET = 20;
 export const blameTooltip = ViewPlugin.fromClass(class {
   private tooltip: HTMLDivElement;
   private anchor?: HTMLElement;
+  private point?: { x: number; y: number };
+  private scrolledAt?: { x: number; y: number };
   private events = new AbortController();
 
   constructor(private view: EditorView) {
@@ -22,7 +24,8 @@ export const blameTooltip = ViewPlugin.fromClass(class {
     document.addEventListener('pointerover', this.move, options);
     document.addEventListener('pointermove', this.move, options);
     document.addEventListener('pointerout', this.leave, options);
-    for (const event of ['scroll', 'pointerdown', 'pointercancel', 'keydown', 'visibilitychange']) {
+    document.addEventListener('scroll', this.scrolled, options);
+    for (const event of ['pointerdown', 'pointercancel', 'keydown', 'visibilitychange']) {
       document.addEventListener(event, this.hide, options);
     }
     document.defaultView?.addEventListener('blur', this.hide, options);
@@ -30,6 +33,11 @@ export const blameTooltip = ViewPlugin.fromClass(class {
   }
 
   private move = (event: PointerEvent) => {
+    // CodeMirror reuses gutter elements while scrolling. Browser pointerover events for the new
+    // element under a stationary mouse must not reopen a tooltip the user just scrolled away.
+    if (this.scrolledAt?.x === event.clientX && this.scrolledAt.y === event.clientY) return;
+    this.scrolledAt = undefined;
+    this.point = { x: event.clientX, y: event.clientY };
     const anchor = event.target instanceof Element ? event.target.closest<HTMLElement>('.pf-blame-label') : null;
     if (event.pointerType !== 'mouse' || event.buttons || !anchor || !this.view.dom.contains(anchor)) {
       this.hide(); return;
@@ -67,8 +75,14 @@ export const blameTooltip = ViewPlugin.fromClass(class {
     this.anchor = undefined;
   };
 
+  private scrolled = () => {
+    this.scrolledAt = this.point;
+    this.hide();
+  };
+
   update(update: ViewUpdate) {
-    if (update.docChanged || update.viewportChanged || update.geometryChanged) this.hide();
+    if (update.viewportChanged) this.scrolled();
+    else if (update.docChanged || update.geometryChanged) this.hide();
   }
 
   destroy() {

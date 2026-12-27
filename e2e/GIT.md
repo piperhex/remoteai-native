@@ -28,13 +28,12 @@ Remote-action Rust tests use local repositories to check dirty-worktree protecti
 merge/rebase, conflict retention, branch tracking, and refusal to force-push.
 Web coverage is `apps/web/e2e/chat-git.pw.ts` at phone and desktop widths.
 
-Update Project fetches all remotes in the current repository and automatically merges its
-tracked branch, using `Merge remote-tracking branch 'origin/master'` with the actual tracking
-branch name when a merge commit is needed. Fast-forward updates do not create an extra commit.
-Pull fetches only the tracked remote and still supports choosing merge or rebase.
-Both require a clean worktree and retain commit hooks. No automatic stash, submodule update
-or multi-root project update is performed.
-Resolve integration conflicts on the computer or through the terminal before retrying.
+The older fixture exercises the fallback panel. Use the offline Git workflows fixture below
+for the current repository selector, incoming and outgoing previews, and conflict editor.
+On a compatible host, Pull supports a selected remote and branch, with merge, rebase or
+fast-forward only. Pull and Update preserve local changes. A conflict can interrupt the
+integration or the restoration of saved changes. Verify that the panel identifies the phase
+and retains the recovery copy until the user has reviewed the result.
 
 Selected-file rollback and deletion protect files reported by active tasks, including both sides of a rename.
 Unrelated running tasks do not block them. File versions are rechecked before writing, and errors identify the
@@ -55,3 +54,19 @@ It verifies mixed repository selection, child-before-parent commit/push, reposit
 routing, long-press actions, empty-tree filtering and back navigation at font scales 1.0 and 1.3.
 Inspect `apps/native/.codex-tmp/git-repositories-android/` screenshots; the script restores the original font scale.
 Desktop and mobile Web parity lives in the parent's `git-repositories*.pw.ts` tests.
+
+## Offline Git workflows
+
+The advanced Git document uses the shared React panel and a scoped native bridge. Regenerate
+`assets/git.html` with `npm run generate:assets` after exporting the shared snapshot. The `npm run check`
+command verifies the document against its inputs.
+
+From `apps/native/android`, run
+`./gradlew.bat assembleDebug -I ../scripts/git-workflows.init.gradle -PreactNativeArchitectures=arm64-v8a`.
+The fixture has application ID `com.codexswitch.mobile.gitworkflows` and writes its APK under
+`app/build-git-workflows/outputs/apk/debug`. Its in-memory host shares the desktop workflow scenarios.
+Use Git for staging, history, worktrees and PRs, Multi for parent and child repositories, Unpublished
+for first push, Setup for a new project, Conflict for integration recovery and Long list for scrolling.
+Files opens the actual project editor with the same in-memory history and Blame fixtures.
+Verify back navigation retains the commit draft and the close button releases it. Use Light and Dark
+at device font scales 1.0 and 1.3, then restore the original scale.

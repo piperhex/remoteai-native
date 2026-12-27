@@ -20,6 +20,7 @@ import { GitMenu, type GitMenuTarget } from './GitMenu';
 import { GitFileActionConfirmation, GitRevisionConfirmation } from './GitActionConfirmations';
 import { createGitWorkspaceClient } from '../../../vendor/shared/remote-chat/gitWorkspaceClient';
 import { GitRepositoryMenu } from './GitHistoryRepository';
+import { GitDocumentWindow } from './GitDocumentWindow';
 
 interface Props {
   client: GitClient; cwd: string; active: boolean; connected: boolean; onClose: () => void;
@@ -28,6 +29,14 @@ interface Props {
 }
 
 export function ChatGit(props: Props) {
+  const { client } = props;
+  if (client.sync && client.staging && client.timeline && client.workspace) {
+    return <GitDocumentWindow {...props} />;
+  }
+  return <LegacyGit {...props} />;
+}
+
+function LegacyGit(props: Props) {
   const styles = useStyles();
   const color = useThemeColor();
   useLanguage();

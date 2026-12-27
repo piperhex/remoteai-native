@@ -3,6 +3,7 @@ import { PROJECT_SEARCH_QUERY_LIMIT, type ProjectBrowserClient } from './protoco
 import type { DocumentsSnapshot } from './documents';
 import { withinPath, type BrowserHost, type EntryAction } from './entryActions';
 import { validFileSelection } from './fileSelection';
+import { fileHistoryRequest } from './fileHistoryBridge';
 import { displayText } from '../localization/messages';
 import { windowRequest } from './windowRequest';
 import { validCellEdits } from './workbook';
@@ -112,13 +113,23 @@ export async function handleBrowserRequest(raw: string, options: {
       return { type: 'reply', id, data: await readNativeBinaryPreview({ ...options, ...file, pdf, token: target.token,
         signal: options.signal ?? new AbortController().signal }) };
     }
+    if (message.action === 'fileHistory') {
+      const query = fileHistoryRequest(options.cwd, target);
+      if (!query || !options.client.timeline) throw new Error('client.gitTimeline.unavailable');
+      return { type: 'reply', id, data: await options.client.timeline(options.cwd, query) };
+    }
     if (message.action === 'blame') {
       if (!options.client.blame || typeof target.revision !== 'string' || !target.revision
         || target.revision.length > 256 || !withinPath(file.path, options.cwd)
         || file.path.replace(/\\/g, '/').split('/').includes('..')) {
         throw new Error(displayText('client.gitBlame.unavailable'));
       }
-      return { type: 'reply', id, data: await options.client.blame({ ...file, revision: target.revision }) };
+      const page = windowRequest(target.window);
+      if (page && (page.cancel || page.open || page.offset === undefined || page.end === undefined
+        || page.offset > page.end)) throw new Error(displayText('client.gitBlame.unavailable'));
+      return { type: 'reply', id, data: await options.client.blame({
+        ...file, revision: target.revision, ...(page && { window: page }),
+      }) };
     }
     if (message.action === 'mutate') {
       return { type: 'reply', id, data: await options.client.mutate({ ...file, ...entryAction(target) }) };

@@ -64,7 +64,7 @@ import { GUI_ACCOUNT_SELECTION_EVENT } from '../guiAccounts';
 import { createContextSettingsClient } from './contextSettings';
 import { createGuiToolsClient } from '../guiTools';
 import { ProjectClients } from './projectClients';
-import { projectLocation, PROJECT_PREFIX, PROJECT_UNAVAILABLE } from '../projectComputer';
+import { projectLocation, projectMessage, PROJECT_PREFIX, PROJECT_UNAVAILABLE } from '../projectComputer';
 import type { SshProfileStore } from '../../terminal/sshProfiles';
 import type { MappingSocket } from '../../port-mapping/socket';
 import { MAPPING_UPDATE_REQUIRED } from '../../port-mapping/errors';
@@ -678,6 +678,8 @@ export class ChatController {
           && 'runningAgentsV1' in response && response.runningAgentsV1 === true,
         agentProjectsSupported: !!response && typeof response === 'object'
           && 'agentProjectsV1' in response && response.agentProjectsV1 === true,
+        codexProjectsSupported: !!response && typeof response === 'object'
+          && 'codexProjectsV1' in response && response.codexProjectsV1 === true,
         portManagerSupported: !!response && typeof response === 'object'
           && 'portManagerV1' in response && response.portManagerV1 === true,
         androidDisplaySupported: !!response && typeof response === 'object'
@@ -1334,6 +1336,7 @@ export class ChatController {
   }) {
     const { thread } = await this.request<{ thread: Thread }>({ operation: 'start',
       model: selection.model || undefined, access: selection.access, cwd });
+    if (cwd?.startsWith(PROJECT_PREFIX) && thread.cwd !== cwd) throw new Error(PROJECT_UNAVAILABLE);
     created?.(thread);
     this.ensureCurrent(synchronization);
     this.draftScopes.created(draftScope, thread.id);
@@ -1352,6 +1355,14 @@ export class ChatController {
   }
 
   private prepareMessage(input: SendInput) {
+    const cwd = this.state.selected?.cwd ?? this.state.draftProject?.cwd ?? '';
+    if (cwd.startsWith(PROJECT_PREFIX)) {
+      if (!this.state.codexProjectsSupported || this.target) {
+        this.failure(new Error(PROJECT_UNAVAILABLE)); return false;
+      }
+      try { input = projectMessage(input, cwd); }
+      catch (error) { this.failure(error); return false; }
+    }
     if (this.target && !this.target.online) { this.update({ error: uiText('client.phoneChat.offline') }); return; }
     if (this.state.desktopOnly) { this.update({ error: '请先登录电脑并打开聊天，再发送消息。' }); return false; }
     if (this.state.threadActionBusy || this.state.workspaceBusy) return false;

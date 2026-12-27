@@ -1,4 +1,5 @@
 import { remoteErrorText } from '../localization/errors';
+import { useState } from 'react';
 import { FileSearch } from 'lucide-react';
 import { ProjectWindowNavigation } from './ProjectWindowNavigation';
 import { ProjectEditor } from './ProjectEditor';
@@ -28,13 +29,16 @@ export function ProjectFilePanel({ tab, active, connected, edit, editCell, save,
   page: (direction: 'previous' | 'next' | 'first' | 'last') => void;
 }) {
   const document = tab.document;
+  const [annotations, setAnnotations] = useState(false);
   const filename = tab.path.split(/[\\/]/).at(-1);
   const editor = document?.kind === 'text' && <ProjectEditor key={tab.editorVersion} path={document.path}
     text={tab.text} bounded={document.bounded} windowed={!!document.window}
     readOnly={document.readOnly || !connected || tab.loading}
     onChange={edit} save={save} t={t} quoteSelection={active ? quoteSelection : undefined}
-    prepareScript={document.window ? undefined : prepareScript} blame={blame && !document.window ? {
-      read: revision => blame(document.path, revision), text: document.text ?? '', revision: document.revision,
+    prepareScript={document.window ? undefined : prepareScript} blame={blame ? {
+      read: revision => blame(document.path, revision, document.window), pageOffset: document.window?.offset,
+      enabled: annotations, setEnabled: setAnnotations,
+      text: document.text ?? '', revision: document.revision,
       connected } : undefined} />;
   function preview() {
     if (!document || document.window) return;

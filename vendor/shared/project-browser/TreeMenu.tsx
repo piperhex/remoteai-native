@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, Copy, Download, FilePlus, FolderOpen, FolderPlus,
-  Scissors, ClipboardPaste, Pencil, Trash2, Terminal, Link, Quote } from 'lucide-react';
+  Scissors, ClipboardPaste, Pencil, Trash2, Terminal, Link, Quote, History } from 'lucide-react';
+import { FileTimelineContext } from './fileHistory';
 import type { BrowserHost } from './entryActions';
 import { normalizedPath } from './entryActions';
 import type { TreeCommand, TreeMenu as Menu } from './useTreeActions';
@@ -14,6 +15,7 @@ export function TreeMenu({ menu, host, canPaste, cwd, close, command, t, childre
   command: (action: TreeCommand) => void; t: BrowserTranslate; children?: ReactNode; extraItems?: ReactNode;
 }) {
   const element = useRef<HTMLDivElement>(null);
+  const history = useContext(FileTimelineContext);
   useTreeMenuDismiss(element, close);
   const [submenu, setSubmenu] = useState<'new'>();
   const [compact, setCompact] = useState(false);
@@ -72,6 +74,9 @@ export function TreeMenu({ menu, host, canPaste, cwd, close, command, t, childre
         {item('cut', "client.projectBrowser.cut", Scissors, root || !supports('move'))}
         {item('copy', "client.projectBrowser.copied", Copy, root || !supports('copy'))}
         {item('copyPath', "client.composer.copyPath", Link)}
+        {history && !menu.entry.directory && <button type="button" role="menuitem"
+          onClick={() => { close(); history.open({ path: menu.entry.path }); }}>
+          <History size={16} /><span>{t('client.gitTimeline.fileHistory')}</span></button>}
         {menu.entry.directory && item('paste', "client.projectBrowser.paste", ClipboardPaste, !canPaste)}
         <div role="separator" />
         {item('rename', "client.projectBrowser.renamed", Pencil, root)}

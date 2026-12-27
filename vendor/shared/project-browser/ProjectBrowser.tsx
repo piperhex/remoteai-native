@@ -22,6 +22,8 @@ import { BrowserFullscreenButton, BrowserFullscreenContext, useBrowserFullscreen
 import { usePresentationRequest } from '../chat/projectPresentation';
 import { projectIdentity } from '../chat/projectPaths';
 import { isPresentation } from '../file-preview/office/format';
+import { FileTimelineContext, type FileTimelineTarget } from './fileHistory';
+import { FileHistoryDialog } from './FileHistoryDialog';
 
 export interface ProjectBrowserHandle {
   requestClose: () => void; saveActive: () => void; snapshot: () => DocumentsSnapshot;
@@ -47,6 +49,10 @@ export const ProjectBrowser = forwardRef<ProjectBrowserHandle, Props>(function P
     treeOptions, renderPreview, onSnapshot, runScripts, active = true, onFullscreenChange, initialPresentation }, ref,
 ) {
   const host = useRef<HTMLDivElement>(null);
+  const [historyTarget, openHistory] = useState<FileTimelineTarget>();
+  const history = client.timeline && connected && active
+    ? { cwd, client: client.timeline, open: openHistory } : undefined;
+  useEffect(() => { openHistory(undefined); }, [cwd, client, connected, active]);
   const fullscreen = useBrowserFullscreen({ host, visible: active, onChange: onFullscreenChange });
   const file = useProjectDocument(client, cwd, initialSnapshot);
   useEffect(() => {
@@ -97,6 +103,7 @@ export const ProjectBrowser = forwardRef<ProjectBrowserHandle, Props>(function P
   const pendingPath = actions.pending?.paths[0];
   const pendingTab = file.store.get(pendingPath);
   return <BrowserFullscreenContext.Provider value={fullscreen}>
+  <FileTimelineContext.Provider value={history}>
   <div ref={host} className="pf-browser" data-show-file={showFile} data-narrow={split.narrow}
     data-fullscreen={fullscreen.active} onKeyDown={event => {
       if (event.key !== 'Escape' || event.defaultPrevented || !fullscreen.active) return;
@@ -127,12 +134,15 @@ export const ProjectBrowser = forwardRef<ProjectBrowserHandle, Props>(function P
         {settingsOpen && <div className="pf-settings"><AutoSaveSettings preferences={preferences} t={t} /></div>}
         <ProjectEditorWorkspace narrow={split.narrow} options={{ store: file.store, connected, t, actions,
           runScripts: runScripts ?? !!actionsHost.openTerminal,
-          blame: client.blame ? (path, revision) => client.blame!({ cwd, path, revision }) : undefined,
+          blame: client.blame ? (path, revision, window) =>
+            client.blame!({ cwd, path, revision, ...(window && { window }) }) : undefined,
           renderPreview,
           quoteSelection: actionsHost.quoteSelection,
           back: () => setShowFile(false), settings: () => setSettingsOpen(!settingsOpen), settingsOpen }} />
       </section>
     </div>
+    {history && historyTarget && <FileHistoryDialog history={history} target={historyTarget} t={t}
+      close={() => openHistory(undefined)} />}
     {fullscreen.active && !showFile && <div className="pf-tree-fullscreen"><BrowserFullscreenButton t={t} /></div>}
     {actions.feedback && <p className="pf-feedback" role="status">{remoteErrorText(actions.feedback)}</p>}
     {actions.error && !actions.rename && <p className="pf-feedback" role="alert">{remoteErrorText(actions.error)}</p>}
@@ -141,5 +151,5 @@ export const ProjectBrowser = forwardRef<ProjectBrowserHandle, Props>(function P
       discard={actions.discard} save={() => { void actions.savePending(); }} />}
     {actions.rename && <TreeActionDialog prompt={actions.rename} busy={actions.busy} connected={connected}
       error={actions.error} confirm={name => { void actions.confirmRename(name); }} cancel={actions.cancelRename} t={t} />}
-  </div></BrowserFullscreenContext.Provider>;
+  </div></FileTimelineContext.Provider></BrowserFullscreenContext.Provider>;
 });

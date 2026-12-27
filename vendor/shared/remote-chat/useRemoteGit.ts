@@ -9,9 +9,16 @@ import { readGitSnapshot, refreshGitHistory } from './gitSnapshot';
 import { useGitRevisionActions } from './useGitRevisionActions';
 import { useGitCommit } from './useGitCommit';
 import { useGitConflicts } from './useGitConflicts';
+import { useTimelineSearch } from './gitExtras/useTimelineSearch';
 
 export type GitDetail = { kind: 'files'; commit: GitCommit }
   | { kind: 'diff'; path: string; commit?: GitCommit; title: string };
+
+interface FileTool {
+  page: 'saves' | 'groups' | 'patches' | 'ignore';
+  path: string;
+  version: string;
+}
 
 export function parentGitDetail(detail: GitDetail | null): GitDetail | null {
   return detail?.kind === 'diff' && detail.commit ? { kind: 'files', commit: detail.commit } : null;
@@ -32,8 +39,11 @@ export function useRemoteGit({ client, cwd, active, connected, refreshInterval }
   const [{ commits, hasMore }, setHistory] = useState<GitHistory>({ commits: [], hasMore: false });
   const [selected, setSelected] = useState<Record<string, string>>({});
   const [tab, setTab] = useState<'changes' | 'history'>('changes');
+  const timeline = useTimelineSearch({ client, changes, repository, root: historyRepository,
+    enabled: active && connected });
   const [detail, setDetail] = useState<GitDetail | null>(null);
   const [fileAction, setFileAction] = useState<GitFileActionPrompt | null>(null);
+  const [fileTool, setFileTool] = useState<FileTool>();
   const updateHistory = useCallback((root: string, next: GitHistory) => {
     const page = refreshGitHistory(historyTarget.pages.get(root) ?? { commits: [], hasMore: false }, next);
     historyTarget.pages.set(root, page); setHistory(page);
@@ -61,7 +71,7 @@ export function useRemoteGit({ client, cwd, active, connected, refreshInterval }
     enabled: active && connected, busy, run, load, setNotice, isCurrent: () => current.current === scope,
     onCommitted: () => { setSelected({}); setDetail(null); } });
   const conflicts = useGitConflicts({ client, cwd, scope, changes, busy, run, load, setNotice,
-    enabled: active && connected, isCurrent: () => current.current === scope });
+    enabled: active && connected, wholeFile: timeline.available, isCurrent: () => current.current === scope });
   const sync = useGitSync({ client, cwd, scope, changes, strategy, run, load, setNotice,
     isCurrent: () => current.current === scope, onDone: () => { setDetail(null); setTab('changes'); } });
   const revisions = useGitRevisionActions({ client, cwd, scope, changes, connected, busy, run, load, setNotice,
@@ -72,7 +82,7 @@ export function useRemoteGit({ client, cwd, active, connected, refreshInterval }
   useEffect(() => {
     current.current = scope;
     setChanges(null); setHistory({ commits: [], hasMore: false }); setSelected({}); setDetail(null);
-    setRepository(null); setFileAction(null);
+    setRepository(null); setFileAction(null); setFileTool(undefined);
     setHistoryRepository(cwd);
     return () => { current.current = {}; };
   }, [scope, cwd]);
@@ -91,6 +101,10 @@ export function useRemoteGit({ client, cwd, active, connected, refreshInterval }
     setSelected(previous => toggleFiles(previous, files));
   };
   const toggle = (file: GitChange) => selectFiles([file]);
+  const replaceSelection = (files: GitChange[]) => {
+    if (!busy) setSelected(Object.fromEntries(files.filter(file => !file.conflict)
+      .map(file => [file.path, file.version])));
+  };
   const selectAll = () => selectFiles(changes?.files ?? []);
   const requestFileAction = (action: GitFileActionPrompt['action'], target?: GitChange | GitChange[]) => {
     if (!changes || busy || !connected || changes.files.some(item => item.conflict)) return;
@@ -105,7 +119,9 @@ export function useRemoteGit({ client, cwd, active, connected, refreshInterval }
     let notice: string;
     try {
       if (action === 'commit') {
-        const result = await client.commit({ ...snapshot, cwd, message: commitMessage.trim() });
+        const result = await client.commit({ ...snapshot, cwd,
+          ...(submission.stagingAvailable && { selection: submission.fileSelection(snapshot.files) }),
+          message: commitMessage.trim() });
         notice = `已提交 ${result.hash.slice(0, 8)}`;
       } else {
         await client.fileAction({ ...snapshot, cwd, action });
@@ -129,11 +145,22 @@ export function useRemoteGit({ client, cwd, active, connected, refreshInterval }
       !commits.some(row => row.hash === commit.hash && row.repository === commit.repository))], hasMore: page.hasMore };
     historyTarget.pages.set(root, next); setHistory(next);
   }, { waitForBackground: false });
+  const runGitTask = (task: () => Promise<void>, message?: string) => run(async () => {
+    let failure: unknown;
+    try {
+      await task();
+      if (current.current === scope && message) setNotice(message);
+    } catch (error) { failure = error; }
+    if (current.current !== scope) return;
+    try { await load(); } catch (error) { failure ??= error; }
+    if (failure) throw failure;
+  });
   const loading = active && connected && !!cwd && !changes && !error;
-  return { ...conflicts, ...revisions, ...submission, busy, loading, error: error || submission.settingsError,
-    notice, changes, commits, hasMore, historyRepository, selectHistoryRepository, selected, tab, setTab,
+  return { client, cwd, runGitTask, fileTool, setFileTool, ...conflicts, ...revisions, ...submission, busy, loading,
+    error: error || submission.settingsError,
+    notice, changes, commits, hasMore, historyRepository, selectHistoryRepository, timeline, selected, tab, setTab,
     detail, setDetail, backDetail: () => setDetail(parentGitDetail), refresh, toggle, selectAll, selectFiles, more,
-    repository, ...sync, strategy, setStrategy, fileList, fileAction, requestFileAction, confirmFileAction,
+    repository, ...sync, strategy, setStrategy, fileList, replaceSelection, fileAction, requestFileAction, confirmFileAction,
     cancelFileAction: () => { if (!busy) { setFileAction(null); clearActionError(); } },
   };
 }

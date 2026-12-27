@@ -165,8 +165,9 @@ export class CliController {
   };
   chooseEngine = (engine: GuiEngine) => {
     if (switchBlocked(this.state) || this.state.engine === engine) return;
-    if (this.state.cwd.startsWith(PROJECT_PREFIX) && engine !== 'claude') {
-      this.report('client.cliGui.projectUnsupported'); return;
+    if (this.state.cwd.startsWith(PROJECT_PREFIX)) {
+      if (hubSource(this.state)) { this.report('client.cliGui.fixedEngine'); return; }
+      if (engine === 'gemini') { this.report('client.cliGui.projectUnsupported'); return; }
     }
     this.catalogRevision++;
     const { engine: previous, model, effort, mode } = this.state;
@@ -184,7 +185,7 @@ export class CliController {
     if (this.state.busy) return;
     this.choices.clear(); this.revision++;
     this.patch({ selected: null, origin: undefined, codexId: undefined, companion: undefined,
-      ...(cwd.startsWith(PROJECT_PREFIX) && { engine: 'claude' as const }),
+      ...(cwd.startsWith(PROJECT_PREFIX) && this.state.engine === 'gemini' && { engine: 'codex' as const }),
       cwd, history: null, catalog: null, model: '', effort: '', mode: '', loading: false, error: '' });
     if (this.state.engine !== 'codex') void this.loadCatalog();
   };
@@ -417,7 +418,7 @@ export class CliController {
   };
   submit = async (input: SendInput, host: CodexDispatch) => {
     const state = this.state;
-    if (state.cwd.startsWith(PROJECT_PREFIX) && state.engine !== 'claude') {
+    if (state.cwd.startsWith(PROJECT_PREFIX) && state.engine === 'gemini') {
       this.report('client.cliGui.projectUnsupported'); return false;
     }
     const source = hubSource(state);

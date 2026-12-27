@@ -1,6 +1,7 @@
 const catalog = [
   { page: 'lounge', label: 'client.lounge.title' },
   { page: 'mailbox', label: 'client.mail.title' },
+  { page: 'webhooks', label: 'client.webhooks.title' },
   { page: 'notes', label: 'client.notes.title' },
   { page: 'workbooks', label: 'client.workbooks.title' },
   { page: 'presentations', label: 'client.presentations.title' },
@@ -53,7 +54,8 @@ export function discoveryEntriesFor<Icons extends object>(icons: Icons, layout: 
 
 // Older Web and Native releases consume a fixed list and cannot render new destinations.
 export const discoveryEntries = catalog.filter(entry =>
-  entry.page !== 'boards' && entry.page !== 'android-display' && entry.page !== 'presentations');
+  entry.page !== 'boards' && entry.page !== 'android-display' && entry.page !== 'presentations'
+  && entry.page !== 'webhooks');
 export type DiscoveryPage = typeof discoveryEntries[number]['page'];
 
 export function isDiscoveryPage(page: string): page is Entry['page'] {

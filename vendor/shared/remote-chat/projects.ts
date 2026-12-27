@@ -1,3 +1,4 @@
+import { PROJECT_PREFIX } from './projectComputer';
 import type { ChatState } from './client/types';
 
 export const PROJECT_LIST_OPERATION = 'guiProjects';
@@ -8,6 +9,7 @@ export interface ProjectSelection { cwd: string; threadId?: string }
 
 export function canMoveThreadToProject(state: ChatState, threadId: string) {
   const thread = state.selected?.id === threadId ? state.selected : state.threads.find(entry => entry.id === threadId);
+  if (thread?.cwd.startsWith(PROJECT_PREFIX)) return false;
   return state.ready && !state.sending && !state.workspaceBusy && !state.threadActionBusy
     && !state.projectActionBusy && !state.goalBusy && state.compacting !== threadId && !state.queueBusy
     && !state.sidebar.threads[threadId]?.running && thread?.status?.type !== 'active'
@@ -17,6 +19,7 @@ export function canMoveThreadToProject(state: ChatState, threadId: string) {
 
 export function canSelectProject(state: ChatState) {
   const thread = state.selected;
+  if (thread?.cwd.startsWith(PROJECT_PREFIX)) return false;
   return state.ready && !state.sending && !state.workspaceBusy && !state.selectedArchived
     && !state.threadActionBusy && !state.projectActionBusy && !state.goalBusy && !state.compacting && !state.queueBusy
     && !(state.historyLoading && !thread?.turns)

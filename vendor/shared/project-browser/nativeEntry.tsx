@@ -63,7 +63,11 @@ const client: ProjectBrowserClient = {
   savePresentation: target => request('save', target),
   mutate: target => request('mutate', target),
 };
-const blameClient: ProjectBrowserClient = { ...client, blame: target => request('blame', target) };
+const blameClient: ProjectBrowserClient = {
+  ...client,
+  blame: target => request('blame', target),
+  timeline: (_cwd, input) => request('fileHistory', input),
+};
 const loadBinary: PreviewLoader = async (path, { signal, progress }) => {
   const office = officeFormat(path);
   const value = await request<NativePdfData>(office ? 'previewOffice' : 'previewPdf', { path, token: projectRequestToken() });

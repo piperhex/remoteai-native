@@ -1,0 +1,165 @@
+@import (reference) '../../chat/threadScrollbar.less';
+
+.gt-search {
+  flex: none;
+  min-width: 0;
+  margin: 10px 16px 6px;
+  color: var(--git-muted);
+}
+.gt-search-bar, .gt-search-base, .gt-plan-move {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.gt-search-input {
+  min-width: 0;
+  flex: 1;
+}
+.gt-search-base {
+  justify-content: space-between;
+  padding: 3px 6px 3px 10px;
+  margin-top: 6px;
+  border-radius: 6px;
+  color: var(--git-accent);
+  background: var(--git-accent-bg);
+  span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+.chat-git .gt-tool, .chat-git .gt-backup {
+  border: 0;
+  border-radius: 6px;
+  padding: 6px 8px;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: inherit;
+  &:hover:not(:disabled), &[aria-pressed=true] {
+    background: var(--git-accent-bg);
+    color: var(--git-accent);
+  }
+  &:focus-visible { outline: 2px solid var(--git-focus); }
+}
+.chat-git .gt-backup {
+  padding: 8px 16px;
+  text-align: left;
+  max-width: min(100%, 400px);
+  color: var(--git-muted);
+  overflow-wrap: anywhere;
+}
+.git-commit-heading .gt-tool {
+  color: var(--git-accent);
+  background: var(--git-subtle);
+}
+.gt-filter-label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-weight: inherit;
+}
+.gt-filter-dates .gt-filter-label { flex: 1 1 9rem; }
+.gt-preview .ant-modal-body {
+  --diff-split-min-width: 0px;
+  --ink: var(--git-ink);
+  --panel: var(--git-surface);
+  --bg: var(--git-subtle);
+  --gui-muted: var(--git-muted);
+  --gui-border: var(--git-border);
+  --green-soft: var(--git-accent-bg);
+  --green-dark: var(--git-accent);
+  --gui-font-size: calc(1em + 2px);
+}
+.gt-commit-body, .gt-ref {
+  border-radius: 6px;
+  background: var(--git-subtle);
+  padding: 8px 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.gt-ref { padding: 3px 6px; }
+.gt-plan {
+  max-height: min(46vh, 460px);
+  container-type: inline-size;
+}
+.gt-plan-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(7rem, 30%) auto;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--git-border);
+  &[data-operation=drop] .gt-plan-subject {
+    color: var(--git-error);
+    text-decoration: line-through;
+  }
+  code { color: var(--git-muted); }
+}
+.gt-plan-subject {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gt-edit select {
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px;
+  border: 1px solid var(--git-border);
+  background: var(--git-surface);
+  color: var(--git-ink);
+  font: inherit;
+  border-radius: 6px;
+}
+@container (max-width: 460px) {
+  .gt-plan-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .gt-plan-subject { grid-column: 1 / -1; }
+}
+.chat-git .git-history {
+  .thread-scrollbar(var(--git-muted));
+}
+.git-commit-context-menu .ant-dropdown-menu {
+  max-height: min(76dvh, 620px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  .thread-scrollbar(var(--git-muted, var(--muted, currentColor)));
+}
+@media (pointer: coarse) {
+  .chat-git .gt-tool { min-width: 36px; min-height: 38px; }
+}
+.chat-git .git-conflict-banner { flex-wrap: wrap; }
+.gt-conflict-files, .gt-affected { max-height: min(44vh, 440px); }
+.gt-conflict-files section + section { margin-top: 12px; }
+.gt-conflict-files button, .gt-affected code {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--git-border);
+  color: var(--git-ink);
+  background: transparent;
+  svg { flex: none; margin-inline-start: 8px; }
+}
+.gt-conflict-files button {
+  cursor: pointer;
+  &:hover, &:focus-visible { background: var(--git-hover); }
+}
+.gt-conflict-sides {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+}
+.gt-edit .gt-side.ant-btn {
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  gap: 4px;
+  height: auto;
+}

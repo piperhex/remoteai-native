@@ -8,12 +8,16 @@ import { useGutterMenu } from './useGutterMenu';
 
 export interface BlameSource {
   read: (revision: string) => Promise<ProjectBlame>;
+  pageOffset?: number;
+  enabled?: boolean; setEnabled?: (value: boolean) => void;
   revision: string; text: string; connected: boolean;
 }
 
 export function useGitBlame(view: MutableRefObject<EditorView | undefined>, source: BlameSource | undefined,
   t: BrowserTranslate) {
-  const [enabled, setEnabled] = useState(false);
+  const [localEnabled, setLocalEnabled] = useState(false);
+  const enabled = source?.enabled ?? localEnabled;
+  const setEnabled = source?.setEnabled ?? setLocalEnabled;
   const gutterMenu = useGutterMenu(view, !!source);
   const [result, setResult] = useState<ProjectBlame>();
   const [loading, setLoading] = useState(false);
@@ -35,7 +39,7 @@ export function useGitBlame(view: MutableRefObject<EditorView | undefined>, sour
     }).catch(() => { if (!cancelled) setFailed(true); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [enabled, supported, revision, connected]);
+  }, [enabled, supported, revision, connected, source?.pageOffset]);
   useEffect(() => {
     const editor = view.current;
     if (!editor) return;
@@ -53,5 +57,5 @@ export function useGitBlame(view: MutableRefObject<EditorView | undefined>, sour
     else if (result?.status === 'notRepository') notice = t('client.gitBlame.notRepository');
     else if (result?.status === 'changed') notice = t('client.gitBlame.changed');
   }
-  return { ...gutterMenu, enabled, notice, toggle: () => { setEnabled(value => !value); gutterMenu.close(); } };
+  return { ...gutterMenu, enabled, notice, toggle: () => { setEnabled(!enabled); gutterMenu.close(); } };
 }

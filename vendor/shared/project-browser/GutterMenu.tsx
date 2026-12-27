@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Check } from 'lucide-react';
+import { Check, GitCommitHorizontal, History, List } from 'lucide-react';
+import { interpolate } from '@remoteai/i18n';
 import type { BrowserTranslate } from './ProjectTree';
 import type { GutterMenuPosition } from './useGutterMenu';
 import { focusFirstMenuItem, MENU_MARGIN, moveMenuFocus } from './treeMenuNavigation';
 
-export function GutterMenu({ position, enabled, toggle, close, t }: {
+export function GutterMenu({ position, enabled, toggle, close, t, showHistory }: {
   position: GutterMenuPosition; enabled: boolean; toggle: () => void; close: () => void; t: BrowserTranslate;
+  showHistory?: (target: 'file' | 'lines' | 'commit') => void;
 }) {
   const element = useRef<HTMLDivElement>(null);
   const [style, setStyle] = useState({ left: position.x, top: position.y });
@@ -39,6 +41,16 @@ export function GutterMenu({ position, enabled, toggle, close, t }: {
         <Check size={16} aria-hidden="true" />
         <span>{t(enabled ? 'client.gitBlame.hideAnnotations' : 'client.gitBlame.annotate')}</span>
       </button>
+      {showHistory && <>
+        {position.commit && <button type="button" role="menuitem" onClick={() => showHistory('commit')}>
+          <GitCommitHorizontal size={16} /><span>{interpolate(t('client.gitTimeline.viewCommit'), {
+            hash: position.commit.slice(0, 8),
+          })}</span></button>}
+        <button type="button" role="menuitem" onClick={() => showHistory('file')}>
+          <History size={16} /><span>{t('client.gitTimeline.fileHistory')}</span></button>
+        <button type="button" role="menuitem" onClick={() => showHistory('lines')}>
+          <List size={16} /><span>{t('client.gitTimeline.lineHistory')}</span></button>
+      </>}
     </div>
   </div>;
 }

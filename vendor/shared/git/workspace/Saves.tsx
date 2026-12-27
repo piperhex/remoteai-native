@@ -1,0 +1,112 @@
+import { useState } from 'react';
+import { Button, Checkbox, Input, Segmented, Tag, Typography } from 'antd';
+import { Archive, ArchiveRestore, Package } from 'lucide-react';
+import type { GitSave } from '../../remote-chat/gitExtras/workspace';
+import { getLocale } from '../../localization/browserClient';
+import { Confirm, Feedback, FilePicker, PatchView, Refresh } from './Controls';
+import { label, selectedFiles, useQuery, type SectionProps } from './model';
+
+const isShelf = (save: GitSave) => save.id.startsWith('shelf:');
+
+export function Saves(props: SectionProps) {
+  const [tab, setTab] = useState<'saved' | 'selected'>(props.selected.length ? 'selected' : 'saved');
+  const [active, setActive] = useState<GitSave>();
+  const list = useQuery(props.read, tab === 'saved' && !active ? { action: 'saves' } : undefined, 'saves');
+  if (active) return <SavedDetail {...props} save={active} close={() => setActive(undefined)} />;
+  return <div className="git-tools-stack">
+    <div className="git-tools-row">
+      <Segmented value={tab} onChange={value => setTab(value as typeof tab)} options={[
+        { label: label('selected'), value: 'selected' }, { label: label('saved'), value: 'saved' },
+      ]} />
+      {tab === 'saved' && <Refresh {...list} />}
+    </div>
+    {tab === 'selected' ? <SaveSelection {...props} complete={() => setTab('saved')} /> : <>
+      <Feedback {...list} retry={list.refresh} />
+      {!list.data?.saves.length && list.data && <Typography.Text type="secondary">{label('emptySaved')}</Typography.Text>}
+      <div className="git-tools-scroll git-extra-list">
+        {list.data?.saves.map((save, index) => <button key={save.id + index} type="button"
+          onClick={() => setActive(save)} className="git-extra-item git-extra-button">
+          {isShelf(save) ? <Package size={16} /> : <Archive size={16} />}
+          <span className="git-extra-column"><strong>{save.name}</strong>
+            <small>{new Date(save.date).toLocaleString(getLocale())}</small></span>
+          <Tag>{label(save.pinned ? 'pinned' : isShelf(save) ? 'shelf' : 'stash')}</Tag>
+        </button>)}
+      </div>
+    </>}
+  </div>;
+}
+
+function SaveSelection({ changes, selected, disabled, write, complete }: SectionProps & { complete: () => void }) {
+  const [name, setName] = useState('');
+  const [keep, setKeep] = useState(false);
+  const [include, setInclude] = useState(selected.some(file => file.status === '??'));
+  if (!selected.length) return <Typography.Text type="secondary">{label('pickFirst')}</Typography.Text>;
+  const save = async (shelve: boolean) => {
+    if (!changes.head || !name.trim()) return;
+    const input = { head: changes.head, files: selectedFiles(selected), name: name.trim(),
+      keepIndex: !shelve && keep, includeUntracked: include };
+    if (await write({ action: 'save', input, shelve })) complete();
+  };
+  const locked = disabled || !changes.head || !name.trim() || (!include && selected.some(f => f.status === '??'));
+  return <div className="git-tools-stack">
+    <Typography.Text>{label('selectionCount', { count: selected.length })}</Typography.Text>
+    <Typography.Text type="secondary">{label('saveHint')}</Typography.Text>
+    <div className="git-tools-scroll git-extra-list">{selected.map(file =>
+      <div className="git-extra-item" key={file.path}>{file.path}</div>)}</div>
+    <Input value={name} maxLength={80} onChange={e => setName(e.target.value)}
+      aria-label={label('savedName')} placeholder={label('savedName')} />
+    <div className="git-tools-row">
+      <Checkbox checked={include} onChange={e => setInclude(e.target.checked)}>{label('includeUntracked')}</Checkbox>
+      <Checkbox checked={keep} onChange={e => setKeep(e.target.checked)}>{label('keepIndex')}</Checkbox>
+    </div>
+    <div className="git-tools-row">
+      <Confirm primary prompt={label('saveHint')} disabled={locked}
+        onConfirm={() => save(false)}>{label('stash')}</Confirm>
+      <Confirm prompt={label('saveHint')} disabled={locked || keep}
+        onConfirm={() => save(true)}>{label('shelf')}</Confirm>
+    </div>
+  </div>;
+}
+
+function SavedDetail({ read, write, changes, save, close, disabled }: SectionProps & {
+  save: GitSave; close: () => void;
+}) {
+  const [active, setActive] = useState('');
+  const [selected, setSelected] = useState<string[]>([]);
+  const [index, setIndex] = useState(false);
+  const [name, setName] = useState(save.name);
+  const id = save.id;
+  const list = useQuery(read, { action: 'savedFiles', id }, 'files');
+  const diff = useQuery(read, { action: 'savedDiff', id, path: active }, 'diff');
+  const edit = async (name: string | null) => {
+    if (await write({ action: 'shelfEdit', id, name })) close();
+  };
+  const restore = async () => {
+    if (changes.head && await write({ action: 'applySave', id, head: changes.head, paths: selected,
+      restoreIndex: !selected.length && index })) close();
+  };
+  return <div className="git-tools-stack">
+    <div className="git-tools-row"><Button type="text" onClick={close}>{label('back')}</Button>
+      <ArchiveRestore size={16} /><strong>{save.name}</strong></div>
+    {isShelf(save) && <div className="git-tools-row">
+      <Input value={name} aria-label={label('name')} maxLength={80} style={{ flex: 1 }}
+        onChange={event => setName(event.target.value)} />
+      <Button disabled={disabled || !name.trim() || name === save.name}
+        onClick={() => void edit(name.trim())}>{label('rename')}</Button>
+      <Confirm danger prompt={label('deleteShelf')} disabled={disabled}
+        onConfirm={() => edit(null)}>{label('remove')}</Confirm>
+    </div>}
+    <Feedback {...list} retry={list.refresh} />
+    {list.data && <FilePicker files={list.data.files} selected={selected} onChange={setSelected}
+      active={active} onView={path => setActive(active === path ? '' : path)} disabled={disabled} />}
+    <Feedback {...diff} retry={diff.refresh} />
+    {diff.data && <PatchView text={diff.data.text} exportable />}
+    <Typography.Text type="secondary">{label('savedHint')}</Typography.Text>
+    <div className="git-tools-row">
+      {!isShelf(save) && <Checkbox checked={!selected.length && index} disabled={!!selected.length}
+        onChange={e => setIndex(e.target.checked)}>{label('restoreIndex')}</Checkbox>}
+      <Confirm primary prompt={label('restoreConfirm')} disabled={disabled || !changes.head || !list.data?.files.length}
+        onConfirm={restore}>{label(selected.length ? 'restoreSome' : 'restore')}</Confirm>
+    </div>
+  </div>;
+}

@@ -1,6 +1,14 @@
 const { withAppBuildGradle } = require('expo/config-plugins');
 
 const marker = '// Shared chat sources are outside the native app root.';
+const gitMarker = '// The offline Git document is an input to the Android bundle.';
+const gitInput = `
+${gitMarker}
+tasks.withType(com.facebook.react.tasks.BundleHermesCTask).configureEach {
+    inputs.file(new File(rootDir, "../assets/git.html"))
+        .withPropertyName("gitWebviewDocument").withPathSensitivity(PathSensitivity.RELATIVE)
+}
+`;
 const inputs = `
 ${marker}
 tasks.withType(com.facebook.react.tasks.BundleHermesCTask).configureEach {
@@ -14,7 +22,8 @@ tasks.withType(com.facebook.react.tasks.BundleHermesCTask).configureEach {
 `;
 
 function addSharedBundleInputs(contents) {
-  return contents.includes(marker) ? contents : `${contents}\n${inputs}`;
+  const shared = contents.includes(marker) ? contents : `${contents}\n${inputs}`;
+  return shared.includes(gitMarker) ? shared : `${shared}\n${gitInput}`;
 }
 
 module.exports = function withSharedBundleInputs(config) {

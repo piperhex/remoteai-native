@@ -1,0 +1,15 @@
+gradle.afterProject { project ->
+    if (project.path == ':app') {
+        project.layout.buildDirectory.set(new File(project.projectDir, 'build-git-workflows'))
+        project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.gitworkflows'
+        project.extensions.getByName('react').entryFile =
+                new File(project.rootDir, '../e2e/GitWorkflowsFixture.tsx')
+        project.extensions.getByName('react').debuggableVariants = []
+        project.tasks.matching { it.name.startsWith('createBundle') }.configureEach {
+            def root = project.rootDir.parentFile
+            ['vendor/source-lock.json', 'package-lock.json', 'assets/git.html',
+             'e2e/GitWorkflowsFixture.tsx'].each { path -> inputs.file(new File(root, path)) }
+            inputs.files(project.fileTree(new File(root, 'src/chat/git')))
+        }
+    }
+}

@@ -2,13 +2,14 @@ import type { GitClient, GitRepositoryEntry } from './gitTypes';
 import { childFirst, fileOwner, localPath, readWorkspaces, selectedByRepository,
   workspaceFiles, workspacePath } from './gitWorkspaceModel';
 import { commitWorkspace } from './gitWorkspaceCommit';
+import { localSelection } from './gitExtras/staging';
 
 /** Project-relative paths are presentation identities; each native request retains its real repository cwd. */
 export function createGitWorkspaceClient(source: GitClient, cwd: string) {
   let discovered: Promise<GitRepositoryEntry[]> | undefined;
   const pendingReferences = new Map<string, string>();
   const onCommitted = (entry: GitRepositoryEntry, hash: string) => {
-    if (entry.path) pendingReferences.set(entry.path, hash);
+    if (entry.path && !entry.independent) pendingReferences.set(entry.path, hash);
   };
   const entries = () => {
     discovered ??= source.repository(cwd, true).then(value => value.repositories
@@ -17,6 +18,8 @@ export function createGitWorkspaceClient(source: GitClient, cwd: string) {
   };
   const rootEntry = async () => (await entries())[0];
   const client: GitClient = {
+    checks: source.checks,
+    staging: source.staging, timeline: source.timeline, sync: source.sync, workspace: source.workspace,
     settings: source.settings,
     repository: async () => {
       const list = await entries();
@@ -27,7 +30,8 @@ export function createGitWorkspaceClient(source: GitClient, cwd: string) {
         return result.value;
       });
       return { ...repositories[0], repositories: list,
-        ahead: repositories.reduce((total, repository) => total + repository.ahead, 0),
+        ahead: source.sync && repositories[0].syncVersion === 1
+          ? repositories.reduce((total, repository) => total + repository.ahead, 0) : repositories[0].ahead,
         behind: repositories.reduce((total, repository) => total + repository.behind, 0) };
     },
     changes: async () => {
@@ -70,8 +74,10 @@ export function createGitWorkspaceClient(source: GitClient, cwd: string) {
       const groups = selectedByRepository(states, request.files);
       const messages: string[] = [];
       for (const state of states.filter(state => groups.has(state.entry.root))) {
+        const files = groups.get(state.entry.root)!;
         const result = await source.generateMessage({ ...request, cwd: state.entry.root,
-          head: state.changes.head, files: groups.get(state.entry.root)! });
+          ...(request.selection && { selection: localSelection(request.selection, state.entry, files) }),
+          head: state.changes.head, files });
         messages.push(result.message);
       }
       return { message: messages.join('\n\n') };
@@ -93,7 +99,9 @@ export function createGitWorkspaceClient(source: GitClient, cwd: string) {
       if (root.head !== request.head || root.branch !== request.branch) {
         throw new Error('client.git.filesOrBranchesHaveChangedRefreshAndSelectTheFiles');
       }
-      if (list.length === 1 || request.action === 'switch') {
+      // A legacy push dialog only identifies the project branch. Never publish a child implicitly.
+      // Workflow-capable hosts receive one separately confirmed sync request per selected repository.
+      if (list.length === 1 || request.action === 'switch' || request.action === 'push') {
         await source.action({ ...request, cwd: (await rootEntry()).root });
         discovered = undefined; return;
       }

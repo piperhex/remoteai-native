@@ -1,0 +1,60 @@
+@import (reference) '../../chat/threadScrollbar.less';
+
+.git-tools-modal {
+  --git-tools-muted: var(--git-muted, var(--muted, currentColor));
+  .ant-modal-content, .ant-modal-container { min-width: 0; }
+  .ant-modal-title { overflow-wrap: anywhere; padding-inline-end: 1.8em; }
+  .ant-modal-body {
+    min-width: 0;
+    max-height: min(74vh, calc(100dvh - 158px));
+    overflow: auto;
+    overflow-wrap: anywhere;
+    overscroll-behavior: contain;
+    .thread-scrollbar(var(--git-tools-muted));
+  }
+  .ant-modal-footer { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+  .ant-modal-footer > .ant-btn + .ant-btn { margin-inline-start: 0; }
+  .ant-checkbox-wrapper { align-items: flex-start; min-width: 0; }
+  .ant-btn { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; }
+  .ant-select { min-width: 0; max-width: 100%; }
+  .ant-alert { overflow-wrap: anywhere; }
+  @media (max-width: 560px) {
+    .ant-modal-container, .ant-modal-content { padding: 16px; }
+    .ant-modal-body { max-height: calc(100dvh - 184px); }
+  }
+}
+.git-tools-stack, .git-tools-row {
+  display: flex; min-width: 0; gap: 10px;
+  & > * { min-width: 0; }
+}
+.git-tools-stack { flex-direction: column; }
+.git-tools-row { flex-wrap: wrap; align-items: center; gap: 8px; }
+.git-tools-scroll {
+  overflow: auto; min-height: 0; overscroll-behavior: contain;
+  .thread-scrollbar(var(--git-muted, var(--muted, currentColor)));
+}
+.git-tools-message { max-width: min(400px, 100%); overflow-wrap: anywhere; white-space: pre-wrap; }
+.git-tools-code {
+  margin: 0; font-family: var(--mono, Consolas, monospace); line-height: 1.6;
+  tab-size: 4; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.git-tools-danger { color: var(--git-error, #c94938); }
+.git-tools-muted { color: var(--git-muted, var(--muted, currentColor)); }
+
+// Desktop's dark theme colors every native scrollbar. Chromium treats a non-auto scrollbar-color
+// as an instruction to bypass the custom track and render system arrow buttons.
+:root[data-theme='dark'] :is(
+  .chat-git, .git-files, .git-history, .git-diff-scroll, .git-branch-list, .git-menu,
+  .git-tools-modal .ant-modal-body, .git-tools-scroll, .git-sync-list, .git-project-empty,
+  .git-stage-patch, .git-stage-source, .git-commit-context-menu .ant-dropdown-menu,
+  .git-file-context-menu .ant-dropdown-menu
+) {
+  .thread-scrollbar(var(--git-muted, var(--muted, currentColor)));
+}
+
+.git-file-context-menu .ant-dropdown-menu {
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  .thread-scrollbar(var(--git-muted, var(--muted, currentColor)));
+}

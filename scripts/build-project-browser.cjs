@@ -3,6 +3,7 @@ const path = require('node:path');
 const esbuild = require('esbuild');
 const { webviewReactAliases } = require('./webview-react.cjs');
 const { offlinePdfPlugin } = require('./offline-pdf.cjs');
+const { gitDocumentStyle } = require('./git-document-style.cjs');
 const root = path.resolve(__dirname, '..');
 
 function licenseNotices(inputs) {
@@ -30,9 +31,13 @@ async function build() {
   writeAsset(path.join(root, 'assets/office-docx.txt'), code);
   await buildDocument('../vendor/shared/project-browser/nativeEntry.tsx', 'project-browser');
   await buildDocument('../vendor/shared/presentation/nativeEntry.tsx', 'presentation');
+  await buildDocument('../vendor/shared/git/native/entry.tsx', 'git', {
+    plugins: [await gitDocumentStyle(path.join(root, 'vendor/shared'))],
+    loader: { '.png': 'dataurl' },
+  });
 }
 
-async function buildDocument(entry, name) {
+async function buildDocument(entry, name, options = {}) {
   const result = await esbuild.build({
     absWorkingDir: root, metafile: true,
     entryPoints: [path.resolve(__dirname, entry)],
@@ -45,6 +50,7 @@ async function buildDocument(entry, name) {
     define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env.BASE_URL': '""',
       'import.meta.env.WORKBOOK_EDITOR_ASSET': 'undefined' },
     alias: webviewReactAliases,
+    ...options,
   });
   const script = result.outputFiles.find(file => file.path.endsWith('.js')).text.replace(/<\/script/gi, '<\\/script');
   const css = result.outputFiles.find(file => file.path.endsWith('.css')).text;
@@ -61,7 +67,7 @@ ${css}</style></head><body><div id="root"></div><script>${script}</script></body
 function writeAsset(target, html) {
   if (process.argv.includes('--check')) {
     if (!fs.existsSync(target) || fs.readFileSync(target, 'utf8').replace(/\r\n/g, '\n') !== html) {
-      throw new Error('File browser asset is outdated. Run node scripts/build-project-browser.cjs');
+      throw new Error(path.basename(target) + ' is outdated. Run node scripts/build-project-browser.cjs');
     }
   } else fs.writeFileSync(target, html);
 }

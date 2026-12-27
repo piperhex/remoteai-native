@@ -15,7 +15,7 @@ export function fileOwner(entries: GitRepositoryEntry[], path: string) {
 }
 
 export function parentRepository(entries: GitRepositoryEntry[], entry: GitRepositoryEntry) {
-  return entry.path ? fileOwner(entries, entry.path) : undefined;
+  return entry.path && !entry.independent ? fileOwner(entries, entry.path) : undefined;
 }
 
 export async function readWorkspaces(client: GitClient, entries: GitRepositoryEntry[]): Promise<GitWorkspaceState[]> {
@@ -29,9 +29,11 @@ export async function readWorkspaces(client: GitClient, entries: GitRepositoryEn
 }
 
 export function workspaceFiles(states: GitWorkspaceState[]): GitChange[] {
+  const attached = new Set(states.filter(state => state.entry.independent).map(state => state.entry.path));
   return states.flatMap(({ entry, changes }) => changes.files
     // A dirty child's files are selected directly; its unchanged parent reference is not a file to commit.
     .filter(file => !file.submodule || file.referenceChanged !== false)
+    .filter(file => file.status !== '??' || !attached.has(workspacePath(entry, file.path)))
     .map(file => ({ ...file, path: workspacePath(entry, file.path),
       originalPath: file.originalPath ? workspacePath(entry, file.originalPath) : null })));
 }

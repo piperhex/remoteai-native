@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { GitAction, GitChanges, GitClient, GitStrategy } from './gitTypes';
 import { GIT_ACTION_NOTICE } from './gitActions';
+import type { SyncDialog, SyncLocation, SyncMode } from './gitExtras/sync';
 
 interface Options {
   client: GitClient; cwd: string; scope: object; changes: GitChanges | null; strategy: GitStrategy;
@@ -10,7 +11,12 @@ interface Options {
 
 export function useGitSync(options: Options) {
   const [updating, setUpdating] = useState(false);
-  useEffect(() => setUpdating(false), [options.scope]);
+  const serial = useRef(0);
+  const [syncDialog, setDialog] = useState<(SyncDialog & { serial: number }) | null>(null);
+  useEffect(() => { setUpdating(false); setDialog(null); }, [options.scope]);
+  const requestSync = (mode: SyncMode, location: SyncLocation = {}) =>
+    setDialog({ ...location, mode, serial: ++serial.current });
+  const closeSync = () => setDialog(null);
   const action = (action: GitAction, target?: string) => options.run(async () => {
     const { changes, client, cwd, strategy, isCurrent, onDone, setNotice, load } = options;
     if (!changes) return;
@@ -30,5 +36,5 @@ export function useGitSync(options: Options) {
     }
     if (failure) throw failure;
   });
-  return { action, updating };
+  return { action, updating, syncClient: options.client.sync, syncDialog, requestSync, closeSync };
 }

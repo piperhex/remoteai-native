@@ -30,6 +30,8 @@ export interface GitCommit {
 export interface GitHistory { commits: GitCommit[]; hasMore: boolean }
 export interface GitCommitRequest {
   cwd: string; head: string | null; message: string; files: { path: string; version: string }[];
+  selection?: import('./gitExtras/staging').CommitSelection;
+  pushTargets?: import('./gitExtras/sync').PushTarget[];
 }
 export interface GitMessageRequest extends Omit<GitCommitRequest, 'message'> {
   language: EnabledLanguage;
@@ -45,8 +47,9 @@ export interface GitFileActionPrompt extends Omit<GitCommitRequest, 'cwd' | 'mes
 export interface GitBranch {
   name: string; ref: string; remote: boolean; occupied: boolean;
 }
-export interface GitRepositoryEntry { root: string; path: string; available: boolean }
+export interface GitRepositoryEntry { root: string; path: string; available: boolean; independent?: boolean }
 export interface GitRepository {
+  syncVersion?: number;
   repositories?: GitRepositoryEntry[];
   branches: GitBranch[]; remotes: string[]; upstream: string | null; ahead: number; behind: number;
 }
@@ -64,7 +67,8 @@ export interface GitRevisionRequest {
 export interface GitRevisionPrompt extends Omit<GitRevisionRequest, 'cwd' | 'mode'> {
   subject: string; cwd?: string;
 }
-export interface GitClient {
+export interface GitClient extends Partial<import('./gitExtras/protocol').GitExtensions> {
+  checks?: Pick<import('./taskReview').ReviewClient, 'snapshot' | 'run'>;
   savedReview?: import('../conversation/savedReview').ReadSavedReview;
   commitAndPush?: (request: GitCommitRequest) => Promise<{ hash: string }>;
   conflict: (cwd: string, path: string) => Promise<GitConflict>;

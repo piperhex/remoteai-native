@@ -1,0 +1,23 @@
+@import (reference) '../chat/threadScrollbar.less';
+
+// Keep the status visible when the installed browser adds system actions in short windows.
+.browser-bookmark-settings[data-system-actions=true] {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 36px);
+  max-height: calc(100dvh - 36px);
+  .browser-settings-list {
+    .thread-scrollbar(var(--browser-settings-muted));
+    min-height: 0;
+    grid-auto-rows: max-content;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin-inline-end: -6px;
+    padding-inline-end: 6px;
+  }
+  .browser-settings-footer { flex-shrink: 0; }
+  .browser-system-settings[data-default=true] .browser-settings-action {
+    color: var(--browser-settings-muted);
+    > svg:last-child { color: var(--browser-settings-accent); }
+  }
+}

@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Compartment, EditorState, Transaction } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { indentWithTab, undo, redo } from '@codemirror/commands';
 import { foldAll, unfoldAll } from '@codemirror/language';
 import { closeSearchPanel, openSearchPanel, search, searchPanelOpen } from '@codemirror/search';
-import { ChevronsDownUp, ChevronsUpDown, GitCommitHorizontal, Redo2, Search, Undo2, WrapText } from 'lucide-react';
+import { ChevronsDownUp, ChevronsUpDown, GitCommitHorizontal, History, List, ListPlus, Redo2,
+  Search, Undo2, WrapText } from 'lucide-react';
 import { editorHighlighting, editorLanguage, editorPhrases, editorTheme, textFolding } from './editorSetup';
 import { editorExtensions } from './editorExtensions';
 import type { BrowserTranslate } from './ProjectTree';
@@ -18,6 +19,9 @@ import { useNpmScriptButtons } from './useNpmScriptButtons';
 import { useGitBlame, type BlameSource } from './useGitBlame';
 import { GutterMenu } from './GutterMenu';
 import { BrowserFullscreenButton } from './browserFullscreen';
+import { FileTimelineContext, savedRange } from './fileHistory';
+import { annotationCommit } from './useGutterMenu';
+import { EditorChanges, useEditorChanges } from './EditorChanges';
 
 interface Props {
   text: string; path: string; readOnly: boolean; t: BrowserTranslate;
@@ -45,6 +49,16 @@ export function ProjectEditor(props: Props) {
   const byteLength = useRef(0);
   const selectionMenu = useEditorSelectionMenu({ view, path: props.path, enabled: !!props.quoteSelection });
   const blame = useGitBlame(view, props.blame, props.t);
+  const history = useContext(FileTimelineContext);
+  const lineChanges = useEditorChanges(view, props.windowed || !props.blame ? undefined : history, props.path);
+  const showHistory = history && props.blame && ((kind: 'file' | 'lines' | 'commit', commit?: string) => {
+    const selection = kind === 'lines' && view.current;
+    const range = selection ? savedRange(selection.state, props.blame?.text ?? '') : undefined;
+    history.open({ path: props.path, range, revision: props.blame?.revision, pageOffset: props.blame?.pageOffset,
+      invalidLines: kind === 'lines' && !range,
+      commit: kind === 'commit' ? commit ?? blame.menu?.commit : undefined });
+    blame.close();
+  });
   useNpmScriptButtons(view, { path: props.path, disabled: props.readOnly, plainText, t: props.t,
     prepare: props.prepareScript });
   useLayoutEffect(() => {
@@ -129,7 +143,7 @@ export function ProjectEditor(props: Props) {
     view.current?.dispatch({ effects: settings.current.wrapping.reconfigure(wrap ? EditorView.lineWrapping : []) });
   }, [wrap]);
   const command = (run: (editor: EditorView) => boolean) => { if (view.current) run(view.current); };
-  return <div className="pf-editor" data-plain-text={plainText}>
+  return <div className="pf-editor" data-plain-text={plainText} data-file-history={!!showHistory}>
     <div className="pf-editor-tools" role="toolbar" aria-label={props.t("client.projectBrowser.editorTools")}>
       <button type="button" aria-expanded={searchOpen} aria-pressed={searchOpen}
         onClick={() => command(editor => searchPanelOpen(editor.state)
@@ -148,13 +162,31 @@ export function ProjectEditor(props: Props) {
       {languageError && <span role="status">{props.t("client.projectBrowser.syntaxHighlightingIsUnavailable")}</span>}
       {props.blame && <button type="button" aria-label={props.t('client.gitBlame.annotate')}
         aria-pressed={blame.enabled} onClick={blame.toggle}><GitCommitHorizontal size={16} /></button>}
+      {showHistory && <>
+        {!props.windowed && <button type="button" aria-label={props.t('client.gitTimeline.toggleLines')}
+          title={props.t('client.gitTimeline.toggleLines')} aria-pressed={lineChanges.enabled}
+          disabled={lineChanges.busy} onClick={lineChanges.toggle}><ListPlus size={16} /></button>}
+        <button type="button" aria-label={props.t('client.gitTimeline.fileHistory')}
+          title={props.t('client.gitTimeline.fileHistory')} onClick={() => showHistory('file')}>
+          <History size={16} /></button>
+        <button type="button" aria-label={props.t('client.gitTimeline.lineHistory')}
+          title={props.t('client.gitTimeline.lineHistory')} onClick={() => showHistory('lines')}>
+          <List size={16} /></button>
+      </>}
       <BrowserFullscreenButton t={props.t} />
     </div>
     {limitReached && <p className="pf-notice" role="alert">{props.t('client.projectBrowser.windowEditLimit')}</p>}
     {plainText && !props.windowed && <p className="pf-notice" role="status">{props.t('client.projectBrowser.largePlainText')}</p>}
     {blame.notice && <p className="pf-notice pf-blame-notice" role="status">{blame.notice}</p>}
-    <div ref={host} className="pf-editor-host" {...blame.handlers} />
+    {showHistory && lineChanges.enabled && <EditorChanges model={lineChanges} readOnly={props.readOnly} t={props.t} />}
+    <div ref={host} className="pf-editor-host" {...blame.handlers} onClick={event => {
+      const marker = event.target instanceof Element ? event.target.closest<HTMLElement>('.pf-change-marker') : null;
+      if (marker && !event.defaultPrevented) lineChanges.select(Number(marker.dataset.chunk));
+      const commit = annotationCommit(event.target);
+      if (commit && !event.defaultPrevented) showHistory?.('commit', commit);
+    }} />
     {blame.menu && <GutterMenu position={blame.menu} enabled={blame.enabled}
+      showHistory={showHistory}
       toggle={() => { blame.toggle(); if (!blame.menu?.touch) view.current?.focus(); }}
       close={() => { blame.close(); if (!blame.menu?.touch) view.current?.focus(); }} t={props.t} />}
     {selectionMenu.menu && view.current && props.quoteSelection && <EditorSelectionMenu

@@ -141,7 +141,7 @@ export interface EventParams extends ComputerUseSetup {
   notificationEventId?: string;
   threadName?: string | null;
   serverName?: string;
-  _meta?: { tool_params?: Record<string, unknown> };
+  _meta?: { tool_name?: string; tool_params?: Record<string, unknown> };
   userMessageIndex?: number;
   /** Neighbours locate acknowledged messages when history is ahead of the acknowledgement. */
   afterItemId?: string;

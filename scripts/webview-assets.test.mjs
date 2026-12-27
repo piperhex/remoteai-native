@@ -16,6 +16,11 @@ function openDocument(name) {
   const html = readFileSync(new URL(`../assets/${name}.html`, import.meta.url), 'utf8');
   const dom = new JSDOM(html, { url: 'https://webview.test', runScripts: 'dangerously',
     pretendToBeVisual: true, virtualConsole: console, beforeParse(window) {
+      if (name === 'git') {
+        // Ant Design probes scrollbar pseudo-elements, which jsdom does not implement.
+        const getStyle = window.getComputedStyle.bind(window);
+        window.getComputedStyle = node => getStyle(node);
+      }
       window.ReactNativeWebView = { postMessage: message => messages.push(message) };
       window.ResizeObserver = class { observe() {} disconnect() {} unobserve() {} };
       window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
@@ -27,6 +32,41 @@ function openDocument(name) {
     } });
   return { dom, errors, messages };
 }
+
+it('opens the offline Git document and keeps workflow actions and language tied to the host', async () => {
+  const { dom, errors, messages } = openDocument('git');
+  const requestLog = () => messages.map(JSON.parse);
+  const sent = new Set();
+  try {
+    const receive = dom.window.nativeGitMessage;
+    expect(requestLog()).toContainEqual({ type: 'ready' });
+    const settings = { type: 'settings', cwd: '/project', language: 'en', connected: true,
+      active: true, mode: 'light', fontScale: 1, checks: true, downloads: true };
+    receive(settings);
+    const replies = {
+      settings: { autoMessage: false, revision: 0 },
+      repository: { syncVersion: 1, branches: [], remotes: [], upstream: null, ahead: 0, behind: 0 },
+      changes: { root: '/project', branch: 'main', head: 'a'.repeat(40),
+        files: [{ path: 'file.ts', status: 'MM', version: 'v1', conflict: false }] },
+      history: { commits: [], hasMore: false },
+    };
+    const panel = () => dom.window.document.querySelector('.chat-git');
+    await vi.waitFor(() => {
+      for (const item of requestLog().filter(entry => entry.type === 'request' && !sent.has(entry.id))) {
+        expect(Object.hasOwn(replies, item.method)).toBe(true);
+        sent.add(item.id);
+        receive({ type: 'reply', id: item.id, data: replies[item.method] });
+      }
+      expect(errors).toEqual([]);
+      expect(panel()?.textContent).toContain('Select staged only');
+    }, { timeout: 5000 });
+    receive({ ...settings, language: 'zh', mode: 'dark', fontScale: 1.3 });
+    await vi.waitFor(() => expect(panel()?.textContent).toContain('仅选已暂存'));
+    expect(dom.window.document.documentElement.dataset.theme).toBe('dark');
+    expect(requestLog()).toContainEqual({ type: 'mounted' });
+    expect(errors).toEqual([]);
+  } finally { dom.window.close(); }
+}, DOCUMENT_TEST_TIMEOUT);
 
 it('renders the packaged file browser, handles directory replies and acknowledges close', async () => {
   const { dom, errors, messages } = openDocument('project-browser');

@@ -1,7 +1,7 @@
 import type { TerminalRead, TerminalInfo, TerminalSize, TerminalLaunchOptions, TerminalViewport } from '../terminal/types';
 import type { SshApi, SshConnect, SshEndpoint, SshFileAction, SshFileReply, SshX11 } from '../terminal/ssh';
 import type { SshProfileStore } from '../terminal/sshProfiles';
-import { createProjectBrowserClient } from '../project-browser/protocol';
+import { createProjectBrowserClient, type ProjectBrowserClient } from '../project-browser/protocol';
 import { projectDownloads } from '../project-browser/downloads';
 import { createGuiFilesClient } from './files';
 import { END_PORT_PROCESS, LIST_PORTS, remotePortClient } from '../port-manager/protocol';
@@ -9,12 +9,13 @@ import { ANDROID_DISPLAY, androidClient } from '../android-display/protocol';
 import type { TerminalLinkRequest, TerminalLinkReply } from '../terminal/links';
 import { desktopClient } from '../remote-desktop/protocol';
 import { createReviewClient } from './taskReview';
+import { GIT_WORKFLOW, gitExtensions, type GitExtensions } from './gitExtras/protocol';
 import type { GitRequest, GitStatus } from './gitWorkspace';
 import { PROJECT_LIST_OPERATION, PROJECT_SELECT_OPERATION, type ProjectSelection } from './projects';
 import type { ChatProject } from './client/types';
 import { CODEX_STATUS_OPERATION, type CodexServiceStatus } from '../codex-status/status';
 import { createGuiSettingsClient, GUI_SETTINGS_OPERATIONS } from './guiSettings';
-import type { GitActionRequest, GitChanges, GitCommitFile, GitCommitRequest, GitDiff, GitHistory,
+import type { GitClient, GitActionRequest, GitChanges, GitCommitFile, GitCommitRequest, GitDiff, GitHistory,
   GitFileActionRequest, GitRepository, GitRevisionRequest, GitMessageRequest, GitSettings,
   GitConflict, GitResolution, GitReviewScope } from './gitTypes';
 
@@ -36,6 +37,7 @@ export interface RemoteCliStatus {
   error: string;
 }
 export const GUI_TOOL_OPERATIONS = new Set([
+  GIT_WORKFLOW,
   ...GUI_SETTINGS_OPERATIONS,
   LIST_PORTS, END_PORT_PROCESS,
   ANDROID_DISPLAY,
@@ -63,7 +65,16 @@ export function createGuiToolsClient(request: <T>(body: object) => Promise<T>,
   nativeMedia?: import('../remote-desktop/nativeMedia').NativeMediaFactory,
   stream?: import('../port-mapping/socket').MappingSocketFactory) {
   const files = createGuiFilesClient(request, stream);
-  const projectBrowser = createProjectBrowserClient(request, projectDownloads(request));
+  const workflows: Partial<GitExtensions> = gitExtensions(call => request({ operation: GIT_WORKFLOW, ...call }));
+  const review = createReviewClient(request);
+  // Project checks follow the selected project computer. Conversation-level review stays on its agent.
+  const checks: Pick<GitClient, 'checks'> = { checks: {
+    snapshot: cwd => request({ operation: GIT_WORKFLOW, tool: 'checks', cwd, request: { action: 'snapshot' } }),
+    run: (cwd, check, revision) => request({ operation: GIT_WORKFLOW, tool: 'checks', cwd,
+      request: { action: 'run', check, revision } }),
+  } };
+  const projectBrowser: ProjectBrowserClient = { ...createProjectBrowserClient(request, projectDownloads(request)),
+    timeline: workflows.timeline };
   const terminalFiles: Pick<import('../terminal/types').TerminalApi, 'files'> = { files: {
     browser: projectBrowser,
     metadata: async path => {
@@ -99,7 +110,7 @@ export function createGuiToolsClient(request: <T>(body: object) => Promise<T>,
           operation: PROJECT_SELECT_OPERATION, threadId, cwd, removeFromGroup: true,
         }),
     },
-    review: createReviewClient(request),
+    review,
     desktop: desktopClient(request, diagnostic, nativeMedia),
     status: () => request<RemoteCliStatus>({ operation: 'guiCliStatus' }),
     release: () => request<CliRelease>({ operation: 'guiCliRelease' }),
@@ -109,6 +120,8 @@ export function createGuiToolsClient(request: <T>(body: object) => Promise<T>,
     reconnect: () => request<void>({ operation: 'guiReconnect' }),
     workspace: (input: GitRequest) => request<GitStatus>({ operation: 'guiGitWorkspace', request: input }),
     git: {
+      ...workflows,
+      ...checks,
       savedReview: (target: import('../conversation/savedReview').SavedReviewTarget) =>
         request<import('../conversation/savedReview').SavedReviewPage>({ ...target, operation: 'savedTurnReview' }),
       conflict: (cwd: string, path: string) => request<GitConflict>({ operation: 'guiGitConflict', cwd, path }),

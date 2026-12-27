@@ -1,0 +1,51 @@
+@import (reference) '../chat/threadScrollbar.less';
+
+.browser-search-trigger > .browser-search-value {
+  flex: 0 1 auto;
+  max-width: 46%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--browser-settings-muted);
+}
+.browser-search-dropdown {
+  max-width: min(300px, calc(100vw - 40px));
+  .ant-dropdown-menu {
+    max-height: min(320px, 45dvh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    .thread-scrollbar(var(--browser-settings-muted));
+  }
+  .ant-dropdown-menu-title-content { overflow-wrap: anywhere; }
+}
+.browser-search-page {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  > .browser-data-page { .thread-scrollbar(var(--engine-muted)); }
+}
+.browser-engine-list {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-block: 12px;
+    border-bottom: 1px solid var(--engine-border);
+  }
+  li > div { min-width: 0; }
+  li > small, button { flex-shrink: 0; }
+  strong { display: block; font-weight: 500; }
+}
+.browser-engine-list small, .browser-engine-form small { color: var(--engine-muted); }
+.browser-engine-form {
+  display: grid;
+  gap: 8px;
+  max-width: 480px;
+  label { display: grid; gap: 4px; }
+  > div { display: flex; gap: 8px; }
+}

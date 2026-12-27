@@ -31,7 +31,7 @@ export function useTaskReview(turn: Turn) {
   const active = useRef(false);
   const latestRefresh = useRef<(() => Promise<void>) | undefined>(undefined);
   const client = context?.client;
-  const cwd = turn.reviewCwd ?? context?.cwd ?? '';
+  const cwd = context?.projectComputer ? context.cwd : turn.reviewCwd ?? context?.cwd ?? '';
   const enabled = Boolean(context?.active && context.ready && cwd);
 
   const refresh = useCallback(async () => {
@@ -85,12 +85,13 @@ export function useTaskReview(turn: Turn) {
     setPrLoaded(true); setPrError('');
   });
   const previewRestore = () => act(async () => {
+    if (context?.projectComputer) return;
     setRestore(null);
     const value = await client!.restore({ threadId: context!.threadId, turnId: turn.id, preview: true });
     setRestored(value.undone); setRestore(value.preview ?? null);
   });
   const confirmRestore = () => act(async () => {
-    if (!restore || restore.conflict) return;
+    if (context?.projectComputer || !restore || restore.conflict) return;
     const value = await client!.restore({ threadId: context!.threadId, turnId: turn.id, expectedVersion: restore.version });
     setRestored(value.undone); setRestore(null); await refresh();
   });

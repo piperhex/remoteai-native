@@ -1,7 +1,7 @@
 import type { DiffFile, DiffLine } from '../chat/diff';
 import type { Turn } from './client/types';
 
-export type CheckKind = 'build' | 'lint' | 'test';
+export type CheckKind = 'build' | 'lint' | 'test' | 'formatCheck' | 'format';
 export interface ReviewRevision { id: string; head: string | null; branch: string | null; dirty: boolean }
 export interface ReviewCheck {
   kind: CheckKind; command: string; status: 'running' | 'passed' | 'failed' | 'interrupted';

@@ -8,7 +8,7 @@ import type { useTabActions } from './useTabActions';
 import { frameStyle, type EditorFrame } from './editorLayout';
 import type { BrowserHost } from './entryActions';
 import type { ProjectPreviewRenderer } from './preview';
-import type { ProjectBlame } from './protocol';
+import type { ProjectBlame, ProjectFileWindow } from './protocol';
 import { BrowserFullscreenButton } from './browserFullscreen';
 
 export interface EditorPaneOptions {
@@ -17,7 +17,7 @@ export interface EditorPaneOptions {
   quoteSelection?: BrowserHost['quoteSelection'];
   renderPreview?: ProjectPreviewRenderer;
   runScripts?: boolean;
-  blame?: (path: string, revision: string) => Promise<ProjectBlame>;
+  blame?: (path: string, revision: string, window?: ProjectFileWindow) => Promise<ProjectBlame>;
 }
 
 export function ProjectEditorPane({ group, frame, options }: {

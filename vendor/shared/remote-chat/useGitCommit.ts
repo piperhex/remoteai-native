@@ -1,7 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { getInterfaceLanguage } from "../localization/interfaceLanguage";
-import type { GitChanges, GitClient, GitRepository } from './gitTypes';
+import type { GitChanges, GitClient, GitCommitRequest, GitRepository } from './gitTypes';
 import { useGitSettings } from './useGitSettings';
+import { useSelection } from './gitExtras/useSelection';
+import { isMixed } from './gitExtras/staging';
+import { commitSelected } from './gitWorkspaceCommit';
+import { gitErrorText } from './useGitRequests';
+import { PushFailure } from './gitExtras/pushCommit';
+
+interface CommitSettings {
+  push?: boolean;
+  pushTargets?: GitCommitRequest['pushTargets'];
+  onSuccess?: (hash: string) => void;
+  onFailure?: (message: string, failedPush?: PushFailure) => void;
+}
 
 interface Options {
   client: GitClient; cwd: string; scope: object; changes: GitChanges | null; repository: GitRepository | null;
@@ -15,6 +27,9 @@ export function useGitCommit(options: Options) {
   const { client, cwd, scope, changes, repository, selected, enabled, busy, isCurrent,
     run, load, setNotice, onCommitted } = options;
   const [message, setMessage] = useState('');
+  const selection = useSelection(scope, selected);
+  const stagingAvailable = !!client.staging && repository?.syncVersion === 1;
+  const mixedSelected = !!changes?.files.some(file => isMixed(file) && selected[file.path] === file.version);
   const preferences = useGitSettings(client, enabled);
   const { autoMessage, settingsBusy } = preferences;
   const [generatingMessage, setGeneratingMessage] = useState(false);
@@ -22,11 +37,16 @@ export function useGitCommit(options: Options) {
   available.current = enabled;
   useEffect(() => { setMessage(''); setGeneratingMessage(false); }, [scope]);
   const canGenerateMessage = enabled && !busy && !settingsBusy && !!changes && Object.keys(selected).length > 0
-    && !changes.files.some(file => file.conflict);
-  const canPush = !!client.commitAndPush || !!changes?.branch && !!repository?.upstream && !!repository.remotes.length;
+    && !changes.files.some(file => file.conflict) && (!mixedSelected || stagingAvailable);
+  const canPush = (stagingAvailable && !!client.sync)
+    || (!!changes?.branch && !!repository?.upstream && !!repository.remotes.length);
   const canCommit = canGenerateMessage && (autoMessage || !!message.trim());
-  const snapshot = () => ({ cwd, head: changes!.head,
-    files: Object.entries(selected).map(([path, version]) => ({ path, version })) });
+  const snapshot = (): Omit<GitCommitRequest, 'message'> => {
+    const files = Object.entries(selected).map(([path, version]) => ({ path, version }));
+    return { cwd, head: changes?.head ?? null, files, ...(stagingAvailable && {
+      selection: { ...selection.commitOptions, ...selection.fileSelection(files) },
+    }) };
+  };
   const generate = async (input: ReturnType<typeof snapshot>) => {
     setGeneratingMessage(true);
     try {
@@ -45,24 +65,29 @@ export function useGitCommit(options: Options) {
       if (isCurrent() && available.current) setMessage(generated);
     });
   };
-  const commit = (settings: { push?: boolean } = {}) => {
+  const commit = (settings: CommitSettings = {}) => {
     if (!canCommit || (settings.push && !canPush)) return Promise.resolve();
     const input = snapshot();
-    return run(async () => {
+    const submit = async () => {
       const commitMessage = autoMessage ? await generate(input) : message.trim();
       if (!isCurrent() || !available.current) return;
       if (autoMessage) setMessage(commitMessage);
       let result: { hash: string };
       try {
-        const submit = settings.push && client.commitAndPush ? client.commitAndPush : client.commit;
-        result = await submit({ ...input, message: commitMessage });
+        const request = { ...input, message: commitMessage,
+          ...(settings.pushTargets && { pushTargets: settings.pushTargets }) };
+        if (settings.push && client.commitAndPush) result = await client.commitAndPush(request);
+        else if (!client.commitAndPush && input.selection) {
+          result = await commitSelected(client, request, changes!.branch);
+        }
+        else result = await client.commit(request);
       } catch (error) {
         // A multi-repository submission can complete a child before a later repository fails.
         await load();
         throw error;
       }
       if (!isCurrent()) return;
-      onCommitted(); setMessage(''); setNotice(`已提交 ${result.hash.slice(0, 8)}`);
+      onCommitted(); selection.resetSelection(); setMessage(''); setNotice(`已提交 ${result.hash.slice(0, 8)}`);
       let failure: unknown;
       if (settings.push && client.commitAndPush) setNotice('提交并推送完成');
       if (settings.push && !client.commitAndPush) {
@@ -77,8 +102,17 @@ export function useGitCommit(options: Options) {
       if (!isCurrent()) return;
       try { await load(); } catch (error) { failure ??= error; }
       if (failure) throw failure;
+      if (isCurrent()) settings.onSuccess?.(result.hash);
+    };
+    return run(async () => {
+      try { await submit(); }
+      catch (error) {
+        if (isCurrent()) settings.onFailure?.(gitErrorText(error), error instanceof PushFailure ? error : undefined);
+        throw error;
+      }
     });
   };
-  return { ...preferences, message, setMessage, generatingMessage, generateMessage,
+  return { ...preferences, ...selection, message, setMessage, generatingMessage, generateMessage,
+    stagingAvailable, mixedSelected, commitSnapshot: snapshot,
     canGenerateMessage, commit, canCommit, canCommitAndPush: canCommit && canPush };
 }

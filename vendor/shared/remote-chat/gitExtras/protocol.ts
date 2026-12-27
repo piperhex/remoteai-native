@@ -1,0 +1,46 @@
+import type { StagingRequest, StagingResponse } from './staging';
+import type { SyncRequest, SyncResponse } from './sync';
+import type { TimelineRequest, TimelineResponse } from './timeline';
+import type { WorkspaceRequest, WorkspaceResponse } from './workspace';
+
+/** Versioned chat operation. Older peers reject unknown operations before executing Git. */
+export const GIT_WORKFLOW = 'guiGitWorkflowV1';
+
+// Unknown requests are never treated as repeatable reads by the agent channel or its replay cache.
+const queries: Record<keyof GitExtensions | 'checks', ReadonlySet<string>> = {
+  checks: new Set(['snapshot']),
+  staging: new Set(['diff', 'options', 'preview', 'source']),
+  sync: new Set(['inspect', 'scan', 'preview', 'compare', 'checkPush']),
+  timeline: new Set(['search', 'resolve', 'details', 'compare', 'plan', 'conflicts', 'revisionFile', 'fileHistory']),
+  workspace: new Set(['saves', 'savedFiles', 'savedDiff', 'patch', 'patchCheck', 'trees', 'treeFiles',
+    'treeDiff', 'acceptPreview', 'pullRequests', 'pullRequest', 'pullDiff', 'prCreateTarget', 'groups']),
+};
+
+export function gitWorkflowRead(body: Record<string, unknown>) {
+  const { tool, request } = body;
+  if (body.operation !== GIT_WORKFLOW || typeof tool !== 'string' || !Object.hasOwn(queries, tool)
+    || !request || typeof request !== 'object' || !('action' in request) || typeof request.action !== 'string') {
+    return false;
+  }
+  return queries[tool as keyof typeof queries].has(request.action);
+}
+
+export interface GitExtensions {
+  staging: (cwd: string, request: StagingRequest) => Promise<StagingResponse>;
+  sync: (cwd: string, request: SyncRequest) => Promise<SyncResponse>;
+  timeline: (cwd: string, request: TimelineRequest) => Promise<TimelineResponse>;
+  workspace: (cwd: string, request: WorkspaceRequest) => Promise<WorkspaceResponse>;
+}
+
+type Call = {
+  [K in keyof GitExtensions]: { tool: K; cwd: string; request: Parameters<GitExtensions[K]>[1] }
+}[keyof GitExtensions];
+
+export function gitExtensions(send: <T>(call: Call) => Promise<T>): GitExtensions {
+  return {
+    staging: (cwd, request) => send({ tool: 'staging', cwd, request }),
+    sync: (cwd, request) => send({ tool: 'sync', cwd, request }),
+    timeline: (cwd, request) => send({ tool: 'timeline', cwd, request }),
+    workspace: (cwd, request) => send({ tool: 'workspace', cwd, request }),
+  };
+}

@@ -6,6 +6,7 @@ import { taskRequest, type TaskDelivery } from './taskDelivery';
 import { BULK_LIMITS } from './bulkLimits';
 import { recordDownloadRpcLatency } from './downloadMetrics';
 import { DICTATION_OPERATION, DICTATION_TIMEOUT_MS } from './dictation';
+import { GIT_WORKFLOW } from './gitExtras/protocol';
 
 const TRANSFER_CHARS_PER_SECOND = 128 * 1024;
 const SMALL_REQUEST_CHARS = 1024 * 1024;
@@ -31,7 +32,7 @@ function requestTimeout(body: unknown) {
   if (operation === DICTATION_OPERATION) return DICTATION_TIMEOUT_MS;
   if (operation === 'guiGitGenerateMessage') return GIT_MESSAGE_TIMEOUT_MS;
   if (operation === 'guiCliVersions') return CLI_VERSIONS_TIMEOUT_MS;
-  if (operation === 'guiGitAction' || operation === 'guiGitWorkspace'
+  if (operation === GIT_WORKFLOW || operation === 'guiGitAction' || operation === 'guiGitWorkspace'
     || operation === 'guiGitRevision' || operation === 'guiGitContinueIntegration'
     || operation === 'guiGitResolveConflict') return GIT_ACTION_TIMEOUT_MS;
   if (operation === 'models' || operation === 'modelsRefresh'

@@ -1,0 +1,12 @@
+html, body, #root {
+  background: transparent !important;
+  font-size: var(--git-document-font);
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+}
+.chat-git-drawer .ant-drawer-header { touch-action: pan-x; }
+.chat-git-drawer button { -webkit-tap-highlight-color: transparent; }
+.chat-git-drawer .git-context-trigger { -webkit-touch-callout: none; }
+.chat-git-drawer .ant-drawer-body { min-width: 0; }
+.chat-git-drawer .git-panel-embedded { width: 100%; min-width: 0; }
+.git-panel-embedded .chat-git { height: 100%; }
