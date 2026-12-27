@@ -22,10 +22,10 @@ export class HotPeer {
   private closed = false;
   private readonly sessionPaths?: MultipathChannel;
   private nativePath?: NativePathRecovery;
-  private mediaRequested = false;
   private negotiatePeer: boolean;
   private expiresAt?: number;
   get nativeSyncHandle() { return this.peer?.nativeSyncHandle; }
+  get tryingBoth() { return this.negotiatePeer && !!this.nativePath; }
   constructor(private readonly options: {
     directPaths?: import('./p2pSettings').DirectPaths;
     attempts?: import('./connectionAttempts').ConnectionAttempts;
@@ -66,7 +66,7 @@ export class HotPeer {
     if (this.closed) return false;
     if (!this.sessionPaths) return transport === 'rtc' && this.negotiatePeer;
     if (!this.sessionPaths.select(transport)) return false;
-    if (transport === 'rtc' && !this.mediaRequested) {
+    if (transport === 'rtc' && !this.nativePath?.hasMedia) {
       this.nativePath?.close();
       this.nativePath = undefined;
     }
@@ -169,7 +169,6 @@ export class HotPeer {
     this.nativePath?.renew(expiresAt);
   }
   openNativeMedia(viewId: string) {
-    this.mediaRequested = true;
     this.startNative();
     return this.nativePath?.openMedia?.(viewId) ?? Promise.resolve(undefined);
   }
@@ -216,8 +215,10 @@ export class HotPeer {
     }
   }
 
-  recover(healthy: boolean, signaling: boolean) {
-    this.nativePath?.recover(signaling);
+  recover(healthy: boolean, signaling: boolean, retrying = false) {
+    const unconfirmed = retrying && !healthy;
+    if (unconfirmed) this.sessionPaths?.tryAlternative(this.options.desktop);
+    this.nativePath?.recover(signaling, unconfirmed);
     if (this.options.desktop || this.closed || !this.negotiatePeer) return;
     if (healthy) {
       this.established = true;

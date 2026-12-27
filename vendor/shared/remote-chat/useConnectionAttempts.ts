@@ -7,6 +7,7 @@ import {
 const PATHS = ['all', 'relay', 'direct'] as const;
 const names = { relay: 'Relay', direct: 'P2P' };
 const transports = { rtc: 'WebRTC', mesh: 'EasyTier', websocket: 'WebSocket' };
+const pathNames = { ...transports, both: `${transports.rtc} / ${transports.mesh}` };
 const noAttempts: readonly ConnectionAttempt[] = [];
 const noPaths: readonly DirectPathStatus[] = [];
 const emptyPaths = () => noPaths;
@@ -33,7 +34,7 @@ export function useDirectPaths(t: MessageTranslator, source: AttemptSource = emp
   const paths = useSyncExternalStore(source.subscribe, read, read);
   return paths.map(path => ({
     ...path,
-    name: path.transport && transports[path.transport],
+    name: path.transport && pathNames[path.transport],
     label: `P2P ${path.id}`,
     status: path.state === 'connecting' ? t('client.conversation.connecting')
       : t(`client.connectionAttempts.${path.state}`),

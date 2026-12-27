@@ -90,6 +90,15 @@ export class MultipathChannel implements Channel {
     return true;
   }
 
+  /** Raw pongs can survive loss of authenticated traffic. The host holds a candidate for
+   * both viewer windows so staggered discoveries cannot keep the peers on opposite paths. */
+  tryAlternative(desktop: boolean) {
+    const current = this.directTransport;
+    const windowMs = desktop ? 2 * PATH_TIMEOUT_MS : PATH_TIMEOUT_MS;
+    if (!current || Date.now() - this.selectedAt < windowMs) return;
+    this.select(current === 'rtc' ? 'mesh' : 'rtc');
+  }
+
   /** Some WebRTC adapters do not emit a close event when the local peer is disposed. */
   remove(transport: DirectTransport) {
     for (const path of this.paths) {

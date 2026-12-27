@@ -1,8 +1,8 @@
 import type { IceServer } from '../remote-chat/protocol';
 import type { ConnectionDiagnostic } from '../remote-chat/diagnostics';
 
-const OPEN_TIMEOUT = 4000;
-const CLOSE_TIMEOUT = 2000;
+export const NATIVE_MEDIA_OPEN_TIMEOUT_MS = 4000;
+export const NATIVE_MEDIA_CLOSE_TIMEOUT_MS = 2000;
 
 export interface NativeMediaEndpoint extends IceServer { localAddress: string; remoteAddress: string }
 // Native route status serializes absent Option fields as null during connection recovery.
@@ -26,7 +26,7 @@ export async function openNativeMedia(factory: NativeMediaFactory | undefined, v
       await closeNativeMedia(session); return undefined;
     });
     return await Promise.race([opening, new Promise<undefined>(resolve => {
-      timer = setTimeout(() => { expired = true; resolve(undefined); }, OPEN_TIMEOUT);
+      timer = setTimeout(() => { expired = true; resolve(undefined); }, NATIVE_MEDIA_OPEN_TIMEOUT_MS);
     })]);
   } catch {
     diagnostic?.('path-state', { scope: 'desktop', transport: 'mesh', state: 'failed' });
@@ -38,7 +38,9 @@ export async function closeNativeMedia(session?: NativeMediaSession) {
   if (!session) return;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    await Promise.race([session.close(), new Promise<void>(resolve => { timer = setTimeout(resolve, CLOSE_TIMEOUT); })]);
+    await Promise.race([session.close(), new Promise<void>(resolve => {
+      timer = setTimeout(resolve, NATIVE_MEDIA_CLOSE_TIMEOUT_MS);
+    })]);
   } catch { /* Closing the parent chat grant also releases the native adapter. */ }
   finally { clearTimeout(timer); }
 }

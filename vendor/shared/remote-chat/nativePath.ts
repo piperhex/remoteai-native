@@ -13,6 +13,8 @@ export interface NativePathOptions {
   bulkChannel?: import('./protocol').PeerOptions['bulkChannel'];
 }
 export interface NativeChannel extends Channel {
+  /** Mobile can only open another handle for the same lane after the bridge releases this one. */
+  close(): void | Promise<void>;
   renew(expiresAt: number): void;
   openMedia?(viewId: string): Promise<NativeMediaSession | undefined>;
 }
@@ -153,10 +155,11 @@ export class NativePath implements Channel {
     if (this.state === 'closed') return;
     this.state = 'closed';
     this.bulk?.close(); this.bulk = undefined;
-    void this.id.then(id => this.bridge.close(id)).catch(() => {
+    const released = this.id.then(id => this.bridge.close(id)).catch(() => {
       // A native close or failed open has already released its session resources.
     });
     this.closed.forEach(callback => callback());
     this.opened.clear(); this.closed.clear(); this.messages.clear();
+    return released;
   }
 }

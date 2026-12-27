@@ -52,6 +52,9 @@ export class DirectLane {
   }
 
   status(preferred: DirectTransport): DirectPathStatus {
+    if (this.retrying && !this.healthy && this.peer?.tryingBoth) {
+      return { id: this.id, transport: 'both', state: 'retry' };
+    }
     const transport = this.channel?.directTransport ?? this.lastTransport ?? preferred;
     if (!this.healthy) return { id: this.id, transport, state: this.retrying ? 'retry' : 'connecting' };
     return { id: this.id, state: 'connected', transport, rttMs: this.rtt,
@@ -232,7 +235,7 @@ export class DirectPool {
   recover(healthy: boolean, signaling: boolean) {
     const { first, second, preferred } = this;
     if (!second.peer || !preferred) {
-      first.peer?.recover(healthy, signaling);
+      first.peer?.recover(healthy, signaling, first.lastId > 0);
       return;
     }
     for (const lane of [first, second]) {
@@ -240,8 +243,8 @@ export class DirectPool {
     }
     if (!second.retrying && !second.healthy && (second.peer.failedAttempt(preferred)
       || (Date.now() - this.started) / SECOND_MS >= getChatPolicy().p2pNegotiationTimeoutSeconds)) this.lost(second);
-    first.peer?.recover(first.healthy, signaling);
-    second.peer.recover(second.healthy, signaling);
+    first.peer?.recover(first.healthy, signaling, first.retrying);
+    second.peer.recover(second.healthy, signaling, second.retrying);
   }
 
   renew(expiresAt: number) {

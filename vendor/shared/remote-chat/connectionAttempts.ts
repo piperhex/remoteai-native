@@ -27,7 +27,7 @@ export interface ConnectionAttempt {
 }
 export interface DirectPathStatus {
   readonly id: 1 | 2;
-  readonly transport?: DirectTransport;
+  readonly transport?: DirectTransport | 'both';
   readonly state: 'connected' | 'connecting' | 'retry';
   readonly endpoints?: ConnectionEndpoints;
   readonly rttMs?: number;

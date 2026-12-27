@@ -160,8 +160,11 @@ it('shows both transports before the checklist and clears stale addresses during
   expect(render()).not.toContain('45679');
   expect(render()).not.toContain('31 ms');
   state.mode = 'relay';
-  attempts.setDirectPaths([{ ...first, state: 'retry' }, { ...second, state: 'retry' }]);
+  attempts.setDirectPaths([{ id: 1, state: 'retry', transport: 'both' },
+    { id: 2, state: 'retry', transport: 'both' }]);
   expect(render()).toContain('当前 P2P 连接 0/2');
+  expect(render()).toContain('P2P 1 WebRTC / EasyTier 正在重新连接');
+  expect(render()).toContain('P2P 2 WebRTC / EasyTier 正在重新连接');
   expect(render()).not.toContain('192.168.1.4');
 });
 
