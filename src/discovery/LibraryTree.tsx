@@ -48,14 +48,14 @@ function RowContents({ item, kind, image }: { item: TreeRow; kind: LibraryList['
   if (item.kind === 'folder') return <>
     <Feather name={item.expanded ? 'chevron-down' : 'chevron-right'} size={15} color={styles.status.color} />
     <Ionicons name={item.expanded ? 'folder-open-outline' : 'folder-outline'} size={18} color={styles.link.color} />
-    <Text style={[styles.rowTitle, styles.flexible]} numberOfLines={1}>{item.title}</Text>
+    <Text style={[styles.itemTitle, styles.flexible]} numberOfLines={2}>{item.title}</Text>
     <Text style={styles.status}>{item.count}</Text>
   </>;
   return <>
     {image ?? <View style={styles.rowIcon}><Ionicons name={item.local ? icons[kind] : 'download-outline'}
       size={19} color={styles.link.color} /></View>}
     <View style={styles.flexible}>
-      <Text style={styles.rowTitle} numberOfLines={1}>{item.title}</Text>
+      <Text style={styles.itemTitle} numberOfLines={2}>{item.title}</Text>
       <View style={styles.details}>
         <Text style={styles.status}>{item.status}</Text><Text style={styles.status}>{item.date}</Text>
       </View>

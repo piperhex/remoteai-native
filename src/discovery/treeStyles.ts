@@ -17,6 +17,7 @@ const useExtraStyles = createThemedStyles(color => {
     dropTarget: { borderStyle: 'solid', borderColor: accent, backgroundColor: wash },
     highlight: { position: 'absolute', inset: 0, borderRadius: 8, borderWidth: 2, borderColor: accent },
     node: { flexDirection: 'row', alignItems: 'center', borderRadius: 8 },
+    itemTitle: { ...textMetrics(15, 23), color: ink, fontWeight: '600' },
     thumbnail: { width: 36, height: 32, borderRadius: 6, backgroundColor: wash, overflow: 'hidden',
       alignItems: 'center', justifyContent: 'center' },
     more: { minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center', marginEnd: 8 },
