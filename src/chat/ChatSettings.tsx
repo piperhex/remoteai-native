@@ -1,3 +1,4 @@
+import { useContextSettingsSheet } from '../../vendor/shared/remote-chat/client/useContextSettingsSheet';
 import { displayError } from '../i18n/index';
 import { t, useLanguage } from '../i18n';
 import { useEffect, useState } from 'react';
@@ -51,13 +52,12 @@ export function ChatSettings({ models, selection, saving, ready, error, updateSe
   const external = !!cli && cli.state.engine !== 'codex';
   useLanguage();
   const [field, setField] = useState<SettingField | null>(null);
-  const [contextOpen, setContextOpen] = useState(false);
+  const context = useContextSettingsSheet(threadId, ready && !external);
   const menu = useChatSettingsStyles();
   const [imagesOpen, setImagesOpen] = useState(false);
-  const nestedOpen = field !== null || contextOpen || imagesOpen;
+  const nestedOpen = field !== null || context.open || imagesOpen;
   useEffect(() => { if (!ready || external || !connection.images) setImagesOpen(false); },
     [ready, external, connection.images]);
-  useEffect(() => { setContextOpen(false); }, [threadId, ready]);
   const warning = error === MODEL_CATALOG_TIMEOUT ? error : undefined;
   const notice = settingsNotice({ saving, ready, error });
   const fields = external ? cliSettingsFields(cli.state, ready, selection) : composerSettingsFields(models, selection);
@@ -74,14 +74,17 @@ export function ChatSettings({ models, selection, saving, ready, error, updateSe
   return <ChatSettingsSheet nestedOpen={nestedOpen} close={onClose} panels={<>
     {imagesOpen && connection.images && <ChatImageAccountSettings api={connection.images}
       textOnly={textOnlyChat(models, selection.model)} close={() => setImagesOpen(false)} />}
-    {contextOpen && threadId && ready && <ChatContextSettings key={threadId} threadId={threadId}
-      api={contextSettings} onClose={() => setContextOpen(false)} />}
+    {context.open && threadId && ready && <ChatContextSettings key={threadId} threadId={threadId}
+      api={contextSettings} onClose={context.close} onNextTurn={context.confirm} />}
     {field && <ChatSettingsModelSheet field={fields[0]} ready={ready} refresh={refreshModels} warning={warning}
       choose={value => { void choose(value); }} close={() => setField(null)} />}
   </>}>
       <ChatUsage read={readUsage} active={usageActive && !nestedOpen} ready={ready} tokenUsage={tokenUsage}
         readConversationMetrics={readConversationMetrics} threadId={metricsId}
-        onContextSettings={threadId && ready && !external ? () => setContextOpen(true) : undefined} />
+        onContextSettings={threadId && ready && !external ? context.show : undefined} />
+      {context.saved && <Text style={menu.notice} accessibilityLiveRegion="polite">
+        {t('client.chatSettings.context.saved')}
+      </Text>}
       {!hideProfile && <ChatProfileMenu {...connection} variant="settings" ready={ready} active={usageActive}
         cliLocked={cliLocked} cliCwd={cwd} />}
       {!external && connection.images && <Pressable accessibilityRole="button" disabled={!ready}

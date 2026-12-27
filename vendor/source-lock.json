@@ -1,11 +1,11 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "2fee1c67d03e8c4840442ce02698782ee8a2131c",
+  "revision": "e5085aa53155085cd5cd884668fedfd0b65f3aa3",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "af3ca4a7e042e2b33fb82e4fef51cb924eb13a71"
+    "revision": "dff47c652a9cd08df1b03cf962fcf33a44156b06"
   },
-  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.169/remoteai-i18n-0.1.169.tgz",
+  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.170/remoteai-i18n-0.1.170.tgz",
   "workbookEditor": {
     "repository": "https://github.com/ChristopherVR/ooxml",
     "revision": "5c3f4679af5e9db3f513748c191b3885b686f2c5",
@@ -120,7 +120,7 @@
     "shared/remote-chat/ChatUsageContext.ts": "1c600c6256d7c33c5e8aab782255004ce61126b65cc824792341b7f419afe5ce",
     "shared/remote-chat/client/useChatUsage.ts": "993c119aae6b62c33747867a42b1b047a4410e98861adf14d88ad5cad62c3d65",
     "shared/remote-chat/testing/concurrentAccounts.ts": "17c4c202f6367dc3f6783ce734c0081ac51cd9faba98e477cefe552679c72ab2",
-    "shared/remote-chat/testing/settingsFixture.ts": "c876e6550e6131d5ed480b2c1acf356e964668d131fd1892eb034aa7faffa739",
+    "shared/remote-chat/testing/settingsFixture.ts": "f874432fbf3a73be4957fe920586d9848e6d9f7bf6521fe95ed1b29fec992c89",
     "shared/chat/userMessageFixture.json": "2e3a1a1bc14467e6ce7341d154d9ac7e7be416d0f9932aa7cc24b44f16fa6d4d",
     "shared/conversation/toolDetails.ts": "cd1282cb3dae9c90769352352bed1dec85e115e6bb1d577a356d9c46d78d24f8",
     "shared/conversation/processDetails.ts": "59c9a986a2b5b5a4a0616c65a7c288246f63c832f4204629a1295c8514d9fbcf",
@@ -278,7 +278,7 @@
     "shared/remote-chat/client/goals.ts": "7b8ec8f0e317b083f3e3950f0cd0bb82e42e37ad80e0e25ba40c7c0e2c6c92b3",
     "shared/remote-chat/usage.ts": "76e6ba3142d8a1c5d6131b530e21864bfbfd1d0a0182e67e1271f67504700893",
     "shared/remote-chat/conversationMetrics.ts": "e2f70855b1df395ba0010f39f6a01c0e6cad39111cee4a7ddaccc95ffe85e6c2",
-    "shared/remote-chat/contextSettings.ts": "91c9eefd9ada7bdab9478bfd3173977aa856a7af57ab22f46acf5b8287f1e365",
+    "shared/remote-chat/contextSettings.ts": "1ff5a32013512193d3ccda2152e0ca57ba56fc381ce73086a6e78c027a187b0e",
     "shared/chat/dictation/client.ts": "dc1b30c7527673315aa5a43b7dfa2e8eadcea487617d1e338e259b94db164e5c",
     "shared/chat/useSshCandidates.ts": "be88be49ddf70a3d45123d20017ca2311c1c27947b5b2477eafc7156308ac8f6",
     "shared/chat/useConversationCandidates.ts": "835aa81261c52a6f7ffd440870bc955359865e1cdd1233db26b50e3933f40e72",
@@ -299,7 +299,7 @@
     "shared/quota.ts": "0f070ca0a99580b46dd799967ab8c73038bca88a7001d7ea8cd8765e23d8aa69",
     "shared/remote-chat/contextUsage.ts": "2e50a63610f8ced8d57cb1b14d3f4542ca1d0fa47739ccdd26dcb8918637d6df",
     "shared/remote-chat/settingsPresentation.ts": "5b869b86b60f3c7909368691e146ae90491320e1b5859c64ed518e4285821e70",
-    "shared/remote-chat/client/useContextSettings.ts": "dfbd2fa9cc3bbd2b9d32136035ca8e0b020d1ef9b197898a058a3aa61d6e51eb",
+    "shared/remote-chat/client/useContextSettings.ts": "2e8bb09f0779423c9a9e0a561d2695b2d50f47803b4cde0d4ee83a0dd9adc1a8",
     "shared/chat/discovery/agentContext.tsx": "a6a499818e71c1d72926ef187c4af8e9fb40ad3341a8110f41936773e1461c6e",
     "shared/remote-chat/sidebar.ts": "496320d9c09974c51abf4b46c621f07c99dbc68875f5f9d18eeb6afdd1c9cdaa",
     "shared/cli-gui/errors.ts": "4e6d900a4e87f81e4bfe39e173629ef7e43f82e64a156421dfb302884f677a9e",
@@ -365,6 +365,7 @@
     "shared/conversation/requestError.ts": "d366263aff35086a3c0da8ec1476cbafd4b6b5f67e26b9c0bdf91d3cf9e246a8",
     "shared/conversation/useRetrySeconds.ts": "6e39fd546e186251910cafcec3298b04245178646ab446bbd40994a9d8fb1cb2",
     "shared/chat/TurnRetryContext.tsx": "b33798abf49ece9806bde7973089246b1a3c23bd9f799b74311fd284a7b060a1",
+    "shared/remote-chat/client/useContextSettingsSheet.ts": "48f342607604d820c76baaf1f55fa09900f016a54439ca630e04d31a483aa3bc",
     "shared/remote-chat/settingsMenu.ts": "d6f01377be35633810bc79e52e047b393d5efd6cef23acd110db17504eebc4ff",
     "shared/cli-gui/settingsFields.ts": "bf473ee43ac689d7637564997bd05aa8f5871d7819c080b1933d425e5bc72886",
     "shared/remote-chat/settingSegments.ts": "ecde60e26dff9f105f79a74c76001f819ed02f0e164dc1f76e36839527f7f7e1",

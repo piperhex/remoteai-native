@@ -13,6 +13,7 @@ const serial = process.env.ANDROID_SERIAL;
 assert.ok(serial, 'Set ANDROID_SERIAL to a physical test device');
 const app = 'com.codexswitch.mobile.settingsuitest';
 const appearanceOnly = process.argv.includes('--appearance-only');
+const contextOnly = process.argv.includes('--context-only');
 const adb = async (...args) => (await exec('adb', ['-s', serial, ...args], {
   encoding: 'utf8', timeout: 60_000, windowsHide: true, maxBuffer: 4 * 1024 * 1024,
 })).stdout.trim();
@@ -102,6 +103,31 @@ async function verifySheetGestures() {
   console.log('PASS: handle and content drag, rebound, nested return');
 }
 
+async function verifyContextSave(scale) {
+  const entry = '设置当前对话的上下文容量';
+  const mode = scale === 1 ? 'light' : 'dark-large';
+  assert.equal((await find(entry)).package, app);
+  if (scale > 1) {
+    await dragHandle(300);
+    await tap('暗黑');
+    await tap('聊天设置');
+  }
+  await tap(entry);
+  await find('仅对当前对话生效。新容量从下一轮开始使用，不会打断当前回复。');
+  await tap('400K');
+  await find('400');
+  await screenshot(`context-${mode}-edit`);
+  await tap('保存');
+  await delay(480);
+  await screenshot(`context-${mode}-saved`);
+  await find('上下文容量已保存，下一轮生效。');
+  await tap(entry);
+  await find('400');
+  await tap('返回上一层');
+  await find(entry);
+  console.log(`PASS: next-turn context save, reopen and back at font scale ${scale}`);
+}
+
 const originalScale = await adb('shell', 'settings', 'get', 'system', 'font_scale');
 try {
   await mkdir(output, { recursive: true });
@@ -113,6 +139,10 @@ try {
     await adb('shell', 'am', 'start', '-W', '-n', `${app}/com.codexswitch.mobile.MainActivity`);
     await find('设置当前对话的上下文容量');
     await delay(600);
+    if (contextOnly) {
+      await verifyContextSave(scale);
+      continue;
+    }
     const tree = await nodes();
     assert.ok(!tree.some(node => node.text === '聊天设置' || node['content-desc'] === '关闭聊天设置'));
     assert.ok(tree.some(node => node.text === '37.77M Token'));
@@ -147,6 +177,17 @@ try {
     await find('超高');
     console.log(`PASS: native selectors, sheet dragging/rebound, nested sheets, close/reopen at font scale ${scale}`);
   }
+  if (!contextOnly) await verifyDarkAppearance();
+} finally {
+  if (originalScale === 'null') await adb('shell', 'settings', 'delete', 'system', 'font_scale');
+  else await adb('shell', 'settings', 'put', 'system', 'font_scale', originalScale);
+  await adb('shell', 'am', 'force-stop', app);
+  if (!contextOnly) {
+    await adb('shell', 'am', 'start', '-W', '-n', 'com.codexswitch.mobile/com.codexswitch.mobile.MainActivity');
+  }
+}
+
+async function verifyDarkAppearance() {
   await adb('shell', 'settings', 'put', 'system', 'font_scale', '1.3');
   await adb('shell', 'am', 'force-stop', app);
   await adb('shell', 'am', 'start', '-W', '-n', `${app}/com.codexswitch.mobile.MainActivity`);
@@ -162,9 +203,4 @@ try {
   await writeFile(path.join(output, appearanceOnly ? 'appearance-result.json' : 'result.json'),
     JSON.stringify({ passed: true, fontScales: appearanceOnly ? [1.3] : [1, 1.3], appearanceOnly }));
   console.log('PASS: dark appearance and scrolling at font scale 1.3');
-} finally {
-  if (originalScale === 'null') await adb('shell', 'settings', 'delete', 'system', 'font_scale');
-  else await adb('shell', 'settings', 'put', 'system', 'font_scale', originalScale);
-  await adb('shell', 'am', 'force-stop', app);
-  await adb('shell', 'am', 'start', '-W', '-n', 'com.codexswitch.mobile/com.codexswitch.mobile.MainActivity');
 }

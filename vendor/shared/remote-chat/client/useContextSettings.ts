@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from "react";
-import { parseContextCapacity, TOKENS_PER_K, type ContextSettingsApi } from "../contextSettings";
+import { useEffect, useRef, useState } from 'react';
+import type { MessageKey } from '@remoteai/i18n';
+import { parseContextCapacity, TOKENS_PER_K, type ContextSettingsApi } from '../contextSettings';
 
 export function useContextSettings(threadId: string, api: ContextSettingsApi) {
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState('');
   const [loading, setLoading] = useState(true);
-  const [loaded, setLoaded] = useState(false);
+  const [hint, setHint] = useState<MessageKey>();
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<MessageKey>();
   const [attempt, setAttempt] = useState(0);
   const pending = useRef(false);
   const mounted = useRef(false);
@@ -16,38 +17,45 @@ export function useContextSettings(threadId: string, api: ContextSettingsApi) {
   }, []);
   useEffect(() => {
     let cancelled = false;
-    setLoading(true); setLoaded(false); setError("");
-    void api.read(threadId).then((settings) => {
+    setLoading(true); setHint(undefined); setError(undefined);
+    void api.read(threadId).then(settings => {
       if (cancelled) return;
-      setValue(settings.capacity === null ? "" : String(settings.capacity / TOKENS_PER_K));
-      setLoaded(true);
+      setValue(settings.capacity === null ? '' : String(settings.capacity / TOKENS_PER_K));
+      setHint(settings.appliesNextTurn ? 'client.chatSettings.context.nextTurnHint'
+        : 'client.chat.appliesToThisConversationImmediatelyAnActiveReplyWillPause');
     }).catch(() => {
-      if (!cancelled) setError("暂时无法读取上下文设置，请重试。");
+      if (!cancelled) setError('client.errors.couldNotLoadContextSettingsPleaseTryAgain');
     }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [threadId, api, attempt]);
 
-  const save = async () => {
-    if (!loaded || loading || pending.current) return false;
+  const save = async (onNextTurn?: () => void) => {
+    if (!hint || loading || pending.current) return false;
     const capacity = parseContextCapacity(value);
-    if (capacity === undefined) { setError("请输入 1 至 100000 K 之间的上下文容量。"); return false; }
-    pending.current = true; setSaving(true); setError("");
+    if (capacity === undefined) {
+      setError('client.errors.enterAContextCapacityBetween1And100000K');
+      return false;
+    }
+    pending.current = true; setSaving(true); setError(undefined);
     try {
       const result = await api.write(threadId, { capacity });
+      if (!mounted.current) return false;
+      // An older remote host can still report a failed continuation.
       if (result.update === 'resumeFailed' || result.update === 'paused') {
-        if (mounted.current) setError(result.update === 'paused'
-          ? '容量已更新，对话保持暂停。关闭设置后可点击继续。'
-          : '容量已更新，但未能继续回复。关闭设置后可点击继续。');
+        setError(result.update === 'paused'
+          ? 'client.errors.capacityUpdatedTheConversationIsPausedCloseSettingsAndSelect'
+          : 'client.errors.capacityUpdatedButTheReplyCouldNotResumeCloseSettings');
         return false;
       }
-      return mounted.current;
+      if (result.update === 'nextTurn') onNextTurn?.();
+      return true;
     } catch {
-      if (mounted.current) setError("未能保存或应用上下文设置，请重试；若对话已暂停，可点击继续。");
+      if (mounted.current) setError('client.chatSettings.context.saveFailed');
       return false;
     } finally {
       pending.current = false;
       if (mounted.current) setSaving(false);
     }
   };
-  return { value, setValue, loading, loaded, saving, error, save, retry: () => setAttempt((value) => value + 1) };
+  return { value, setValue, loading, loaded: !!hint, hint, saving, error, save, retry: () => setAttempt(n => n + 1) };
 }

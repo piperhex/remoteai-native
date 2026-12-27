@@ -1,6 +1,7 @@
 import type { Model, ThreadTokenUsage } from '../client/types';
 import type { ComposerSettings } from '../composer';
 import type { GuiAccountsClient } from '../guiAccounts';
+import type { ContextSettingsApi } from '../contextSettings';
 
 export const persistentAstra: Model = {
   id: 'gpt-6.3-astra', model: 'gpt-6.3-astra', displayName: 'GPT-6.3-Astra', isDefault: false,
@@ -29,9 +30,17 @@ const accounts: GuiAccountsClient = {
   select: async selection => selection,
   subscribe: () => () => {},
 };
+const capacities = new Map<string, number | null>();
+const contextSettings: ContextSettingsApi = {
+  read: async id => ({ capacity: capacities.get(id) ?? null, appliesNextTurn: true }),
+  write: async (id, settings) => {
+    capacities.set(id, settings.capacity);
+    return { ...settings, update: 'nextTurn' };
+  },
+};
 export const settingsFixture = {
   models: settingsModels, ready: true, saving: false, error: '', threadId: 'settings-preview',
-  contextSettings: { read: async () => ({ capacity: null }), write: async () => ({ capacity: null }) },
+  contextSettings,
   refreshModels: async () => {},
   connection: { client: accounts, deviceName: 'ZH', chooseDevice: () => {} },
   readUsage: async () => ({ totalTokens: 437_770_000, estimatedCostUsd: 640.61, primaryRemainingPercent: 78,
