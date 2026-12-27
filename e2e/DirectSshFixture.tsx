@@ -7,6 +7,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFonts } from 'expo-font';
 import { setInterfaceLanguage } from '../vendor/shared/localization/interfaceLanguage';
 import { SshPage } from '../src/discovery/SshPage';
+import { useSshHostRegistry } from '../vendor/shared/terminal/useSshHostRegistry';
+import type { MobileSshHost } from '../vendor/shared/terminal/useSshDiscovery';
 import { NativeBrowserProvider } from '../src/browser/NativeBrowserProvider';
 import { DiscoveryPage } from '../src/discovery/DiscoveryPage';
 import { BottomNavigation } from '../src/discovery/BottomNavigation';
@@ -18,6 +20,7 @@ import { reportDirectSshFailure, verifyDirectSsh } from './direct-ssh-checks';
 setInterfaceLanguage('zh');
 function Fixture() {
   const [fonts] = useFonts(Ionicons.font);
+  const hosts = useSshHostRegistry<MobileSshHost>('direct');
   const [page, setPage] = useState('discover');
   const [connection, setConnection] = useState<Awaited<ReturnType<typeof verifyDirectSsh>>>();
   const [status, setStatus] = useState('Checking direct SSH');
@@ -40,7 +43,8 @@ function Fixture() {
     </View>
     <Text style={{ ...textMetrics(12, 18), color: color('#777', 'muted') }}>{status}</Text></>}
     {fonts && connection && (page === 'ssh'
-      ? <SshPage client={connection.client} onBack={() => setPage('discover')} />
+      ? <SshPage client={connection.client} onBack={() => setPage('discover')}
+        directory={{ ...hosts, devices: [], refresh: { loading: false, refresh() {} } }} />
       : <DiscoveryPage onOpen={setPage} />)}
     <BottomNavigation activePage={page} onChange={setPage} />
   </SafeAreaView></NativeBrowserProvider></SafeAreaProvider>;

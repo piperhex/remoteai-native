@@ -55,7 +55,7 @@ async function verify(scale) {
   await find('新建');
   assert.ok(!(await nodes()).some(node => node['content-desc'] === '选择电脑'));
   await screenshot(`android-light-direct-list-font-${scale}`);
-  await tap('SSH password server'); await find('信任并连接');
+  await tap('SSH password server'); await tap('本机'); await find('信任并连接');
   await screenshot(`android-light-direct-trust-font-${scale}`);
   await tap('信任并连接'); await find('远程文件浏览');
   await screenshot(`android-light-direct-terminal-font-${scale}`);
@@ -69,7 +69,7 @@ async function verify(scale) {
   await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
   await tap('返回发现'); await tap('DARK'); await tap('SSH');
   await screenshot(`android-dark-direct-list-font-${scale}`);
-  await tap('SSH key server'); await find('远程文件浏览');
+  await tap('SSH key server'); await tap('本机'); await find('远程文件浏览');
   await screenshot(`android-dark-direct-key-terminal-font-${scale}`);
   await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
   await tap('新建'); await find('IP 或主机名');

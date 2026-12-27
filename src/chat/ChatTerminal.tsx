@@ -4,6 +4,7 @@ import { t, useLanguage } from '../i18n';
 import { ActivityIndicator, Keyboard, Pressable, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { GuiToolsClient } from '../../vendor/shared/remote-chat/guiTools';
+import type { SshMenuAction } from '../../vendor/shared/terminal/useSshDiscovery';
 import { useRemoteTerminalLauncher } from '../../vendor/shared/remote-chat/useRemoteTerminalLauncher';
 import { TerminalTabs } from './terminal/TerminalTabs';
 import { TerminalSession } from './terminal/TerminalSession';
@@ -15,7 +16,7 @@ import { useToolLaunch } from '../../vendor/shared/remote-chat/useToolLaunch';
 interface Props {
   client: GuiToolsClient['terminal']; cwd: string; active: boolean; connected: boolean; deviceName?: string;
   launchId?: number; hideTrigger?: boolean;
-  sshOnly?: boolean;
+  chooseSsh?: (action: SshMenuAction) => void;
 }
 type Launcher = ReturnType<typeof useRemoteTerminalLauncher>;
 type RetentionActions = 'opened' | 'anyOpened' | 'show' | 'close';
@@ -31,8 +32,8 @@ function StandaloneTerminal(props: Props) {
   return <TerminalView {...props} panel={panel} />;
 }
 
-function TerminalView({ client, cwd, active, connected, deviceName, launchId = 0, hideTrigger = false, panel, sshOnly }:
-  Props & { panel: ChatTerminalPanel }) {
+function TerminalView({ client, cwd, active, connected, deviceName, launchId = 0, hideTrigger = false,
+  panel, chooseSsh }: Props & { panel: ChatTerminalPanel }) {
   const resolveThemeColor = useThemeColor();
   const styles = useStyles();
   const color = useThemeColor();
@@ -54,13 +55,13 @@ function TerminalView({ client, cwd, active, connected, deviceName, launchId = 0
       actions={[{ label: panel.error ? t("client.terminal.retry") : t("client.chat.newTerminal"),
         onPress: panel.retry, disabled: !connected, loading: panel.busy }]}>
       <TerminalTabs panel={panel} client={client} cwd={cwd} connected={connected} active={active && !!panel.open}
-        sshOnly={sshOnly} />
+        chooseSsh={chooseSsh} />
       {panel.busy ? <ActivityIndicator color={color(palette.green, 'accent')} />
         : !!panel.error && <Text accessibilityRole="alert" style={styles.status}>{displayError(panel.error)}</Text>}
     </BottomSheet>}
     {selected && panel.opened !== false && <TerminalSession client={client} session={selected.session} deviceName={deviceName}
       visible={active && panel.open} hide={hide} close={panel.close} onExit={panel.exited} notice={panel.error}
       tabs={<TerminalTabs key={cwd} panel={panel} client={client} cwd={cwd} connected={connected}
-        active={active && !!panel.open} sshOnly={sshOnly} />} />}
+        active={active && !!panel.open} chooseSsh={chooseSsh} />} />}
   </>;
 }

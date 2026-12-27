@@ -3,9 +3,11 @@ import { Animated, ScrollView, StyleSheet, View, type ColorValue, type ScrollVie
 import { useSheetScrollGesture } from './SheetScrollGesture';
 import { ScrollIndicatorThumb } from './ScrollIndicatorThumb';
 
-export function IndicatorScrollView({ children, label, thumbColor, fill = false, scrollRef, onScroll }: {
+export function IndicatorScrollView({ children, label, thumbColor, fill = false,
+  scrollRef, onScroll, refreshControl }: {
   children: ReactNode; label: string; thumbColor: ColorValue; fill?: boolean;
   scrollRef?: RefObject<ScrollView | null>; onScroll?: ScrollViewProps['onScroll'];
+  refreshControl?: ScrollViewProps['refreshControl'];
 }) {
   const inner = useRef<ScrollView>(null);
   const scroll = scrollRef ?? inner;
@@ -17,6 +19,7 @@ export function IndicatorScrollView({ children, label, thumbColor, fill = false,
     { useNativeDriver: true, listener: gesture.onScroll });
   return <View style={[styles.viewport, fill && styles.fill]} onLayout={event => setViewport(event.nativeEvent.layout.height)}>
     <Animated.ScrollView ref={scroll} {...gesture} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+      refreshControl={refreshControl}
       accessibilityLabel={label} contentContainerStyle={styles.content}
       onContentSizeChange={(_, height) => setContent(height)} onScroll={animate} scrollEventThrottle={16}>
       {children}

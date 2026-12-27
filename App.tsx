@@ -112,6 +112,7 @@ import { useAppBadge } from './src/notifications/useAppBadge';
 import { ProjectBrowserWindowHost } from './src/chat/ProjectBrowserWindow';
 import { SshPage } from './src/discovery/SshPage';
 import { useDirectSsh } from './src/ssh/useDirectSsh';
+import { useSshComputers } from './src/ssh/useSshComputers';
 import { PrimaryPagePager } from './src/navigation/PrimaryPagePager';
 import { palette as chatPalette } from './src/chat/styles';
 import { useChatNotificationNavigation } from './src/chat/useChatNotificationNavigation';
@@ -1244,6 +1245,10 @@ function AppContent() {
   const unreadBadge = useUnreadBadge(session ? JSON.stringify([session.baseUrl, session.email]) : '', lounge.state, mailUnread);
   useAppBadge(initializing ? undefined : unreadBadge.count);
   const directSsh = useDirectSsh(session);
+  const sshComputers = useSshComputers(session, devices, next => {
+    setDevices(next);
+    setDevicesLoaded(true);
+  });
   const handleBrowserActiveChange = useCallback((active: boolean) => {
     if (active) {
       if (activePage === 'mailbox' || activePage === 'lounge' || isDocumentModule(activePage)) {
@@ -1315,6 +1320,7 @@ function AppContent() {
       accounts: accountStyles.page, discover: styles.discoveryCanvas, settings: styles.settingsCanvas,
     }} pages={{
     chat: <ChatPage session={session} devices={devices} phones={phones} reportChatUnread={unreadBadge.reportChatUnread}
+      sshHosts={sshComputers}
       deviceDesktop={activePage === 'devices' && desktopDeviceId
         ? { deviceId: desktopDeviceId, close: () => setDesktopDeviceId(undefined) } : undefined}
       acceptBrowserAnnotation={activePage === 'browser'}
@@ -1354,7 +1360,8 @@ function AppContent() {
       onReference={() => { setActivePage('chat'); setDownloadsBack('discover'); }} onBack={() => {
       setActivePage(downloadsBack); setDownloadsBack('discover');
     }} />}
-    {activePage === 'ssh' && directSsh && <SshPage client={directSsh} onBack={() => setActivePage('discover')} />}
+    {activePage === 'ssh' && directSsh && <SshPage key={sshComputers.scope} client={directSsh}
+      directory={sshComputers} onBack={() => setActivePage('discover')} />}
     {isDiscoveryPage(activePage)
       && !['files', 'ports', 'downloads', 'token-summary', 'lounge', 'mailbox', 'mind-map', 'notes',
         'boards', 'workbooks', 'presentations', 'port-mappings', 'totp', 'devices', 'ssh', 'browser']

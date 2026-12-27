@@ -71,25 +71,25 @@ async function input(label, value) {
 async function verifyEditor(scale) {
   await tap('新建'); await find('连接名称（可选）');
   await screenshot(`android-light-ssh-create-${scale}`);
-  await input('连接名称（可选）', 'New-server');
+  await input('连接名称（可选）', 'Dev01');
   await input('IP 或主机名', 'new.test'); await input('用户名', 'dev');
   await tap('保存');
   await find('连接配置未能保存到账号，请重试。');
   await screenshot(`android-light-ssh-save-error-${scale}`);
-  await tap('保存'); await find('编辑 New-server');
-  await tap('编辑 New-server'); await find('编辑 SSH 连接');
+  await tap('保存'); await find('编辑 Dev01');
+  await tap('编辑 Dev01'); await find('编辑 SSH 连接');
   await input('连接名称（可选）', 'Cancelled');
-  await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await find('编辑 New-server');
+  await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await find('编辑 Dev01');
   await tap('编辑 Saved on Discovery'); await find('编辑 SSH 连接');
-  await input('连接名称（可选）', 'Saved-edited');
+  await input('连接名称（可选）', 'Saved02');
   await screenshot(`android-light-ssh-edit-${scale}`);
-  await tap('保存'); await find('编辑 Saved-edited');
+  await tap('保存'); await find('编辑 Saved02');
   await tap('DARK'); await tap('编辑 Key server'); await find('编辑 SSH 连接');
-  await input('连接名称（可选）', 'Key-edited');
+  await input('连接名称（可选）', 'Key03');
   await screenshot(`android-dark-ssh-edit-key-${scale}`);
-  await tap('保存'); await find('编辑 Key-edited');
+  await tap('保存'); await find('编辑 Key03');
   await screenshot(`android-dark-ssh-updated-list-${scale}`);
-  await tap('Key-edited'); await find('远程文件浏览');
+  await tap('Key03'); await tap('本机'); await find('远程文件浏览');
   await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
   await tap('LIGHT');
   console.log(`PASS Android add, retry, cancel, edit and preserved private key at scale ${scale}`);
@@ -126,32 +126,100 @@ async function revealSshEntry() {
   }
   await find('SSH');
 }
-async function verify(scale) {
-  await adb('shell', 'settings', 'put', 'system', 'font_scale', String(scale));
+
+async function scrollToLast(title, label) {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const visible = await nodes();
+    const viewport = visible.find(node => node.scrollable === 'true' && node['content-desc'] === title)
+      ?? visible.filter(node => node.scrollable === 'true').at(-1);
+    assert.ok(viewport, `Scrollable list for ${title}`);
+    const [left, top, right, bottom] = [...viewport.bounds.matchAll(/\d+/g)].map(item => Number(item[0]));
+    const last = visible.find(node => node['content-desc']?.includes(label));
+    const lastBottom = last && Number([...last.bounds.matchAll(/\d+/g)][3][0]);
+    if (lastBottom && lastBottom < bottom && lastBottom > top) return;
+    const x = String((left + right) >> 1);
+    await adb('shell', 'input', 'swipe', x, String(bottom - 50), x, String(top + 50), '300');
+    await delay(650);
+  }
+  throw new Error(`${label} is not fully visible`);
+}
+
+async function checkDeviceSelection(scale, theme) {
+  const capture = state => screenshot(`android-${theme}-ssh-${state}-${scale}`);
+  const back = () => adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
   await adb('shell', 'am', 'force-stop', app);
+  await adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', `sshfixture://${theme}`,
+    '-n', `${app}/com.codexswitch.mobile.MainActivity`);
+  await revealSshEntry();
+  await capture('discover');
+  await tap('SSH'); await find('Saved on Discovery');
+  await capture('list');
+  await tap('Saved on Discovery');
+  const local = await find('本机');
+  assert.match(local['content-desc'], /直连/);
+  assert.equal((await find('离线电脑')).enabled, 'false');
+  await capture('devices');
+  await tap('刷新设备列表');
+  await scrollToLast('选择设备', '离线电脑');
+  await capture('last');
+  await back(); await find('编辑 Saved on Discovery');
+  await tap('Saved on Discovery');
+  await input('搜索主机', 'macOS');
+  await find('另一台电脑');
+  assert.ok(!(await nodes()).some(item => item['content-desc']?.includes('我的工作电脑')));
+  await capture('search');
+  await back(); await find('编辑 Saved on Discovery');
+  await tap('Saved on Discovery'); await tap('我的工作电脑');
+  await capture('waiting'); await back(); await delay(2100);
+  await find('编辑 Saved on Discovery');
+  assert.ok(!(await nodes()).some(item => item['content-desc']?.includes('终端')));
+  await tap('Saved on Discovery'); await tap('另一台电脑');
+  await find('远程文件浏览'); await find('另一台电脑');
+  await capture('computer');
+  await tap('终端连接选项'); await find('Saved on Discovery');
+  await capture('terminal-menu');
+  await scrollToLast('已保存的连接', '管理 SSH 连接');
+  await capture('terminal-menu-last');
+  await back(); await find('远程文件浏览');
+  await tap('终端连接选项'); await tap('Saved on Discovery');
+  await find('选择设备'); await capture('terminal-picker'); await tap('本机');
+  await find('远程文件浏览'); await find('本机');
+  await capture('direct');
+  await tap('终端连接选项'); await find('管理 SSH 连接');
+  await capture('direct-menu');
+  await back(); await find('远程文件浏览');
+  await back(); await find('编辑 Saved on Discovery');
+  await capture('sessions');
+  await tap('另一台电脑'); await find('远程文件浏览'); await find('另一台电脑');
+  if (theme === 'light') await verifyFileRetry(scale, theme);
+  await back(); await tap('返回发现'); await revealSshEntry();
+  console.log(`PASS Android device selection, cancel, search, refresh, retained sessions at ${scale} in ${theme}`);
+}
+
+async function verify(scale) {
   await adb('shell', 'am', 'start', '-W', '-n', `${app}/com.codexswitch.mobile.MainActivity`);
   await revealSshEntry();
   await screenshot(`android-light-discover-${scale}`);
   await tap('SSH'); await find('Saved on Discovery'); await find('Key server');
   await screenshot(`android-light-ssh-list-${scale}`);
   await verifyEditor(scale);
-  await tap('Saved-edited'); await find('远程终端'); await find('切换横屏');
+  await tap('Saved02'); await tap('本机'); await find('远程终端'); await find('切换横屏');
   await screenshot(`android-light-ssh-terminal-${scale}`);
   await verifyFileRetry(scale, 'light');
-  await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await find('Saved-edited');
-  await tap('Password server'); await find('密码');
+  await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await find('Saved02');
+  await tap('Password server'); await tap('本机'); await find('密码');
   await screenshot(`android-light-ssh-login-${scale}`);
-  await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await find('Saved-edited');
+  await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await find('Saved02');
   await tap('DARK');
   await screenshot(`android-dark-ssh-list-${scale}`);
   await tap('EMPTY'); await find('还没有保存的连接');
   await screenshot(`android-dark-ssh-empty-${scale}`);
   await tap('ERROR'); await find('无法读取已保存的 SSH 连接，请检查网络后刷新。');
   await screenshot(`android-dark-ssh-error-${scale}`);
-  await tap('SAVED'); await find('Saved-edited');
+  await tap('SAVED'); await find('Saved02');
   await find('新建');
   assert.ok(!(await nodes()).some(node => node['content-desc'] === '选择电脑'));
-  await tap('Saved-edited'); await find('远程终端');
+  await tap('Saved02'); await tap('本机'); await find('远程终端');
   await screenshot(`android-dark-ssh-direct-${scale}`);
   await verifyFileRetry(scale, 'dark');
   await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
@@ -163,9 +231,18 @@ await mkdir(output, { recursive: true });
 const originalScale = await adb('shell', 'settings', 'get', 'system', 'font_scale');
 try {
   await prepareHierarchy({ adb, output });
-  for (const scale of [1, 1.3]) await verify(scale);
+  for (const scale of [1, 1.3]) {
+    // Android applies font changes asynchronously. Don't reload Fabric during a cold launch.
+    await adb('shell', 'am', 'force-stop', app);
+    await adb('shell', 'settings', 'put', 'system', 'font_scale', String(scale));
+    await delay(1800);
+    assert.equal(Number(await adb('shell', 'settings', 'get', 'system', 'font_scale')), scale);
+    if (process.env.SSH_PICKER_ONLY !== '1') await verify(scale);
+    for (const theme of ['light', 'dark']) await checkDeviceSelection(scale, theme);
+  }
 } catch (error) { await screenshot('failure'); throw error; }
 finally {
-  await adb('shell', 'settings', 'put', 'system', 'font_scale', originalScale);
   await adb('shell', 'am', 'force-stop', app);
+  if (originalScale === 'null') await adb('shell', 'settings', 'delete', 'system', 'font_scale');
+  else await adb('shell', 'settings', 'put', 'system', 'font_scale', originalScale);
 }

@@ -3,7 +3,7 @@
   "revision": "f9ea80255aa36292db3b2a1a84f15f9c32a7a8a1",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "89703d3302999301f43acef8db751c94d188f601"
+    "revision": "8ec1e7c33e30cb296fcde512194726ab8f191395"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.177/remoteai-i18n-0.1.177.tgz",
   "workbookEditor": {
@@ -142,6 +142,8 @@
     "shared/testing/directoryFixture.ts": "0c56f5286ef2191d543f8f3d3ab21bee2ae527aa068866a40639384b225fddb9",
     "shared/testing/projectFixture.ts": "3e60ec0127181b1afeceaf5d3994568485b2f4d996811249cbec43f2e5f07629",
     "shared/cli-gui/context.tsx": "d08e8edbe3480ee9d04d3cf3953f1b5dda7d12fdd50e6ef7e93191fb01b21198",
+    "shared/terminal/useSshHostRegistry.ts": "97de40dd4f6be811fd09c534e3079936281a9defa77be5c06bf63b6d164e2cae",
+    "shared/terminal/useSshDiscovery.ts": "a3e1d779c3d91e9cef7938b495e5df71a754f77f1cc3eb8827ab2f439ce49c06",
     "shared/mailbox/attachmentName.ts": "911b53e82066511c6336f90e80a0483ae5b613629f8ac1868dae45d3011fbca5",
     "shared/lounge/messageMenuActions.ts": "888d93c4e1b8cfce3716b57cdbc09fc343c5ec15ffc9197c03584b1f65c46fad",
     "shared/remote-chat/guiTools.ts": "6ea7db5ca1d432ab3564b37f0f59e08d794d9d9ca0c8e4a579872b611ad7388b",
@@ -527,7 +529,7 @@
     "shared/remote-chat/terminalApi.ts": "e264672917b0dd39e114c373723faafbce25edefbafae2f78d64ef9583bfc719",
     "shared/terminal/webviewBridge.ts": "aed968040c47f66aa9b195bceadad0cf26b2f753057d2f5c91096007e671f7f2",
     "shared/terminal/useTerminalPath.ts": "d51975c69b2a8c8c5d26f52798c6dd8d48e44c142df5c0c6ebfa15196a3fc4f3",
-    "shared/remote-chat/useRemoteTerminalPanel.ts": "762cb077954c1d451e55dc4755dec7c7bf40a92e2a9489ff9ca0a7c62f9898e2",
+    "shared/remote-chat/useRemoteTerminalPanel.ts": "37fc847d9a30dec9cc2dcdf66a30bf670b462f47d283a61e6e7a327c9b4d25d5",
     "shared/tabs/overflow.ts": "d30de782a2273746367ba6465b5d138710ad858e5c717b4895cc198e267a8546",
     "shared/terminal/zmodem.ts": "0ed5eec20843d09455c090cd7d0627c8abba5a00505f68914f6c2c7e1de2ae9a",
     "shared/terminal/zmodemMessage.ts": "8d1a316f008f17079acfcdb7a90ab2febd7a742fb583698e9897fb9795b4ed77",
@@ -581,7 +583,6 @@
     "shared/presentation/usePresentations.ts": "4125b7d05c442f5bab6d487a9873f8301282814fccb15f4d340370ab8df4b9df",
     "shared/presentation/store.ts": "18dc8b76892fe47658f2e7ae14150bf318d518cf604c0eec8609f6290c9422b3",
     "shared/port-manager/processes.ts": "6726ea3a3bd9c94b3be59248d662e5339e70933970ab74ce128b65d069a8ccfd",
-    "shared/terminal/useSshDiscovery.ts": "e5a5c312fb95d34a19480f4f7b4875a09ad5fa8e6d5b7cac6ffdaa6a681b9d23",
     "shared/remote-chat/bulkControl.ts": "a51f7c663fbebe3a69a86a9a034b333d43b29f7fbe130c911543fdf2ca8ebdf9",
     "shared/remote-chat/downloadManifest.ts": "1e7a19b877a7dde693edb2457a509fcd52c7af684c80d443913b67b702c19ba9",
     "shared/remote-chat/bulkLimits.ts": "86f65fa97bab6864cf48f732be7817504fedcb6a01b4f92d5f3418d1305d366e",

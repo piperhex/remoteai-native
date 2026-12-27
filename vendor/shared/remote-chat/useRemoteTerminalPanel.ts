@@ -23,7 +23,7 @@ interface Scope {
 /** Every AgentHub viewer attaches to the selected project's host-owned shells. */
 export function useRemoteTerminalPanel(options: {
   client: Pick<GuiToolsClient['terminal'], 'list' | 'open' | 'close'>; cwd: string; connected: boolean;
-  errorKey?: string;
+  errorKey?: string; sshOnly?: boolean;
 }) {
   const { client, cwd, connected } = options;
   const project = terminalProjectKey(cwd);
@@ -60,7 +60,8 @@ export function useRemoteTerminalPanel(options: {
   // Filtering also supports PCs running the previous, unscoped list protocol.
   const list = () => {
     if (scope.listing?.generation === scope.generation) return scope.listing.result;
-    const result = client.list(cwd).then(sessions => sessions.filter(session => terminalBelongsToProject(session, cwd)))
+    const result = client.list(cwd).then(sessions => sessions.filter(session =>
+      (!options.sshOnly || session.ssh) && terminalBelongsToProject(session, cwd)))
       .finally(() => { if (scope.listing?.result === result) scope.listing = undefined; });
     scope.listing = { generation: scope.generation, result };
     return result;
@@ -68,7 +69,8 @@ export function useRemoteTerminalPanel(options: {
   const restore = (sessions: TerminalInfo[]) => update(previous => {
     const tabs = sessions.map(session => restoreTab(session, previous.tabs.find(tab => tab.id === session.id)));
     if (tabs.length === previous.tabs.length && tabs.every((tab, index) => tab === previous.tabs[index])) return {};
-    return { tabs, selected: tabs.some(tab => tab.id === previous.selected) ? previous.selected : tabs.at(-1)?.id ?? '' };
+    return { tabs, selected: tabs.some(tab => tab.id === previous.selected) ? previous.selected : tabs.at(-1)?.id ?? '',
+      ...(options.sshOnly && !tabs.length ? { open: false } : {}) };
   });
   useTerminalListRefresh({ scope, enabled: connected && (panel.open || panel.tabs.some(tab =>
     tab.session.npmScript && !tab.exited && !tab.session.exited)), refresh: async current => {
@@ -100,6 +102,7 @@ export function useRemoteTerminalPanel(options: {
       selected: session.id, open: true }));
   };
   const addInDirectory = (directory: string, npmScript?: string) => { void run(async current => {
+    if (options.sshOnly) return;
     update({ open: true });
     const sessions = await list();
     if (!current()) return;
@@ -119,7 +122,8 @@ export function useRemoteTerminalPanel(options: {
       if (!current()) return;
       restore(sessions);
       if (sessions.length) update({ open: true });
-      else await create(current);
+      // Another viewer may have closed the last SSH tab. Never replace it with a shell on the host.
+      else if (!options.sshOnly) await create(current);
     });
   };
   const toggle = () => { if (scope.panel.open) update({ open: false }); else show(); };

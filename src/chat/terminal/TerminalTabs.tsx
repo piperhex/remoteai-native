@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { GuiToolsClient } from '../../../vendor/shared/remote-chat/guiTools';
 import { MAX_REMOTE_TERMINALS, type useRemoteTerminalPanel } from '../../../vendor/shared/remote-chat/useRemoteTerminalPanel';
 import { sshLabel } from '../../../vendor/shared/terminal/sshProfiles';
+import type { SshMenuAction } from '../../../vendor/shared/terminal/useSshDiscovery';
 import { t, useLanguage } from '../../i18n';
 import { useThemeColor } from '../../theme/store';
 import { useTerminalStyles } from './styles';
@@ -21,11 +22,11 @@ function terminalLabel(session: TerminalInfo, index: number) {
   return t('client.mobile.terminal', { value1: index + 1 });
 }
 
-export function TerminalTabs({ panel, client, cwd, connected, active, sshOnly }: {
+export function TerminalTabs({ panel, client, cwd, connected, active, chooseSsh }: {
   panel: Pick<ReturnType<typeof useRemoteTerminalPanel>, 'tabs' | 'selected' | 'busy' | 'select' | 'remove' | 'add' | 'adopt'>;
   client: GuiToolsClient['terminal'];
   cwd: string; connected: boolean; active: boolean;
-  sshOnly?: boolean;
+  chooseSsh?: (action: SshMenuAction) => void;
 }) {
   useLanguage();
   const styles = useTerminalStyles();
@@ -38,7 +39,7 @@ export function TerminalTabs({ panel, client, cwd, connected, active, sshOnly }:
   useEffect(() => { if (!active) setTool(value => value === 'files' ? value : undefined); }, [active]);
   useEffect(() => { setTool(undefined); }, [client, cwd]);
   const selected = panel.tabs.find(tab => tab.id === panel.selected);
-  const disabled = panel.busy || !connected || panel.tabs.length >= MAX_REMOTE_TERMINALS;
+  const disabled = panel.busy || (!chooseSsh && (!connected || panel.tabs.length >= MAX_REMOTE_TERMINALS));
   return <View>
     <View style={styles.tabsRow}>
       <View style={styles.tabs} onLayout={event => overflow.setBarWidth(event.nativeEvent.layout.width)}>
@@ -60,17 +61,15 @@ export function TerminalTabs({ panel, client, cwd, connected, active, sshOnly }:
         <Ionicons name="ellipsis-horizontal" size={20} color={color('#17211b', 'ink')} />
       </Pressable>}
       </View>
-      <Pressable accessibilityRole="button"
-        accessibilityLabel={t(sshOnly ? 'client.ssh.new' : 'client.chat.newTerminal')}
-        style={[styles.button, disabled && styles.disabled]} disabled={disabled}
-        onPress={sshOnly ? () => { Keyboard.dismiss(); setTool('ssh'); } : panel.add}>
+      {!chooseSsh && <Pressable accessibilityRole="button" accessibilityLabel={t('client.chat.newTerminal')}
+        style={[styles.button, disabled && styles.disabled]} disabled={disabled} onPress={panel.add}>
         <Ionicons name="add-outline" size={22} color={color('#17211b', 'ink')} />
-      </Pressable>
+      </Pressable>}
       <Pressable accessibilityRole="button" accessibilityLabel={t('client.ssh.menu')}
         accessibilityState={{ expanded: tool === 'ssh' && active }}
         style={[styles.button, disabled && styles.disabled]} disabled={disabled}
         onPress={() => { Keyboard.dismiss(); setTool('ssh'); }}>
-        <Ionicons name="chevron-down" size={21} color={color('#17211b', 'ink')} />
+        <Ionicons name={chooseSsh ? 'add-outline' : 'chevron-down'} size={21} color={color('#17211b', 'ink')} />
       </Pressable>
       {selected?.session.ssh && <Pressable accessibilityRole="button" accessibilityLabel={t('client.ssh.files')}
         style={styles.button} onPress={() => { Keyboard.dismiss(); setTool('files'); }}>
@@ -86,7 +85,7 @@ export function TerminalTabs({ panel, client, cwd, connected, active, sshOnly }:
         close={() => panel.remove(tab.id)} />)}</SheetGestureScrollView>
     </BottomSheet>}
     {tool === 'ssh' && active && <SshConnectionMenu api={client.ssh} cwd={cwd} connected={panel.adopt}
-      dispose={client.close} close={() => setTool(undefined)} />}
+      dispose={client.close} close={() => setTool(undefined)} chooseSsh={chooseSsh} />}
     {tool === 'files' && selected?.session.ssh && <SshFilesSheet key={selected.id} api={client.ssh}
       info={selected.session} connected={connected} active={active} close={() => setTool(undefined)} />}
   </View>;

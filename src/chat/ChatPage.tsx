@@ -29,6 +29,7 @@ import { useChat } from './useChat';
 import { useReportChatUnread } from '../../vendor/shared/notifications/useUnreadBadge';
 import type { ReportChatUnread } from '../../vendor/shared/notifications/unreadBadge';
 import { useRetainedChatDevices } from '../../vendor/shared/remote-chat/useRetainedChatDevices';
+import type { MobileSshHosts } from '../../vendor/shared/terminal/useSshDiscovery';
 import { useDownloadConnection } from '../downloads/useDownloadConnection';
 import { useChatDevice } from './useChatDevice';
 import { useOfflineDevices } from './offline/devices';
@@ -61,6 +62,7 @@ interface Props {
   tokenSummary: boolean; closeTokenSummary: () => void;
   openAccounts?: () => void;
   deviceDesktop?: { deviceId: string; close: () => void };
+  sshHosts?: Pick<MobileSshHosts, 'report' | 'requestedId'>;
   acceptBrowserAnnotation?: boolean;
   acceptDownload?: boolean;
 }
@@ -76,7 +78,7 @@ export function ChatPage(props: Props) {
   const scope = JSON.stringify([session.baseUrl, session.email]);
   const links = useDeviceConnections(scope, devices);
   const { chats: retained, release } = useRetainedChatDevices({ scope, devices, selectedId: device?.deviceId,
-    requestedId: props.deviceDesktop?.deviceId });
+    requestedId: props.deviceDesktop?.deviceId ?? props.sshHosts?.requestedId });
   const chats = device ? retained : [...retained, undefined];
   const backgroundError = useChatBackground(retained.length > 0);
   const phone = currentPhone(props.phones ?? [], chosen);
@@ -122,6 +124,13 @@ function ConnectedChat(props: ConnectedProps) {
   const { phone } = target;
   const chat = useChat(props.session, props.device?.deviceId ?? '', props.active, target);
   const hostId = props.device?.deviceId ?? '';
+  const reportHost = props.sshHosts?.report;
+  useEffect(() => {
+    if (!reportHost || !hostId) return;
+    reportHost(hostId, { client: chat.controller.guiTools.terminal, ready: chat.state.ready,
+      error: chat.state.connectionIssue });
+    return () => reportHost(hostId);
+  }, [reportHost, hostId, chat.controller, chat.state.ready, chat.state.connectionIssue]);
   useRemoteDeviceConnection({ hostId, mode: chat.state.mode, target, disconnect: () => props.disconnect(hostId),
     chooseHost: () => props.chooseDevice(hostId) });
   useReportChatUnread({ deviceId: props.device?.deviceId ?? '', sidebar: chat.state.sidebar,
