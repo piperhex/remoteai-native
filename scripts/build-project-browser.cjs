@@ -10,10 +10,14 @@ function licenseNotices(inputs) {
   const packages = new Set();
   for (const input of Object.keys(inputs)) {
     const match = input.match(/^(.*node_modules\/)((?:@[^/]+\/)?[^/]+)\//);
-    if (match) packages.add(path.resolve(root, match[1], match[2]));
+    if (match) packages.add(match[1] + match[2]);
   }
-  return [...packages].sort().map(directory => {
-    const license = ['LICENSE', 'LICENSE.md', 'LICENSE.txt'].find(name => fs.existsSync(path.join(directory, name)));
+  // Sort esbuild's portable paths and read the actual filename even on case-sensitive filesystems.
+  return [...packages].sort().map(relative => {
+    const directory = path.resolve(root, relative);
+    const entries = fs.readdirSync(directory).sort();
+    const license = ['license', 'license.md', 'license.txt']
+      .map(name => entries.find(file => file.toLowerCase() === name)).find(Boolean);
     if (!license) return '';
     const { name } = JSON.parse(fs.readFileSync(path.join(directory, 'package.json'), 'utf8'));
     const notice = fs.readFileSync(path.join(directory, license), 'utf8').replace(/\r\n/g, '\n');
