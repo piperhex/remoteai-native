@@ -10,5 +10,5 @@ const assets = { docx: word, pptx: slides, presentation };
 
 export async function browserOfficeFrame(format: OfficeScriptFormat) {
   const url = new URL(assets[format], location.href);
-  return hostedFrame(frameDocument({ url: url.href }));
+  return hostedFrame(frameDocument({ url: url.href, format }));
 }

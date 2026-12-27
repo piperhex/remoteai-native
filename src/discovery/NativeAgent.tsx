@@ -35,7 +35,7 @@ function WindowLayer({ session, device, phone }: Host & { session: AuthSession }
   useLanguage();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
-  const { open, show, hide, visible, target, last, report } = useAgentWindow(
+  const { open, floating, show, hide, visible, target, last, report } = useAgentWindow(
     JSON.stringify([device?.deviceId, phone?.deviceId]));
   const [screen, setScreen] = useState<Size>({ width: 0, height: 0 });
   const [keyboard, setKeyboard] = useState<number>();
@@ -65,10 +65,10 @@ function WindowLayer({ session, device, phone }: Host & { session: AuthSession }
   const se = useHandle('se', frame, size, save);
   if (!target && !last) return null;
   const title = t('client.discovery.assistant');
-  const position = target?.id && target.module !== 'presentations' ? styles.editorLauncher : styles.listLauncher;
+  const position = target?.id ? styles.editorLauncher : styles.listLauncher;
   return <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { top: insets.top, bottom: insets.bottom },
     !target && styles.hidden]} onLayout={event => setScreen(event.nativeEvent.layout)}>
-    {target && !open && <Pressable accessibilityRole="button" accessibilityLabel={title}
+    {target && floating && <Pressable accessibilityRole="button" accessibilityLabel={title}
       style={[styles.launcher, target.id && target.module === 'mind-map' ? styles.mapLauncher : position]}
       onPress={show}>
       <Ionicons name="sparkles-outline" size={18} color="#fff" />

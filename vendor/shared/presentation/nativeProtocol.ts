@@ -14,6 +14,7 @@ export interface PresentationSettings {
   token: string;
   active: boolean;
   library: boolean;
+  assistantOpen?: boolean;
   language: Language;
   mode: ThemeMode;
   fontScale: number;

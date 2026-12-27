@@ -45,7 +45,7 @@
 }
 .presentation-bar {
   display: flex; align-items: center; flex: none; gap: 6px; padding: 5px 10px;
-  border-bottom: 1px solid var(--pf-border);
+  border-bottom: 1px solid var(--pf-border); container-type: inline-size;
 }
 .presentation-bar > input {
   flex: 1; min-width: 0; border-radius: 6px; border: 1px solid transparent; padding: 5px 8px;
@@ -54,6 +54,17 @@
 .presentation-bar > input:hover { border-color: var(--pf-border); }
 .presentation-bar > span { color: var(--pf-muted); font-size: .94em; }
 .presentation-bar > button:enabled:hover { background: var(--pf-hover); }
+.presentation-page .presentation-bar .presentation-assistant {
+  flex: none; color: var(--pf-accent); background: var(--pf-hover); font-weight: 600;
+}
+.presentation-assistant span { max-width: 11em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@container (max-width: 36em) {
+  .presentation-assistant span { display: none; }
+}
+.presentation-page .presentation-bar .presentation-assistant:is(:hover, :active) { background: var(--pf-selection); }
+.presentation-page .presentation-bar .presentation-assistant[aria-pressed=true] {
+  background: var(--pf-accent); color: var(--pf-on-accent);
+}
 .presentation-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .presentation-page .presentation-actions button {
   padding: 7px 16px; font-weight: 550; border: 1px solid var(--pf-border); overflow-wrap: anywhere;

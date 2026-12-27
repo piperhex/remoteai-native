@@ -33,19 +33,34 @@ interface Scope {
 }
 
 const Registration = createContext<((target: AgentDocument) => () => void) | undefined>(undefined);
-const Selection = createContext<(Scope & { target?: AgentDocument }) | undefined>(undefined);
+interface SelectionState extends Scope {
+  target?: AgentDocument;
+  opened?: DocumentModule;
+  setOpened(module?: DocumentModule): void;
+}
+const Selection = createContext<SelectionState | undefined>(undefined);
 
 export function DiscoveryAgentProvider({ children, page, owner, report }: Scope & { children: ReactNode }) {
   const [target, select] = useState<AgentDocument>();
+  const [opened, setOpened] = useState<DocumentModule>();
   const register = useMemo(() => (next: AgentDocument) => {
     select(next);
     return () => select(current => current === next ? undefined : current);
   }, [owner]);
   return <Registration.Provider value={register}>
-    <Selection.Provider value={{ page, owner, report, target: target?.module === page ? target : undefined }}>
+    <Selection.Provider value={{ page, owner, report, opened, setOpened,
+      target: target?.module === page ? target : undefined }}>
       {children}
     </Selection.Provider>
   </Registration.Provider>;
+}
+
+/** The slide editor owns the entire bottom edge, including its comment form. */
+export function usePresentationAssistant() {
+  const scope = useContext(Selection);
+  if (scope?.target?.module !== 'presentations' || !scope.target.id) return;
+  const open = scope.opened === 'presentations';
+  return { open, toggle: () => scope.setOpened(open ? undefined : 'presentations') };
 }
 
 type AgentLibrary = Pick<LibraryList, 'active' | 'kind' | 'selected' | 'title' | 'select' | 'createLabel'
@@ -84,7 +99,7 @@ export function useAgentWindow(host: string) {
   const scope = useContext(Selection);
   const target = scope?.target;
   const sessions = useMemo(() => new Map<string, AgentSession>(), [scope?.owner]);
-  const [opened, setOpened] = useState<DocumentModule>();
+  const { opened, setOpened } = scope ?? {};
   const [retained, setRetained] = useState<{ host: string; view: { target: AgentDocument; session: AgentSession } }>();
   // Never render a previous account's conversation with new credentials, even before layout effects clear it.
   const last = retained?.host === host && sessions.has(retained.view.session.key) ? retained.view : undefined;
@@ -98,17 +113,18 @@ export function useAgentWindow(host: string) {
   }, [host, key, sessions, open, target]);
   useLayoutEffect(() => {
     if (scope?.page === 'browser') return;
-    if (scope?.page !== opened) setOpened(undefined);
+    if (scope?.page !== opened) setOpened?.(undefined);
     // Returning from the browser registers the retained editor on its next layout effect.
     if (last && (scope?.page !== last.target.module || (target && !open && last.session.key !== key))) {
       setRetained(undefined);
     }
-  }, [scope?.page, key, opened, last, open, target]);
-  useLayoutEffect(() => { setOpened(undefined); setRetained(undefined); }, [sessions, host]);
-  const hide = useCallback(() => setOpened(undefined), []);
+  }, [scope?.page, key, opened, last, open, target, setOpened]);
+  const hide = useCallback(() => setOpened?.(undefined), [setOpened]);
+  useLayoutEffect(() => { hide(); setRetained(undefined); }, [sessions, host, hide]);
   const visible = !!open && !!target?.id && last?.session.key === key;
-  return { target, open, visible, last, report: scope?.report,
-    show: () => setOpened(target?.module), hide };
+  const floating = !open && !(target?.id && target.module === 'presentations');
+  return { target, open, floating, visible, last, report: scope?.report,
+    show: () => setOpened?.(target?.module), hide };
 }
 
 export type AgentWindow = ReturnType<typeof useAgentWindow>;

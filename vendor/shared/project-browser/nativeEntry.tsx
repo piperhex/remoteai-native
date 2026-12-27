@@ -79,7 +79,7 @@ const loadBinary: PreviewLoader = async (path, { signal, progress }) => {
   return new Blob([bytes], { type: office ? 'application/octet-stream' : 'application/pdf' });
 };
 const nativeOfficeFrame = async (format: OfficeScriptFormat) => frameDocument({
-  inline: await request<string>('officeScript', { format }), nonce: projectRequestToken(),
+  format, inline: await request<string>('officeScript', { format }), nonce: projectRequestToken(),
 });
 const savePresentationCopy = (name: string, bytes: Uint8Array) =>
   request<boolean>('savePresentationCopy', { name, presentationData: fromByteArray(bytes) });

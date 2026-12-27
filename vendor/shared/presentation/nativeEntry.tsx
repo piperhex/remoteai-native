@@ -73,16 +73,17 @@ async function transfer(type: 'write' | 'store', filename: string, bytes: Uint8A
 
 async function loadFrame() {
   const inline = await request<string>({ type: 'script' });
-  return frameDocument({ inline, nonce: randomUUID().replaceAll('-', '') });
+  return frameDocument({ format: 'presentation', inline, nonce: randomUUID().replaceAll('-', '') });
 }
 
 function saveCopy(name: string, bytes: Uint8Array) { return transfer('write', name, bytes); }
 function save(name: string, bytes: Uint8Array) { return transfer('store', name, bytes); }
 function onDirtyChange(dirty: boolean, name?: string) { send({ type: 'dirty', dirty, name }); }
 function onBack() { send({ type: 'close' }); }
+function toggleAssistant() { send({ type: 'assistant' }); }
 
 function render(settings: PresentationSettings) {
-  const { fontScale, active, mode, theme } = settings;
+  const { fontScale, active, mode, theme, assistantOpen } = settings;
   const element = document.documentElement;
   element.dataset.theme = mode;
   element.style.colorScheme = mode;
@@ -93,6 +94,7 @@ function render(settings: PresentationSettings) {
   if (!initial) return;
   root.render(<PresentationWorkspace ref={workspace} mobile active={active}
     initial={initial} loadFrame={loadFrame}
+    assistant={assistantOpen == null ? undefined : { open: assistantOpen, toggle: toggleAssistant }}
     onSave={settings.library ? save : undefined} saveCopy={saveCopy} onDirtyChange={onDirtyChange}
     onBack={onBack} fontSize={DEFAULT_FONT_SIZE * fontScale} fontScale={fontScale} />);
 }

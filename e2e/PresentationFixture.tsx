@@ -13,11 +13,13 @@ import { useStyles } from '../src/chat/styles';
 import { BrowserBottomNavigation } from '../src/discovery/BrowserBottomNavigation';
 import { DiscoveryPage } from '../src/discovery/DiscoveryPage';
 import { FilesPage } from '../src/discovery/FilesPage';
+import { NativeAgentProvider } from '../src/discovery/NativeAgent';
 import { PresentationLibraryPage } from '../src/discovery/PresentationLibraryPage';
 import { PresentationPage } from '../src/discovery/PresentationPage';
 import { downloadManager } from '../src/downloads/manager';
 import { updateThemeMode, useThemeMode } from '../src/theme/store';
 import { PresentationLinks, usePresentationLinks } from '../vendor/shared/chat/projectPresentation';
+import { DiscoveryAgentProvider } from '../vendor/shared/chat/discovery/agentContext';
 import { setInterfaceLanguage } from '../vendor/shared/localization/interfaceLanguage';
 import { browserDownloadClient } from './chatBrowserDownloads';
 import { cwd, device, files, loadSample, project, projectDirectory, unavailable } from './presentationFiles';
@@ -26,6 +28,8 @@ setInterfaceLanguage('zh');
 updateThemeMode(PixelRatio.getFontScale() > 1.1 ? 'dark' : 'light');
 
 const scope = 'presentation-fixture';
+const session = { baseUrl: 'https://presentation.test', email: 'ppt@presentation.test',
+  accessToken: 'fixture', refreshToken: 'fixture' };
 const message = '[milestones.pptx](C:/field-review/milestones.pptx)\n\n'
   + '[attachment.pptx](C:/downloads/attachment.pptx)\n\n'
   + '[legacy.ppt](C:/downloads/legacy.ppt)';
@@ -67,7 +71,11 @@ function Fixture() {
             <ChatMarkdown text={message} />
           </ChatFileProvider>
         </View> : page === 'presentations' ?
-          <PresentationLibraryPage scope={scope} onBack={() => setPage('discover')} onEditingChange={setEditing} />
+          <DiscoveryAgentProvider page={page} owner={scope} report={console.warn}>
+            <NativeAgentProvider session={session}>
+              <PresentationLibraryPage scope={scope} onBack={() => setPage('discover')} onEditingChange={setEditing} />
+            </NativeAgentProvider>
+          </DiscoveryAgentProvider>
           : page === 'accounts' && sample ?
           <PresentationPage key={page} initial={sample}
             onBack={() => setPage('discover')} onEditingChange={setEditing} /> :

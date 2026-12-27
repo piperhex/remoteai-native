@@ -53,7 +53,7 @@ export function PresentationLibraryPage({ scope, onBack, onEditingChange }: Prop
     {notice}
     {current && <View style={{ flex: 1 }} pointerEvents={library.replacing ? 'none' : 'auto'}>
       <PresentationPage key={id + ':' + library.editorKey} initial={{ name: current.info.name, bytes: current.bytes }}
-        closeRef={close} flushRef={flush} onDirtyChange={library.editorChanged}
+        closeRef={close} flushRef={flush} onDirtyChange={library.editorChanged} assistant={view.assistant}
         onBack={view.back} onEditingChange={onEditingChange} onSave={save} reload={reload} />
     </View>}
   </LibraryPage>;

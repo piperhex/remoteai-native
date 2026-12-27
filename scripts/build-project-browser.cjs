@@ -58,11 +58,15 @@ async function buildDocument(entry, name, options = {}) {
   });
   const script = result.outputFiles.find(file => file.path.endsWith('.js')).text.replace(/<\/script/gi, '<\\/script');
   const css = result.outputFiles.find(file => file.path.endsWith('.css')).text;
+  // A srcdoc editor inherits the host policy as well as the restrictions of its own sandbox.
+  const media = name === 'presentation' || name === 'project-browser' ? 'media-src blob:; ' : '';
+  const policy = "default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; "
+    + "style-src 'unsafe-inline'; img-src data: blob:; " + media + 'frame-src about:';
   const html = `<!doctype html><!-- Bundled licenses:\n${licenseNotices(result.metafile.inputs)}\n-->
 <html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy"
-content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; frame-src about:">
+content="${policy}">
 <style>html,body,#root{height:100%;margin:0;overflow:hidden}body{background:var(--panel,#fff)}
 ${css}</style></head><body><div id="root"></div><script>${script}</script></body></html>`;
   writeAsset(path.join(root, 'assets', name + '.html'), html);

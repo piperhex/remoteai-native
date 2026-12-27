@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useViewActive } from '../RetainedView';
-import { useAgentDocument } from '../chat/discovery/agentContext';
+import { useAgentDocument, usePresentationAssistant } from '../chat/discovery/agentContext';
 import { useDiscoveryReference } from '../chat/DiscoveryReferences';
 import { folderActions, folderMessage, type LibraryAction, type LibraryDialogModel, type LibraryList }
   from '../library/actions';
@@ -167,10 +167,11 @@ export function usePresentations(library: PresentationLibrary, options: Options)
   const reference = useDiscoveryReference('presentations', (id: string, signal) =>
     library.copyForAgent(id, signal, options.flush));
   useAgentDocument(list, library.editorName || current?.info.name, reference.attach);
+  const assistant = usePresentationAssistant();
   const message = issue && isFolderNotice(issue) ? folderMessage(issue)
     : issue ? t('client.presentations.' + issue, { size: presentationMiB }) : '';
   const retry = issue === 'loadFailed' ? () => void library.refresh() : undefined;
   // Without an initial list, dismissing the error would leave only a spinner and no way to retry.
   const dismiss = loaded ? () => library.notify() : undefined;
-  return { active, current, list, back, message, retry, dismiss };
+  return { active, current, list, back, message, retry, dismiss, assistant };
 }

@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from 'react';
-import { X } from 'lucide-react';
+import { Sparkles, X } from 'lucide-react';
 import type { OfficeFrameLoader } from '../file-preview/office/OfficePreview';
 import { PresentationEditor, type PresentationEditorHandle } from '../file-preview/office/PresentationEditor';
 import { FileSidebarButton } from '../library/FileSidebarButton';
@@ -21,6 +21,7 @@ interface Props {
   fontScale?: number;
   initial: OpenPresentation;
   sidebar?: FileSidebar;
+  assistant?: { open: boolean; toggle(): void };
   loadFrame: OfficeFrameLoader;
   saveCopy: SaveFile;
   onSave?: SaveFile;
@@ -104,7 +105,7 @@ function useDocument({ initial, onSave, saveCopy, onDirtyChange, onSavingChange 
 
 /** One editor per selected document. Layout, theme and title updates must keep the iframe mounted. */
 export const PresentationWorkspace = forwardRef<PresentationHandle, Props>(function PresentationWorkspace(props, ref) {
-  const { active, initial, mobile, onBack, sidebar } = props;
+  const { active, initial, mobile, onBack, sidebar, assistant } = props;
   useSyncExternalStore(subscribeInterfaceLanguage, getInterfaceLanguage);
   const doc = useDocument(props);
   const editor = useRef<PresentationEditorHandle>(null);
@@ -139,6 +140,7 @@ export const PresentationWorkspace = forwardRef<PresentationHandle, Props>(funct
   }
 
   const closeLabel = t('client.projectBrowser.closeFile');
+  const assistantLabel = t('client.discovery.assistant');
   return <div ref={host} role="region" aria-label={t('client.presentations.title')} hidden={!active}
     className="presentation-page" data-open="" data-mobile={mobile} data-fullscreen={expanded.active}
     style={{ fontSize: props.fontSize }} onKeyDown={event => {
@@ -154,6 +156,10 @@ export const PresentationWorkspace = forwardRef<PresentationHandle, Props>(funct
         }}
       />
       {doc.dirty && <span role="status">{t('client.presentations.unsaved')}</span>}
+      {assistant && <button type="button" className="presentation-assistant" aria-haspopup="dialog"
+        aria-label={assistantLabel} title={assistantLabel} aria-pressed={assistant.open} onClick={assistant.toggle}>
+        <Sparkles aria-hidden="true" /><span>{assistantLabel}</span>
+      </button>}
       {!mobile && <BrowserFullscreenContext.Provider value={expanded}>
         <BrowserFullscreenButton t={t} />
       </BrowserFullscreenContext.Provider>}

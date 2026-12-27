@@ -18,6 +18,7 @@ interface Props {
   active?: boolean;
   initial: InitialPresentation;
   onSave?: SavePresentation;
+  assistant?: { open: boolean; toggle(): void };
   reload?(): Promise<InitialPresentation | undefined>;
   closeRef?: Ref<() => void>;
   flushRef?: Ref<() => Promise<boolean>>;
@@ -105,7 +106,7 @@ export function PresentationPage(props: Props) {
   return <PageSession key={session.attempt} {...props} initial={session.initial} retry={retry} />;
 }
 
-function PageSession({ active: visible, initial, onBack, onSave, onDirtyChange, closeRef, flushRef, retry }:
+function PageSession({ active: visible, initial, onBack, onSave, assistant, onDirtyChange, closeRef, flushRef, retry }:
   Props & { retry(): void }) {
   const retained = useViewActive();
   const active = retained && visible !== false;
@@ -125,14 +126,15 @@ function PageSession({ active: visible, initial, onBack, onSave, onDirtyChange, 
     frame.current?.injectJavaScript('window.presentationMessage?.(' + JSON.stringify(message) + '); true;');
   }, []);
   const flushed = useEditorFlush(flushRef, active && ready && !failed && !!onSave, emit);
+  const assistantOpen = onSave && assistant?.open;
 
   useEffect(() => {
     if (!ready || failed) return;
-    emit({ type: 'settings', token, mode, language, fontScale, active, library: !!onSave,
+    emit({ type: 'settings', token, mode, language, fontScale, active, library: !!onSave, assistantOpen,
       theme: { '--ink': color('#17251f', 'ink'), '--panel': color('#fff', 'surface'),
         '--muted': color('#718079', 'muted'), '--line': color('#dfe8e3', 'border'),
         '--app-accent': color('#0b9b7c', 'accent'), '--danger': color('#c44545', 'danger') } });
-  }, [ready, failed, token, mode, language, fontScale, active, onSave, emit, color]);
+  }, [ready, failed, token, mode, language, fontScale, active, onSave, assistantOpen, emit, color]);
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
   const back = useCallback(() => {
     if (ready && !failed) emit({ type: 'back' });
@@ -158,6 +160,7 @@ function PageSession({ active: visible, initial, onBack, onSave, onDirtyChange, 
     if (message.token !== token) return;
     if (message.type === 'flushed') return flushed(message);
     if (message.type === 'close') { if (active) onBack(); return; }
+    if (message.type === 'assistant') { if (active && onSave && ready && !failed) assistant?.toggle(); return; }
     if (message.type === 'dirty' && typeof message.dirty === 'boolean') {
       return onDirtyChange?.(message.dirty, typeof message.name === 'string' ? message.name.slice(0, 255) : undefined);
     }
