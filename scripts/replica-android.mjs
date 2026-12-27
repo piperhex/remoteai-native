@@ -25,7 +25,10 @@ export function replicaDriver(kind, { serial, output, port, title }) {
     if (windows.includes('isKeyguardShowing=true')) return;
     const display = windows.match(/mTopFocusedDisplayId=(\d+)/)?.[1];
     if (display && display !== '0') return;
-    return windows.split('\n').find(line => line.includes('mCurrentFocus=') && !line.includes('mCurrentFocus=null'));
+    // Background virtual displays can list their own foreground window before the phone's launcher.
+    const displays = windows.split(/^\s*Display: mDisplayId=/m);
+    const primary = displays.length === 1 ? windows : displays.slice(1).find(section => /^0\b/.test(section));
+    return primary?.split('\n').find(line => line.includes('mCurrentFocus=') && !line.includes('mCurrentFocus=null'));
   }
 
   async function hasFocus(expected) {
@@ -96,7 +99,8 @@ export function replicaDriver(kind, { serial, output, port, title }) {
     const name = zh['client.discovery.title'];
     let previous;
     for (let attempt = 0; attempt < 10; attempt++) {
-      const tab = (await screen()).find(item => item.label === name && item.actionable);
+      const tab = (await screen()).find(item => item.actionable
+        && (item.label === name || item.label?.startsWith(name + ', ')));
       const [left, top, right, bottom] = tab?.bounds ?? [];
       if (right > left && bottom > top && previous === tab.bounds.join()) {
         await input('tap', (left + right) >> 1, (top + bottom) >> 1);

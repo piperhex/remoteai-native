@@ -5,6 +5,7 @@ import type { AttachmentReference } from '../conversation/attachmentTypes';
 import { DISCOVERY_EVENT, DiscoverySources, documentBytes, isDocumentModule, type DiscoveryTransport,
   type DocumentModule, type DocumentSource } from '../conversation/discoveryDocument';
 import { portableFilename } from '../downloads/portableFilename';
+import type { LoungeSource } from '../lounge/agentReference';
 import { remoteErrorText } from '../localization/errors';
 import { displayText as t } from '../localization/messages';
 import { checkFileUploadSize } from '../remote-chat/policy';
@@ -15,7 +16,7 @@ import {
 import { DiscoveryAgentProvider } from './discovery/agentContext';
 import { useCommittedCallback } from './useCommittedCallback';
 
-type Page = DocumentModule | 'ssh';
+type Page = DocumentModule | 'ssh' | 'lounge';
 interface Destination {
   children: ReactNode;
   owner: string;
@@ -25,15 +26,20 @@ interface Destination {
   report(message: string): void;
 }
 interface DocumentCopy { name: string; bytes: string | Uint8Array; source?: DocumentSource }
-type Source = AttachmentReference | DocumentCopy | undefined;
+type Source = AttachmentReference | DocumentCopy | { name: string; bytes: string; lounge: LoungeSource } | undefined;
 type Read = (signal: AbortSignal) => Source | Promise<Source>;
 const Context = createContext<{ page: Page; busy: boolean; run(read: Read): void } | undefined>(undefined);
 const Sources = createContext<DiscoverySources | undefined>(undefined);
 const labels = { notes: 'client.notes.title', boards: 'client.boards.title', workbooks: 'client.workbooks.title',
-  'mind-map': 'client.mindMap.title', presentations: 'client.presentations.title' } as const;
+  'mind-map': 'client.mindMap.title', presentations: 'client.presentations.title',
+  lounge: 'client.lounge.title' } as const;
 
 export function isReferencePage(page: string): page is Page {
-  return page === 'ssh' || isDocumentModule(page);
+  return page === 'ssh' || page === 'lounge' || isDocumentModule(page);
+}
+
+export function useCanReference(page: Page) {
+  return useContext(Context)?.page === page;
 }
 
 /** Discovery and Downloads both target the selected composer's account-scoped attachment receiver. */
@@ -68,11 +74,16 @@ export function useDiscoveryRequests(transport?: DiscoveryTransport) {
 function attachment(source: Source, mode: ConnectionMode, page: string, sources: DiscoverySources): AttachmentReference {
   if (!source || !isReferencePage(page)) throw new Error();
   if ('kind' in source) return source;
-  if (page === 'ssh' || (!source.source && page !== 'workbooks')) throw new Error();
+  if (page === 'ssh') throw new Error();
   const bytes = documentBytes(source.bytes);
   checkFileUploadSize(bytes.length, mode);
   const name = portableFilename(`[${t(labels[page])}] ${portableFilename(source.name)}`);
-  return { kind: 'file', name, path: '', data: fromByteArray(bytes),
+  const data = fromByteArray(bytes);
+  if ('lounge' in source && page === 'lounge') {
+    return { kind: 'file', name, path: '', data, discovery: sources.bindLounge(source.lounge) };
+  }
+  if ('lounge' in source || page === 'lounge' || (!source.source && page !== 'workbooks')) throw new Error();
+  return { kind: 'file', name, path: '', data,
     discovery: source.source ? sources.bind(page, source.source, mode) : { module: page } };
 }
 
@@ -110,7 +121,9 @@ function DiscoveryActions({ children, page, owner, openChat, report }: Destinati
     } catch (cause) {
       if (binding) sources.remove(binding);
       if (request.signal.aborted) return;
-      const message = downloadedFileReferenceError(cause, 'client.discovery.referenceReadFailed');
+      const fallback = page === 'lounge'
+        ? 'client.lounge.agentReferenceUnavailable' : 'client.discovery.referenceReadFailed';
+      const message = downloadedFileReferenceError(cause, fallback);
       callbacks.current.report(remoteErrorText(message));
     } finally {
       if (pending.current === request) {

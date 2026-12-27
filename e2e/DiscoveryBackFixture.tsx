@@ -3,7 +3,7 @@ import { registerRootComponent } from 'expo';
 import { useEffect, useState } from 'react';
 import { useFonts } from 'expo-font';
 import { Ionicons } from '@expo/vector-icons';
-import { Linking } from 'react-native';
+import { Linking, View, useWindowDimensions } from 'react-native';
 import { activateSession, beginLogin } from '../src/api/sessionStore';
 import { clearNativeMailCache, mailboxOwner } from '../src/mailbox/localCache';
 import { downloadManager } from '../src/downloads/manager';
@@ -11,6 +11,9 @@ import { mailAttachmentFilename } from '../vendor/shared/mailbox/attachmentName'
 import { setLanguage } from '../src/i18n/preference';
 import { setThemeMode } from '../src/theme/preference';
 import { NoteClipboard } from '../src/notes/NativeEditor';
+import { LoungeMessagePopover } from '../src/lounge/LoungeMessagePopover';
+import { useLoungeColor } from '../src/lounge/theme';
+import { messageMenuActions } from '../vendor/shared/lounge/messageMenuActions';
 import App from '../App';
 
 const fetchLocal = global.fetch;
@@ -26,7 +29,7 @@ global.fetch = (input, init) => {
 async function prepare() {
   const response = await fetch('http://127.0.0.1:18427/fixture/config');
   const config = await response.json() as { theme: 'light' | 'dark'; recordMailLinks?: boolean; keepMailboxCache?: boolean;
-    recordMailFiles?: boolean };
+    recordMailFiles?: boolean; email?: string; shortMenu?: boolean };
   if (config.recordMailFiles) {
     const started = Date.now(), reported = new Set<string>();
     downloadManager.subscribe(() => {
@@ -47,19 +50,36 @@ async function prepare() {
       });
     };
   }
+  const email = config.email ?? 'discovery@example.test';
   const fixtureSession = {
-    baseUrl: 'http://127.0.0.1:18427', email: 'discovery@example.test',
+    baseUrl: 'http://127.0.0.1:18427', email,
     accessToken: 'fixture-access', refreshToken: 'fixture-refresh',
-    profile: { id: 'discovery', email: 'discovery@example.test', role: 'user' },
+    profile: { id: 'discovery', email, role: 'user' },
   };
   if (!config.keepMailboxCache) await clearNativeMailCache(fixtureSession);
   await Promise.all([setLanguage('zh'), setThemeMode(config.theme), activateSession(fixtureSession, beginLogin())]);
+  if (config.shortMenu) return 'menu' as const;
   if (config.recordMailFiles && !config.keepMailboxCache) {
     await downloadManager.initialize();
     for (const task of downloadManager.snapshot()) {
       if (task.mail?.owner === mailboxOwner(fixtureSession)) await downloadManager.delete(task.id);
     }
   }
+}
+
+// Exercise a keyboard-sized viewport without changing the device display or operating on a real user.
+function ShortMessageMenu() {
+  const { width, height } = useWindowDimensions();
+  const color = useLoungeColor();
+  const [open, setOpen] = useState(true);
+  const close = () => setOpen(false);
+  const actions = messageMenuActions({ direct: close, block: close, profile: close, reference: true });
+  const viewport = { x: 0, y: height / 2 - 67, width, height: 134 };
+  const anchor = { x: width / 2, y: viewport.y - 40, width: 0, height: 40 };
+  return <View style={{ flex: 1, backgroundColor: color('#f5f7f8', 'canvas') }}>
+    {open && <LoungeMessagePopover history={false} viewport={viewport} anchor={anchor} actions={actions}
+      select={close} close={close} />}
+  </View>;
 }
 
 // Verify copied note content with the local peer without changing the device's clipboard.
@@ -70,12 +90,14 @@ async function copyNote(text: string) {
 
 // Exercise production routing and every real Discover page without accessing a user's account.
 function DiscoveryBackFixture() {
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState<'menu' | 'app'>();
   const [fonts] = useFonts(Ionicons.font);
   useEffect(() => {
-    void prepare().then(() => setReady(true));
+    void prepare().then(mode => setReady(mode ?? 'app'));
   }, []);
-  return ready && fonts ? <NoteClipboard.Provider value={copyNote}><App /></NoteClipboard.Provider> : null;
+  if (!fonts || !ready) return null;
+  if (ready === 'menu') return <ShortMessageMenu />;
+  return <NoteClipboard.Provider value={copyNote}><App /></NoteClipboard.Provider>;
 }
 
 registerRootComponent(DiscoveryBackFixture);

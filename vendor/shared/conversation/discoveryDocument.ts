@@ -2,18 +2,19 @@ import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
 import { fromByteArray, toByteArray } from 'base64-js';
 import { randomUUID } from '../crypto/randomUUID';
+import type { LoungeResult, LoungeSource } from '../lounge/agentReference';
 import { checkFileUploadSize } from '../remote-chat/policy';
 import type { ConnectionMode } from '../remote-chat/protocol';
 
 export const DISCOVERY_EVENT = 'discovery/document';
 export type DocumentModule = 'notes' | 'boards' | 'workbooks' | 'mind-map' | 'presentations';
-export interface DiscoveryReference {
+export type DiscoveryReference = {
   module: DocumentModule;
   /** Absent for a read-only preview. Never use a recent workbook's path as its ID. */
   id?: string;
   /** Random per selection. Only the originating client and the host transport need this value. */
   binding?: string;
-}
+} | { module: 'lounge'; id: string; binding: string; allowSend: boolean };
 
 const extensions = {
   notes: '.md', boards: '.excalidraw', workbooks: '.xlsx', 'mind-map': '.json', presentations: '.pptx',
@@ -24,12 +25,20 @@ export function isDocumentModule(page: string): page is DocumentModule {
 }
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const maxReferences = 128;
-const lifetime = 8 * 60 * 60_000;
+export const REFERENCE_HOURS = 8;
+const lifetime = REFERENCE_HOURS * 60 * 60_000;
 
 /** Rebuild untrusted uploads with just the permitted metadata. */
 export function discoveryReference(value: unknown, name: string): DiscoveryReference | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return;
   const { module, id, binding } = value as Partial<DiscoveryReference>;
+  if (module === 'lounge') {
+    const { allowSend } = value as { allowSend?: unknown };
+    if (!name.toLowerCase().endsWith('.json') || typeof allowSend !== 'boolean'
+      || typeof id !== 'string' || !/^[0-9a-f]{64}$/.test(id)
+      || typeof binding !== 'string' || !uuid.test(binding)) return;
+    return { module, id, binding, allowSend };
+  }
   if (!module || typeof module !== 'string' || !isDocumentModule(module)
     || !name.toLowerCase().endsWith(extensions[module])) return;
   if (id === undefined && binding === undefined && module === 'workbooks') return { module };
@@ -48,18 +57,20 @@ export interface DocumentSource {
   read(signal: AbortSignal): Promise<DocumentSnapshot | undefined>;
 }
 export type SaveStatus = 'saved' | 'changed' | 'invalid' | 'unavailable';
-type Reply = { status: 'read'; data: string } | { status: SaveStatus | 'tooLarge' };
+type Reply = { status: 'read'; data: string } | { status: SaveStatus | 'tooLarge' } | LoungeResult;
 interface Target { requestId: string; binding: string }
 export type DiscoveryRequest = { operation: 'discoveryDocument' } & Target & (
   { action: 'claim' } | { action: 'finish'; result: Reply });
-type Operation = { module: DocumentModule; id: string; limit: number } & (
+type DocumentOperation = { module: DocumentModule; id: string; limit: number } & (
   { action: 'read' } | { action: 'save'; revision: string; data: string });
+type Operation = DocumentOperation | ({ module: 'lounge'; id: string } & Parameters<LoungeSource['perform']>[0]);
 export interface DiscoveryTransport {
   request<T>(body: DiscoveryRequest): Promise<T>;
   subscribe(listener: (event: { method: string; params: object }) => void): (() => void) | Promise<() => void>;
 }
 
-interface Entry { module: DocumentModule; source: DocumentSource; mode: ConnectionMode; expires: number }
+type Entry = { expires: number } & ({ module: DocumentModule; source: DocumentSource; mode: ConnectionMode }
+  | { module: 'lounge'; source: LoungeSource });
 const digest = (bytes: Uint8Array) => bytesToHex(sha256(bytes));
 export const documentBytes = (value: string | Uint8Array) => typeof value === 'string' ? utf8ToBytes(value) : value;
 
@@ -74,6 +85,10 @@ async function perform(entry: Entry, operation: Operation, signal: AbortSignal):
   if (signal.aborted || operation.module !== entry.module || operation.id !== entry.source.id) {
     return { status: 'unavailable' };
   }
+  if (entry.module === 'lounge') {
+    return operation.module === 'lounge' ? entry.source.perform(operation, signal) : { status: 'unavailable' };
+  }
+  if (operation.module === 'lounge') return { status: 'unavailable' };
   const current = await entry.source.read(signal);
   if (!current || signal.aborted) return { status: 'unavailable' };
   const bytes = documentBytes(current.bytes);
@@ -99,6 +114,13 @@ export class DiscoverySources {
     const binding = this.newId();
     this.entries.set(binding, { module, source, mode, expires: Date.now() + lifetime });
     return { module, binding, id: source.id };
+  }
+
+  bindLounge(source: LoungeSource): DiscoveryReference {
+    this.prune();
+    const binding = this.newId();
+    this.entries.set(binding, { module: 'lounge', source, expires: Date.now() + lifetime });
+    return { module: 'lounge', id: source.id, binding, allowSend: source.allowSend };
   }
 
   private prune() {
@@ -132,7 +154,7 @@ export class DiscoverySources {
       const target = { operation: 'discoveryDocument' as const, requestId, binding };
       const signal = this.lifetime.signal;
       const operation = await transport.request<Operation>({ ...target, action: 'claim' });
-      if (signal.aborted || !this.entries.has(binding) || !operation) return;
+      if (signal.aborted || this.entries.get(binding) !== entry || entry.expires <= Date.now() || !operation) return;
       const result = await perform(entry, operation, signal).catch(() => ({ status: 'unavailable' as const }));
       if (!signal.aborted) await transport.request({ ...target, action: 'finish', result });
       return;

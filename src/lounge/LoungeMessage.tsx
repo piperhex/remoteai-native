@@ -1,7 +1,8 @@
 import { LoungeAttachment } from './LoungeAttachment';
 import { accountName } from '../../vendor/shared/lounge/names';
-import { Image, Pressable, Text, View, useWindowDimensions } from 'react-native';
-import { useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Image, Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Gesture, GestureDetector, MouseButton, PointerType } from 'react-native-gesture-handler';
+import { useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { NativeBrowserContext } from '../browser/context';
 import { loungeTextParts } from '../../vendor/shared/lounge/messageLinks';
 import { initials, type LoungeAccount, type LoungeMessage as Message } from '../../vendor/shared/lounge/types';
@@ -87,9 +88,16 @@ export function LoungeMessage({ message, own, manage, preview, onImageLoad, repl
   const minWidth = Math.min(availableWidth,
     messageMinimumWidth(displayText, fontScale, history ? HISTORY_MESSAGE_FONT_SIZE : undefined));
   const timestamp = new Date(message.sentAt).toLocaleTimeString(getLocale(), { hour: '2-digit', minute: '2-digit' });
-  const openMenu = reply ? () => bubble.current?.measureInWindow((x, y, width, height) => {
+  const measureMenu = useCallback(() => bubble.current?.measureInWindow((x, y, width, height) => {
     if (width && height) setMenu({ x, y, width, height });
-  }) : undefined;
+  }), []);
+  const openMenu = reply ? measureMenu : undefined;
+  const secondary = useMemo(() => Gesture.LongPress().enabled(!!openMenu && Platform.OS === 'android')
+    .mouseButton(MouseButton.RIGHT).runOnJS(true).onBegin(event => {
+      if (event.pointerType === PointerType.MOUSE) openMenu?.();
+    }).onStart(event => {
+      if (event.pointerType !== PointerType.MOUSE) openMenu?.();
+    }), [openMenu]);
   return <View style={[styles.message, own && styles.own, highlighted && styles.highlighted,
     history && historyStyles.message]}>
     <LoungeAvatar user={message.sender} size={history ? 'history' : 'small'} onDirect={direct}
@@ -97,7 +105,9 @@ export function LoungeMessage({ message, own, manage, preview, onImageLoad, repl
     <View style={[styles.messageMain, own && styles.ownMain]}
       onLayout={event => setAvailableWidth(event.nativeEvent.layout.width)}>
       <LoungeSender user={message.sender} manage={!own && manage ? () => manage(message.sender) : undefined} />
-      <Pressable ref={bubble} onLongPress={openMenu} style={[styles.bubble, own && styles.ownBubble,
+      <GestureDetector gesture={secondary}><Pressable ref={bubble} onLongPress={openMenu}
+        onPointerDown={event => { if (Platform.OS !== 'android' && event.nativeEvent.button === 2) openMenu?.(); }}
+        style={[styles.bubble, own && styles.ownBubble,
         history && historyStyles.bubble, history && own && historyStyles.ownBubble,
         { minWidth }, message.reply && styles.quotedBubble,
         !message.text.trim() && !message.reply && styles.imageOnly]}>
@@ -114,13 +124,14 @@ export function LoungeMessage({ message, own, manage, preview, onImageLoad, repl
           controller={controller} preview={preview} onLoad={onImageLoad} onLongPress={openMenu} />)}
         {message.images.map((uri, index) => <LoungeImage key={index} uri={uri} preview={preview}
           onLongPress={openMenu} onLoad={onImageLoad} />)}
-      </Pressable>
+      </Pressable></GestureDetector>
       <View style={history ? historyStyles.footer : styles.messageFooter}>
         <Text style={history ? historyStyles.time : styles.messageTime}>{timestamp}</Text>
         <LoungeDeliveryStatus delivery={message.delivery} message={message} controller={controller} inline />
       </View>
     </View>
-    {menu && reply && <LoungeMessageActions anchor={menu} message={message} reply={reply} close={() => setMenu(undefined)}
+    {menu && reply && <LoungeMessageActions anchor={menu} message={message} controller={controller} history={history}
+      reply={reply} close={() => setMenu(undefined)}
       direct={direct} block={block} blocked={blocked} profile={!own ? profile : undefined} />}
   </View>;
 }

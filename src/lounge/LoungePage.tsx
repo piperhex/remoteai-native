@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { BackHandler, FlatList, KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import type { LoungeController } from '../../vendor/shared/lounge/controller';
 import type { LoungeMessage as Message } from '../../vendor/shared/lounge/types';
 import { useMobileLounge } from '../../vendor/shared/lounge/useMobileLounge';
@@ -51,7 +52,8 @@ export function LoungePage({ controller, onBack }: { controller: LoungeControlle
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => { back(); return true; });
     return () => subscription.remove();
   }, [model.chats, onBack, active]);
-  return <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+  return <GestureHandlerRootView style={styles.page}>
+  <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     onLayout={event => setViewportHeight(event.nativeEvent.layout.height)}>
     {model.chats ? <LoungeChats model={model} controller={controller} onBack={onBack} /> : <>
       <LoungeHeading model={model} back={back} />
@@ -136,5 +138,5 @@ export function LoungePage({ controller, onBack }: { controller: LoungeControlle
       controller={controller} close={() => model.setBlocking(undefined)} />}
     <LoungeProfile model={model} controller={controller} />
     <LoungeDeleteDialog model={model} />
-  </KeyboardAvoidingView>;
+  </KeyboardAvoidingView></GestureHandlerRootView>;
 }

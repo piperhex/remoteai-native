@@ -16,8 +16,9 @@ export function submittedAttachment(item: AttachmentReference): AttachmentRefere
   return { kind: 'computer', name: item.name, path: item.path };
 }
 
-/** Uploaded files have no host path until sent; their generated names identify draft chips. */
+/** Reselecting a chat message replaces its earlier permission, even when its display name changes. */
 export function attachmentKey(item: AttachmentReference): string {
+  if (item.discovery?.module === 'lounge') return 'lounge:' + item.discovery.id;
   return item.data === undefined ? item.path : `upload:${item.name}`;
 }
 

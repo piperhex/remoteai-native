@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Modal } from '../components/Modal';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useHistoryTimeline, type HistoryTimelineModel } from '../../vendor/shared/lounge/useHistoryTimeline';
@@ -37,7 +38,8 @@ export function LoungeHistory({ controller, close, reply, direct, profile, menti
   useEffect(() => {
     if (nearLatest.current && history.hasNewer && !history.loading) history.newer();
   }, [history.hasNewer, history.loading, history.newer]);
-  return <Modal visible={active} animationType="slide" onRequestClose={close}><SafeAreaView style={styles.page}>
+  return <Modal visible={active} animationType="slide" onRequestClose={close}>
+    <GestureHandlerRootView style={styles.page}><SafeAreaView style={styles.page}>
     <HistoryHeader history={history} actions={actions} close={close} />
     {navigationError && <Text accessibilityRole="alert" style={styles.statusText}>{t(navigationError)}</Text>}
     {history.error && rows.length > 0 && <HistoryStatus history={history} />}
@@ -65,7 +67,8 @@ export function LoungeHistory({ controller, close, reply, direct, profile, menti
       ListFooterComponent={history.loading === 'older' ? <HistoryStatus history={history} /> : null} />
     {preview && <LoungePreview uri={preview} close={() => setPreview(undefined)} />}
     <HistoryConfirmation actions={actions} />
-  </SafeAreaView></Modal>;
+    </SafeAreaView></GestureHandlerRootView>
+  </Modal>;
 }
 
 function HistoryHeader({ history, actions, close }: {

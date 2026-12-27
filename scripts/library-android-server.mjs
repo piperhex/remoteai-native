@@ -41,16 +41,18 @@ function directory() {
 }
 
 /** One isolated Discover account, with a separate directory for each service. */
-export async function serveLibraries({ routes: extraRoutes, upgrade } = {}) {
+export async function serveLibraries({
+  routes: extraRoutes, upgrade, email = 'discovery@example.test', shortMenu = false,
+} = {}) {
   let theme = 'light';
   const libraries = { boards: directory(), workbooks: directory(), mindMap: directory(), notes: directory() };
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     const path = url.pathname;
     const routes = {
-      '/fixture/config': { theme }, '/sync/accounts/summary': { accounts: [] },
+      '/fixture/config': { theme, email, shortMenu }, '/sync/accounts/summary': { accounts: [] },
       '/devices': { devices: [] }, '/devices/providers': { providers: [] },
-      '/auth/me': { id: 'discovery', email: 'discovery@example.test', role: 'user' },
+      '/auth/me': { id: 'discovery', email, role: 'user' },
       '/api/mailbox/providers': { providers: [] }, '/api/mailbox/accounts': { accounts: [] },
       '/sync/mind-map/limits': { mindMapRequestMaxKiB: 1024, mindMapNodeLimit: 6000,
         mindMapAttachmentLimit: 512, mindMapAttachmentMaxMiB: 32 },

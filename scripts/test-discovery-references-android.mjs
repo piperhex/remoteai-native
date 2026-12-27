@@ -8,6 +8,7 @@ import zh from '@remoteai/i18n/catalogs/client/zh';
 import { checkAssistant } from './document-assistant-android.mjs';
 import { replicaDriver } from './replica-android.mjs';
 import { serveLibraries } from './library-android-server.mjs';
+import { checkLoungeReference, checkShortMenu, loungeSocket } from './lounge-reference-android.mjs';
 
 const { ANDROID_SERIAL: serial, LIBRARY_SCREENSHOTS: output, CHAT_TEST_API_PORT } = process.env;
 const port = Number(CHAT_TEST_API_PORT);
@@ -18,10 +19,15 @@ const initial = await state();
 assert.equal(initial.connectedMobiles, 0);
 const saveMap = process.argv.includes('--save-map');
 const assistant = process.argv.includes('--assistant');
-if (saveMap || assistant) assert.ok(initial.discoveryAgent, 'Run a fresh mobile fixture with CHAT_TEST_DISCOVERY=1');
+const lounge = process.argv.includes('--lounge') ? loungeSocket() : undefined;
+const shortMenu = process.argv.includes('--short-menu');
+if (saveMap || assistant || lounge) {
+  assert.ok(initial.discoveryAgent, 'Run a fresh mobile fixture with CHAT_TEST_DISCOVERY=1');
+}
 
-// Route only the two chat sockets to the test host. All file and account data remains in this fixture.
+// Keep Online Chat on the local fixture. Only the two device channels reach the test host.
 function upgrade(request, socket, head) {
+  if (lounge && request.url === '/lounge/socket') return lounge.upgrade(request, socket, head);
   if (!['/device-chat', '/device-switch'].includes(request.url)) return socket.destroy();
   const upstream = createConnection(port, '127.0.0.1');
   upstream.on('error', () => socket.destroy());
@@ -37,7 +43,10 @@ function upgrade(request, socket, head) {
 
 const ssh = { id: 'dev', name: '开发服务器', host: 'dev.example.test', port: 22,
   username: 'developer', auth: 'key', revision: 1 };
-const server = await serveLibraries({ upgrade, routes: {
+// Isolate each run's persistent chat history without clearing the test application's other data.
+const email = lounge ? 'lounge-' + randomUUID() + '@example.test' : undefined;
+const server = await serveLibraries({ upgrade, email, shortMenu, routes: {
+  ...(lounge && { '/lounge/ticket': { ticket: 'lounge-test' } }),
   '/devices': await fetch(peer + '/devices').then(response => response.json()), '/sync/ssh-profiles': [ssh],
   '/fixture/route': response => {
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -179,7 +188,8 @@ async function verifyMapSave(prefix) {
 try {
   await verify(async () => {
     const scaleNow = await adb('shell', 'settings', 'get', 'system', 'font_scale');
-    const layouts = [['light', '1.0'], ['dark', '1.3']];
+    const alternate = lounge && process.argv.includes('--alternate-themes');
+    const layouts = alternate ? [['dark', '1.0'], ['light', '1.3']] : [['light', '1.0'], ['dark', '1.3']];
     if (scaleNow === '1.3') layouts.reverse();
     if (saveMap || process.argv.includes('--current-scale')) {
       assert.equal(layouts[0][1], scaleNow, 'Run at the current font scale of 1.0 or 1.3 only');
@@ -188,11 +198,22 @@ try {
     }
     for (const [theme, scale] of layouts) {
       await start(theme, scale);
+      if (shortMenu) {
+        await checkShortMenu(driver, label, theme + '-' + scale);
+        continue;
+      }
       await find(label('chat.chatMessage'), false, 30);
       await find('连接体检', true, 24);
-      await tap(label('chat.chatMessage'));
-      await input('text', 'Draft');
-      await driver.dismissKeyboard();
+      if ((await find(label('chat.chatMessage'))).text !== 'Draft') {
+        await tap(label('chat.chatMessage'));
+        await input('text', 'Draft');
+        await driver.dismissKeyboard();
+      }
+      if (lounge) {
+        await checkLoungeReference({ driver, label, discoveryList, waitForAgent, documentRequest,
+          contextGesture, lounge, state, theme, scale });
+        continue;
+      }
       if (assistant) {
         await checkAssistant({ driver, label, discoveryList, waitForAgent, documentRequest, peer, contextGesture,
           notesOnly: process.argv.includes('--notes-only'), prefix: theme + '-' + scale });
@@ -207,4 +228,4 @@ try {
       assert.equal(operations.some(row => ['send', 'steer', 'queueEnqueue'].includes(row.operation)), false);
     }
   }, emulator ? 'emulator' : 'device');
-} finally { server.close(); }
+} finally { lounge?.close(); server.close(); }

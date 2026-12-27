@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
-import type { AttachmentReference } from '../conversation/attachmentTypes';
+import { attachmentKey, type AttachmentReference } from '../conversation/attachmentTypes';
 import { portableFilename } from '../downloads/portableFilename';
 import { remoteAttachments } from '../remote-chat/composerAttachments';
 import { UploadPolicyError } from '../remote-chat/policy';
@@ -34,8 +34,10 @@ export function draftUpload(existing: readonly AttachmentReference[], file: Atta
 export function appendDownloadedFile(existing: AttachmentReference[], source: AttachmentReference,
   mode: ConnectionMode) {
   const file = draftUpload(existing, source);
-  const index = existing.findIndex(entry => file.path ? entry.path === file.path
-    : entry.name === file.name && entry.data === file.data);
+  const index = existing.findIndex(entry => {
+    if (file.discovery?.module === 'lounge') return attachmentKey(entry) === attachmentKey(file);
+    return file.path ? entry.path === file.path : entry.name === file.name && entry.data === file.data;
+  });
   const next = [...existing];
   next[index < 0 ? next.length : index] = file;
   remoteAttachments(next, mode);
