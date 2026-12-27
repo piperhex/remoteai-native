@@ -1,6 +1,8 @@
 import React, { Children, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DesktopVersionContent } from './DesktopVersionSheet';
+import { IndicatorScrollView } from '../components/IndicatorScrollView';
+import { SheetInset } from '../components/SheetScrollView';
 import type { useDesktopUpdate } from '../../vendor/shared/desktop-update/useDesktopUpdate';
 import { setInterfaceLanguage } from '../../vendor/shared/localization/interfaceLanguage';
 import { remoteErrorText } from '../../vendor/shared/localization/errors';
@@ -47,11 +49,21 @@ it.each(['en', 'ru', 'ja'] as const)('translates desktop update status and failu
   expect(content).not.toContain(update.error);
 });
 
+it('keeps the scroll indicator at the sheet edge and insets only the readable content', () => {
+  const sheet = DesktopVersionContent({ update: model(), onClose: vi.fn() });
+  const scroll = sheet.props.children;
+  expect(sheet.props.fullWidthContent).toBe(true);
+  expect(scroll.type).toBe(IndicatorScrollView);
+  expect(scroll.props.label).toBe(sheet.props.title);
+  const inset = scroll.props.children;
+  expect(inset.type).toBe(SheetInset);
+  expect(inset.props.children.props.style.maxWidth).toBe(400);
+});
+
 it('shows computer versions and requires a separate compact confirmation before install', () => {
   const update = model(); const props = { update, onClose: vi.fn() };
   const sheet = DesktopVersionContent(props);
   expect(text(sheet)).toContain('当前版本1.0.0'); expect(text(sheet)).toContain('v2.0.0');
-  expect(sheet.props.children.props.children.props.style.maxWidth).toBe(400);
   sheet.props.actions[1].onPress(); expect(update.install).not.toHaveBeenCalled();
   const confirm = DesktopVersionContent(props);
   expect(text(confirm)).toContain('请先保存工作');
