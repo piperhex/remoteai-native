@@ -5,6 +5,7 @@ import { useGitSettings } from './useGitSettings';
 import { useSelection } from './gitExtras/useSelection';
 import { isMixed } from './gitExtras/staging';
 import { commitSelected } from './gitWorkspaceCommit';
+import { parentLinkGuard } from './gitWorkspaceModel';
 import { gitErrorText } from './useGitRequests';
 import { PushFailure } from './gitExtras/pushCommit';
 
@@ -43,14 +44,15 @@ export function useGitCommit(options: Options) {
   const canCommit = canGenerateMessage && (autoMessage || !!message.trim());
   const snapshot = (): Omit<GitCommitRequest, 'message'> => {
     const files = Object.entries(selected).map(([path, version]) => ({ path, version }));
-    return { cwd, head: changes?.head ?? null, files, ...(stagingAvailable && {
+    return { cwd, head: changes?.head ?? null, files, ...parentLinkGuard(changes, files), ...(stagingAvailable && {
       selection: { ...selection.commitOptions, ...selection.fileSelection(files) },
     }) };
   };
   const generate = async (input: ReturnType<typeof snapshot>) => {
     setGeneratingMessage(true);
     try {
-      const result = await client.generateMessage({ ...input, language: getInterfaceLanguage() });
+      const { parentLinks: _localGuard, ...request } = input;
+      const result = await client.generateMessage({ ...request, language: getInterfaceLanguage() });
       if (!result.message.trim() || result.message.length > 4000) {
         throw new Error('未能生成提交说明，请重试或手动填写。');
       }

@@ -8,6 +8,7 @@ import { gitErrorText, useGitRequests } from './useGitRequests';
 import { readGitSnapshot, refreshGitHistory } from './gitSnapshot';
 import { useGitRevisionActions } from './useGitRevisionActions';
 import { useGitCommit } from './useGitCommit';
+import { parentLinkGuard } from './gitWorkspaceModel';
 import { useGitConflicts } from './useGitConflicts';
 import { useTimelineSearch } from './gitExtras/useTimelineSearch';
 
@@ -111,7 +112,12 @@ export function useRemoteGit({ client, cwd, active, connected, refreshInterval }
     if (action !== 'commit' && changes.files.some(file => file.submodule && selected[file.path]) && !target) return;
     const targets = target ?? Object.entries(selected).map(([path, version]) => ({ path, version }));
     const files = (Array.isArray(targets) ? targets : [targets]).map(({ path, version }) => ({ path, version }));
-    if (files.length) { clearActionError(); setFileAction({ action, head: changes.head, files }); }
+    if (!files.length) return;
+    clearActionError();
+    setFileAction({ action, head: changes.head, files, ...(action === 'commit' && {
+      ...parentLinkGuard(changes, files),
+      ...(submission.stagingAvailable && { selection: submission.fileSelection(files) }),
+    }) });
   };
   const confirmFileAction = (commitMessage = '') => run(async () => {
     if (!fileAction || (fileAction.action === 'commit' && !commitMessage.trim())) return;
@@ -119,9 +125,7 @@ export function useRemoteGit({ client, cwd, active, connected, refreshInterval }
     let notice: string;
     try {
       if (action === 'commit') {
-        const result = await client.commit({ ...snapshot, cwd,
-          ...(submission.stagingAvailable && { selection: submission.fileSelection(snapshot.files) }),
-          message: commitMessage.trim() });
+        const result = await client.commit({ ...snapshot, cwd, message: commitMessage.trim() });
         notice = `已提交 ${result.hash.slice(0, 8)}`;
       } else {
         await client.fileAction({ ...snapshot, cwd, action });

@@ -21,6 +21,9 @@ export interface CommitSelection {
   sign?: boolean;
 }
 
+/** Only the workspace coordinator supplies this after a child commit succeeds. */
+export interface GeneratedGitlink { path: string; index: string; head: string }
+
 type Snapshot = { head: string | null; files: Selected[] };
 type FileSnapshot = { head: string | null; file: Selected };
 
@@ -31,7 +34,8 @@ export type StagingRequest =
   | ({ action: 'source' } & FileSnapshot)
   | ({ action: 'save'; text: string; revision: string } & FileSnapshot)
   | ({ action: 'preview'; selection: CommitSelection } & Snapshot)
-  | ({ action: 'commit'; selection: CommitSelection; message: string; branch: string | null } & Snapshot)
+  | ({ action: 'commit'; selection: CommitSelection & { generatedGitlinks?: GeneratedGitlink[] };
+      message: string; branch: string | null } & Snapshot)
   | { action: 'options' };
 
 export interface StagingDiff {

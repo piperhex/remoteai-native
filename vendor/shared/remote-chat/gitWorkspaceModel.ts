@@ -1,6 +1,10 @@
 import type { GitChange, GitChanges, GitClient, GitRepositoryEntry } from './gitTypes';
 
 export interface GitWorkspaceState { entry: GitRepositoryEntry; changes: GitChanges }
+export interface ParentLink {
+  path: string; parent: string; head: string | null; branch: string | null;
+  index: string | null; child: string | null;
+}
 export const workspacePath = (entry: GitRepositoryEntry, path: string) => entry.path ? `${entry.path}/${path}` : path;
 export const localPath = (entry: GitRepositoryEntry, path: string) =>
   entry.path ? path.slice(entry.path.length + 1) : path;
@@ -16,6 +20,36 @@ export function fileOwner(entries: GitRepositoryEntry[], path: string) {
 
 export function parentRepository(entries: GitRepositoryEntry[], entry: GitRepositoryEntry) {
   return entry.path && !entry.independent ? fileOwner(entries, entry.path) : undefined;
+}
+
+/** Child commits implicitly update ancestor gitlinks. Capture the original parent state even when
+ * that link is a hidden dirty-only row, so editing it invalidates an already open preview. */
+export function parentLinks(entries: GitRepositoryEntry[], states: GitChanges[], files: { path: string }[]) {
+  if (entries.length < 2) return [];
+  const ordered = childFirst(entries.filter(entry => entry.available));
+  const byRoot = new Map(states.map(state => [state.root, state]));
+  const links = new Map<string, ParentLink>();
+  for (const file of files) {
+    let entry = ordered.find(item => !item.path || file.path.startsWith(item.path + '/'));
+    while (entry?.path && !entry.independent && !links.has(entry.path)) {
+      const parent = parentRepository(entries, entry);
+      const state = parent && byRoot.get(parent.root);
+      const child = byRoot.get(entry.root);
+      if (!state || !parent || !child) throw new Error('client.gitStaging.stalePreview');
+      const path = localPath(parent, entry.path);
+      const reference = state.files.find(item => item.path === path);
+      links.set(entry.path, { path: entry.path, parent: parent.root, head: state.head, branch: state.branch,
+        index: reference?.indexGitlink ?? null, child: child.head });
+      entry = parent;
+    }
+  }
+  return [...links.values()];
+}
+
+export function parentLinkGuard(changes: GitChanges | null, files: { path: string }[]) {
+  const links = changes?.workspaces && changes.repositories
+    ? parentLinks(changes.repositories, changes.workspaces, files) : [];
+  return links.length ? { parentLinks: links } : {};
 }
 
 export async function readWorkspaces(client: GitClient, entries: GitRepositoryEntry[]): Promise<GitWorkspaceState[]> {

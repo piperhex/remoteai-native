@@ -1,7 +1,9 @@
 import type { EnabledLanguage } from '@remoteai/i18n';
 
 export interface GitChange {
-  path: string; originalPath: string | null; status: string; conflict: boolean; version: string; submodule?: boolean; referenceChanged?: boolean;
+  path: string; originalPath: string | null; status: string; conflict: boolean; version: string;
+  submodule?: boolean; referenceChanged?: boolean;
+  indexGitlink?: string; worktreeGitlink?: string;
 }
 export interface GitChanges {
   root: string; branch: string | null; head: string | null; files: GitChange[];
@@ -32,6 +34,8 @@ export interface GitCommitRequest {
   cwd: string; head: string | null; message: string; files: { path: string; version: string }[];
   selection?: import('./gitExtras/staging').CommitSelection;
   pushTargets?: import('./gitExtras/sync').PushTarget[];
+  /** Client-only guard for automatic parent references that are absent from the checked file list. */
+  parentLinks?: import('./gitWorkspaceModel').ParentLink[];
 }
 export interface GitMessageRequest extends Omit<GitCommitRequest, 'message'> {
   language: EnabledLanguage;

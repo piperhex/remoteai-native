@@ -2,7 +2,7 @@ import type { GitClient, GitRepositoryEntry } from './gitTypes';
 import { childFirst, fileOwner, localPath, readWorkspaces, selectedByRepository,
   workspaceFiles, workspacePath } from './gitWorkspaceModel';
 import { commitWorkspace } from './gitWorkspaceCommit';
-import { localSelection } from './gitExtras/staging';
+import { hasStaged, localSelection } from './gitExtras/staging';
 
 /** Project-relative paths are presentation identities; each native request retains its real repository cwd. */
 export function createGitWorkspaceClient(source: GitClient, cwd: string) {
@@ -40,6 +40,7 @@ export function createGitWorkspaceClient(source: GitClient, cwd: string) {
       const integration = states.find(state => state.changes.integration);
       const files = workspaceFiles(states);
       const pendingSelection = files.filter(file => pendingReferences.has(file.path)
+        && (!hasStaged(file) || file.indexGitlink === pendingReferences.get(file.path))
         && states.some(state => state.entry.path === file.path
           && state.changes.head === pendingReferences.get(file.path)))
         .map(({ path, version }) => ({ path, version }));
