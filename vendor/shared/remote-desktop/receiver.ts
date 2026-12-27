@@ -4,6 +4,7 @@ import { MAX_BUFFERED_INPUT, sendDesktopInput } from './input';
 import { DesktopClipboard } from './clipboardTransfer';
 import { MAX_CONTROL_MESSAGE_BYTES, type ClipboardReply } from './clipboard';
 import { monitorDesktopStats } from './statsMonitor';
+import { VideoReceiverDiagnostics } from './videoDiagnostics';
 import { desktopPresentationStats } from './presentation';
 import type { VideoCounters } from './videoCounters';
 import { addIceCandidate } from '../remote-chat/iceCandidate';
@@ -60,6 +61,7 @@ export class DesktopReceiver {
   private timeout?: ReturnType<typeof setTimeout>;
   private recoveryTimeout?: ReturnType<typeof setTimeout>;
   private stopStats?: () => void;
+  private videoDiagnostics = new VideoReceiverDiagnostics();
   private hostStats: DesktopStats = { width: 0, height: 0, fps: 0, bitrate: 0 };
   private measured: Partial<DesktopStats> = {};
   private media?: MediaStream;
@@ -196,6 +198,7 @@ export class DesktopReceiver {
       if (presentation) stats.videoReceiver = { ...stats.videoReceiver, ...presentation };
       if (selected && !this.nativeSelected) this.diagnostic('path-selected', { transport: 'mesh', rttMs: stats.rttMs });
       this.nativeSelected = selected;
+      if (connected) this.videoDiagnostics.report(this.diagnostic, stats, this.media);
       this.measured = stats; this.options.stats({ ...this.hostStats, ...stats }); this.upgrade?.update(stats);
       this.standby?.update(stats.connection === 'direct');
       if (stats.nativeMedia && stats.connection !== 'direct' && this.standby?.fallback()) this.waitForFallback();
@@ -232,6 +235,7 @@ export class DesktopReceiver {
     void this.observer.snapshot();
     this.options.stream(peer.stream); this.options.audio?.(this.audioTracks.size > 0);
     this.measured = {}; this.hostStats = { width: 0, height: 0, fps: 0, bitrate: 0 };
+    this.videoDiagnostics = new VideoReceiverDiagnostics();
     this.options.status(this.videoReady ? '' : '正在加载桌面画面…'); this.startStats(peer.pc);
     if (backup && this.standby) this.standby.retain(backup);
     else if (previous !== peer.pc) previous?.close();
@@ -283,6 +287,7 @@ export class DesktopReceiver {
           this.clipboard.receive(message as unknown as ClipboardReply); return;
         }
         if (message.kind === 'stats') {
+          this.videoDiagnostics.note(message);
           this.hostStats = message; this.options.stats({ ...message, ...this.measured });
         }
         if (message.kind === 'error') {

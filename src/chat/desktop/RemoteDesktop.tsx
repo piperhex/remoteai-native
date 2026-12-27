@@ -2,7 +2,7 @@ import { displayError, displayText } from '../../i18n/index';
 import { useThemeColor } from '../../theme/store';
 import { t, useLanguage } from '../../i18n';
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView, PixelRatio, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { Modal } from '../../components/Modal';
 import { SafeAreaProvider, SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { RTCPeerConnection, RTCView, type MediaStream as NativeMediaStream } from 'react-native-webrtc';
@@ -19,6 +19,7 @@ import { desktopViewport, MOUSE_PANEL_SIZE, MOUSE_ICON_SIZE } from '../../../ven
 import { useMousePanel } from '../../../vendor/shared/remote-desktop/useMousePanel';
 import { useMouseViewport } from '../../../vendor/shared/remote-desktop/useMouseViewport';
 import { useDesktopZoom } from '../../../vendor/shared/remote-desktop/useDesktopZoom';
+import { useVideoOutput } from '../../../vendor/shared/remote-desktop/useVideoOutput';
 import { useInputViewport } from '../../../vendor/shared/remote-desktop/useInputViewport';
 import { useDesktopInputFocus } from '../../../vendor/shared/remote-desktop/useDesktopInputFocus';
 import { DisplaySettings } from './DisplaySettings';
@@ -72,6 +73,7 @@ export function RemoteDesktop({ client, active, close, hide, keepAlive = false, 
   const viewport = useMouseViewport(session.pointer, zoom.viewport,
     panelVisible ? (panel.expanded ? MOUSE_PANEL_SIZE : MOUSE_ICON_SIZE) : undefined,
     { manual: zoom.modified, inputOpen: keyboard, inputFocus });
+  useVideoOutput(active ? session.stream : undefined, viewport.content, PixelRatio.get());
   const trackpad = useTrackpad({ pointer: session.pointer, viewport, direct, panel, id: 'stage', zoom: zoom.gestures });
   const wheel = (delta: number, horizontal = false) => {
     session.pointer.synchronize(); session.input({ kind: 'wheel', delta, ...(horizontal ? { horizontal } : {}) });

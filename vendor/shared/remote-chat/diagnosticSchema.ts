@@ -3,10 +3,11 @@ export const DIAGNOSTIC_EVENTS = [
   'peer-offer-failed', 'peer-signal-failed', 'channel-closed', 'link-failed', 'path-state', 'path-selected',
   'candidate-rejected', 'ice-state', 'ice-gathering', 'ice-candidate',
   'ice-error', 'ice-summary', 'sdp-state', 'desktop-start', 'desktop-stage', 'desktop-failed', 'desktop-closed',
-  'native-state', 'native-punch', 'diagnostic-throttled',
+  'native-state', 'native-punch', 'diagnostic-throttled', 'desktop-video',
 ] as const;
 export const DIAGNOSTIC_ENUMS = {
   scope: ['chat', 'desktop'], transport: ['rtc', 'mesh'],
+  videoSide: ['sender', 'receiver'], videoProtocol: ['udp', 'tcp', 'tls'],
   state: ['new', 'checking', 'connecting', 'connected', 'completed', 'disconnected', 'failed', 'closed'],
   mode: ['connecting', 'direct', 'relay', 'offline'],
   stage: ['starting', 'ready', 'failed', 'gathering', 'complete', 'offer', 'answer',
@@ -40,6 +41,9 @@ export const DIAGNOSTIC_NUMBERS = [
   'suppressed', 'stunServers', 'turnServers', 'displayCount',
   'diagnosticVersion', 'peerUdpNatType', 'durationMs', 'sockets', 'predictedPorts', 'probesSent', 'probesReceived',
   'matchedProbes', 'rejectedProbes', 'probeSendErrors', 'probeReceiveErrors', 'handshakeAttempts', 'handshakeFailures',
+  'videoSample', 'targetBps', 'minTargetBps', 'sentBps', 'receivedBps', 'capacityBps', 'videoWidth', 'videoHeight',
+  'sentFps', 'receivedFps', 'lossBasisPoints', 'videoPackets', 'repairRequests', 'repairs', 'peakWriteMs',
+  'peakFrameMs', 'ackLagMs', 'pendingBytes', 'decodeMs', 'sourceWidth', 'sourceHeight', 'renderWidth', 'renderHeight',
 ] as const;
 export const DIAGNOSTIC_BOOLEANS = ['directHealthy', 'relayHealthy', 'ipv6', 'remoteKnown', 'direct',
   'desktopEnabled', 'nativeOnly'] as const;

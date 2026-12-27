@@ -14,7 +14,7 @@ import type { DesktopClient } from '../../../vendor/shared/remote-desktop/protoc
 const runtime = vi.hoisted(() => ({ landscape: false, viewOnly: false, input: vi.fn(), rotate: vi.fn(),
   status: '', waitingForPermission: false, retry: vi.fn(), privacy: false, privacyAvailable: true, togglePrivacy: vi.fn(),
   orientation: vi.fn(), onShow: vi.fn(), frameRendered: vi.fn(), takeover: false, hasStream: true,
-  session: vi.fn(), dimensions: vi.fn(), createPeer: vi.fn(), immersive: vi.fn(), mute: vi.fn(),
+  session: vi.fn(), dimensions: vi.fn(), createPeer: vi.fn(), immersive: vi.fn(), mute: vi.fn(), output: vi.fn(),
   stream: { toURL: vi.fn(() => 'native-ios-stream') } }));
 vi.mock('react', async () => ({ ...await vi.importActual<typeof import('react')>('react'),
   useState: (value: unknown) => [value, runtime.dimensions], useRef: () => ({ current: null }),
@@ -23,6 +23,7 @@ vi.mock('react', async () => ({ ...await vi.importActual<typeof import('react')>
 }));
 vi.mock('react-native', () => ({ Modal: 'Modal', View: 'View', Pressable: 'Pressable', Text: 'Text',
   ScrollView: 'ScrollView', KeyboardAvoidingView: 'KeyboardAvoidingView', Platform: { OS: 'ios' },
+  PixelRatio: { get: () => 3 },
   NativeModules: { DesktopWindow: { setImmersive: runtime.immersive } }, findNodeHandle: vi.fn(),
   StyleSheet: { create: <T,>(styles: T) => styles, absoluteFillObject: {},
     flatten: (styles: unknown[]) => Object.assign({}, ...styles) } }));
@@ -48,6 +49,9 @@ vi.mock('../../../vendor/shared/remote-desktop/useDesktopSession', () => ({ useD
     capabilities: { control: !runtime.viewOnly, keyboard: !runtime.viewOnly, privacyScreen: runtime.privacyAvailable } };
 } }));
 vi.mock('../../../vendor/shared/remote-desktop/useMousePanel', () => ({ useMousePanel: () => ({ expanded: true }) }));
+vi.mock('../../../vendor/shared/remote-desktop/useVideoOutput', () => ({
+  useVideoOutput: (...args: unknown[]) => runtime.output(...args),
+}));
 vi.mock('../../../vendor/shared/remote-desktop/useMouseViewport', () => ({
   useMouseViewport: (_pointer: unknown, viewport: unknown) => viewport,
 }));
@@ -265,11 +269,13 @@ it('leaves a retained Android connection active without diagnosing a hidden vide
   Platform.OS = 'android';
   RemoteDesktop({ client, active: false, keepAlive: true, close: vi.fn() });
   expect(runtime.session.mock.calls[0][0]).toMatchObject({ active: true, decoderVisible: { current: false } });
+  expect(runtime.output).toHaveBeenCalledWith(undefined, expect.any(Object), 3);
 });
 
 it.each([false, true])('fits the video and keeps the iPhone/iPad home indicator clear in landscape=%s', landscape => {
   runtime.landscape = landscape;
   const elements = render();
+  expect(runtime.output).toHaveBeenCalledWith(runtime.stream, expect.objectContaining({ width: 400, height: 225 }), 3);
   expect(elements.find(node => node.type === SafeAreaView)!.props.edges)
     .toEqual(landscape ? ['left', 'right', 'bottom'] : ['left', 'right', 'top', 'bottom']);
   expect(elements.find(node => node.type === Modal)!.props).toMatchObject({ presentationStyle: 'fullScreen',

@@ -69,6 +69,8 @@ export interface DesktopStats {
   videoSender?: {
     packets: number; repairs: number; repairRequests: number; peakWriteMs: number; peakFrameMs: number;
     rttMs?: number | null;
+    sample?: number; durationMs?: number; sentBps?: number; minTargetBps?: number | null;
+    lossBasisPoints?: number | null; capacityBps?: number | null; ackLagMs?: number | null; pendingBytes?: number | null;
   };
   rttMs?: number; decodeMs?: number; lossPercent?: number;
   transport?: 'UDP' | 'TCP' | 'TLS'; network?: 'Wi-Fi' | 'Ethernet' | 'Cellular';
