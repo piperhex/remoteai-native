@@ -63,6 +63,8 @@ import { createRemoteDictationClient } from '../dictation';
 import { GUI_ACCOUNT_SELECTION_EVENT } from '../guiAccounts';
 import { createContextSettingsClient } from './contextSettings';
 import { createGuiToolsClient } from '../guiTools';
+import { ProjectClients } from './projectClients';
+import { projectLocation, PROJECT_PREFIX, PROJECT_UNAVAILABLE } from '../projectComputer';
 import type { SshProfileStore } from '../../terminal/sshProfiles';
 import type { MappingSocket } from '../../port-mapping/socket';
 import { MAPPING_UPDATE_REQUIRED } from '../../port-mapping/errors';
@@ -182,6 +184,8 @@ export class ChatController {
     (resource, url, options): Promise<MappingSocket> => this.connection.mappingStreams
       ? this.connection.mappingStreams.open(resource, url, options)
       : Promise.reject(new Error(MAPPING_UPDATE_REQUIRED)));
+  readonly projectClients = new ProjectClients(this.guiTools, body => this.connection.request('request', body),
+    () => this.state.ready && !!this.state.agentProjectsSupported && !this.target);
   private readonly listRequests = new ThreadListRequests(async () => {
     if (this.active && this.transportConnected) await this.list({ background: true, force: true });
   });
@@ -672,6 +676,8 @@ export class ChatController {
           && 'taskRecoveryV1' in response && response.taskRecoveryV1 === true,
         runningAgentsSupported: !!response && typeof response === 'object'
           && 'runningAgentsV1' in response && response.runningAgentsV1 === true,
+        agentProjectsSupported: !!response && typeof response === 'object'
+          && 'agentProjectsV1' in response && response.agentProjectsV1 === true,
         portManagerSupported: !!response && typeof response === 'object'
           && 'portManagerV1' in response && response.portManagerV1 === true,
         androidDisplaySupported: !!response && typeof response === 'object'
@@ -1433,7 +1439,8 @@ export class ChatController {
 
   loadSkills = async (cwd: string) => {
     const generation = this.skillGeneration;
-    const result = await this.request<SkillsResponse>({ operation: 'skills', cwd: cwd || undefined });
+    const result = await this.request<SkillsResponse>({ operation: 'skills',
+      cwd: cwd.startsWith(PROJECT_PREFIX) ? undefined : cwd || undefined });
     // Switching between relay and direct transport still returns the same computer's catalog.
     if (!this.active || generation !== this.skillGeneration) throw new Error('连接已中断，请重新打开技能菜单。');
     return result;
@@ -1442,7 +1449,7 @@ export class ChatController {
   loadComposerCatalog = async (cwd: string) => {
     const generation = this.skillGeneration;
     const result = await this.connection.request<RemoteComposerCatalog>('request', {
-      operation: 'skills', cwd: cwd || undefined, includePlugins: true,
+      operation: 'skills', cwd: cwd.startsWith(PROJECT_PREFIX) ? undefined : cwd || undefined, includePlugins: true,
     });
     if (!this.active || generation !== this.skillGeneration) throw new Error('请连接电脑后重新打开插件。');
     return result;
@@ -1451,8 +1458,12 @@ export class ChatController {
   loadRemoteComputers = () =>
     this.request<import('../../conversation/computerReferences').RemoteComputer[]>({ operation: 'remoteComputers' });
 
-  loadProjectFiles = (options: ProjectFilesRequest) =>
-    this.connection.request<ProjectFilesResponse>('request', { operation: 'projectFiles', ...options });
+  loadProjectFiles = (options: ProjectFilesRequest) => {
+    const project = projectLocation(options.cwd);
+    if (project) return this.projectClients.forDevice(project.deviceId).files({ ...options, cwd: project.cwd });
+    if (options.cwd?.startsWith(PROJECT_PREFIX)) return Promise.reject(new Error(PROJECT_UNAVAILABLE));
+    return this.connection.request<ProjectFilesResponse>('request', { operation: 'projectFiles', ...options });
+  };
 
   loadProjectDirectories = (directory: string, includeFiles = false) =>
     this.connection.request<import('../projectDirectories').ProjectDirectoriesResponse>('request', {

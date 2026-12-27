@@ -16,10 +16,17 @@ const GIT_MESSAGE_TIMEOUT_MS = 120_000;
 const CLI_VERSIONS_TIMEOUT_MS = 105_000;
 // Source switches also await the host's 140-second catalog recovery before replying.
 const MODEL_CATALOG_TIMEOUT_MS = 150_000;
+function projectRequest(body: unknown) {
+  const request = body as { operation?: unknown; agentOperation?: unknown } | null;
+  const operation = request?.operation === AGENT_RESULT ? request.agentOperation : request?.operation;
+  return operation === 'agentProjectForward' || operation === 'agentProjectUi' || operation === 'agentProjectTool';
+}
 function requestTimeout(body: unknown) {
   const input = body as { operation?: unknown; agentOperation?: unknown } | null;
   // The result of a command can take just as long as the original operation (e.g. a Git pull).
   const operation = input?.operation === AGENT_RESULT ? input.agentOperation : input?.operation;
+  if (operation === 'agentProjectForward' || operation === 'agentProjectUi') return GIT_ACTION_TIMEOUT_MS;
+  if (operation === 'agentProjectTool') return 150_000;
   if (operation === 'conversationSync') return GIT_ACTION_TIMEOUT_MS;
   if (operation === DICTATION_OPERATION) return DICTATION_TIMEOUT_MS;
   if (operation === 'guiGitGenerateMessage') return GIT_MESSAGE_TIMEOUT_MS;
@@ -69,7 +76,8 @@ export class ChatRpc {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         this.report(request, 'unknown');
-        reject(new Error(method === 'connect' ? CONNECTION_ERRORS.guiTimeout
+        reject(new Error(projectRequest(body) ? 'client.cliGui.projectInterrupted'
+          : method === 'connect' ? CONNECTION_ERRORS.guiTimeout
           : '电脑暂未确认结果，请刷新对话后再试，避免重复发送。'));
       }, requestTimeout(body));
       const report: TransferProgress | undefined = progress
@@ -113,7 +121,8 @@ export class ChatRpc {
     this.pending.delete(id);
     clearTimeout(pending.timer);
     this.report(pending.request, 'unknown');
-    pending.reject(error instanceof Error ? error : new Error('连接已中断。'));
+    if (projectRequest(pending.request.body)) pending.reject(new Error('client.cliGui.projectInterrupted'));
+    else pending.reject(error instanceof Error ? error : new Error('连接已中断。'));
   }
 
   close() {

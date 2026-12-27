@@ -34,6 +34,7 @@ export interface ChatState extends ComputerUseSetup {
   groupLoading?: Record<string, boolean>;
   taskRecoverySupported?: boolean;
   runningAgentsSupported?: boolean;
+  agentProjectsSupported?: boolean;
   portManagerSupported?: boolean;
   androidDisplaySupported?: boolean;
   draftScope?: string;

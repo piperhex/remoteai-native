@@ -2,6 +2,7 @@ import type { AttachmentReference } from '../conversation/attachmentTypes';
 import { discoveryReference } from '../conversation/discoveryDocument';
 import { COMPUTER_REFERENCE_PATTERN } from '../conversation/computerReferences';
 import { SSH_REFERENCE_PATTERN } from '../conversation/sshReferences';
+import { projectLocation } from './projectComputer';
 import type { ConnectionMode } from './protocol';
 import { base64Bytes, checkFileUploadSize, fileUploadTotalByteLimit, getChatPolicy, MIB,
   UploadPolicyError } from './policy';
@@ -36,7 +37,7 @@ export function validateUploadedFiles(attachments: readonly AttachmentReference[
   }
 }
 
-export function remoteAttachments(value: unknown, mode?: ConnectionMode): AttachmentReference[] {
+export function remoteAttachments(value: unknown, mode?: ConnectionMode, allowProject = false): AttachmentReference[] {
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.length > MAX_CHAT_FILES) {
     throw new UploadPolicyError('每条消息最多添加 8 个附件或对话引用。');
@@ -66,7 +67,8 @@ export function remoteAttachments(value: unknown, mode?: ConnectionMode): Attach
       return { kind: 'conversation', name: item.name, path: item.path };
     }
     if ((item.kind === 'file' || item.kind === 'folder') && item.data === undefined && typeof item.path === 'string'
-      && item.path.length <= 4096 && /^(?:[A-Za-z]:[\\/]|\/(?!\/))/.test(item.path)
+      && (allowProject && projectLocation(item.path)
+        || item.path.length <= 4096 && /^(?:[A-Za-z]:[\\/]|\/(?!\/))/.test(item.path))
       && !/[\x00-\x1f\x7f]/u.test(item.path)) return { kind: item.kind, name: item.name, path: item.path };
     if (item.kind !== 'file' || item.path !== '' || typeof item.data !== 'string' || !item.data
       || item.data.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(item.data)) {

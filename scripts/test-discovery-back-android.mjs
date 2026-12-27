@@ -40,7 +40,7 @@ const entries = [
   ['notes', 'client.notes.title'], ['workbooks', 'client.workbooks.title'],
   ['mind-map', 'client.mindMap.title'], ['boards', 'client.boards.title'],
   ['port-mappings', 'client.portForwarding.portMapping'], ['ports', 'client.portManager.title'],
-  ['devices', 'client.app.devices'], ['files', 'client.projectBrowser.browseFiles'],
+  ['devices', 'client.discovery.devicesAndRemoteDesktop'], ['files', 'client.projectBrowser.browseFiles'],
   ['presentations', 'client.discovery.ppt'], ['ssh', 'client.discovery.ssh'],
   ['token-summary', 'client.chat.tokenSummary'],
 ].map(([id, key]) => ({ id, label: zh[key] }));
@@ -67,7 +67,7 @@ async function nodes() {
   await writeFile(path.join(output, 'latest.xml'), xml);
   return [...xml.matchAll(/<node\b([^>]*)>/g)].map(match => {
     const node = Object.fromEntries([...match[1].matchAll(/([\w-]+)="([^"]*)"/g)]
-      .map(attribute => [attribute[1], attribute[2]]));
+      .map(attribute => [attribute[1], attribute[2].replaceAll('&amp;', '&')]));
     node.rect = [...node.bounds.matchAll(/\d+/g)].map(value => Number(value[0]));
     return node;
   });
@@ -266,7 +266,7 @@ async function verifyEntry(entry, methods, mode) {
     assert.ok(!visible.some(node => matches(node, zh['client.discovery.twoFactor']))
       || entry.id === 'totp', `${entry.id} must open its page`);
     if (entry.id === 'mailbox') await find(zh['client.mail.emptyTitle']);
-    if (entry.id === 'presentations') await find(zh['client.presentations.open']);
+    if (entry.id === 'presentations') await find(zh['client.presentations.import']);
     if (method === methods[0]) await screenshot(`${mode}-${entry.id}-open`);
     await systemBack(method);
     await assertDiscovery();
@@ -365,11 +365,19 @@ async function verifyDiscoveryClicks(mode) {
   await screenshot(`${mode}-returned`);
   await checkGridEnd(mode);
   await openEntry(zh['client.discovery.ppt']);
-  await find(zh['client.presentations.open']);
+  await find(zh['client.presentations.import']);
   await screenshot(`${mode}-ppt`);
   await systemBack('key');
   await assertDiscovery();
   assert.equal(clicks.length, 2, 'PPT has no click event in the current server contract');
+  await openEntry(zh['client.discovery.devicesAndRemoteDesktop']);
+  await find(zh['client.app.devices.7e708d']);
+  await screenshot(`${mode}-devices`);
+  await tap(zh['client.discovery.back']);
+  await assertDiscovery();
+  await find(zh['client.discovery.devicesAndRemoteDesktop']);
+  await screenshot(`${mode}-devices-returned`);
+  assert.deepEqual(clicks.slice(2), [{ ...expected, body: { card: 'devices', platform: 'android' } }]);
   passed.push({ mode, clicks: clicks.splice(0) });
   console.log(`PASS ${mode} Discover clicks with 204 and 404 responses and both Back actions`);
 }

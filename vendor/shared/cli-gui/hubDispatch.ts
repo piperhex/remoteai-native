@@ -9,6 +9,7 @@ import { validateUploadedFiles } from '../remote-chat/composerAttachments';
 import { validateChatImages } from '../remote-chat/attachments';
 import { canQueue, canSendExternal, hubLink, hubSource, hubTarget, switchBlocked } from './hubSession';
 import { externalPrompt } from './filePrompt';
+import { projectKey, projectLocation, projectRelative, PROJECT_PREFIX } from '../remote-chat/projectComputer';
 import { handoffContext } from './handoff';
 import { timelineTurns } from './threadTimeline';
 import { activeSession, externalEngines, rootSession, sessionKey, switchEngine, validThreadLinks } from './threadLinks';
@@ -76,6 +77,10 @@ function historyContext({ state, host }: HubDispatch) {
 export async function dispatchMessage(dispatch: HubDispatch, input: SendInput) {
   const { state, host, transport } = dispatch;
   const { engine, cwd, mode } = state;
+  const project = projectLocation(cwd);
+  if (cwd.startsWith(PROJECT_PREFIX) && (!project || engine !== 'claude')) {
+    throw new Error('client.cliGui.projectUnsupported');
+  }
   const source = hubSource(state);
   const target = hubTarget(state);
   if (source && source.engine !== engine && switchBlocked(state)) return false;
@@ -96,7 +101,14 @@ export async function dispatchMessage(dispatch: HubDispatch, input: SendInput) {
     && !(item.kind === 'conversation' && runtime?.conversationReferencesV1))) {
     throw new Error('client.cliGui.unsupportedContent');
   }
-  const attachments = runtime?.fileAttachmentsV1 ? files : [];
+  if (project && files.length && !runtime?.fileAttachmentsV1) throw new Error('client.cliGui.unsupportedContent');
+  const attachments = runtime?.fileAttachmentsV1 ? files.map(item => {
+    if (!project || item.kind === 'conversation') return item;
+    if (!item.path || 'data' in item && item.data !== undefined) throw new Error('client.cliGui.unsupportedContent');
+    const path = item.path.startsWith(PROJECT_PREFIX) ? item.path : projectKey(project.deviceId, item.path);
+    projectRelative(project, path);
+    return { ...item, path };
+  }) : [];
   validateUploadedFiles(attachments);
   const text = attachments.length ? input.text : externalPrompt(input.text, files);
   const images = input.images ?? [];

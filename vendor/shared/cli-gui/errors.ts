@@ -1,6 +1,8 @@
 import { uiText } from '../localization/uiText';
 
 const errors = {
+  'client.cliGui.projectUnavailable': true,
+  'client.cliGui.projectUnsupported': true, 'client.cliGui.projectInterrupted': true,
   'client.phoneChat.offline': true, 'client.phoneChat.changed': true,
   'client.cliGui.accountUnavailable': true, 'client.cliGui.unsupportedContent': true,
   'client.cliGui.installFailed': true, 'client.cliGui.setupNeeded': true,

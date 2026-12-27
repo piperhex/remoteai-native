@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, Text, View } from 'react-native';
-import { discoveryEntriesFor } from '../../vendor/shared/navigation/discovery';
+import { deviceLabelParts, discoveryEntriesFor } from '../../vendor/shared/navigation/discovery';
 import { t, useLanguage } from '../i18n';
 import { useThemeColor } from '../theme/store';
 import { createThemedStyles } from '../theme/styles';
@@ -68,13 +68,17 @@ export function DiscoveryPage({ owner, loungeUnread = 0, mailUnread = 0, onOpen 
       <View style={styles.grid}>
         {rows.map(row => <View key={row[0].page} style={styles.row}>
           {row.map(({ page, label }) => {
+            const name = t(label);
             const count = counts[page] ?? 0;
             const value = page === 'downloads' ? t('client.downloads.activeCount', { count }) : String(count);
-            return <Pressable key={page} accessibilityRole="button" accessibilityLabel={t(label)}
+            return <Pressable key={page} accessibilityRole="button" accessibilityLabel={name}
               accessibilityValue={count ? { text: value } : undefined} onPress={() => onOpen(page)}
               style={({ pressed }) => [styles.cell, styles.card, pressed && styles.pressed]}>
               <EntryIcon page={page} count={count} />
-              <Text style={styles.label} textBreakStrategy="balanced">{t(label)}</Text>
+              <View style={[styles.label, page === 'devices' && styles.deviceLabel]}>
+                {(page === 'devices' ? deviceLabelParts(name) : [name]).map(part =>
+                  <Text key={part} style={styles.labelText} textBreakStrategy="balanced">{part}</Text>)}
+              </View>
             </Pressable>;
           })}
           {row.length === 1 && <View style={styles.cell} />}
@@ -101,13 +105,15 @@ const useStyles = createThemedStyles(color => ({
   title: { ...textMetrics(18, 28), fontWeight: '600', color: color('#181818', 'ink') },
   grid: { paddingHorizontal: 10, paddingTop: 13, paddingBottom: 16, gap: 13 },
   row: { flexDirection: 'row', gap: 8 },
-  cell: { flex: 1, minWidth: 0, paddingStart: 16, paddingEnd: 10 },
+  cell: { flex: 1, minWidth: 0, paddingStart: 16 },
   badge: { position: 'absolute', top: -10, end: -6, minWidth: 48, alignItems: 'flex-end' },
   card: {
     minHeight: 70, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, borderRadius: 10,
     backgroundColor: color('#fff', 'surface'), boxShadow: '0 2px 6px #1a24321a, 0 1px 2px #1a24320a',
   },
-  label: { ...textMetrics(17, 25), flex: 1, fontWeight: '500', color: color('#181818', 'ink') },
+  label: { flex: 1, minWidth: 0, paddingEnd: 10 },
+  deviceLabel: { flexDirection: 'row', flexWrap: 'wrap', paddingEnd: 6 },
+  labelText: { ...textMetrics(17, 25), flexShrink: 1, fontWeight: '500', color: color('#181818', 'ink') },
   pressed: { opacity: 0.65 },
   back: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', minHeight: 48, paddingHorizontal: 16 },
   backLabel: { ...textMetrics(16, 24), flexShrink: 1, color: color('#222', 'ink'), marginLeft: 4 },

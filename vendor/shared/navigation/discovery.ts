@@ -30,9 +30,19 @@ const mobileFirst: readonly (typeof catalog)[number]['page'][] = [
 const mobileCatalog = [
   ...mobileFirst.flatMap(page => catalog.filter(entry => entry.page === page)),
   ...catalog.filter(entry => !mobileFirst.includes(entry.page)),
-].map(entry => entry.page === 'presentations' ? { ...entry, label: 'client.discovery.ppt' as const } : entry);
+].map(entry => {
+  if (entry.page === 'presentations') return { ...entry, label: 'client.discovery.ppt' as const };
+  if (entry.page === 'devices') return { ...entry, label: 'client.discovery.devicesAndRemoteDesktop' as const };
+  return entry;
+});
 
 type Entry = typeof catalog[number] | typeof mobileCatalog[number];
+
+/** Let a compact device label wrap after "&" without splitting either phrase when it fits. */
+export function deviceLabelParts(label: string): string[] {
+  const pair = /^([^&\s]+&)([^&\s]+)$/.exec(label);
+  return pair ? pair.slice(1) : [label];
+}
 
 /** Hosts register supported destinations with their icons and select the list or card order. */
 export function discoveryEntriesFor<Icons extends object>(icons: Icons, layout: 'desktop' | 'mobile' = 'desktop') {
