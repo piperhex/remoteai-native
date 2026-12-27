@@ -1,15 +1,18 @@
 import * as React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { parseFileReference, type FileReference } from '../../vendor/shared/chat/fileReference';
+import { setInterfaceLanguage } from '../../vendor/shared/localization/interfaceLanguage';
 import { ChatFileProvider } from './ChatFilePreview';
 import { ChatImageFilePreview } from './ChatImageFilePreview';
 import { ImageViewer } from './ImageViewer';
+import { ImageAiToolbar } from './ImageAiToolbar';
 import { VideoViewer } from './video/VideoViewer';
 import { PreviewTransferProgress } from './PreviewTransferProgress';
 
 const state = vi.hoisted(() => ({
   file: null as FileReference | null, provider: true, ready: true,
   original: undefined as string | undefined, imageError: false, load: vi.fn(), openProject: vi.fn(),
+  editorAvailable: true, requestOriginal: vi.fn(),
   text: undefined as { path: string; text: string } | undefined,
   download: { label: '下载', busy: false, completed: false, sharing: false,
     share: undefined as (() => Promise<void>) | undefined, start: vi.fn(), cancel: vi.fn() },
@@ -27,7 +30,7 @@ vi.mock('react', async importOriginal => ({
   useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot(),
 }));
 vi.mock('react-native', () => ({ ActivityIndicator: 'Spinner', Modal: 'Modal', Pressable: 'Button',
-  Text: 'Text', View: 'View', KeyboardAvoidingView: 'View', Platform: { OS: 'android' },
+  Text: 'Text', View: 'View', ScrollView: 'ScrollView', KeyboardAvoidingView: 'View', Platform: { OS: 'android' },
   Keyboard: { dismiss: vi.fn() }, StyleSheet: {
     create: <T,>(styles: T) => styles, absoluteFillObject: {},
   } }));
@@ -51,8 +54,12 @@ vi.mock('./useImageGestures', () => ({ useImageGestures: (close?: () => void) =>
 }) }));
 vi.mock('./useImageOrientation', () => ({ useImageOrientation: () => ({ displayed: 'portrait' }) }));
 vi.mock('./useSaveImage', () => ({ useSaveImage: () => ({ saving: false, message: '', save: vi.fn() }) }));
+vi.mock('../../vendor/shared/chat/useImageAiEdit', () => ({
+  useImageAiEdit: () => ({ available: state.editorAvailable, enabled: false }),
+}));
 vi.mock('../../vendor/shared/chat/useImageViewer', () => ({ useImageViewer: () => ({
-  url: state.original, error: state.imageError, fail: vi.fn(), request: vi.fn(), loading: false, loadOriginal: state.load,
+  url: state.original, error: state.imageError, fail: vi.fn(), request: state.requestOriginal,
+  loading: false, loadOriginal: state.load,
 }) }));
 
 const fileClient = { open: vi.fn(), read: vi.fn(), close: vi.fn() };
@@ -77,7 +84,7 @@ beforeEach(() => {
   vi.stubGlobal('React', React);
   vi.clearAllMocks();
   state.file = null; state.provider = true; state.ready = true;
-  state.original = undefined; state.imageError = false;
+  state.original = undefined; state.imageError = false; state.editorAvailable = true;
   state.text = undefined;
   Object.assign(state.download, { label: '下载', busy: false, completed: false, sharing: false, share: undefined });
   state.load.mockResolvedValue(original);
@@ -149,6 +156,9 @@ it('places file sharing before opening a completed download and blocks opening w
 
 function descendants(value: unknown): React.ReactElement<Record<string, unknown>>[] {
   if (Array.isArray(value)) return value.flatMap(descendants);
+  if (React.isValidElement<React.ComponentProps<typeof ImageAiToolbar>>(value) && value.type === ImageAiToolbar) {
+    return descendants(ImageAiToolbar(value.props));
+  }
   if (!React.isValidElement<Record<string, unknown>>(value)) return [];
   return [value, ...descendants(value.props.children)];
 }
@@ -226,14 +236,41 @@ it('offers original loading without starting it and allows an explicit save befo
   const loading = descendants(ImageViewer(props));
   expect(loading.some(node => node.type === 'Image')).toBe(false);
   expect(loading.some(node => node.props.children === '正在加载原图…')).toBe(false);
-  expect(loading.find(node => node.props.accessibilityLabel === '查看原图')?.props)
-    .toMatchObject({ accessibilityRole: 'button', onPress: expect.any(Function) });
+  const tools = loading.find(node => node.props.horizontal);
+  const buttons = descendants(tools).filter(node => node.props.accessibilityRole === 'button');
+  expect(buttons[0].props).toMatchObject({ accessibilityLabel: '原图', onPress: state.requestOriginal });
+  expect(buttons[0].props.disabled).toBeFalsy();
+  expect(state.requestOriginal).not.toHaveBeenCalled();
+  expect(buttons[1].props.accessibilityLabel).toBe('标注');
   expect(loading.find(node => node.props.accessibilityLabel === '下载图片到相册')?.props.disabled).toBe(false);
   state.original = original;
   const loaded = descendants(ImageViewer(props));
+  expect(loaded.some(node => node.props.accessibilityLabel === '原图')).toBe(false);
   expect(loaded.find(node => node.type === 'Image')?.props.source).toEqual({ uri: original });
   const download = loaded.find(node => node.props.accessibilityLabel === '下载图片到相册');
   expect(download?.props.disabled).toBe(false);
+});
+
+it('keeps the original action available without image editing tools', () => {
+  state.editorAvailable = false;
+  const props = { description: 'photo.png', load: state.load, close: vi.fn(), embedded: true };
+  const nodes = descendants(ImageViewer(props));
+  expect(nodes.find(node => node.props.accessibilityLabel === '原图')?.props)
+    .toMatchObject({ accessibilityRole: 'button', onPress: state.requestOriginal });
+  expect(nodes.some(node => node.props.accessibilityLabel === '标注')).toBe(false);
+});
+
+it('switches the original image action using bundled translations', () => {
+  const props = { description: 'photo.png', load: state.load, close: vi.fn() };
+  try {
+    for (const [language, label] of [['en', 'Original'], ['ja', '原画像'], ['ru', 'Оригинал'], ['zh', '原图']] as const) {
+      setInterfaceLanguage(language);
+      const button = descendants(ImageViewer(props)).find(node => node.props.onPress === state.requestOriginal);
+      expect(button?.props.accessibilityLabel).toBe(label);
+    }
+  } finally {
+    setInterfaceLanguage('zh');
+  }
 });
 
 it.each([false, true])('limits image tap and accessibility dismissal to fullscreen previews: embedded=%s', embedded => {

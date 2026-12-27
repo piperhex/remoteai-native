@@ -1,11 +1,11 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "651641bfd74f40806c092a8363f63927c7a5d8b9",
+  "revision": "30ffa2dc3d837ca36240bc609e26995f6a8621b5",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "c3ed47223f460157cc6f236e6f64e1b2b12b7d16"
+    "revision": "a831fdf2a20020e6d49943d73e4f21b4c267d950"
   },
-  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.177/remoteai-i18n-0.1.177.tgz",
+  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.180/remoteai-i18n-0.1.180.tgz",
   "workbookEditor": {
     "repository": "https://github.com/ChristopherVR/ooxml",
     "revision": "5c3f4679af5e9db3f513748c191b3885b686f2c5",
@@ -325,6 +325,7 @@
     "shared/chat/diff.ts": "6b3da6561ea170a591d78c3151162f2d3a3a2e5114e210b397a9a3c73081c611",
     "shared/navigation/drawerMotion.ts": "6c420dce576fcc68a56ced5f4590ee17b8f6f5926809d5b109df9424891f2eda",
     "shared/chat/fileReference.ts": "12c41ad7ff3879dfca073d8226eac47a0124e6ec6c60b7d8c28717e953924448",
+    "shared/chat/useImageAiEdit.ts": "f3b8b5392df6ea863ec77ba9eedea1fcb7616f7328609fef708598773bcacb8b",
     "shared/chat/useImageViewer.ts": "2c5fffaf0df0cb852829c0db5eb2fa2dc4e24ea8e88b1a0f608a3ea599428ec8",
     "shared/chat/imageSources.ts": "8bf89ab8ab119f3f031fcc402ca8f17a1fb48b1618a6fdd0cf73e05653b006ce",
     "shared/remote-chat/textPreview.ts": "6932000881358ab06453ac42b33fcde09c0211186ddd2756090d6e7b4cf27fe1",
@@ -464,7 +465,6 @@
     "shared/file-preview/htmlAssetLoad.ts": "5250c3b62bdd069f197f389adff8222611291ad2b6f50dac83dd970007a68497",
     "shared/file-preview/htmlMedia.ts": "3392329e5fbc0308417e2c8592bb84366cd913490794a43155e12ad0ae29f848",
     "shared/chat/imageAiEdit.ts": "d266341022781aa70cfcbd4fa9fb0f3713c43ff90ec7305b505d765d93c08456",
-    "shared/chat/useImageAiEdit.ts": "f3b8b5392df6ea863ec77ba9eedea1fcb7616f7328609fef708598773bcacb8b",
     "shared/remote-chat/attachments.ts": "aa4fa3fede04c4ae10baac73eca5c1218f04daa2168976298f7fb50a4b99f512",
     "shared/chat/imageTransform.ts": "74f2ecfab93b8005cb27817818eab25fb1bcbb59b3c2538fd1da61374ff6f23c",
     "shared/chat/lineBreakFixture.json": "390828eac12b27093426ac3766b54991995c5e23f0852e5a0aa37fbed15fb174",
@@ -1599,7 +1599,7 @@
     "shared/chat/ImageOpenMenu.tsx": "d31b0cf79cec5d233343cbd258f27d1d2e332e551c6c71ab64249fe317369041",
     "shared/chat/mermaidCache.ts": "07da621d1ffd2fc48e1d2d54420e804035cda107ae66a5fff73a4b67c7214dfb",
     "shared/chat/useScrollMovement.ts": "ddcc05d56d8e713f0b67ba674c2ebfcbbcf97b5a261c46d3617c818bd2a84692",
-    "shared/chat/ImageViewer.tsx": "02453a125f03cf9bc0659a748469495843b1010ab4201a20c8d8e48e03a065d9",
+    "shared/chat/ImageViewer.tsx": "1ecf3e27c68650cd4b541ecdf0b27ac7985e2b68c6a9cd15a26e5e63ab2191de",
     "shared/conversation/useImageMenu.ts": "009c32103d65940665ea26d4e57184e18b037cc47748f49b8de64202a06d4035",
     "shared/conversation/ImagePreview.module.less": "df3e85b6944294b10d40449edce141b8307281c39655ca14eabef78a3e9a3a2f",
     "shared/chat/PreviewTransferProgress.tsx": "06c6cc2a641cb6bd3547556b798d4ddba7af33181c9537fd702663dea47de51b",
@@ -1610,8 +1610,8 @@
     "shared/chat/previewTransferProgress.css": "6125409de6c7dc8c0dd5eb198a03ad0dbdd330d2ea1a68d4e95e54abe967c7ec",
     "shared/chat/useImageNavigationKeys.ts": "5c424d2dd81a131982f77419999705f521d9f36e38f5d27318c975be8486d69c",
     "shared/chat/useImageBackdropDismiss.ts": "4b697326a7e443846730669035c66102da4cc01414c6931e3ce3bdff52039a38",
-    "shared/chat/imageViewer.css": "9c5321d1f6a7452804ccb3e34f205c64263dfdef7ce93e36bb3ea566c908709d",
-    "shared/chat/imageAiToolbar.css": "26a0bd1fa1f9efe3333eccc59ac49c19a0a0e0dc13c1c3c0a3bdb187390b45d6",
+    "shared/chat/imageViewer.css": "ed43cdd5782f6b6749c0688fe1c7af3b4011a3f27afde7a494cdd4392dc4fe12",
+    "shared/chat/imageAiToolbar.css": "d414a63fe9d021f7f0bcdccc1a38feba38252af85c5bd5db1d522fa29cb808c7",
     "crates/chat-connectivity/Cargo.lock": "5da078943144fcfb35d2e9cc13d789b4dd0faf5c06e2cfb33f1f1f7d4d8312c2",
     "crates/chat-connectivity/Cargo.toml": "6ee624e344da00a58b6f3cb9d621e24371fb9d5e385454002ee7e3820a716d07",
     "crates/chat-connectivity/Dockerfile": "29d09315f14e1ec6c724c3e7f89964d28996e48566995c3c41a5f2a19d821ed4",

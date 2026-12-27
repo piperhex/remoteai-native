@@ -76,7 +76,7 @@ async function verifyMarkdownImage(prefix) {
   await tap('聊天'); await tap('说明文档.md');
   await find('中文预览标题'); await find('放大查看：文档插图');
   await screenshot(`${prefix}-markdown`);
-  await tap('放大查看：文档插图'); await find('查看原图');
+  await tap('放大查看：文档插图'); await find('原图');
   await screenshot(`${prefix}-markdown-image`);
   await tapImageCanvas(); await find('中文预览标题');
   await tap('原文'); await find('自动换行');
@@ -85,7 +85,7 @@ async function verifyMarkdownImage(prefix) {
 }
 async function verifyImageTaps(prefix) {
   await tap('放大查看：图片菜单');
-  await find('查看原图');
+  await find('原图');
   await tapImageCanvas();
   await find('放大查看：图片菜单');
   await tap('放大查看：图片菜单', 0, true);

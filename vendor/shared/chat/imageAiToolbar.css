@@ -31,9 +31,19 @@
 .cs-image-viewer:has(.cs-image-ai-tools .cs-image-toolbar) .cs-image-status { bottom: 88px; }
 .cs-image-viewer:has(.cs-image-ai-form) > .cs-image-toolbar,
 .cs-image-viewer:has(.cs-image-ai-form) .cs-image-status { visibility: hidden; }
-@media (max-width: 640px) {
-  .cs-image-ai { width: calc(100% - 24px); }
-  .cs-image-ai-tools { box-sizing: border-box; width: 100%; }
-  .cs-image-ai-tools button { flex-direction: column; gap: 4px; font-size: 12px; padding: 8px 10px; }
+@media (max-width: 640px), (hover: none) and (pointer: coarse) {
+  .cs-image-ai {
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    left: calc(12px + env(safe-area-inset-left)); right: calc(12px + env(safe-area-inset-right)); transform: none;
+  }
+  .cs-image-ai-tools { width: 100%; gap: 0; padding: 4px; justify-content: space-around; scrollbar-width: none; }
+  .cs-image-ai-tools > button { flex-direction: column; justify-content: center; gap: 4px;
+    min-width: 44px; min-height: 56px; font-size: 12px; line-height: 1.5; padding: 4px .4em; }
   .cs-image-ai-tools > svg { display: none; }
+  .cs-image-viewer:has(.cs-image-ai) > .cs-image-toolbar { bottom: calc(88px + env(safe-area-inset-bottom)); }
+  .cs-image-viewer:has(.cs-image-ai) .cs-image-status { bottom: calc(148px + env(safe-area-inset-bottom)); }
+  .cs-image-viewer:has(.cs-image-ai-tools .cs-image-toolbar) .cs-image-status,
+  .cs-image-viewer[data-tap-to-close]:has(.cs-image-ai) .cs-image-status {
+    bottom: calc(88px + env(safe-area-inset-bottom));
+  }
 }

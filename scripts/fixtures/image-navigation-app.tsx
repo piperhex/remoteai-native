@@ -26,6 +26,7 @@ const turns: Turn[] = [{ id: 'images', status: 'completed', items: [
 ] }];
 const load = async (_thread: string, source: string) => {
   const response = await fetch(`http://127.0.0.1:15987/image?index=${sources.indexOf(source)}`);
+  if (!response.ok) throw new Error('Image request failed');
   return (await response.json()).url as string;
 };
 const noAction = () => {};
@@ -39,12 +40,14 @@ function Screen() {
       <Pressable accessibilityRole="button" accessibilityLabel="single" onPress={() => setSingle(!single)}>
         <Text style={textMetrics(14, 22)}>{single ? 'Single image' : 'Conversation gallery'}</Text>
       </Pressable>
-      <ChatImageContext.Provider value={{ threadId: 'navigation', ready: true, load }}>
-        <ChatImagePreviewProvider turns={single ? [] : turns}>
-          {/* Only the last image is mounted, as in a virtualized conversation. */}
-          <ChatImage source={sources[2]} description="Image 3" />
-        </ChatImagePreviewProvider>
-      </ChatImageContext.Provider>
+      <ImageAiContext.Provider value={single ? null : { enabled: true, send: async () => true }}>
+        <ChatImageContext.Provider value={{ threadId: 'navigation', ready: true, load }}>
+          <ChatImagePreviewProvider turns={single ? [] : turns}>
+            {/* Only the last image is mounted, as in a virtualized conversation. */}
+            <ChatImage source={sources[2]} description="Image 3" />
+          </ChatImagePreviewProvider>
+        </ChatImageContext.Provider>
+      </ImageAiContext.Provider>
       <ChatPhotoPicker active disabled={false} photos={{ photos, busy: false, error: '', settingsRequired: false,
         remove: noAction, replace: noAction, openSettings: noAction }} />
     </ScrollView>
@@ -54,9 +57,7 @@ function Screen() {
 function Fixture() {
   const [ready] = useFonts({ ...MaterialCommunityIcons.font, ...Feather.font });
   return <GestureHandlerRootView style={{ flex: 1 }}><SafeAreaProvider>
-    <ImageAiContext.Provider value={{ enabled: true, send: async () => true }}>
-      {ready && <Screen />}
-    </ImageAiContext.Provider>
+    {ready && <Screen />}
   </SafeAreaProvider></GestureHandlerRootView>;
 }
 updateThemeMode('light');

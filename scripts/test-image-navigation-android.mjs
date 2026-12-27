@@ -69,6 +69,27 @@ async function arrows(previous, next) {
   assert.equal((await find('上一个')).enabled, String(previous));
   assert.equal((await find('下一个')).enabled, String(next));
 }
+async function verifyOriginalAction() {
+  const bounds = async label => (await find(label)).bounds.match(/\d+/g).map(Number);
+  const [left, top, right, bottom] = await bounds('原图');
+  const [annotateLeft, annotateTop, , annotateBottom] = await bounds('标注');
+  const [, , , saveBottom] = await bounds('下载图片到相册');
+  assert.ok(left < right && right <= annotateLeft && top > saveBottom);
+  assert.equal(top, annotateTop);
+  assert.equal(bottom, annotateBottom);
+}
+async function loadOriginal(label) {
+  await tap(label);
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const controls = await nodes();
+    if (controls.some(node => node['content-desc'] === '下载图片到相册' && node.enabled === 'true')) {
+      assert.ok(!controls.some(node => ['原图', '重新加载原图'].includes(node['content-desc'])));
+      return;
+    }
+    await delay(250);
+  }
+  assert.fail('Original image did not finish loading');
+}
 async function back() {
   await ensureForeground();
   await adb('shell', 'input', 'keyevent', '4');
@@ -79,10 +100,11 @@ async function verifyGallery(scale) {
   await tap('下一个'); await find('Image 3');
   await capture(`native-font${scale}-last`);
   await tap('上一个'); await find('Image 2'); await arrows(true, true);
+  await verifyOriginalAction();
   await capture(`native-font${scale}-middle`);
-  await tap('查看原图');
-  assert.ok(!(await nodes()).some(node => node['content-desc'] === '查看原图'));
-  await tap('上一个'); await arrows(false, true); await find('查看原图');
+  await loadOriginal('原图');
+  await capture(`native-font${scale}-original-loaded`);
+  await tap('上一个'); await arrows(false, true); await find('原图');
   await capture(`native-font${scale}-first`);
   if (scale === '1.0') {
     const result = await adb('shell', 'uiautomator', 'runtest', '/system/framework/android.test.base.jar',
@@ -93,7 +115,14 @@ async function verifyGallery(scale) {
   await tap('下一个'); await find('Image 2'); await arrows(true, true);
   await back();
   await tap('single'); await tap('放大查看：Image 3'); await arrows(false, false);
-  await capture(`native-font${scale}-single`); await back(); await tap('single');
+  await find('原图');
+  assert.ok(!(await nodes()).some(node => node['content-desc'] === '标注'));
+  await capture(`native-font${scale}-single`);
+  failNextImage = true;
+  await tap('原图'); await find('重新加载原图');
+  await capture(`native-font${scale}-retry`);
+  await loadOriginal('重新加载原图');
+  await back(); await tap('single');
   await tap('放大查看：照片 2'); await arrows(true, true);
   await capture(`native-font${scale}-draft-middle`);
   await tap('上一个'); await find('照片 1'); await arrows(false, true);
@@ -111,7 +140,13 @@ await prepareHierarchy({ adb, output });
 await preparePinch();
 const images = await Promise.all([1, 2, 3].map(async index => 'data:image/png;base64,' +
   (await readFile(new URL(`./fixtures/image-navigation-${index}.png`, import.meta.url))).toString('base64')));
+let failNextImage = false;
 const server = createServer((request, response) => {
+  if (failNextImage) {
+    failNextImage = false;
+    response.writeHead(503).end();
+    return;
+  }
   const index = Number(new URL(request.url, 'http://127.0.0.1').searchParams.get('index'));
   response.setHeader('Content-Type', 'application/json');
   response.end(JSON.stringify({ url: images[index] }));
@@ -125,15 +160,21 @@ try {
     await adb('shell', 'am', 'start', '-n', `${app}/com.codexswitch.mobile.MainActivity`);
     await verifyGallery(scale);
   }
+  await adb('shell', 'am', 'force-stop', app);
   await adb('shell', 'settings', 'put', 'system', 'font_scale', '1.0');
-  await adb('shell', 'settings', 'put', 'system', 'accelerometer_rotation', '0');
-  await adb('shell', 'settings', 'put', 'system', 'user_rotation', '1');
+  await adb('shell', 'am', 'start', '-n', `${app}/com.codexswitch.mobile.MainActivity`);
+  await find('放大查看：Image 3');
+  // Lock the foreground fixture after the font change has recreated its activity.
   await adb('shell', 'wm', 'fixed-to-user-rotation', 'enabled');
   await adb('shell', 'wm', 'user-rotation', 'lock', '1');
-  await adb('shell', 'am', 'force-stop', app);
-  await adb('shell', 'am', 'start', '-n', `${app}/com.codexswitch.mobile.MainActivity`);
+  for (let attempt = 0; attempt < 20; attempt++) {
+    if ((await adb('shell', 'am', 'get-config')).includes('-land-')) break;
+    await delay(250);
+  }
+  assert.match(await adb('shell', 'am', 'get-config'), /-land-/);
   await tap('放大查看：Image 3'); await arrows(true, false);
   await tap('上一个'); await find('Image 2'); await arrows(true, true);
+  await verifyOriginalAction();
   await capture('native-landscape-middle');
   const screenshot = await readFile(path.join(output, 'native-landscape-middle.png'));
   assert.ok(screenshot.readUInt32BE(16) > screenshot.readUInt32BE(20), 'Landscape capture must be wider than tall');

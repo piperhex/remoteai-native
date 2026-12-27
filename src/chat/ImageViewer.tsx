@@ -1,6 +1,5 @@
 import { displayError } from '../i18n/index';
 import { createThemedStyles } from '../theme/styles';
-import { textMetrics } from '../theme/text';
 import { t, useLanguage } from '../i18n';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Modal } from '../components/Modal';
@@ -39,7 +38,10 @@ export function ImageViewer({ thumbnail, description, load, close, save, embedde
   const saving = useSaveImage({ load: image.loadOriginal, save });
   const message = saving.message || orientation.error;
   const source = image.url ?? thumbnail;
-  const originalLabel = t(image.error ? 'client.mobile.reloadOriginalImage' : 'client.chat.viewOriginal');
+  const originalAction = image.url || image.loading ? undefined : {
+    label: t(image.error ? 'client.mobile.reloadOriginalImage' : 'client.filePreview.originalImage'),
+    onPress: image.request,
+  };
   const content = <>
       <GestureHandlerRootView style={styles.overlay}>
         <GestureDetector gesture={gesture}>
@@ -67,17 +69,12 @@ export function ImageViewer({ thumbnail, description, load, close, save, embedde
               disabled={orientation.rotating} onPress={orientation.rotate} style={styles.rotate}>
               <MaterialCommunityIcons name="screen-rotation" size={28} color="#fff" />
             </Pressable>}
-            <ImageAiToolbar load={image.loadOriginal} close={close} />
+            <ImageAiToolbar load={image.loadOriginal} close={close} originalAction={originalAction} />
           </View>
         </SafeAreaView>
         </KeyboardAvoidingView>
         <SafeAreaView pointerEvents="box-none" edges={embedded ? [] : ['top', 'left', 'right']} style={styles.header}>
           <View pointerEvents="box-none" style={styles.headerActions}>
-            {!image.url && !image.loading && <Pressable accessibilityRole="button"
-              accessibilityLabel={originalLabel} onPress={image.request} style={styles.original}>
-              <MaterialCommunityIcons name="image-outline" size={20} color="#fff" />
-              <Text style={styles.originalLabel}>{originalLabel}</Text>
-            </Pressable>}
             <Pressable accessibilityRole="button" accessibilityLabel={t("client.mobile.saveImageToPhotos")}
               accessibilityState={{ disabled: image.loading || saving.saving, busy: saving.saving }}
               disabled={image.loading || saving.saving} onPress={saving.save}
@@ -102,17 +99,14 @@ const useStyles = createThemedStyles((color) => ({
   image: { width: '100%', height: '100%' },
   controls: { flex: 1, justifyContent: 'flex-end' },
   header: { position: 'absolute', top: 0, left: 0, right: 0 },
-  headerActions: { flexDirection: 'row', alignItems: 'flex-start', gap: 12,
-    paddingHorizontal: 12, paddingTop: 12 },
-  original: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, maxWidth: 400,
-    minHeight: 48, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 24, backgroundColor: '#484848' },
-  originalLabel: { ...textMetrics(14, 20), color: '#fff', flexShrink: 1 },
+  headerActions: { alignItems: 'flex-end', paddingHorizontal: 12, paddingTop: 12 },
   footer: { paddingHorizontal: 12, paddingBottom: 12, paddingTop: 12 },
   rotate: { width: 56, height: 56, alignItems: 'center', justifyContent: 'center' },
-  save: { width: 48, height: 48, flexShrink: 0, marginLeft: 'auto', borderRadius: 24, backgroundColor: '#484848',
+  save: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#484848',
     alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.4 },
   notices: { alignItems: 'center', gap: 8 },
   status: { color: color('#ddd', 'faint'), fontSize: 14, textAlign: 'center', maxWidth: 400 },
-  error: { maxWidth: 400, alignItems: 'center', backgroundColor: '#222', borderRadius: 12, padding: 8 },
+  error: { maxWidth: 400, alignItems: 'center', backgroundColor: '#222', borderRadius: 12,
+    padding: 8, marginBottom: 8 },
 }));

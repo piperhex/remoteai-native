@@ -4,14 +4,21 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { IMAGE_AI_TOOLS } from '../../vendor/shared/chat/imageAiEdit';
 import { useImageAiEdit } from '../../vendor/shared/chat/useImageAiEdit';
 import { t } from '../i18n';
+import { textMetrics } from '../theme/text';
 
 const icons = ['draw', 'comment-plus-outline', 'image-filter-center-focus', 'eraser', 'resize'] as const;
 interface Props {
   load: () => Promise<string>; close: () => void;
+  originalAction?: { label: string; onPress: () => void };
 }
-export function ImageAiToolbar({ load, close }: Props) {
+export function ImageAiToolbar({ load, close, originalAction }: Props) {
   const editor = useImageAiEdit({ load, close });
-  if (!editor.available) return null;
+  const original = originalAction && <Pressable accessibilityRole="button" accessibilityLabel={originalAction.label}
+    onPress={originalAction.onPress} style={[styles.tool, !editor.available && styles.standalone]}>
+    <MaterialCommunityIcons name="image-outline" size={20} color="#ddd" />
+    <Text style={styles.label}>{originalAction.label}</Text>
+  </Pressable>;
+  if (!editor.available) return original ?? null;
   const selected = IMAGE_AI_TOOLS.find(item => item.id === editor.tool);
   return <View>
     {selected && <ScrollView style={styles.form} keyboardShouldPersistTaps="handled">
@@ -40,6 +47,7 @@ export function ImageAiToolbar({ load, close }: Props) {
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.toolbar}
       contentContainerStyle={styles.tools} keyboardShouldPersistTaps="handled" directionalLockEnabled
       alwaysBounceHorizontal={false}>
+      {original}
       {IMAGE_AI_TOOLS.map((item, index) => <Pressable key={item.id} accessibilityRole="button"
         accessibilityLabel={t(item.label)} accessibilityState={{ selected: item.id === editor.tool,
           disabled: editor.busy || !editor.enabled }} disabled={editor.busy || !editor.enabled}
@@ -54,10 +62,12 @@ export function ImageAiToolbar({ load, close }: Props) {
 const styles = StyleSheet.create({
   toolbar: { borderRadius: 18, backgroundColor: '#2c2c2c', flexGrow: 0 },
   tools: { flexGrow: 1, justifyContent: 'space-around', padding: 4 },
-  tool: { alignItems: 'center', justifyContent: 'center', minHeight: 56, paddingHorizontal: 10, gap: 4,
+  tool: { alignItems: 'center', justifyContent: 'center', minWidth: 44, minHeight: 56, paddingHorizontal: 4, gap: 4,
     borderRadius: 12, flexShrink: 0 },
+  standalone: { alignSelf: 'center', flexDirection: 'row', gap: 8, paddingHorizontal: 14, paddingVertical: 8,
+    maxWidth: '100%', minHeight: 48, backgroundColor: '#2c2c2c', borderRadius: 24 },
   selected: { backgroundColor: '#454545' }, disabled: { opacity: 0.45 },
-  label: { fontSize: 12, color: '#ddd' }, text: { color: '#ddd', fontSize: 14 },
+  label: { ...textMetrics(12, 16), flexShrink: 1, color: '#ddd' }, text: { color: '#ddd', fontSize: 14 },
   title: { color: '#fff', fontSize: 17, fontWeight: '600', marginBottom: 12 },
   form: { alignSelf: 'center', width: '100%', maxWidth: 400, maxHeight: 300, padding: 16,
     marginBottom: 12, borderRadius: 16, backgroundColor: '#2c2c2c' },

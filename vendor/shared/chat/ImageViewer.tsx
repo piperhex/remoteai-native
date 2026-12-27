@@ -38,15 +38,16 @@ export function ImageViewer({ thumbnail, description, load, close, download, ima
   const [downloadError, setDownloadError] = useState('');
   const [saving, setSaving] = useState(false);
   const mobile = useMobileImageViewer();
+  const originalLabel = mobile ? 'client.filePreview.originalImage' : 'client.chat.viewOriginal';
   const originalAction = !image.url && !image.loading && <button type="button"
-    className={`cs-image-original${mobile ? ' cs-image-original-mobile' : ''}`} onClick={image.request}>
+    className="cs-image-original" onClick={image.request}>
     <ImageIcon size={20} aria-hidden="true" />
-    <span>{translate(image.error ? 'client.mobile.reloadOriginalImage' : 'client.chat.viewOriginal')}</span>
+    <span>{translate(image.error ? 'client.mobile.reloadOriginalImage' : originalLabel)}</span>
   </button>;
   const renderEditor = (viewControls?: ReactNode) => <ImageAiToolbar load={image.loadOriginal}
     close={close} translate={translate} viewControls={viewControls}
     annotation={annotation.available ? annotation : undefined}
-    originalAction={mobile ? undefined : originalAction} />;
+    originalAction={originalAction} />;
   if (annotation.editing) return <ImageEditor dataUrl={annotation.editing.source}
     language={getInterfaceLanguage()} translate={translate} mode={annotation.editing.mode}
     save={url => { annotation.save(url); close(); }} close={annotation.cancel} />;
@@ -55,7 +56,6 @@ export function ImageViewer({ thumbnail, description, load, close, download, ima
     navigation={navigation} renderStage={imageMenu ? menu.renderStage : undefined} onEscape={menu.onEscape}
     renderToolbar={inlineViewControls ? renderEditor : undefined}
     translate={translate} onError={image.fail}>
-    {mobile && originalAction}
     {download && <button type="button" className="cs-image-download" disabled={saving || image.loading}
       aria-label={translate(saving ? "client.projectBrowser.saving" : "client.shared.downloadImage")} aria-busy={saving}
       onClick={async () => {
