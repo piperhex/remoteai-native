@@ -71,6 +71,7 @@ import { MAPPING_UPDATE_REQUIRED } from '../../port-mapping/errors';
 import { canSelectProject, canMoveThreadToProject } from '../projects';
 import { CONVERSATION_METRICS_OPERATION, type ReadConversationMetrics } from '../conversationMetrics';
 import type { ReadRunningAgents } from '../../conversation/runningAgents/model';
+import { SIDE_CHAT_EVENT, type SideChatClient } from '../../conversation/sideChat/protocol';
 import { TOKEN_SUMMARY_OPERATION, type ReadTokenSummary } from '../tokenSummary';
 import type { PetUsageSource } from '../../companionPet/usage';
 import { decodeTokenSummary, QUOTA_HISTORY_FORMAT, type TokenSummaryResponse } from '../tokenSummaryCodec';
@@ -303,6 +304,9 @@ export class ChatController {
   readConversationMetrics: ReadConversationMetrics = (threadId) =>
     this.connection.request('request', { operation: CONVERSATION_METRICS_OPERATION, threadId });
   readRunningAgents: ReadRunningAgents = threadIds => this.request({ operation: 'runningAgents', threadIds });
+  readonly sideChat: SideChatClient = {
+    request: body => this.request(body), subscribe: listener => this.subscribeEvents(listener),
+  };
   readonly contextSettings = createContextSettingsClient(<T>(body: unknown) =>
     this.connection.request<T>('request', body));
   readTokenSummary: ReadTokenSummary = (weeks) =>
@@ -479,6 +483,12 @@ export class ChatController {
     if (this.stopped || !event?.params || typeof event.method !== 'string') return;
     // A legacy host can broadcast its ordinary sidebar before answering the handshake.
     if (this.target && !this.directory.enabled) return;
+    if (event.method === SIDE_CHAT_EVENT) {
+      if (this.historyActive && event.params.threadId === this.state.selected?.id) {
+        for (const listener of this.eventListeners) listener(event);
+      }
+      return;
+    }
     if (this.pagedTurnReviews) event = pagedReviewEvent(event);
     this.historyReader.retries.receive(event);
     if (!this.historyActive && isTextDelta(event)) return;
@@ -676,6 +686,8 @@ export class ChatController {
       this.update({
         taskRecoverySupported: !!response && typeof response === 'object'
           && 'taskRecoveryV1' in response && response.taskRecoveryV1 === true,
+        sideChatSupported: !!response && typeof response === 'object'
+          && 'sideChatV1' in response && response.sideChatV1 === true,
         runningAgentsSupported: !!response && typeof response === 'object'
           && 'runningAgentsV1' in response && response.runningAgentsV1 === true,
         agentProjectsSupported: !!response && typeof response === 'object'

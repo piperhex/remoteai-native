@@ -5,6 +5,7 @@ export function visibleConversationEvent(event: GuiEvent, selected: string | nul
   const id = event.params.threadId ?? event.params.thread?.id;
   if (event.id != null || !id || id === selected) return event;
   const { method, params } = event;
+  if (method === 'thread/sideChat') return;
   if ((method.startsWith('item/') && !['item/started', 'item/completed'].includes(method))
     || ['turn/diff/updated', 'turn/plan/updated', 'turn/review/updated'].includes(method)) return;
   return { ...event, params: { ...params,

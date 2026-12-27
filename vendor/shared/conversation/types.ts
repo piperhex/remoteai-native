@@ -137,6 +137,7 @@ export interface ThreadTokenUsage {
   modelContextWindow?: number | null;
 }
 export interface EventParams extends ComputerUseSetup {
+  sideChat?: GuiEvent;
   review?: { turnId: string; fields: import('./savedReview').ReviewFields };
   notificationEventId?: string;
   threadName?: string | null;
@@ -239,6 +240,7 @@ export type ApprovalReply = {
   answers?: Record<string, { answers: string[] }>;
 };
 export type Request =
+  | import('./sideChat/protocol').SideChatRequest
   | import('./discoveryDocument').DiscoveryRequest
   | import('./recovery/types').RecoveryRequest
   | { operation: 'runningAgents'; threadIds: string[] }

@@ -34,6 +34,7 @@ export const WorkspaceDrawerContext = createContext<{
   visible: boolean;
   /** Open content tabs remain active while the drawer is hidden or minimized. */
   hasOpenTabs: boolean;
+  openSideChat?: () => void;
   tabs: WorkspaceTabs;
   open: () => void;
 } | null>(null);

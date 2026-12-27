@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
-export type WorkspaceLauncherId = 'git' | 'files';
+export type WorkspaceLauncherId = 'git' | 'files' | 'sideChat';
 export interface WorkspaceLauncher {
   id: WorkspaceLauncherId;
   tabId: string;
