@@ -264,7 +264,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
         style={[styles.fill, (!browser.resourceVisible || browser.homeVisible) && { display: 'none' }]}>
         {resource.render({ active: visible && browser.resourceVisible && !browser.homeVisible, close })}
       </View>}
-      {browser.homeVisible && <BrowserHome devices={devices} visit={browser.visit}
+      {browser.homeVisible && <BrowserHome devices={devices} visit={browser.visit} fullscreen={fullscreen}
         bookmarks={() => setDrawer('bookmarks')} />}
       </BrowserMousePanel>
     </View>

@@ -1,11 +1,17 @@
 @import (reference) '../chat/threadScrollbar.less';
 
-// Keep the status visible when the installed browser adds system actions in short windows.
+// Leave the mobile toolbar reachable even if the bookmark and mapping actions need scrolling.
+.browser-mobile-settings-popup {
+  --browser-settings-reserve: calc(96px + env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
+  .browser-bookmark-settings { max-width: 100%; }
+}
+
+.browser-mobile-settings-popup .browser-bookmark-settings,
 .browser-bookmark-settings[data-system-actions=true] {
   display: flex;
   flex-direction: column;
-  max-height: calc(100vh - 36px);
-  max-height: calc(100dvh - 36px);
+  max-height: calc(100vh - var(--browser-settings-reserve, 36px));
+  max-height: calc(100dvh - var(--browser-settings-reserve, 36px));
   .browser-settings-list {
     .thread-scrollbar(var(--browser-settings-muted));
     min-height: 0;
@@ -19,5 +25,27 @@
   .browser-system-settings[data-default=true] .browser-settings-action {
     color: var(--browser-settings-muted);
     > svg:last-child { color: var(--browser-settings-accent); }
+  }
+}
+
+// Let the list use the space left by search and sync status, without a second scroll area.
+.browser-bookmark-drawer .ant-drawer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 0;
+  .browser-bookmark-manager-tools, [role=status], > .ant-btn { flex: none; margin: 0 16px; }
+  [role=status] { font-size: .9em; }
+  .browser-bookmark-list {
+    .thread-scrollbar(var(--text-secondary));
+    min-height: 0;
+    flex: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 16px;
+  }
+  @media (max-height: 480px) {
+    .thread-scrollbar(var(--text-secondary));
+    .browser-bookmark-list { flex: none; overflow: visible; }
   }
 }

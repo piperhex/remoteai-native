@@ -137,7 +137,8 @@ export function BrowserPages({ browser, t, manager, compact, query, blocked, sel
             <Globe size={64} />
           </div>}
         </BrowserTabCanvas>}
-        {home(entry.id) && <BrowserHome t={t} visit={url => browser.onNavigate(entry.id, url)} bookmarks={bookmarks} />}
+        {home(entry.id) && <BrowserHome t={t} width={viewport.width} bookmarks={bookmarks}
+          visit={url => browser.onNavigate(entry.id, url)} />}
         {mouseEnabled && compact && <BrowserMousePanel home={home(entry.id)}
           active={open && !manager && !blocked && entry.id === activeId} />}
         {manager && <><BrowserTabContextMenu compact tab={entry} tabs={tabs} t={t}

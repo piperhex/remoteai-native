@@ -78,12 +78,15 @@ export async function dispatchMessage(dispatch: HubDispatch, input: SendInput) {
   const { state, host, transport } = dispatch;
   const { engine, cwd, mode } = state;
   const project = projectLocation(cwd);
-  if (cwd.startsWith(PROJECT_PREFIX) && (!project || engine === 'gemini')) {
+  if (cwd.startsWith(PROJECT_PREFIX) && (!project || transport.phoneId)) {
+    throw new Error('client.cliGui.projectUnavailable');
+  }
+  if (project && engine === 'gemini' && transport.supportsGeminiProjects?.() === false) {
     throw new Error('client.cliGui.projectUnsupported');
   }
   const source = hubSource(state);
   const target = hubTarget(state);
-  if (source && source.engine !== engine && switchBlocked(state)) return false;
+  if (source && source.engine !== engine && (project || switchBlocked(state))) return false;
   const enqueue = canQueue(state) && (state.selected?.status === 'running' || !!state.history?.queue?.length);
   const context = enqueue ? undefined : historyContext(dispatch);
   if (engine === 'codex') {
@@ -93,7 +96,7 @@ export async function dispatchMessage(dispatch: HubDispatch, input: SendInput) {
     await connectTarget(dispatch, { engine, id: thread.id });
     return selected() && host.send(input, context);
   }
-  if (input.goalMode) throw new Error('client.cliGui.unsupportedContent');
+  if (input.goalMode || project && input.skills?.length) throw new Error('client.cliGui.unsupportedContent');
   const files = [...(input.attachments ?? []), ...(input.skills ?? []).map(({ name, path }) =>
     ({ kind: 'file' as const, name, path }))];
   const runtime = state.runtime[engine];
@@ -112,7 +115,9 @@ export async function dispatchMessage(dispatch: HubDispatch, input: SendInput) {
   const selection = externalSelection(state, engine);
   const created = target ? undefined : await transport.request<CliSession>({ ...selection, action: 'create',
     cwd, ...(source && { backing: true }), ...(mode ? { mode } : {}) });
-  if (created && (created.engine !== engine || !created.id)) throw new Error('client.cliGui.invalidRequest');
+  if (created && (created.engine !== engine || !created.id || project && created.cwd !== cwd)) {
+    throw new Error('client.cliGui.invalidRequest');
+  }
   const id = target?.id ?? created!.id;
   const link = await connectTarget(dispatch, { engine, id }, created);
   if (!source && created) dispatch.attach(undefined, created);

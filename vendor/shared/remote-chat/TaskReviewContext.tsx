@@ -12,15 +12,18 @@ interface ReviewContext {
 }
 const Context = createContext<ReviewContext | null>(null);
 
-export function TaskReviewProvider({ controller, state, active, children }: {
+export function TaskReviewProvider({ controller, state, active, children, externalProject }: {
   controller: ChatController; state: ChatState; active: boolean; children: ReactNode;
+  externalProject?: Pick<ReviewContext, 'threadId' | 'cwd' | 'send'>;
 }) {
-  const threadId = state.selected?.id ?? '';
+  // Claude and Gemini own their sessions independently of the selected Codex thread.
+  const threadId = externalProject?.threadId ?? state.selected?.id ?? '';
   const send = (text: string) => {
+    if (externalProject) return externalProject.send(text);
     if (controller.snapshot().selected?.id !== threadId) return Promise.resolve(false);
     return controller.send({ text, access: controller.snapshot().settings.access });
   };
-  const key = state.selected?.cwd ?? '';
+  const key = externalProject?.cwd ?? state.selected?.cwd ?? '';
   const project = key.startsWith(PROJECT_PREFIX) ? controller.projectClients.forWorkspace(key) : undefined;
   return <Context.Provider value={{ client: project?.tools.review ?? controller.guiTools.review,
     threadId, cwd: project?.cwd ?? key, projectComputer: !!project,

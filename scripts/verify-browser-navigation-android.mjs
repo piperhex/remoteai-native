@@ -33,7 +33,9 @@ export async function verifyBrowserNavigation({ adb, find, tap, nodes, screensho
   };
   const back = async () => { await adb('shell', 'input', 'keyevent', '4'); await delay(400); };
   await tap('浏览器');
-  await find('在上方搜索或输入网址，也可以从这里打开常用链接。');
+  await find('所有书签'); await find('端口映射');
+  assert.ok(!(await nodes()).some(node => node.text === '浏览器首页'
+    || node.text === '在上方搜索或输入网址，也可以从这里打开常用链接。'));
   await screenshot(`${prefix}-home-empty`);
   assert.ok(!(await nodes()).some(node => ['返回', '前进'].includes(node['content-desc'])));
   await back(); await find('页面预览.html');
@@ -61,11 +63,11 @@ export async function verifyBrowserNavigation({ adb, find, tap, nodes, screensho
   await tap('管理标签页（2）'); await find('搜索标签页'); await back(); await find('Next page');
   await tap('聊天'); await tap('页面预览.html'); await tap('验证交互'); await find('点击成功');
   await tap('浏览器首页'); await back(); await find('点击成功');
-  await swipe('left'); await find('在上方搜索或输入网址，也可以从这里打开常用链接。');
+  await swipe('left'); await find('所有书签');
   await swipe('right'); await find('页面预览.html');
   await screenshot(`${prefix}-left-swipe-exit`);
   await tap('浏览器'); await tap('新标签页'); await tap('Website preview'); await find('Next page');
-  await back(); await find('在上方搜索或输入网址，也可以从这里打开常用链接。');
+  await back(); await find('所有书签');
   await back(); await find('页面预览.html');
   console.log(`${prefix}: home, bookmarks, live mappings, retained resource, edge gestures and Android system Back passed.`);
 }

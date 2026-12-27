@@ -1,9 +1,30 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { BookmarkChannel } from '../../vendor/shared/browser/bookmarks/channel';
+import { homeShortcuts } from '../../vendor/shared/browser/bookmarks/homeShortcuts';
 import { BookmarkStore } from '../../vendor/shared/browser/bookmarks/store';
 import type { BookmarkDocument } from '../../vendor/shared/browser/bookmarks/model';
+import { themeColor } from '../../vendor/shared/theme/mode';
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('keeps two rows of links in bookmark order, including nested pages and their full destinations', () => {
+  const folder = { id: 'folder', kind: 'folder' as const, title: 'Bookmarks', url: '', parentId: '', position: 0 };
+  const links = Array.from({ length: 12 }, (_, index) => ({
+    id: String(index), kind: 'link' as const, title: index === 0 ? '文档' : 'page ' + index,
+    url: `https://example.test/${index}?mode=reader#section`, parentId: index === 0 ? folder.id : '', position: index,
+  }));
+  const entries = [folder, ...links];
+  const light = homeShortcuts(entries, 393, 1, themeColor('light'));
+  const dark = homeShortcuts(entries, 393, 1.3, themeColor('dark'));
+  expect(light.total).toBe(links.length);
+  expect(light.columns).toBe(4);
+  expect(light.items.map(item => item.url)).toEqual(links.slice(0, 8).map(link => link.url));
+  expect(light.items[0].initial).toBe('文');
+  expect(light.items[1].initial).toBe('P');
+  expect(dark.items.map(item => item.id)).toEqual(links.slice(0, 6).map(link => link.id));
+  expect(dark.items[0].background).not.toBe(light.items[0].background);
+  expect(homeShortcuts([folder], 320, 1.7, themeColor('light'))).toMatchObject({ columns: 2, total: 0, items: [] });
+});
 
 it('uses native request IDs and shares PC bookmarks, broadcasts and offline edits through the account channel', async () => {
   vi.stubGlobal('crypto', undefined);

@@ -1,0 +1,81 @@
+@import (reference) '../chat/threadScrollbar.less';
+
+.browser-home {
+  .thread-scrollbar(var(--app-muted, #718078));
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 14px 20px;
+  background: var(--app-canvas, #f6f8f7);
+}
+.browser-home-card {
+  padding: 4px 0 12px;
+  border-radius: 16px;
+  background: var(--app-surface, #fff);
+  color: var(--app-ink, #17211b);
+  & + & { margin-top: 12px; }
+  p {
+    margin: 0;
+    padding: 0 16px 4px;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--app-muted, #62736b);
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+}
+.pm-browser .browser-home-heading {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 4px 16px;
+  margin: 0;
+  border-radius: 12px;
+  text-align: start;
+  font: inherit;
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  span { flex: 1; }
+  small, svg { color: var(--app-muted, #718078); flex-shrink: 0; }
+  small { font-size: 13px; font-weight: 400; }
+}
+.browser-home-grid { display: grid; row-gap: 8px; padding: 0 6px; }
+.pm-browser .browser-home-link {
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 2px;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  span:first-child {
+    display: grid;
+    place-items: center;
+    min-width: 46px;
+    min-height: 46px;
+    border-radius: 14px;
+    font-size: 20px;
+    font-weight: 600;
+  }
+  span:last-child {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    max-width: 100%;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+}
+.pm-browser .browser-home button:active { background: var(--app-accentSoft, #e7f5f4); }
+.browser-fullscreen-control ~ .browser-content-row .browser-home {
+  padding-top: max(12px, env(safe-area-inset-top));
+  button.browser-home-heading { padding-right: 60px; }
+}
+.browser-tab-canvas.browser-home-covered { display: none; }

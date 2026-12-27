@@ -74,7 +74,8 @@ export function useBrowserBookmarks(options: {
       selection.open(value ? options.reference : undefined); setSettings(value);
     }}
       align={{ ...(systemSettings && { offset: [0, 0] }), overflow: { adjustX: true, adjustY: true, shiftY: true } }}
-      overlayClassName="browser-bookmark-settings-popup" zIndex={1700} arrow={false}
+      overlayClassName={`browser-bookmark-settings-popup${compact ? ' browser-mobile-settings-popup' : ''}`}
+      zIndex={1700} arrow={false}
       styles={{ body: { padding: 6, borderRadius: 12, border: `1px solid ${token.colorBorderSecondary}` } }}
       content={<BrowserSettingsPanel footer={<>
         <Cloud size="1.2em" /><div style={{ fontSize: token.fontSizeSM }}>

@@ -42,7 +42,7 @@
   white-space: nowrap; text-overflow: ellipsis; font-size: .9em; font-weight: 600; }
 .browser-tab-card-menu .ant-dropdown-menu-item { min-height: 44px; }
 .browser-tab-card-header button { position: relative; z-index: 1; min-width: 36px; min-height: 40px; }
-.browser-tab-grid .browser-tab-canvas { position: absolute; left: 0; top: 44px;
+.browser-tab-grid :is(.browser-tab-canvas, .browser-home) { position: absolute; left: 0; top: 44px;
   width: var(--browser-preview-width); height: var(--browser-preview-height);
   transform: scale(var(--browser-preview-scale)); transform-origin: top left; pointer-events: none; }
 .browser-tab-grid .pm-browser-web-notice { display: none; }

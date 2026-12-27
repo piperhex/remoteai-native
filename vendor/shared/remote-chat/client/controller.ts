@@ -319,6 +319,8 @@ export class ChatController {
     subscribe: this.subscribeEvents,
   };
   readonly cliGui: import('../../cli-gui/types').CliTransport = {
+    supportsGeminiProjects: () => !!this.state.agentProjectsSupported && !!this.state.geminiProjectsSupported
+      && !this.target,
     subscribeAccountChange: listener => this.subscribeEvents(event => {
       if (event.method === 'guiAccounts/selectionChanged' || event.method === 'claudeAccounts/changed') listener();
     }),
@@ -680,6 +682,8 @@ export class ChatController {
           && 'agentProjectsV1' in response && response.agentProjectsV1 === true,
         codexProjectsSupported: !!response && typeof response === 'object'
           && 'codexProjectsV1' in response && response.codexProjectsV1 === true,
+        geminiProjectsSupported: !!response && typeof response === 'object'
+          && 'geminiProjectsV1' in response && response.geminiProjectsV1 === true,
         portManagerSupported: !!response && typeof response === 'object'
           && 'portManagerV1' in response && response.portManagerV1 === true,
         androidDisplaySupported: !!response && typeof response === 'object'

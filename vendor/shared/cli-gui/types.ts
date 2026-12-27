@@ -108,6 +108,7 @@ export type CliRequest = { engine: ExternalEngine; phone?: import('../remote-cha
       answers?: Record<string, string> }
 );
 export interface CliTransport {
+  supportsGeminiProjects?(): boolean;
   phoneId?: string;
   compactDirectory?: boolean;
   request<T>(request: CliRequest): Promise<T>;

@@ -39,7 +39,6 @@
 .browser-bookmark-folder-tree .ant-tree-title { overflow-wrap: anywhere; }
 .browser-bookmark-manager-tools { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .browser-bookmark-manager-tools > input { flex: 1; min-width: 160px; }
-.browser-bookmark-drawer .browser-bookmark-list { max-height: 55vh; overflow: auto; }
 .pm-browser .browser-data-page .browser-bookmark-row-name { min-width: 0; justify-content: flex-start; }
 .browser-bookmark-row { display: flex; align-items: center; gap: 4px; padding: 6px 0;
   border-bottom: 1px solid var(--border, #dce1e8); }

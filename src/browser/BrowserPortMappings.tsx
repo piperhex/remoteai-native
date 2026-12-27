@@ -1,10 +1,8 @@
-import { useSyncExternalStore } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useDeviceMappings, type DeviceMappingEntry } from '../../vendor/shared/port-mapping/deviceRegistry';
 import { marketText } from '../../vendor/shared/provider-market/i18n';
-import { runningBrowserMappings, type BrowserDevice } from './browserMappings';
-import { localMappingUrl } from '../../vendor/shared/port-mapping/target';
+import { runningBrowserMappings, useMappingAddress, type BrowserDevice } from './browserMappings';
 import { BottomSheet } from '../components/BottomSheet';
 import { SheetScrollView } from '../components/SheetScrollView';
 import { t, useLanguage } from '../i18n';
@@ -27,20 +25,18 @@ export function BrowserPortMappings({ devices, visit, close }: {
   </BottomSheet>;
 }
 
-export function MappingAddress({ mapping, deviceName, visit }: {
+function MappingAddress({ mapping, deviceName, visit }: {
   mapping: DeviceMappingEntry; deviceName?: string; visit: (url: string) => void;
 }) {
-  const { runtime, entry } = mapping;
-  const alias = useSyncExternalStore(runtime.aliases.subscribe, () => runtime.aliases.get(entry.id));
+  const { title, device, address } = useMappingAddress(mapping, deviceName);
   const styles = useBrowserListStyles();
   const color = useThemeColor();
-  const address = localMappingUrl(entry);
   return <Pressable accessibilityRole="button" style={styles.row} onPress={() => visit(address)}
     onAccessibilityTap={() => visit(address)}>
     <Ionicons name="swap-horizontal-outline" size={22} color={color('#0b8065', 'accent')} />
     <View style={styles.details}>
-      <Text style={styles.title}>{alias || deviceName || t('client.mappingHub.device')}</Text>
-      {!!alias && !!deviceName && <Text style={styles.secondary}>{deviceName}</Text>}
+      <Text style={styles.title}>{title}</Text>
+      {!!device && <Text style={styles.secondary}>{device}</Text>}
       <Text style={styles.address}>{address}</Text>
     </View>
     <Ionicons name="chevron-forward" size={18} color={color('#718078', 'muted')} />

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 export async function verifyBrowserTabClosing({ adb, find, tap, nodes, screenshot, visit, back, activity }) {
   const home = async () => {
-    await find('在上方搜索或输入网址，也可以从这里打开常用链接。');
+    await find('所有书签'); await find('端口映射');
     await find('管理标签页（1）');
     const entries = await nodes();
     assert.ok(!entries.some(node => node['content-desc'] === '搜索标签页'), 'The manager must close automatically');

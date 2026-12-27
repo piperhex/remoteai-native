@@ -167,7 +167,9 @@ export class CliController {
     if (switchBlocked(this.state) || this.state.engine === engine) return;
     if (this.state.cwd.startsWith(PROJECT_PREFIX)) {
       if (hubSource(this.state)) { this.report('client.cliGui.fixedEngine'); return; }
-      if (engine === 'gemini') { this.report('client.cliGui.projectUnsupported'); return; }
+      if (engine === 'gemini' && this.transport.supportsGeminiProjects?.() === false) {
+        this.report('client.cliGui.projectUnsupported'); return;
+      }
     }
     this.catalogRevision++;
     const { engine: previous, model, effort, mode } = this.state;
@@ -185,7 +187,6 @@ export class CliController {
     if (this.state.busy) return;
     this.choices.clear(); this.revision++;
     this.patch({ selected: null, origin: undefined, codexId: undefined, companion: undefined,
-      ...(cwd.startsWith(PROJECT_PREFIX) && this.state.engine === 'gemini' && { engine: 'codex' as const }),
       cwd, history: null, catalog: null, model: '', effort: '', mode: '', loading: false, error: '' });
     if (this.state.engine !== 'codex') void this.loadCatalog();
   };
@@ -211,7 +212,7 @@ export class CliController {
     } else if (state.cwd !== cwd) {
       this.choices.clear();
       // Keep an explicit plan read-only when choosing a computer. Never carry broader grants to a new checkout.
-      const plan = state.engine === 'claude' && state.mode === 'plan'
+      const plan = state.engine !== 'codex' && state.mode === 'plan'
         && (cwd.startsWith(PROJECT_PREFIX) || state.cwd.startsWith(PROJECT_PREFIX));
       this.patch({ cwd, mode: plan ? 'plan' : '' });
       void this.loadCatalog();
@@ -394,6 +395,10 @@ export class CliController {
     const catalogRevision = ++this.catalogRevision;
     this.patch({ catalog: null });
     try {
+      if (engine === 'gemini' && cwd.startsWith(PROJECT_PREFIX)
+        && this.transport.supportsGeminiProjects?.() === false) {
+        throw new Error('client.cliGui.projectUnsupported');
+      }
       const catalog = await this.read<CliCatalog>({ engine, action: 'catalog', cwd: cwd || undefined,
         id: hubTarget(this.state)?.id });
       if (revision !== this.revision || catalogRevision !== this.catalogRevision || cwd !== this.state.cwd) return;
@@ -418,9 +423,6 @@ export class CliController {
   };
   submit = async (input: SendInput, host: CodexDispatch) => {
     const state = this.state;
-    if (state.cwd.startsWith(PROJECT_PREFIX) && state.engine === 'gemini') {
-      this.report('client.cliGui.projectUnsupported'); return false;
-    }
     const source = hubSource(state);
     if (state.busy || (host.selected && host.selected() !== host.thread?.id)) return false;
     if (state.engine === 'codex' && (!source || source.engine === 'codex' && !hubLink(state))) {
