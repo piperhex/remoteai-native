@@ -22,7 +22,6 @@ export const useFilesStyles = createThemedStyles(color => ({
     backgroundColor: color('#f4f5f4', 'canvas'), color: color('#202623', 'ink') },
   list: { flex: 1, minHeight: 0 }, grid: { flexDirection: 'row', flexWrap: 'wrap' },
   entry: { flexDirection: 'row', alignItems: 'center' }, tileEntry: { width: '33.33%' },
-  tileMore: { position: 'absolute', top: 0, right: 0 },
   row: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 66,
     paddingHorizontal: 20, paddingVertical: 10 },
   tile: { flexDirection: 'column', paddingHorizontal: 6, paddingVertical: 14, gap: 6 },

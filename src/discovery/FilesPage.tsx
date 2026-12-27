@@ -88,9 +88,9 @@ function FileEntries({ browser, ready, actions }: {
           {!root && <Text style={[styles.meta, grid && styles.center]}>{fileCaption(entry, locale, t)}</Text>}
         </View>
         </ContextPressable>
-        <View style={grid && styles.tileMore}><IconButton label={t('client.desktopGuiErrors.message',
+        {!grid && <IconButton label={t('client.desktopGuiErrors.message',
           { value1: t('client.projectBrowser.fileActions'), value2: entry.name })} icon="ellipsis-horizontal"
-          press={() => menu(entry)} /></View>
+          press={() => menu(entry)} />}
       </View>;
     })}</View>}
     {browser.truncated && <Text style={styles.status}>{t(textKey('truncated'))}</Text>}
