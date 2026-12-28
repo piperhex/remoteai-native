@@ -13,12 +13,28 @@ export interface BrowserFileAddress extends EditableResource {
   file?: File;
 }
 
-/** A pasted Chrome file URL identifies a file on the viewer's computer. Decode its path exactly once. */
+/** Even a rejected path (for example a network share) must not become a search query. */
+export function isBrowserFileInput(value: string) {
+  return /^["']?(?:file:|[a-z]:(?!\d+(?:[/?#]|$))|\/(?!\/)|\\|\.{1,2}[\\/])/i.test(value.trim());
+}
+
+function localFileUrl(input: string) {
+  if (/^file:\/\/(?:localhost)?\/(?!\/)/i.test(input) && !input.includes('\\')) return input;
+  if (/^[a-z]:[\\/](?![\\/])/i.test(input)) {
+    if (/[<>:"|?*]/.test(input.slice(2))) return;
+  } else if (!input.startsWith('/') || input.startsWith('//') || input.includes('\\')) return;
+  // Encode literal path segments first so a filename like "100%20 #1.pdf" survives URL parsing.
+  return fileResourceUrl(input);
+}
+
+/** Resolve one pasted absolute path or file URL on the viewing computer, decoding URL escapes only once. */
 export function browserFileAddress(value: string): BrowserFileAddress | undefined {
-  value = value.trim();
-  if (!/^file:\/\/(?:localhost)?\/(?!\/)/i.test(value) || /[\\\x00-\x1f]/.test(value)) return;
+  const input = value.trim().replace(/^(["'])(.*)\1$/, '$2');
+  if (/[\x00-\x1f\x7f]/.test(input)) return;
   try {
-    const url = new URL(value);
+    const source = localFileUrl(input);
+    if (!source) return;
+    const url = new URL(source);
     if (url.host || /%2f|%5c/i.test(url.pathname)) return;
     const path = decodeURIComponent(url.pathname).replace(/^\/([a-z]:\/)/i, '$1');
     const name = path.split('/').at(-1);

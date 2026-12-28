@@ -102,7 +102,7 @@ export function BrowserPages({ browser, t, manager, compact, query, blocked, sel
           anchor={!compact && open && entry.id === activeId && !blocked ? zoomAnchor : null}
           manager={manager} covered={home(entry.id)}>
           {mounted && file && <RecentWorkbooksContext.Provider value={entry.incognito ? undefined : recents}>
-            <LocalFileSurface address={file}
+            <LocalFileSurface address={file} t={t}
               active={open && entry.id === activeId && !blocked && !manager && !home(entry.id)}
               key={JSON.stringify([entry.url, command?.action === 'reload' ? command.sequence : 0])}
               select={selected => browser.onOpenFile(entry.id, { ...file, file: selected })} />

@@ -3,7 +3,7 @@ import { ArrowLeft, Home, MoreVertical, Plus, X } from 'lucide-react';
 import { Dropdown } from 'antd';
 import type { BrowserTab } from '../provider-market/browserState';
 import type { MarketText } from '../provider-market/i18n';
-import { uiText } from '../localization/uiText';
+import { BrowserAddressError } from './BrowserAddressError';
 import { useBrowserAddressInput } from './useBrowserAddressInput';
 
 export function MobileBrowserToolbar({ tab, t, submitAddress, home, count, newTab, manage, settings,
@@ -16,7 +16,7 @@ export function MobileBrowserToolbar({ tab, t, submitAddress, home, count, newTa
   const addressInput = useBrowserAddressInput(address);
   const [invalid, setInvalid] = useState(false);
   useEffect(() => { setAddress(tab?.url ?? ''); setInvalid(false); }, [tab?.id, tab?.url]);
-  return <div className="pm-browser-toolbar browser-mobile-toolbar">
+  return <><div className="pm-browser-toolbar browser-mobile-toolbar">
     <button aria-label={t('market.browserHome')} onClick={home}><Home size={20} /></button>
     <form onSubmit={event => {
       event.preventDefault();
@@ -35,9 +35,8 @@ export function MobileBrowserToolbar({ tab, t, submitAddress, home, count, newTa
     {settings}
     <span key={tab?.id} className="browser-mobile-load-line" role="progressbar"
       aria-label={loadingLabel} aria-hidden={!loading} />
-    {invalid && <span className="pm-browser-address-error" role="alert">{/^file:/i.test(address.trim())
-      ? uiText('client.errorsCodexGui.invalidFilePathChooseTheFileAgain') : t('market.browserInvalidUrl')}</span>}
-  </div>;
+  </div>
+  {invalid && <BrowserAddressError address={address} t={t} />}</>;
 }
 
 export function MobileTabManagerToolbar({ t, count, query, setQuery, close, add, closeAll }: {

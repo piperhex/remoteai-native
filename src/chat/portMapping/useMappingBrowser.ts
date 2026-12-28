@@ -4,12 +4,14 @@ import type { WebView, WebViewNavigation } from 'react-native-webview';
 import { t } from '../../i18n';
 import { usePreviewActivity } from './usePreviewActivity';
 import { browserInput } from '../../../vendor/shared/browser/addressInput';
+import { browserFileAddress, isBrowserFileInput } from '../../../vendor/shared/file-preview/resourceAddress';
+import { useBrowserFiles, type BrowserFiles } from './useBrowserFiles';
 import { useNativeSearchEngine } from '../../browser/searchEngine';
 import type { NativeBrowserResource } from '../../browser/browserTabs';
 
 export function mappingBrowserUrl(address: string): string | undefined {
   const value = address.trim();
-  if (!value) return;
+  if (!value || isBrowserFileInput(value)) return;
   const withScheme = /^[a-z][a-z\d+.-]*:/i.test(value) && !/^[^/:]+:\d+(?:[/?#]|$)/.test(value);
   try {
     const url = new URL(withScheme ? value : `http://${value}`);
@@ -17,23 +19,30 @@ export function mappingBrowserUrl(address: string): string | undefined {
   } catch { /* Keep invalid input available for correction. */ }
 }
 
-export function useMappingBrowser(initialUrl: string, resource?: NativeBrowserResource) {
+export function useMappingBrowser(initialUrl: string, resource?: NativeBrowserResource, files?: BrowserFiles) {
   const search = useNativeSearchEngine();
   const webview = useRef<WebView>(null);
   const opening = useRef(false);
   const editing = useRef(false);
   const [homeReturn, setHomeReturn] = useState<'goBack' | 'goForward' | undefined>();
-  const [homeVisible, setHomeVisible] = useState(!initialUrl);
   const startsAtResource = Boolean(resource && resource.url === initialUrl);
+  const initialPage = startsAtResource || isBrowserFileInput(initialUrl) ? '' : initialUrl;
+  const [homeVisible, setHomeVisible] = useState(!startsAtResource && !initialPage);
   const [resourceVisible, setResourceVisible] = useState(startsAtResource);
+  const [pageBeforeFile, setPageBeforeFile] = useState(false);
   const [resourceGeneration, setResourceGeneration] = useState(0);
-  const [source, setSource] = useState({ uri: startsAtResource ? '' : initialUrl });
-  const [address, setAddress] = useState(initialUrl);
-  const [currentUrl, setCurrentUrl] = useState(startsAtResource ? '' : initialUrl);
+  const [source, setSource] = useState({ uri: initialPage });
+  const [address, setAddress] = useState(startsAtResource ? initialUrl : initialPage);
+  const [currentUrl, setCurrentUrl] = useState(initialPage);
   const [title, setTitle] = useState('');
   const [history, setHistory] = useState({ back: false, forward: false });
   const [error, setError] = useState('');
   const activity = usePreviewActivity();
+  const local = useBrowserFiles(files, resource, url => {
+    editing.current = false; Keyboard.dismiss(); setHomeVisible(false); setError('');
+    setPageBeforeFile(!!currentUrl && (!resourceVisible || pageBeforeFile));
+    setResourceVisible(true); setAddress(url);
+  });
   const load = (url: string) => {
     // After Back or a redirect, resubmitting the last source would not change the native prop.
     if (url === source.uri) webview.current?.injectJavaScript(`window.location.assign(${JSON.stringify(url)}); true;`);
@@ -46,13 +55,18 @@ export function useMappingBrowser(initialUrl: string, resource?: NativeBrowserRe
   };
   const navigate = (action: 'goBack' | 'goForward' | 'reload') => {
     editing.current = false;
+    setError('');
     if (homeVisible) {
       if (action === homeReturn) {
         setHomeVisible(false); setAddress(resourceVisible ? resource!.url : currentUrl);
       }
       return;
     }
-    if (action === 'goBack' && (resourceVisible || !history.back && !resource)) {
+    if (resourceVisible && local.move(action)) return;
+    if (resource && pageBeforeFile && action === (resourceVisible ? 'goBack' : 'goForward')) {
+      setResourceVisible(!resourceVisible); setAddress(resourceVisible ? currentUrl : resource.url); return;
+    }
+    if (action === 'goBack' && (resourceVisible || !history.back && (!resource || pageBeforeFile))) {
       setHomeReturn('goForward'); setHomeVisible(true); setAddress(''); return;
     }
     if (resourceVisible) {
@@ -61,25 +75,28 @@ export function useMappingBrowser(initialUrl: string, resource?: NativeBrowserRe
         if (resource?.beforeDiscard) resource.beforeDiscard(reload);
         else reload();
       }
-      if (action === 'goForward' && currentUrl) { setResourceVisible(false); setAddress(currentUrl); }
+      if (action === 'goForward' && currentUrl && !pageBeforeFile) { setResourceVisible(false); setAddress(currentUrl); }
       return;
     }
     if (resource && action === 'goBack' && !history.back) {
       setResourceVisible(true); setAddress(resource.url); return;
     }
-    setError(''); activity.onLoadStart(); webview.current?.[action]();
+    activity.onLoadStart(); webview.current?.[action]();
   };
   const submit = (value = address) => {
-    if (resource && value.trim() === resource.url) {
-      editing.current = false;
-      Keyboard.dismiss(); setHomeVisible(false); setError(''); setAddress(resource.url); setResourceVisible(true); return;
+    const file = browserFileAddress(value);
+    if (resource && (value.trim() === resource.url || file?.url.href === resource.url)) {
+      editing.current = false; Keyboard.dismiss(); setHomeVisible(false); setError('');
+      setAddress(resource.url); setResourceVisible(true); return;
     }
+    if (file && local.open) return local.open(file, resourceVisible);
+    if (isBrowserFileInput(value)) { setError(t('client.errorsCodexGui.invalidFilePathChooseTheFileAgain')); return; }
     const url = browserInput(value, search.engine, 'http:')?.href;
     if (!url) { setError(t('client.runtimeErrors.useAValidServerAddress')); return; }
     editing.current = false;
     Keyboard.dismiss();
     setHomeVisible(false);
-    setResourceVisible(false);
+    local.leave(); setPageBeforeFile(false); setResourceVisible(false);
     setAddress(url);
     setError(''); activity.onLoadStart();
     if (url === mappingBrowserUrl(currentUrl)) { webview.current?.reload(); return; }
@@ -89,7 +106,7 @@ export function useMappingBrowser(initialUrl: string, resource?: NativeBrowserRe
     const url = mappingBrowserUrl(address);
     if (!url) return;
     Keyboard.dismiss(); setHomeVisible(false);
-    setResourceVisible(false);
+    local.leave(); setPageBeforeFile(false); setResourceVisible(false);
     if (url === mappingBrowserUrl(currentUrl)) { setAddress(url); return; }
     editing.current = false;
     setAddress(url); setError(''); activity.onLoadStart(); load(url);
@@ -104,7 +121,7 @@ export function useMappingBrowser(initialUrl: string, resource?: NativeBrowserRe
     // source can alternate old and new pages indefinitely while a navigation is already in flight.
   };
   const openExternal = async () => {
-    if (opening.current || !currentUrl) return;
+    if (opening.current || !currentUrl || resourceVisible || homeVisible) return;
     opening.current = true;
     setError('');
     try { await Linking.openURL(currentUrl); }
@@ -116,13 +133,15 @@ export function useMappingBrowser(initialUrl: string, resource?: NativeBrowserRe
     setHistory({ back: false, forward: false });
     setSource({ uri: currentUrl || source.uri });
   };
-  const editAddress = (value: string) => { editing.current = true; setAddress(value); };
-  return { webview, source, address, setAddress: editAddress, searchEngine: search.engine,
+  const editAddress = (value: string) => { editing.current = true; setError(''); setAddress(value); };
+  const forward = resourceVisible ? local.forward || !!currentUrl && !pageBeforeFile : pageBeforeFile || history.forward;
+  const first = resourceVisible ? !local.back && !pageBeforeFile : (!resource || pageBeforeFile) && !history.back;
+  return { webview, webUrl: currentUrl, source, address, setAddress: editAddress, searchEngine: search.engine,
     currentUrl: homeVisible ? '' : resourceVisible ? resource!.url : currentUrl,
     title: homeVisible ? '' : resourceVisible ? resource!.title : title,
     history: homeVisible ? { back: homeReturn === 'goBack', forward: homeReturn === 'goForward' }
-      : { back: true, forward: !resourceVisible ? history.forward : Boolean(currentUrl) },
-    atStart: !homeVisible && (resourceVisible || (!resource && !history.back)),
+      : { back: true, forward },
+    atStart: !homeVisible && first,
     home, homeVisible, resourceVisible, resourceGeneration, error, activity,
     navigate, submit, visit, retry: (uri: string) => { setError(''); setSource({ uri }); },
     onNavigationStateChange, openExternal, resetPage };

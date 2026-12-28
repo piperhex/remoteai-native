@@ -6,6 +6,7 @@ import type { MappingBrowserToolbar } from './MappingBrowserToolbar';
 import type { MappingBrowserSettings } from './MappingBrowserSettings';
 import type { BrowserDownloadRequest } from '../../downloads/browserDownload';
 import { mappingBrowserUrl, useMappingBrowser } from './useMappingBrowser';
+import type { NativeBrowserResource } from '../../browser/browserTabs';
 import { PREVIEW_NETWORK_BUSY, PREVIEW_NETWORK_IDLE } from './previewNetworkActivity';
 
 vi.mock('../../browser/useLivePageReference', () => ({ useLivePageReference: () => ({ receive: () => false }) }));
@@ -284,6 +285,76 @@ it('submits HTTP addresses and preserves invalid input without navigating', () =
   }
   expect(mappingBrowserUrl(' https://example.com/a?q=1 ')).toBe('https://example.com/a?q=1');
   expect(mappingBrowserUrl('localhost:8080')).toBe('http://localhost:8080/');
+});
+
+it('never loads a bare file URL passed in as a website or received from a page', () => {
+  const file = 'file:///storage/emulated/0/Downloads/invoice.pdf';
+  const current = () => {
+    runtime.cursor = 0; runtime.refCursor = 0;
+    return useMappingBrowser(file);
+  };
+  expect(current().homeVisible).toBe(true);
+  expect(current().source.uri).toBe('');
+  current().visit('/storage/emulated/0/Downloads/invoice.pdf');
+  current().onNavigationStateChange({ url: file, title: 'invoice.pdf' } as never);
+  expect(current().currentUrl).toBe('');
+  expect(current().address).toBe('');
+});
+
+it('keeps pasted local paths out of the WebView, history requests and searches', () => {
+  const page = 'https://example.test/';
+  let resource: NativeBrowserResource | undefined;
+  const current = () => {
+    runtime.cursor = 0; runtime.refCursor = 0;
+    return useMappingBrowser(page, resource, {
+      create: file => ({ url: file.url.href, title: file.name, render: () => null }),
+      select: next => { resource = next; },
+    });
+  };
+  const path = '"C:\\My Files\\滴滴电子发票.pdf"';
+  const url = 'file:///C:/My%20Files/' + encodeURIComponent('滴滴电子发票.pdf');
+  current().visit(path);
+  expect(current().currentUrl).toBe(page);
+  current().submit(path);
+  expect(current().currentUrl).toBe(url);
+  expect(current().address).toBe(url);
+  expect(current().title).toBe('滴滴电子发票.pdf');
+  expect(current().source.uri).toBe(page);
+  current().navigate('reload');
+  expect(current().resourceGeneration).toBe(1);
+  const first = resource;
+  current().submit('/storage/emulated/0/Download/test.pdf');
+  expect(current().title).toBe('test.pdf');
+  current().navigate('goBack');
+  expect(resource).toBe(first);
+  expect(current().history.forward).toBe(true);
+  current().navigate('goForward');
+  expect(current().title).toBe('test.pdf');
+  current().navigate('goBack');
+  current().navigate('goBack');
+  expect(current().currentUrl).toBe(page);
+  expect(current().history.forward).toBe(true);
+  current().navigate('goForward');
+  expect(current().currentUrl).toBe(url);
+  expect(current().webUrl).toBe(page);
+  current().submit('\\\\server\\My Files\\test.pdf');
+  expect(current().error).toContain('文件路径');
+  expect(current().source.uri).toBe(page);
+  expect(runtime.webview.injectJavaScript).not.toHaveBeenCalled();
+});
+
+it('does not discard a presentation when a pasted path is canceled', () => {
+  const open = vi.fn();
+  const resource = { url: 'file:///deck.pptx', title: 'deck.pptx', render: () => null, beforeDiscard: vi.fn() };
+  const current = () => {
+    runtime.cursor = 0; runtime.refCursor = 0;
+    return useMappingBrowser(resource.url, resource, { create: open.mockReturnValue(resource), select: vi.fn() });
+  };
+  current().submit('/storage/emulated/0/Download/test.pdf');
+  expect(current().currentUrl).toBe(resource.url);
+  expect(open).not.toHaveBeenCalled();
+  resource.beforeDiscard.mock.calls[0][0]();
+  expect(open).toHaveBeenCalledWith(expect.objectContaining({ name: 'test.pdf' }));
 });
 
 it('submits the native input value before a pending React render', () => {

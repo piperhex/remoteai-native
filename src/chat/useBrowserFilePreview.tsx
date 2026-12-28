@@ -1,11 +1,10 @@
 import { useContext, useEffect, useMemo, useSyncExternalStore, type ContextType } from 'react';
-import { Alert } from 'react-native';
 import type { FileReference } from '../../vendor/shared/chat/fileReference';
 import { fileResourceUrl } from '../../vendor/shared/file-preview/resourceAddress';
 import { previewReference } from '../../vendor/shared/file-preview/workspace/references';
 import { NativeBrowserContext } from '../browser/context';
 import type { NativeBrowserResource } from '../browser/browserTabs';
-import { t } from '../i18n';
+import { setPresentationDirty } from '../browser/presentationDiscard';
 import { ChatImageContext } from './ChatImage';
 import { ChatImagePreviewProvider } from './ChatImagePreview';
 import { ChatFileContext, FilePreviewContent, type ChatFileOptions } from './ChatFilePreview';
@@ -52,13 +51,7 @@ export function useBrowserFilePreview(options: ChatFileOptions) {
       images: current.images ? { ...current.images, ready: false } : null });
   }, [session]);
   const open = (file: FileReference) => {
-    const onDirtyChange = (dirty: boolean) => {
-      if (!dirty) { delete resource.beforeDiscard; return; }
-      resource.beforeDiscard = proceed => Alert.alert(resource.title, t('client.presentations.discardHint'), [
-        { text: t('client.projectExplorer.cancel'), style: 'cancel' },
-        { text: t('client.presentations.discardAction'), style: 'destructive', onPress: proceed },
-      ]);
-    };
+    const onDirtyChange = (dirty: boolean) => setPresentationDirty(resource, dirty);
     const resource: NativeBrowserResource = {
       title: file.path.split(/[\\/]/).at(-1) ?? file.path, url: fileResourceUrl(file.path),
       render: props => <BrowserFilePreview {...props} session={session} file={file} open={open}

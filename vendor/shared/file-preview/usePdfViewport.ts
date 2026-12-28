@@ -7,7 +7,10 @@ export function usePdfElementWidth(host: RefObject<HTMLElement>) {
   useEffect(() => {
     const element = host.current;
     if (!element) return;
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    const observer = new ResizeObserver(([entry]) => {
+      // A hidden tab has no layout. Keep its page sizes and sidebar until it can be measured again.
+      if (entry.contentRect.width > 0) setWidth(entry.contentRect.width);
+    });
     observer.observe(element);
     return () => observer.disconnect();
   }, [host]);
@@ -19,33 +22,33 @@ export function usePdfViewport(host: RefObject<HTMLDivElement>, pages: readonly 
   const previous = useRef({ pages, top: 0, focus });
   const read = useCallback(() => {
     const element = host.current;
-    if (!element || previous.current.pages !== pages) return;
-    previous.current.top = element.scrollTop;
-    const next = visiblePdfPages(pages, element.scrollTop, element.clientHeight);
-    setVisible(current => current.first === next.first && current.last === next.last && current.current === next.current
-      ? current : next);
-  }, [host, pages]);
-  useLayoutEffect(() => {
-    const element = host.current;
-    if (element && focus && focus !== previous.current.focus) {
+    if (!element) return;
+    if (!element.clientWidth) {
+      // Release offscreen canvases without replacing the reading position with a hidden tab's zero scrollTop.
+      setVisible(current => current.last < 0 ? current : { ...current, last: -1 });
+      return;
+    }
+    if (focus && focus !== previous.current.focus) {
       const position = pdfFocusScroll(pages, element.clientWidth, focus);
       if (position) { element.scrollTop = position.top; element.scrollLeft = position.left; }
-    } else if (element && previous.current.pages !== pages) {
+    } else if (previous.current.pages !== pages) {
       // A smaller page list can clamp scrollTop during DOM mutations, before this effect runs.
       element.scrollTop = pdfScrollAnchor({ previous: previous.current.pages, next: pages,
         top: previous.current.top });
     }
-    previous.current = { pages, top: element?.scrollTop ?? 0, focus };
-    read();
-  }, [host, pages, read, focus]);
-  useEffect(() => {
+    previous.current = { pages, top: element.scrollTop, focus };
+    const next = visiblePdfPages(pages, element.scrollTop, element.clientHeight);
+    setVisible(current => current.first === next.first && current.last === next.last && current.current === next.current
+      ? current : next);
+  }, [host, pages, focus]);
+  useLayoutEffect(read, [read]);
+  useLayoutEffect(() => {
     const element = host.current;
     if (!element) return;
     let frame = 0;
     const schedule = () => {
-      if (previous.current.pages !== pages) return;
       // Remember scroll events immediately, including a zoom before the next animation frame.
-      previous.current.top = element.scrollTop;
+      if (previous.current.pages === pages && element.clientWidth) previous.current.top = element.scrollTop;
       if (!frame) frame = requestAnimationFrame(() => { frame = 0; read(); });
     };
     const observer = new ResizeObserver(schedule);

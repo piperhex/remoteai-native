@@ -10,6 +10,7 @@ import type { BrowserFileAddress } from '../file-preview/resourceAddress';
 import { filePreviewApi, type FilePreviewData } from '../file-preview/workspace/api';
 import { PreviewContent } from '../file-preview/workspace/PreviewContent';
 import { uiText } from '../localization/uiText';
+import type { MarketText } from '../provider-market/i18n';
 import { isDesktopApp } from '../platform/localBackend';
 
 interface FilePreview { data: FilePreviewData; release: () => void }
@@ -39,7 +40,7 @@ async function loadPreview(address: BrowserFileAddress): Promise<FilePreview> {
     size: file.size, url: url + address.url.hash }, release: () => URL.revokeObjectURL(url) };
 }
 
-function ChooseFile({ name, select }: { name: string; select: (file: File) => void }) {
+function ChooseFile({ name, select, t }: { name: string; select: (file: File) => void; t: MarketText }) {
   const { token } = theme.useToken();
   const input = useRef<HTMLInputElement>(null);
   const [mismatch, setMismatch] = useState(false);
@@ -54,13 +55,13 @@ function ChooseFile({ name, select }: { name: string; select: (file: File) => vo
       if (file?.name === name) select(file);
       else if (file) setMismatch(true);
     }} />
-    {mismatch && <p role="alert">{uiText('market.selectItem', { name })}</p>}
+    {mismatch && <p role="alert" style={{ overflowWrap: 'anywhere' }}>{t('market.selectItem', { name })}</p>}
   </section>;
 }
 
 /** Disk reads stay on the viewing desktop. A web client must choose its own local file. */
-export function LocalFileSurface({ address, active = true, select }: {
-  address: BrowserFileAddress; active?: boolean; select: (file: File) => void;
+export function LocalFileSurface({ address, active = true, select, t }: {
+  address: BrowserFileAddress; active?: boolean; select: (file: File) => void; t: MarketText;
 }) {
   const [data, setData] = useState<FilePreviewData>();
   const [failed, setFailed] = useState(false);
@@ -75,7 +76,7 @@ export function LocalFileSurface({ address, active = true, select }: {
     }).catch(() => { if (current) setFailed(true); });
     return () => { current = false; release?.(); };
   }, [address]);
-  if (!isDesktopApp && !address.file) return <ChooseFile name={address.name} select={select} />;
+  if (!isDesktopApp && !address.file) return <ChooseFile name={address.name} select={select} t={t} />;
   if (data) return <div className="website-file-content">
     {data.kind === 'presentation' ? <CurrentResource.Provider value={address}>
       <FilePreviewPanel data={data} active={active} embedded fileActions={false} />

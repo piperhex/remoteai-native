@@ -35,6 +35,7 @@ import { useBrowserSafeAreaEdges } from '../../browser/context';
 import { useBrowserSiteMode } from '../../browser/useBrowserSiteMode';
 import { useManagedBrowserPage } from '../../browser/managedBrowserPage';
 import type { NativeBrowserResource } from '../../browser/browserTabs';
+import type { BrowserFiles } from './useBrowserFiles';
 import { BrowserFullscreenExit } from '../../browser/BrowserFullscreenExit';
 import { BrowserHistory } from '../../browser/BrowserHistory';
 import { BrowserPasswords, NativePasswordCapture } from '../../browser/BrowserPasswords';
@@ -47,7 +48,7 @@ import { isPageDownloadUrl, PAGE_DOWNLOAD_SCRIPT } from '../../browser/pageDownl
 
 const COMPACT_TOOLBAR_WIDTH = 272;
 
-export function MappingPreview({ port, trustScope, initialUrl = '', resource, request, onRequestHandled,
+export function MappingPreview({ port, trustScope, initialUrl = '', resource, files, request, onRequestHandled,
   visible = true, onNavigate, close, returnAtStart, devices = [], incognito = false, newIncognitoTab, exitIncognito, openChildTab,
   tabCount = 1, newTab = () => {}, manageTabs = () => {}, onPreview, desktop = false, onDesktopChange = () => {},
   fullscreen = false, onFullscreenChange = () => {}, suspended = false, inspector, onInspectorObscuredChange,
@@ -55,6 +56,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
   incognito?: boolean; exitIncognito?: () => void; newIncognitoTab?: () => void; openChildTab?: (url: string) => void;
   port?: number; trustScope?: string; initialUrl?: string; request?: { url: string }; visible?: boolean;
   resource?: NativeBrowserResource; onRequestHandled?: (request: { url: string }) => void;
+  files?: BrowserFiles;
   onNavigate?: (url: string, title: string) => void; close: () => void; returnAtStart?: boolean;
   devices?: readonly BrowserDevice[];
   tabCount?: number; newTab?: () => void; manageTabs?: () => void; onPreview?: (uri: string) => void;
@@ -70,13 +72,13 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, re
   const styles = useStyles();
   const safeAreaEdges = useBrowserSafeAreaEdges();
   const browserStyles = useMappingBrowserStyles();
-  const browser = useMappingBrowser(port ? `http://127.0.0.1:${port}` : initialUrl, resource);
+  const browser = useMappingBrowser(port ? `http://127.0.0.1:${port}` : initialUrl, resource, files);
   const certificate = useMappingCertificate(incognito ? undefined : trustScope, browser.source.uri);
   const mappings = useDeviceMappings();
   const [failure, setFailure] = useState<Parameters<NonNullable<WebViewProps['onError']>>[0]['nativeEvent']>();
   const site = useBrowserSiteMode(desktop, browser.webview, visible && !suspended);
   const managed = useManagedBrowserPage(site.profile, { scope: trustScope, private: incognito,
-    certificate: certificate.policy, source: browser.source, currentUrl: browser.currentUrl });
+    certificate: certificate.policy, source: browser.source, currentUrl: browser.webUrl });
   const records = useNativeBrowserRecords(browser.webview, visible && !suspended, managed.temporary);
   const downloads = useRef<PageDownloads | undefined>(undefined);
   downloads.current ??= new PageDownloads();

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Maximize2, Minimize2, RotateCw, X } from 'lucide-react';
 import type { BrowserAction, BrowserTab } from '../provider-market/browserState';
 import type { MarketText } from '../provider-market/i18n';
-import { uiText } from '../localization/uiText';
+import { BrowserAddressError } from './BrowserAddressError';
 import { BrowserWebsiteIcon } from './icons/BrowserWebsiteIcon';
 import { BrowserAddressField } from './BrowserAddressField';
 
@@ -29,7 +29,7 @@ export function BrowserToolbar({ tab, loading, fullscreen, toggleFullscreen, sub
     setInvalid(!url);
     if (url) { editingTab.current = undefined; setAddress(url.href); blurAddress(); }
   };
-  return <div ref={toolbar} className="pm-browser-toolbar">
+  return <><div ref={toolbar} className="pm-browser-toolbar">
     <button aria-label={t('market.browserBack')} title={t('market.browserBack')}
       disabled={!tab?.url} onClick={() => action('back')}><ArrowLeft size={17} /></button>
     <button aria-label={t('market.browserForward')} title={t('market.browserForward')}
@@ -52,7 +52,6 @@ export function BrowserToolbar({ tab, loading, fullscreen, toggleFullscreen, sub
       title={t(fullscreen ? 'market.browserRestore' : 'market.browserFullscreen')} onClick={toggleFullscreen}>
       {fullscreen ? <Minimize2 size={17} /> : <Maximize2 size={17} />}</button>
     {settings}
-    {invalid && <span className="pm-browser-address-error" role="alert">{/^file:/i.test(address.trim())
-      ? uiText('client.errorsCodexGui.invalidFilePathChooseTheFileAgain') : t('market.browserInvalidUrl')}</span>}
-  </div>;
+  </div>
+  {invalid && <BrowserAddressError address={address} t={t} />}</>;
 }

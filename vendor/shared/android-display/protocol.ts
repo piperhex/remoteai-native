@@ -22,6 +22,8 @@ export interface DisplayConfig extends Size {
 }
 export interface Session {
   id: string; serial: string; app: AndroidApp; displayId: number; config: DisplayConfig; connected: boolean;
+  /** Absent on hosts that reject two-finger input. */
+  supportsPinch?: boolean;
 }
 export type AdbInstall = 'available' | 'downloading' | 'installing'
   | 'downloadFailed' | 'verificationFailed' | 'installFailed';
@@ -44,6 +46,7 @@ export type Control =
   | { kind: 'text'; text: string }
   | { kind: 'commit'; text: string }
   | ({ kind: 'touch'; action: 0 | 1 | 2 } & Point)
+  | ({ kind: 'pinch'; action: 0 | 1 | 2; x2: number; y2: number } & Point)
   | ({ kind: 'scroll'; dx: number; dy: number } & Point);
 
 export type DeviceAction =

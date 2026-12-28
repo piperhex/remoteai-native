@@ -11,6 +11,7 @@ import { MappingPreview } from '../chat/portMapping/MappingPreview';
 import { NativeBrowserContext } from './context';
 import type { BrowserDevice } from './browserMappings';
 import { useNativeBrowserTabs } from './useNativeBrowserTabs';
+import { localFileResource } from './LocalFilePreview';
 import { BrowserAgentProvider, useBrowserAgents } from './BrowserAgentContext';
 import type { AuthSession } from '../types';
 import { useBrowserSiteData } from './useBrowserSiteData';
@@ -143,6 +144,8 @@ function BrowserProviderContents({ scope, channel, children, devices = [], foote
                   collapsable={false} pointerEvents={active ? 'auto' : 'none'} accessibilityElementsHidden={!active}
                   importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}>
                   <MappingPreview trustScope={scope} suspended={suspended} initialUrl={tab.url} resource={tab.resource}
+                    files={{ create: localFileResource, select: resource => browser.update(tab.id, {
+                      resource, url: resource.url, title: resource.title, preview: undefined }) }}
                     returnAtStart={returnAtStart} request={tab.request} onRequestHandled={request => browser.consumeRequest(tab.id, request)}
                     onReferenced={() => { close(); onReferenced?.(); }} visible={active} devices={devices}
                     onSelectionSource={source => {
