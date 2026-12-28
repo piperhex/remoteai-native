@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "a4b08476a7eda0b05bc7c96154a02a173f466073",
+  "revision": "17b6348623c0795213205dcad8670091365ea9b4",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
     "revision": "ff47dd0b42863b11a420b26e4e9971e9294b10e9"
@@ -2000,8 +2000,8 @@
     "crates/ssh-mobile/src/tests.rs": "26ffe1fde91d27c4fa01c51c762713523f14154cfd319e81dd31ecf035820864",
     "LICENSE": "f567c60d6664328550ea6a212cd3c95473cbf93f973efdf443626de529fef6ce",
     "packages/xlsx-viewer/editor.txt": "e791c74115cf84b45d1d78a85a7e565f9f66731673887616613ee33f2bab48bc",
-    "packages/ppt/preview.txt": "868c21df41e1be4f7e0b98bb8441758aef1001be63f5ac534fd8394bd58f2bea",
-    "packages/ppt/editor.txt": "cb8cffb686d43a78df4c6629720c6b4b0b1e2083efdd70ed7751f1335134e620",
+    "packages/ppt/preview.txt": "5f3cae7f1b3ebe85ab2799eab5c6d992aa6c6e480767b434d6b35abbdc9805d9",
+    "packages/ppt/editor.txt": "a09ea5d22c4e6bf21610e70e91565301cb8d8f8c30aa2d69aa2263fc52fc41ea",
     "packages/excalidraw/editor.txt": "67d6d6406d1bb01791fa51e9935b98074f5ce35f65ba459b839c22b92375ac32"
   }
 }
