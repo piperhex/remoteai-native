@@ -9,10 +9,12 @@ export function phoneTransport(transport: CliTransport, deviceId: string,
     if (phone?.deviceId !== deviceId) throw new Error('client.phoneChat.changed');
     const sendingQueue = request.action === 'queue'
       && (request.command === 'queueSendNow' || request.command === 'queueFlush');
-    if (!phone.online && (request.action === 'send' || request.action === 'create' || sendingQueue)) {
+    if (!phone.online && (['send', 'editMessage', 'setMode', 'create'].includes(request.action) || sendingQueue)) {
       throw new Error('client.phoneChat.offline');
     }
-    if (!['list', 'syncList', 'create', 'send'].includes(request.action)) return transport.request(request);
+    if (!['list', 'syncList', 'create', 'send', 'editMessage', 'setMode'].includes(request.action)) {
+      return transport.request(request);
+    }
     return transport.request({ ...request, phone: { deviceId, name: phone.name } });
   } };
 }

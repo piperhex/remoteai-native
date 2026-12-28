@@ -1,9 +1,8 @@
 import type { CliState } from './controller';
-import type { AgentSession, CliSession, CliTransport, ExternalEngine, ThreadLink } from './types';
+import type { AgentSession, CliSession, CliTransport, ThreadLink } from './types';
 import type { Thread } from '../conversation/types';
 import type { SendInput } from '../remote-chat/client/types';
-import { cliPickerModels, cliRequestEffort } from './modelSelection';
-import { modelSelectionError } from '../conversation/modelSelection';
+import { cliMessageSelection } from './modelSelection';
 import { MAX_ATTACHMENTS } from '../conversation/attachmentTypes';
 import { validateUploadedFiles } from '../remote-chat/composerAttachments';
 import { validateChatImages } from '../remote-chat/attachments';
@@ -27,16 +26,6 @@ export interface HubDispatch {
   createMessageId: () => string;
   current: () => boolean;
   attach: (link: ThreadLink | undefined, created?: CliSession) => void;
-}
-
-function externalSelection(state: CliState, engine: ExternalEngine) {
-  if (!canSendExternal(state)) throw new Error('client.cliGui.busy');
-  const models = state.catalog!.models;
-  const error = modelSelectionError(cliPickerModels(models), state);
-  if (error) throw new Error(error);
-  const chosen = models.find(entry => entry.id === state.model);
-  if (!chosen) throw new Error('client.cliGui.accountUnavailable');
-  return { engine, model: chosen.id, effort: cliRequestEffort(chosen, state.effort) || undefined };
 }
 
 async function connectTarget(dispatch: HubDispatch, target: AgentSession, created?: CliSession) {
@@ -112,7 +101,8 @@ export async function dispatchMessage(dispatch: HubDispatch, input: SendInput) {
   const images = input.images ?? [];
   if (!text.trim() && !images.length && !attachments.length) return false;
   validateChatImages(images, 'relay');
-  const selection = externalSelection(state, engine);
+  if (!canSendExternal(state)) throw new Error('client.cliGui.busy');
+  const selection = { engine, ...cliMessageSelection(state) };
   const created = target ? undefined : await transport.request<CliSession>({ ...selection, action: 'create',
     cwd, ...(source && { backing: true }), ...(mode ? { mode } : {}) });
   if (created && (created.engine !== engine || !created.id || project && created.cwd !== cwd)) {

@@ -1,6 +1,7 @@
 import { uiText } from '../localization/uiText';
 
 const errors = {
+  'client.composer.couldNotConfirmWhetherTheMessageWasSentYourEdits': true,
   'client.cliGui.projectUnavailable': true, 'client.cliGui.fixedEngine': true,
   'client.cliGui.projectUnsupported': true, 'client.cliGui.projectInterrupted': true,
   'client.phoneChat.offline': true, 'client.phoneChat.changed': true,

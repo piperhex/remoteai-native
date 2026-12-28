@@ -6,21 +6,22 @@ export type ChooseDevice = (id: string, phone?: ChatComputer) => void;
 
 /** Each level keeps its own search. Going back restores the original results. */
 export function useDeviceMenu(phones: readonly ChatComputer[] = []) {
-  const [target, setTarget] = useState<ChatComputer | 'local'>();
+  const [level, setLevel] = useState<{ phone: ChatComputer } | { computer: ChatComputer | null }>();
   const [first, setFirst] = useState('');
   const [second, setSecond] = useState('');
-  const local = target === 'local';
-  const nested = !!target;
+  const target = level && 'phone' in level ? currentPhone(phones, level.phone) : undefined;
+  const computer = level && 'computer' in level ? level.computer : undefined;
+  const nested = !!level;
   const query = nested ? second : first;
   const keyword = query.trim().toLocaleLowerCase();
   const matches = (item: ChatComputer) =>
     [item.name, computerDetails(item), item.deviceId].some(value => value.toLocaleLowerCase().includes(keyword));
-  const open = (phone?: ChatComputer) => { setTarget(phone); setSecond(''); };
-  const openLocal = () => { setTarget('local'); setSecond(''); };
+  const open = (phone?: ChatComputer) => { setLevel(phone && { phone }); setSecond(''); };
+  const openAgents = (host: ChatComputer | null) => { setLevel({ computer: host }); setSecond(''); };
   const back = () => open();
   const reset = () => { back(); setFirst(''); };
-  return { query, setQuery: nested ? setSecond : setFirst, keyword, matches, open, back, reset, nested, local, openLocal,
-    target: local ? undefined : currentPhone(phones, target), phones: nested ? [] : chatPhones(phones).filter(matches) };
+  return { query, setQuery: nested ? setSecond : setFirst, keyword, matches, open, back, reset, nested,
+    target, computer, openAgents, phones: nested ? [] : chatPhones(phones).filter(matches) };
 }
 
 export type DeviceMenu = ReturnType<typeof useDeviceMenu>;

@@ -21,7 +21,7 @@ export function createCliFixture() {
     permissions: [], updatedAt: '2026-11-11T10:00:00Z',
   }));
   const entries = new Map<string, CliEntry[]>(sessions.map(session => [session.id, [
-    { id: 'user', first: 1, last: 1, role: 'user', text: session.title },
+    { id: 'user', first: 1, last: 1, role: 'user', text: session.title, messageId: 'seed-entry' },
     { id: 'reply', first: 2, last: 2, role: 'assistant', text: '已检查项目结构，正在整理下一步计划。' },
   ]]));
   const catalog = (engine: ExternalEngine): CliCatalog => ({ status: 'ready', models: [
@@ -52,14 +52,17 @@ export function createCliFixture() {
       return link;
     }
     if (input.action === 'status') return { threadSwitchV1: true, fileAttachmentsV1: true, queueV1: true,
+      ...(input.engine === 'claude' && { editLastMessageV1: true, sessionModeV1: true }),
       status: installed.has(input.engine) ? 'ready' : 'missing',
       version: '0.15.4', cliVersion: input.engine === 'claude' ? '2.1.42' : '0.32.1' };
     if (input.action === 'install') { installed.add(input.engine); notify(); return {}; }
-    if (input.action === 'catalog') return catalog(input.engine);
+    if (input.action === 'catalog') return { ...catalog(input.engine),
+      currentMode: sessions.find(item => item.id === input.id)?.currentMode };
     if (input.action === 'list') return sessions.filter(s => s.engine === input.engine && s.archived === input.archived);
     if (input.action === 'create') {
       const session: CliSession = { ...sessions[0], engine: input.engine, id: 'created-' + sessions.length,
-        cwd: input.cwd, model: input.model, effort: input.effort, title: '新的项目任务', archived: false, permissions: [] };
+        cwd: input.cwd, model: input.model, effort: input.effort, currentMode: input.mode,
+        title: '新的项目任务', archived: false, permissions: [] };
       sessions.push(session); entries.set(session.id, []); return session;
     }
     if (!('id' in input)) throw new Error('client.cliGui.invalidRequest');
@@ -77,12 +80,22 @@ export function createCliFixture() {
       })), entries: input.cursor
       ? [{ id: 'older', first: 0, last: 0, role: 'assistant', text: '更早的项目讨论。' }] : entries.get(session.id) ?? [],
       hasOlder: !input.cursor, cursor: { epoch: 'test', seq: input.cursor ? 0 : 1 } } satisfies CliHistory;
-    if (input.action === 'send') {
-      if (input.enqueue) { queue.set(input.messageId, input); notify(); return {}; }
+    if (input.action === 'setMode') {
+      session.currentMode = input.mode; notify();
+      return { currentMode: session.currentMode };
+    }
+    if (input.action === 'send' || input.action === 'editMessage') {
+      if (input.action === 'send' && input.enqueue) { queue.set(input.messageId, input); notify(); return {}; }
       const page = entries.get(session.id)!;
+      if (input.action === 'editMessage') {
+        const last = page.filter(item => item.role === 'user').at(-1);
+        if (!last || last.messageId !== input.targetMessageId) throw new Error('client.cliGui.busy');
+        page.splice(page.indexOf(last));
+      }
       const first = (page.at(-1)?.last ?? 0) + 1;
       const ordinal = page.filter(item => item.role === 'user').length + 1;
-      page.push({ id: input.messageId, first, last: first, ordinal, role: 'user', text: input.text });
+      page.push({ id: String(first), messageId: input.messageId, first, last: first, ordinal,
+        role: 'user', text: input.text });
       session.permissions = [{ id: 'permission', title: '更新项目说明', actions: [
         { id: 'allow-exact', behavior: 'allow', label: '' }, { id: 'deny-exact', behavior: 'deny', label: '' },
       ] }];
@@ -96,7 +109,7 @@ export function createCliFixture() {
     }
     if (input.action === 'stop') session.status = 'idle';
     if (input.action === 'archive') session.archived = true;
-    notify(); return {};
+    notify(); return { ok: true };
   }
   const transport: CliTransport = { request: async <T>(input: CliRequest) => await request(input) as T,
     subscribeAccountChange: accounts.subscribe,

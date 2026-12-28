@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo } from 'react';
-import type { Item, Model, Thread } from '../conversation/types';
+import type { Item, MessageInput, Model, Thread } from '../conversation/types';
 import type { SendInput } from '../remote-chat/client/types';
 import { useCliGui } from './context';
 import type { QueueProps } from '../remote-chat/client/queueProps';
@@ -7,10 +7,14 @@ import { cliErrorText } from './errors';
 import { canQueue, canSendExternal, externalSession, hubLink, hubTarget } from './hubSession';
 import type { CodexDispatch } from './hubDispatch';
 import { sessionKey } from './threadLinks';
-import { conversationThread } from './threadTimeline';
+import { conversationThread, timelineTurns } from './threadTimeline';
+import { handoffContext } from './handoff';
+import { lastClaudeMessage, type CliMessageEditor } from './sessionActions';
+import { lastUserMessage } from '../chat/latestUserMessage';
 import { cliPickerModels } from './modelSelection';
 
 interface Host extends CodexDispatch {
+  recoveredDrafts: Map<string, MessageInput>;
   id?: string;
   accountModels?: Model[];
   cwd: string;
@@ -87,7 +91,18 @@ export function useAgentHub(host: Host) {
       command: 'queueTake', messageId }),
   } : undefined;
   const codexActions = !external && !origin && (!attached || thread?.turns?.at(-1) === codex?.turns?.at(-1));
-  return { state, controller, queue, codexActions, attached, external, engine, id, cwd, thread, session,
+  const last = lastClaudeMessage(state);
+  const visible = last && lastUserMessage({ turns: thread?.turns ?? [] });
+  const cliEditor: CliMessageEditor | undefined = last && visible?.turnId === last.target.turnId
+    && visible.item.id === last.target.itemId ? {
+      target: last.target, cwd, disabled: last.disabled || codexId !== host.id,
+      submit: edit => controller.editMessage(edit, {
+        recovered: host.recoveredDrafts,
+        context: link && handoffContext(timelineTurns({ codex, link, history, companion }).slice(0, -1), 'claude',
+          Boolean(host.hasOlder || history?.hasOlder || companion?.hasOlder)),
+      }),
+    } : undefined;
+  return { state, controller, queue, codexActions, cliEditor, attached, external, engine, id, cwd, thread, session,
     target, models, codexId,
     installed: engine === 'codex' || state.runtime[engine]?.status === 'ready',
     ready: (!external || canSendExternal(state))

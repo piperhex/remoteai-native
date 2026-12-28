@@ -18,6 +18,15 @@ export function hubSource(state: CliState) {
   return link ? activeSession(link) : hubRoot(state);
 }
 
+/** A disconnected view can retain its selection and catalog while the live history is detached. */
+export function activeClaudeSession(state: CliState) {
+  const { selected, history } = state;
+  const source = hubSource(state);
+  if (state.engine === 'claude' && source?.engine === 'claude' && selected?.engine === 'claude'
+    && selected.id === source.id && history?.session.engine === 'claude' && history.session.id === source.id
+    && !state.olderView && !state.origin?.archived && !selected.archived) return selected;
+}
+
 export function hubTarget(state: CliState, engine = state.engine) {
   const link = hubLink(state);
   const root = hubRoot(state);

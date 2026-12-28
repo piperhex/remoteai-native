@@ -25,6 +25,7 @@ export function useExplorer({ load, cwd = '' }: Pick<ExplorerProps, 'load' | 'cw
   const [error, setError] = useState(false);
   const [revision, setRevision] = useState(0);
   const [selected, setSelected] = useState('');
+  const createdFolder = useRef<string>();
   const [query, setQuery] = useState('');
   const [view, updateView] = useState<View>(savedView);
   const [sort, setSort] = useState<Sort>('name');
@@ -52,8 +53,16 @@ export function useExplorer({ load, cwd = '' }: Pick<ExplorerProps, 'load' | 'cw
     }).catch(() => { if (id === requestId.current) setRootsError(true); });
     setLoading(true); setError(false); setResult(undefined); setSelected('');
     // The computer view and sidebar share one request; folder navigation reuses the host roots.
+    const created = createdFolder.current;
+    createdFolder.current = undefined;
     void (directory ? loadDirectory(load, directory, true) : roots).then(value => {
-      if (id === requestId.current) setResult(value);
+      if (id !== requestId.current) return;
+      setResult(value);
+      if (!created) return;
+      const entry = value.entries.find(item => item.directory !== false && samePath(item.path, created));
+      if (entry) setSelected(entry.path);
+      // The parent listing may be truncated. Never silently choose the parent in place of the new folder.
+      else navigate(created);
     }).catch(() => { if (id === requestId.current) setError(true); })
       .finally(() => { if (id === requestId.current) setLoading(false); });
     return () => { requestId.current++; };
@@ -73,6 +82,13 @@ export function useExplorer({ load, cwd = '' }: Pick<ExplorerProps, 'load' | 'cw
     updateView(value);
     try { localStorage.setItem(VIEW_STORAGE, value); } catch { /* View choice still works without storage. */ }
   };
+  const refresh = () => { rootRequest.current = undefined; setRevision(value => value + 1); };
+  const selectCreatedFolder = (path: string) => {
+    createdFolder.current = path;
+    setQuery('');
+    if (path.split(/[\\/]/).at(-1)?.startsWith('.')) setHidden(true);
+    refresh();
+  };
   const entries = visibleEntries({ entries: (result?.entries ?? []).map(entry => ({
     ...entry, directory: entry.directory !== false,
   })), query, hidden, sort, descending });
@@ -81,6 +97,6 @@ export function useExplorer({ load, cwd = '' }: Pick<ExplorerProps, 'load' | 'cw
     selection, selected, setSelected, query, setQuery: (value: string) => { setQuery(value); setSelected(''); },
     view, setView, sort, setSort, descending, setDescending, hidden, setHidden, details, setDetails,
     navigate, travel, canBack: history.index > 0, canForward: history.index < history.paths.length - 1,
-    refresh: () => { rootRequest.current = undefined; setRevision(value => value + 1); } };
+    refresh, selectCreatedFolder };
 }
 export type ExplorerState = ReturnType<typeof useExplorer>;

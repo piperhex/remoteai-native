@@ -3,8 +3,8 @@ import { composerSettingsFields, type SettingsFieldState } from '../remote-chat/
 import { resolveModelSelection } from '../conversation/modelSelection';
 import { cliPickerModels } from './modelSelection';
 import { cliModeLabel } from './modeLabels';
-import type { CliState } from './controller';
-import { hubTarget } from './hubSession';
+import type { CliController, CliState } from './controller';
+import { canChangeMode, modeOptions } from './sessionModes';
 
 const COMPACT_MODE_LABELS: Record<string, string> = {
   plan: 'client.mobile.plan', acceptEdits: 'client.chat.edit.051836', autoEdit: 'client.chat.edit.051836',
@@ -27,17 +27,18 @@ export function cliSettingsFields(state: CliState, connected: boolean,
       options: (model?.efforts ?? []).map(entry => ({ value: entry.id,
         label: EFFORT_LABELS[entry.id] ?? entry.label })) },
     ...speed,
-    { field: 'access', label: 'client.cliGui.mode', value: state.mode, disabled: disabled || Boolean(hubTarget(state)),
-      options: (catalog?.modes ?? []).map(entry => ({ value: entry.id, label: cliModeLabel(engine, entry),
+    { field: 'access', label: 'client.cliGui.mode', value: state.mode, disabled: !connected || !canChangeMode(state),
+      options: modeOptions(state).map(entry => ({ value: entry.id, label: cliModeLabel(engine, entry),
         shortLabel: entry.id === 'default' && engine === 'claude' ? 'client.shared.askForApproval'
           : COMPACT_MODE_LABELS[entry.id] })) },
   ];
 }
 
-export function cliSettingsPatch(state: CliState, field: SettingsFieldState['field'], value: string) {
-  if (field === 'model') return resolveModelSelection(cliPickerModels(state.catalog?.models ?? []),
-    { model: value, effort: '' });
-  if (field === 'effort') return { effort: value };
-  if (field === 'access') return { mode: value };
-  return {};
+export function changeCliSetting(controller: CliController, field: SettingsFieldState['field'], value: string) {
+  if (field === 'access') return controller.changeMode(value);
+  if (field === 'effort') return controller.patch({ effort: value });
+  if (field === 'model') {
+    const models = controller.getSnapshot().catalog?.models ?? [];
+    controller.patch(resolveModelSelection(cliPickerModels(models), { model: value, effort: '' }));
+  }
 }

@@ -72,7 +72,18 @@ const host = new ChatController(() => ({ start() {}, stop() {},
   } }));
 Object.assign(host.guiAccounts, fixture.accounts);
 host.guiTools.projects.list = async () => [{ cwd: '/project', label: 'Remote AI' }];
-host.guiTools.projects.select = async ({ cwd }) => ({ cwd, label: 'Remote AI' });
+host.guiTools.projects.select = async ({ cwd }) => ({
+  cwd, label: cwd === '/project' ? 'Remote AI' : cwd.split('/').at(-1)!,
+});
+const folders = [{ name: 'Projects', path: '/Projects', directory: true }];
+host.loadProjectDirectories = async directory => ({ directory, parent: directory === '/Projects' ? '' : null,
+  entries: folders.filter(item => item.path.slice(0, item.path.lastIndexOf('/')) === directory), truncated: false });
+host.guiTools.projectBrowser.mutate = async request => {
+  if (request.action !== 'createFolder') throw new Error('Unsupported fixture operation');
+  const entry = { name: request.name, path: request.path + '/' + request.name, directory: true };
+  folders.push(entry);
+  return entry;
+};
 const browser = { open() {}, openTab() {}, openResource() {}, close() {},
   visible: false, hasBottomNavigation: false };
 const connection = { client: host.guiAccounts, deviceName: 'Office PC', chooseDevice() {} };

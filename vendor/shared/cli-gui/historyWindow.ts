@@ -18,6 +18,7 @@ export function cliEntryPreview(entry: CliEntry, epoch?: string): CliEntry {
   }
   // A before-cursor is exclusive. An exact epoch check rejects a replacement replay after reconnect.
   return { id: entry.id, first: entry.first, last: entry.last, role: entry.role, ordinal: entry.ordinal,
+    messageId: entry.messageId,
     tool: entry.tool, cwd: entry.cwd, exitCode: entry.exitCode,
     title: entry.title && historyPreview(entry.title), status: entry.status, text: historyPreview(entry.text || '…'),
     detailCursor: { epoch: epoch ?? '', seq: entry.last + 1 } };
@@ -47,6 +48,7 @@ export function refreshCliHistory(previous: CliHistory | null, next: CliHistory,
   const entries = next.entries.map(entry => {
     const before = existing.get(entry.first);
     if (!before || before.ordinal !== entry.ordinal || before.last !== entry.last
+      || before.messageId !== entry.messageId
       || before.status !== entry.status || before.role !== entry.role
       || before.tool !== entry.tool || before.cwd !== entry.cwd || before.exitCode !== entry.exitCode
       || before.title !== entry.title || before.text !== entry.text || before.changes !== entry.changes

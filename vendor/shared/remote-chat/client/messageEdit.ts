@@ -1,3 +1,5 @@
+import type { CliMessageEditor } from '../../cli-gui/sessionActions';
+import type { SubmitMessageEdit } from '../../conversation/messageEditContent';
 import type { MessageEdit, MessageTarget, MessageChangeResult }
   from '../../conversation/editMessage';
 import { lastUserMessage } from '../../chat/latestUserMessage';
@@ -11,6 +13,23 @@ import { mergeHistory } from './history';
 export function canEditRemoteMessage(state: ChatState, action: 'editMessage' | 'delete' = 'editMessage'): boolean {
   return Boolean(state.selected && !state.selectedArchived && !state.settingsBusy && !state.workspaceBusy
     && !state.queueBusy && !state.historyOffline && !threadActionReason(state, state.selected, action));
+}
+
+export function remoteMessageActions(options: {
+  state: ChatState; editor: RemoteMessageEditor; cliEditor?: CliMessageEditor;
+  active: boolean; turnId: string; itemId: string; localEcho?: boolean;
+}) {
+  const { state, editor, cliEditor, active, turnId, itemId, localEcho } = options;
+  const last = cliEditor ? undefined : lastUserMessage({ turns: state.selected?.turns ?? [] });
+  const target = cliEditor?.target ?? { threadId: state.selected?.id ?? '', turnId, itemId };
+  const editable = cliEditor ? target.turnId === turnId && target.itemId === itemId
+    : last?.turnId === turnId && last.item.id === itemId;
+  const disabled = !active || Boolean(localEcho) || (cliEditor?.disabled ?? !canEditRemoteMessage(state));
+  const submit = cliEditor?.submit ?? editor.submit;
+  const onEdit: SubmitMessageEdit | undefined = editable ? content => submit({ ...target, ...content }) : undefined;
+  const onDelete = editable && !cliEditor && canEditRemoteMessage(state, 'delete')
+    ? () => editor.remove(target) : undefined;
+  return { onEdit, onDelete, disabled, cwd: cliEditor?.cwd ?? state.selected?.cwd ?? '' };
 }
 
 interface Host {

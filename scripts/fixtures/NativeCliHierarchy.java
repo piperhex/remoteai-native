@@ -4,7 +4,9 @@ import com.android.uiautomator.core.Configurator;
 import com.android.uiautomator.core.UiObject;
 import com.android.uiautomator.core.UiSelector;
 import com.android.uiautomator.testrunner.UiAutomatorTestCase;
+import android.os.Bundle;
 import android.os.SystemClock;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.InputDevice;
 import android.view.InputEvent;
 import android.view.MotionEvent;
@@ -41,13 +43,30 @@ public final class NativeCliHierarchy extends UiAutomatorTestCase {
         }
     }
 
+    private static final class NativeTextField extends UiObject {
+        NativeTextField(String label) {
+            super(new UiSelector().packageName("com.codexswitch.mobile.cliguitest")
+                .className("android.widget.EditText").description(label));
+        }
+
+        boolean replace(String text) throws Exception {
+            if (!isFocused()) click();
+            AccessibilityNodeInfo node = findAccessibilityNodeInfo(5000);
+            if (node == null) return false;
+            Bundle arguments = new Bundle();
+            arguments.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
+            return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, arguments);
+        }
+    }
+
     public void testEnterMessage() throws Exception {
         Configurator.getInstance().setWaitForIdleTimeout(0);
-        UiObject field = new UiObject(new UiSelector()
-            .packageName("com.codexswitch.mobile.cliguitest")
-            .className("android.widget.EditText").description("聊天消息"));
+        String target = getParams().getString("target");
+        String label = "folder".equals(target) ? "名称" : "edit".equals(target) ? "编辑消息内容" : "聊天消息";
+        String text = getParams().getString("value", "Check project");
+        NativeTextField field = new NativeTextField(label);
         assertTrue("The message field is available", field.waitForExists(5000));
-        assertTrue("The message is entered through the native control", field.setText("Check project"));
+        assertTrue("The message is entered through the native control", field.replace(text));
     }
 
     public void testDump() throws Exception {

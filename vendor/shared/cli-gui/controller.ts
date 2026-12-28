@@ -10,6 +10,9 @@ import { externalSession, hubLink, hubRoot, hubSource, hubTarget, selectLinkedHi
 import { dispatchMessage, type CodexDispatch } from './hubDispatch';
 import type { SendInput } from '../remote-chat/client/types';
 import { CliListDirectory } from './directory';
+import { canChangeMode, modeOptions } from './sessionModes';
+import { editClaudeMessage, type EditContext } from './sessionActions';
+import type { MessageEdit } from '../conversation/editMessage';
 import type { ProjectEntry, ProjectPage } from '../chat/directory/projects';
 import { boundedCliHistory, mergeEntries, refreshCliHistory, sameHistory } from './historyWindow';
 import { advanceCliHistory, nextCliPage } from './newerHistory';
@@ -341,7 +344,8 @@ export class CliController {
     const evicted = previous && this.expandedHistory && sameHistory(previous, refreshed)
       && previous.entries[0]?.first < refreshed.entries[0]?.first;
     this.patch({ history: refreshed, ...(evicted && !this.state.olderView && { olderView: previous }),
-      selected: history.session, ...(this.state.origin && { origin: history.session }), loading: false,
+      ...this.sessionMode(history.session), selected: history.session, loading: false,
+      ...(this.state.origin && { origin: history.session }),
       sessions: this.state.sessions.map(session => session.engine === selected.engine && session.id === selected.id
         ? history.session : session) });
     if (history.session.status === 'running' || history.session.permissions.length) this.schedule();
@@ -370,10 +374,13 @@ export class CliController {
     const origin = pages.find(page => page?.session.engine === root.engine)?.session;
     const evicted = previous && this.expandedHistory && sameHistory(previous, history)
       && previous.entries[0]?.first < history.entries[0]?.first;
-    this.patch({ history, companion, selected: history.session, loading: false,
+    this.patch({ history, companion, ...this.sessionMode(history.session), selected: history.session, loading: false,
       ...(evicted && !this.state.olderView && { olderView: previous }),
       origin, ...(origin && { codexId: undefined, cwd: origin.cwd }), sessions: sessions.map(updated) });
     if (history.session.status === 'running' || history.session.permissions.length) this.schedule();
+  }
+  private sessionMode(session: CliSession) {
+    return session.engine === this.state.engine && session.currentMode ? { mode: session.currentMode } : {};
   }
   filter = (archived: boolean, search = '') => {
     if (this.state.archived === archived && (this.state.search ?? '') === search) return;
@@ -460,6 +467,43 @@ export class CliController {
       if (current()) await this.refresh();
       this.patch({ busy: false });
     }
+  };
+
+  private async updateSession(work: (current: () => boolean) => Promise<boolean>) {
+    if (this.state.busy) return false;
+    const revision = this.revision;
+    const generation = this.generation;
+    const current = () => revision === this.revision && generation === this.generation;
+    this.patch({ busy: true, error: '' });
+    try { return await work(current); }
+    catch (error) {
+      if (current()) this.report(error);
+      return false;
+    } finally {
+      if (current()) await this.refresh(true);
+      this.patch({ busy: false });
+    }
+  }
+
+  changeMode = async (mode: string) => {
+    const state = this.state;
+    if (!canChangeMode(state) || mode === state.mode || !modeOptions(state).some(option => option.id === mode)) return;
+    const target = hubTarget(state);
+    if (!target) { this.patch({ mode }); return; }
+    const link = hubLink(state);
+    await this.updateSession(async current => {
+      const result = await this.read<{ currentMode: string }>({ action: 'setMode', engine: 'claude',
+        id: target.id, mode, ...(link && { revision: link.segments.length }) });
+      if (result.currentMode !== mode) throw new Error('client.cliGui.requestFailed');
+      if (current()) this.patch({ mode });
+      return true;
+    });
+  };
+
+  editMessage = (edit: MessageEdit, recovery: EditContext) => {
+    const state = this.state;
+    return this.updateSession(current => editClaudeMessage({ state, edit, current, recovery, transport: this.transport,
+      messageId: this.createMessageId() }));
   };
 
   queueAction = async (request: Extract<CliRequest, { action: 'queue' }>) => {

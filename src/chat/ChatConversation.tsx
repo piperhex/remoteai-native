@@ -71,7 +71,7 @@ export function ChatConversation({ agent, chat, hub, active, selected, error = '
   const { thread, external, state: cli, codexActions } = hub;
   const title = thread ? threadPresentation(thread, state.sidebar, displayText).title : t('client.chat.newChat');
   const runningTurn = ready ? hub.runningTurn : undefined;
-  const edit = mobileEditTarget(state, active && foreground);
+  const edit = mobileEditTarget(state, active && foreground, hub.cliEditor);
   const browserClient = useMemo(() => remoteBrowserClient(controller), [controller]);
   const launchers = useWorkspaceLaunchers();
   const presentations = usePresentationLinks(launchers.launchers.get('files'));
@@ -116,9 +116,9 @@ export function ChatConversation({ agent, chat, hub, active, selected, error = '
         thread={state.olderView?.display ?? state.olderView?.thread ?? thread}
         offline={!ready}
         welcome={!hub.installed && !hub.id ? <CliRuntime ready={ready} active={active} /> : undefined}
-        renderUserMessage={agent || !codexActions ? undefined : (item, turn, onOpen) =>
+        renderUserMessage={agent || (!codexActions && !hub.cliEditor) ? undefined : (item, turn, onOpen) =>
           <MobileUserMessage item={item} onOpen={onOpen}
-          load={hub.toolDetails} submit={controller.messageEditor.submit}
+          load={hub.toolDetails} submit={hub.cliEditor?.submit ?? controller.messageEditor.submit}
           target={edit?.turnId === turn.id && edit.itemId === item.id ? edit : undefined} />}
         hasNewer={Boolean(hub.loadNewer)} loadNewer={hub.loadNewer} showLatest={hub.showLatest}
         onHistoryScroll={controller.onHistoryScroll}
@@ -149,8 +149,8 @@ export function ChatConversation({ agent, chat, hub, active, selected, error = '
       answer={controller.answerAsyncQuestion} />
     <ChatComposer {...hub.composer} agentPrompt={agent && t(exampleKeys[agent.target.module])}
       browserClient={browserClient}
-      recoveredEdit={controller.messageEditor.recoveredDrafts.get(state.selected?.id ?? '')}
-      consumeRecoveredEdit={() => controller.messageEditor.recoveredDrafts.delete(state.selected?.id ?? '')}
+      recoveredEdit={controller.messageEditor.recoveredDrafts.get(hub.id ?? '')}
+      consumeRecoveredEdit={() => controller.messageEditor.recoveredDrafts.delete(hub.id ?? '')}
       suggestions={!agent && codexActions && scope ? remotePromptSuggestion(state, controller.suggestNextPrompt,
         { scope, storage: Storage }) : undefined}
       browserAnnotationMode={acceptBrowserAnnotation && selected && !hub.archived
@@ -161,7 +161,7 @@ export function ChatConversation({ agent, chat, hub, active, selected, error = '
       sshProfiles={controller.guiTools.terminal.ssh.profiles}
       dictation={controller.dictation}
       projectPicker={!agent && <ChatProjectSwitch state={state} controller={controller} active={active && foreground}
-        pickerActive={active} workspace={hub.workspace} />} connection={connection}
+        pickerActive={active} workspace={hub.workspace} cli={cli} />} connection={connection}
       goals={!agent && codexActions ? controller.goals : undefined}
       goal={!agent && codexActions && state.selected ? state.goals?.[state.selected.id] : null}
       goalBusy={state.goalBusy}

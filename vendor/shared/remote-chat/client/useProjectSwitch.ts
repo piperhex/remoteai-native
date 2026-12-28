@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { remoteProjectChoices, type ProjectSources } from '../../cli-gui/projectChoices';
 import { directoryProject, distinctChatProjects } from '../projectDirectories';
 import { projectDisplayPath, projectIdentity } from '../../chat/projectPaths';
 import { canSelectProject } from '../projects';
@@ -8,6 +9,7 @@ import type { ChatProject, ChatState } from './types';
 export interface ProjectSwitchProps {
   state: ChatState;
   controller: ChatController;
+  cli?: ProjectSources;
   active: boolean;
   /** Phones can keep the directory picker mounted while background polling is paused. */
   pickerActive?: boolean;
@@ -15,7 +17,8 @@ export interface ProjectSwitchProps {
 }
 
 /** Share project choices and selection guards across the mobile and web composers. */
-export function useProjectSwitch({ state, controller, active, pickerActive = active, workspace }: ProjectSwitchProps) {
+export function useProjectSwitch(props: ProjectSwitchProps) {
+  const { state, controller, active, pickerActive = active, workspace, cli } = props;
   const [screen, setScreen] = useState<'projects' | 'create' | null>(null);
   const [saved, setSaved] = useState<ChatProject[]>([]);
   const [loading, setLoading] = useState(false);
@@ -37,13 +40,14 @@ export function useProjectSwitch({ state, controller, active, pickerActive = act
     return () => { cancelled = true; };
   }, [controller, screen, disabled, revision]);
   const projects = useMemo(() => {
-    const known = [...saved, ...state.threads.filter(thread => thread.cwd).map(thread => directoryProject(thread.cwd))];
+    const known = remoteProjectChoices(state, cli, saved);
     const activeKey = projectIdentity(cwd);
     const draft = state.draftProject;
     if (cwd) known.push(draft && projectIdentity(draft.cwd) === activeKey ? draft : directoryProject(cwd));
     return distinctChatProjects(known).map(project =>
       projectIdentity(project.cwd) === activeKey ? { ...project, cwd } : project);
-  }, [saved, state.threads, state.draftProject, cwd]);
+  }, [saved, state.threads, state.sidebar, state.archived, state.draftProject, cli?.sessions, cli?.projects,
+    cli?.archived, cwd]);
   const choose = (project: ChatProject | null) => {
     if (disabled) return;
     setSelectionError('');

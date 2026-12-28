@@ -28,6 +28,7 @@ export function useRemoteAgentHub(state: ChatState, controller: ChatController, 
     void controller.openRecoveryThread(id);
   }, [controller]);
   const hub = useAgentHub({ id, cwd: state.selected?.cwd ?? state.draftProject?.cwd ?? '', locked,
+    recoveredDrafts: controller.messageEditor.recoveredDrafts,
     accountModels: state.settingsBusy ? undefined : state.models,
     thread: state.selected, hasOlder: state.historyHasMore, loadOlder: () => controller.loadOlder(),
     toolDetails: controller.toolDetails, interrupt: () => controller.interrupt(), select,
@@ -90,6 +91,8 @@ export function useRemoteAgentHub(state: ChatState, controller: ChatController, 
     controller.showLatest();
     if (hub.attached) hub.controller.showLatest();
   }, [controller, hub.attached, hub.controller]);
-  return { ...hub, send, composer, settingsError, runningTurn, imagePreview, details, archived, draftScope,
+  const cliEditor = hub.cliEditor && !state.olderView ? { ...hub.cliEditor,
+    disabled: hub.cliEditor.disabled || !state.ready || Boolean(state.historyOffline) } : undefined;
+  return { ...hub, cliEditor, send, composer, settingsError, runningTurn, imagePreview, details, archived, draftScope,
     workspace, loadNewer, showLatest };
 }

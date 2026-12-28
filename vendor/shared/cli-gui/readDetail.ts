@@ -7,13 +7,18 @@ type Read = Extract<CliRequest, { action: 'read' }>;
 const failed = () => new Error('client.cliGui.historyFailed');
 
 export function readCliDetail(transport: CliTransport, request: Read, history: CliHistory) {
+  const detail = readCliEntry(transport, request, history);
+  return Object.assign(detail.then(entry => ({ item: cliItem(entry) })), { cancel: detail.cancel });
+}
+
+export function readCliEntry(transport: CliTransport, request: Read, history: CliHistory) {
   let cancelled = false;
   const read = async () => {
     const first = await transport.request<CliDetailResponse>(request);
     if (!('detailPart' in first)) {
       const entry = first.entries.find(value => value.id === request.detailId);
       if (!entry || !sameHistory(history, first)) throw failed();
-      return { item: cliItem(entry) };
+      return entry;
     }
     let part = first.detailPart;
     const { token, total } = part;
@@ -34,7 +39,7 @@ export function readCliDetail(transport: CliTransport, request: Read, history: C
       if (cancelled) throw failed();
       const entry = JSON.parse(pieces.join('')) as CliEntry;
       if (entry.id !== request.detailId) throw failed();
-      return { item: cliItem(entry) };
+      return entry;
     } finally {
       // A disconnected client cannot release explicitly; the worker also expires every abandoned token.
       void transport.request({ ...request, detailChunk: { token } }).catch(() => {});

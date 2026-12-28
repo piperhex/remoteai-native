@@ -22,6 +22,8 @@ export interface CliCatalog {
   currentMode?: string;
 }
 export interface CliRuntimeStatus {
+  editLastMessageV1?: boolean;
+  sessionModeV1?: boolean;
   threadSwitchV1?: boolean;
   fileAttachmentsV1?: boolean;
   conversationReferencesV1?: boolean;
@@ -40,6 +42,7 @@ export interface CliPermission {
   questions?: { question: string; options: string[]; multiple?: boolean }[];
 }
 export interface CliSession {
+  currentMode?: string;
   phoneId?: string;
   /** Created as a backing session of another conversation. It never owns a separate sidebar row. */
   backing?: boolean;
@@ -52,6 +55,8 @@ export interface CliSession {
   permissions: CliPermission[];
 }
 export interface CliEntry {
+  /** The provider's rewind target. Projected sequence numbers can be reused after a replay. */
+  messageId?: string;
   /** Native message order is stable across CLI replay epochs. Sequence numbers are not. */
   ordinal?: number;
   detailCursor?: CliCursor;
@@ -86,6 +91,10 @@ export interface ThreadLink {
 export interface ThreadSwitch {
   source: AgentSession; target: AgentSession; revision: number; codexTurnId?: string;
 }
+interface CliMessage {
+  id: string; text: string; messageId: string; images?: string[]; model?: string; effort?: string;
+  context?: string; revision?: number; attachments?: AttachmentReference[];
+}
 export type CliRequest = { engine: ExternalEngine; phone?: import('../remote-chat/devices').PhoneTarget } & (
   | { action: 'status' | 'install' }
   | { action: 'threadLinks' }
@@ -98,8 +107,9 @@ export type CliRequest = { engine: ExternalEngine; phone?: import('../remote-cha
   | { action: 'create'; cwd: string; model: string; mode?: string; effort?: string; backing?: boolean }
   | { action: 'read'; id: string; cursor?: CliCursor; previews?: boolean; detailId?: string;
       detailChunk?: CliDetailChunk }
-  | { action: 'send'; id: string; text: string; messageId: string; images?: string[]; model?: string; effort?: string;
-      context?: string; revision?: number; attachments?: AttachmentReference[]; enqueue?: boolean }
+  | ({ action: 'send'; enqueue?: boolean } & CliMessage)
+  | ({ action: 'editMessage'; targetMessageId: string } & CliMessage)
+  | { action: 'setMode'; id: string; mode: string; revision?: number }
   | { action: 'queue'; id: string; command: import('../remote-chat/queue').QueueAction | 'queueTake';
       messageId?: string }
   | { action: 'image'; id: string; source: string }

@@ -2,7 +2,7 @@ import type { Item, Thread, Turn } from '../conversation/types';
 import type { CliEntry, CliHistory } from './types';
 
 export function cliItem(entry: CliEntry): Item {
-  if (entry.role === 'user') return { id: entry.id, type: 'userMessage', content: [
+  if (entry.role === 'user') return { id: entry.messageId ?? entry.id, type: 'userMessage', content: [
     { type: 'text', text: entry.text },
     ...(entry.attachments ?? []).map(({ name, path }) => ({ type: 'mention', name, path })),
     ...(entry.images ?? []).map(url => ({ type: 'image', url })),

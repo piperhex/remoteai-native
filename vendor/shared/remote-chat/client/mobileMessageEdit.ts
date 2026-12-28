@@ -10,7 +10,9 @@ import { draftSkills, editSkillDraft } from './skillDraft';
 import type { ChatState, Item } from './types';
 import type { ToolDetailsLoader } from '../../chat/useDeferredDetails';
 
-export function mobileEditTarget(state: ChatState, active: boolean) {
+export function mobileEditTarget(state: ChatState, active: boolean,
+  cliEditor?: import('../../cli-gui/sessionActions').CliMessageEditor) {
+  if (cliEditor) return { ...cliEditor.target, disabled: !active || cliEditor.disabled };
   const thread = state.selected;
   if (!thread || state.olderView) return;
   const last = lastUserMessage({ turns: thread.turns ?? [] });

@@ -28,7 +28,11 @@ export function useExplorerActions(props: ExplorerProps, state: ExplorerState) {
   };
   const mutate = async (request: EntryRequest) => {
     if (!props.mutate) return;
-    await props.mutate(request); setPrompt(undefined); state.refresh();
+    const changed = await props.mutate(request);
+    setPrompt(undefined);
+    if (request.action === 'createFolder' && changed.directory && (props.mode ?? 'select') === 'select') {
+      state.selectCreatedFolder(changed.path);
+    } else state.refresh();
   };
   const command = (action: Command) => {
     if (busy || state.loading) return;
