@@ -75,7 +75,9 @@ export function useMappingBrowser(initialUrl: string, resource?: NativeBrowserRe
         if (resource?.beforeDiscard) resource.beforeDiscard(reload);
         else reload();
       }
-      if (action === 'goForward' && currentUrl && !pageBeforeFile) { setResourceVisible(false); setAddress(currentUrl); }
+      if (action === 'goForward' && currentUrl && !pageBeforeFile) {
+        setResourceVisible(false); setAddress(currentUrl);
+      }
       return;
     }
     if (resource && action === 'goBack' && !history.back) {
@@ -134,7 +136,9 @@ export function useMappingBrowser(initialUrl: string, resource?: NativeBrowserRe
     setSource({ uri: currentUrl || source.uri });
   };
   const editAddress = (value: string) => { editing.current = true; setError(''); setAddress(value); };
-  const forward = resourceVisible ? local.forward || !!currentUrl && !pageBeforeFile : pageBeforeFile || history.forward;
+  const forward = resourceVisible
+    ? local.forward || !!currentUrl && !pageBeforeFile
+    : pageBeforeFile || history.forward;
   const first = resourceVisible ? !local.back && !pageBeforeFile : (!resource || pageBeforeFile) && !history.back;
   return { webview, webUrl: currentUrl, source, address, setAddress: editAddress, searchEngine: search.engine,
     currentUrl: homeVisible ? '' : resourceVisible ? resource!.url : currentUrl,

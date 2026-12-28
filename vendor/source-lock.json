@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "e4a20a6d6ee37fbfd6304327f6f19d4cc67d3e52",
+  "revision": "5a3b6f92a141237feb4fe94e8ff84acf03b07675",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "291670473073c8d51c222b17d2101c3a5f4285df"
+    "revision": "9ccd5e68aac17744da7297ed80144109f52fc5bd"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.180/remoteai-i18n-0.1.180.tgz",
   "workbookEditor": {
@@ -1364,7 +1364,7 @@
     "shared/browser/BrowserCloseShortcut.tsx": "087c3a0cb19429334a7f15096bab88a17de57ca1b05b7ff0950e57b5c6998fdb",
     "shared/provider-market/BrowserTabs.tsx": "cbb48dca66b5bdaff0301c82fee98c09c91917ed00d3ef652ce1bac93e093b53",
     "shared/browser/BrowserToolbar.tsx": "dde6ac883f797e4cb030a6f47bd3ef0fe238e011fd26daa6774804e457e7b162",
-    "shared/browser/bookmarks/useBrowserBookmarks.tsx": "7d9add68f77b33b186d4453a33e4d5810a5471a8a535a04043706abdb6225fae",
+    "shared/browser/bookmarks/useBrowserBookmarks.tsx": "9e815b6e627b9b9647121629b18fb5c005bcd9920921b2bcc9900ed49127f975",
     "shared/browser/bookmarks/BookmarkManager.tsx": "b84f1c91239bda150c0a315b34da265a992c96662829146cc420a48d89d15d9b",
     "shared/provider-market/providerBrowser.css": "3e8af1c0040b2bb42c59c705e4dca4798fd2599d57e73d0f91f14bc5e60d6595",
     "shared/browser/browserChrome.css": "ef7ec0ae5f099f90c8a7adebe0e8b438f15a91e6a300cb85ed63ed788ee310ad",
@@ -1448,7 +1448,7 @@
     "shared/browser/mobileBrowser.css": "6235f0ab99a256285541b68369e2282e58983852919cbf346e7f09365d5dcb92",
     "shared/browser/BrowserHome.tsx": "0d3608795a288e345541faf3270e8d6ba49d003a6a6f1954bb389b74676603bc",
     "shared/browser/mouse/BrowserMousePanel.tsx": "75b6a584ce4db9d3fa91e0c7349ef84c6d1536e007f9b80086ff39f95e9a16d2",
-    "shared/browser/LocalFileSurface.tsx": "2e693cd08126d2a113f893a0b5d6010d67c51675e2b60e0b35fc75c583d7e445",
+    "shared/browser/LocalFileSurface.tsx": "79dce585170d6e0f33292dd2109dcf85f5783b7b6028395f22f9af12426ba9fe",
     "shared/browser/extensions/ExtensionOptionsSurface.tsx": "99fbca1ab4420f2e98a3b70e6439247a3821ef4835957b76b92197c600006dc7",
     "shared/browser/BrowserSettingsSubmenu.tsx": "63c852a091774fc2a699357f246b2acb954269773fba3b6970e3b3cee98021a5",
     "shared/browser/browserPortMappings.css": "34fb523d3ad70f341f394df6ec384aadd0a102d0388d77f66d4383249e281e61",

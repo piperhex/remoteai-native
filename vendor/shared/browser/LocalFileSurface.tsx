@@ -12,6 +12,7 @@ import { PreviewContent } from '../file-preview/workspace/PreviewContent';
 import { uiText } from '../localization/uiText';
 import type { MarketText } from '../provider-market/i18n';
 import { isDesktopApp } from '../platform/localBackend';
+import { useCompactBrowser } from './bookmarks/useCompactBrowser';
 
 interface FilePreview { data: FilePreviewData; release: () => void }
 
@@ -42,12 +43,16 @@ async function loadPreview(address: BrowserFileAddress): Promise<FilePreview> {
 
 function ChooseFile({ name, select, t }: { name: string; select: (file: File) => void; t: MarketText }) {
   const { token } = theme.useToken();
+  const mobile = useCompactBrowser();
   const input = useRef<HTMLInputElement>(null);
   const [mismatch, setMismatch] = useState(false);
-  return <section className="pm-browser-surface pm-browser-feedback">
+  return <section className="pm-browser-surface pm-browser-feedback" style={mobile ? {
+    background: 'var(--app-surface, #fff)', color: 'var(--app-muted, #667085)', textAlign: 'center',
+  } : undefined}>
     <FileText size={32} aria-hidden /><strong style={{ maxWidth: '100%', overflowWrap: 'anywhere' }}>{name}</strong>
     <Button type="primary" onClick={() => input.current?.click()}
-      style={{ background: token.colorPrimary, color: token.colorTextLightSolid, paddingInline: token.paddingSM }}>
+      style={{ background: mobile ? 'var(--app-accent, #08795d)' : token.colorPrimary,
+        color: mobile ? 'var(--app-canvas, #fff)' : token.colorTextLightSolid, paddingInline: token.paddingSM }}>
       {uiText('client.cliImport.chooseFile')}</Button>
     <input hidden type="file" ref={input} onChange={event => {
       const file = event.target.files?.[0];

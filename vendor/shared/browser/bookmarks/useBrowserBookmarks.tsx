@@ -36,6 +36,7 @@ export function useBrowserBookmarks(options: {
   const compact = narrow && !isTauri();
   const { token } = theme.useToken();
   const { entries, showBar, status, store } = useBookmarks();
+  const showBookmarks = showBar && !(compact && tab?.localFiles?.has(tab.url));
   const selection = useMenuSelection();
   const [settings, setSettings] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -117,7 +118,7 @@ export function useBrowserBookmarks(options: {
       <button type="button" aria-label={t('market.browserSettings')} title={t('market.browserSettings')}>
         <Settings size={17} /></button>
     </Popover>,
-    bar: showBar && <BookmarkBar entries={entries} t={t} visit={visit} edit={edit} remove={remove}
+    bar: showBookmarks && <BookmarkBar entries={entries} t={t} visit={visit} edit={edit} remove={remove}
       manage={manage} menuChanged={setMenu} drag={drag} newFolderLabel={options.newFolderLabel}
       newFolder={folder => create('folder', false, folder)} addPage={folder => create('link', true, folder)} />,
     overlays: <>{drawer &&
