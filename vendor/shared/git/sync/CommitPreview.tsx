@@ -1,5 +1,5 @@
 import { Button } from 'antd';
-import { ChevronDown, ChevronRight, GitCommitHorizontal } from 'lucide-react';
+import { GitIcon } from '../views/GitIcon';
 import { useEffect, useRef, useState } from 'react';
 import { displayError, t } from '../../localization/browserClient';
 import { snapshotOf, type SyncCommit, type SyncResponse } from '../../remote-chat/gitExtras/sync';
@@ -49,7 +49,7 @@ export function CommitPreview({ host, row, mode, onReady, id }: PreviewProps) {
   return <div className="git-tools-stack">
     {result && <>
       <div className="git-tools-row">
-        <GitCommitHorizontal size={16} />
+        <GitIcon name="commit" />
         <strong>{t(incoming ? 'client.gitSync.incoming' : 'client.gitSync.outgoing', { count: result.total })}</strong>
         {result.diverged && <small>{t('client.gitSync.diverged')}</small>}
       </div>
@@ -74,7 +74,7 @@ function CommitRow({ commit, selected, onSelect }: {
   const expanded = selected === commit.hash;
   return <button type="button" className="git-sync-row" aria-pressed={expanded} aria-expanded={expanded}
     onClick={() => onSelect(commit.hash)}>
-    {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+    <GitIcon name={expanded ? 'down' : 'right'} size={14} />
     <code>{commit.hash.slice(0, 8)}</code>
     <span className="git-sync-label">{commit.subject}</span><small>{commit.author}</small>
   </button>;

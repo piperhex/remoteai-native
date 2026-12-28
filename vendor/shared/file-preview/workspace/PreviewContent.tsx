@@ -9,8 +9,10 @@ import styles from "./preview.module.less";
 import { ResourceHtmlPreview } from './ResourceHtmlPreview';
 import { PdfUrlPreview } from '../PdfUrlPreview';
 import { WorkbookFilePreview } from '../WorkbookPreview';
+import { usePreviewPlayer } from '../../browser/media';
 
 function MediaPreview({ data }: { data: FilePreviewData }) {
+  const player = usePreviewPlayer();
   const [failed, setFailed] = useState(false);
   const [originalSize, setOriginalSize] = useState(false);
   if (failed) return <p className={styles.feedback} role="status">
@@ -26,9 +28,9 @@ function MediaPreview({ data }: { data: FilePreviewData }) {
     </div>
   </div>;
   return <div className={styles.media}>
-    {data.kind === "video" ? <video aria-label={data.name} controls playsInline preload="metadata"
+    {data.kind === "video" ? <video {...player} aria-label={data.name} controls playsInline preload="metadata"
       src={data.url} onError={onError} />
-      : <audio aria-label={data.name} controls preload="metadata" src={data.url} onError={onError} />}
+      : <audio {...player} aria-label={data.name} controls preload="metadata" src={data.url} onError={onError} />}
   </div>;
 }
 

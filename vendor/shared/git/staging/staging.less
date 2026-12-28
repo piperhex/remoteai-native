@@ -12,37 +12,6 @@
   }
   > .git-commit-form { min-width: 0; }
 }
-.git-stage-actions, .git-submit-options {
-  display: flex;
-  container-type: inline-size;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  color: var(--git-muted);
-  .ant-btn { color: inherit; max-width: 100%; height: auto; min-height: 2em; white-space: normal; }
-  .ant-btn:hover:not(:disabled) { color: var(--git-accent); background: var(--git-accent-bg); }
-  .ant-btn:disabled { opacity: .5; }
-}
-.git-stage-actions {
-  flex: 0 0 auto;
-  padding: 2px 12px 6px;
-  border-bottom: 1px solid var(--git-border);
-}
-.git-submit-options {
-  justify-content: space-between;
-  .ant-btn[data-modified="true"] { background: var(--git-accent-bg); color: var(--git-accent); }
-}
-@container (max-width: 24em) {
-  .git-stage-actions .ant-btn:first-child, .git-submit-options .ant-btn:first-child {
-    max-width: calc(100% - 88px);
-    overflow-wrap: anywhere;
-  }
-  .git-stage-actions .ant-btn:not(:first-child), .git-submit-options .ant-btn:last-child {
-    min-width: 40px;
-    > span:not(.ant-btn-icon) { display: none; }
-  }
-}
 .git-stage-modal, .git-commit-options, .git-commit-preview {
   .git-tools-message, .git-tools-code { margin: 0; }
   .git-view-toggle button { font-size: inherit; font-family: inherit; }

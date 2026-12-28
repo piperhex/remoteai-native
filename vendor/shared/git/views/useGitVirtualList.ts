@@ -83,5 +83,15 @@ export function useGitVirtualList(keys: string[], fontSize: number) {
     return () => observer.disconnect();
   }, [keys, start, end, size.width, fontSize]);
 
-  return { viewport, content, start, end, total, before: offsets[start], scroll: setScrollTop };
+  const reveal = (index: number) => {
+    const element = viewport.current;
+    if (!element || index < 0 || index >= keys.length) return;
+    const top = element.scrollTop;
+    const next = Math.min(offsets[index], Math.max(top, offsets[index + 1] - element.clientHeight));
+    if (next !== top) {
+      element.scrollTop = next;
+      setScrollTop(next);
+    }
+  };
+  return { viewport, content, start, end, total, before: offsets[start], scroll: setScrollTop, reveal };
 }

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Button, Checkbox, Modal, Spin } from 'antd';
-import { Copy } from 'lucide-react';
+import { GitIcon } from '../views/GitIcon';
 import { copyText } from '../../clipboardFeedback';
 import { parseDiff } from '../../chat/diff';
 import { DiffDocument } from '../../conversation/DiffDocument';
@@ -34,14 +34,15 @@ function Details({ target, client }: Props) {
   const copy = (key: string, value: string) => void copyText(key, value);
   return <div className="git-tools-stack">
     <div className="git-tools-row"><code>{commit.hash}</code>
-      <Button type="text" icon={<Copy size={14} />} aria-label={t('client.git.copyRevisionNumber')}
+      <Button type="text" icon={<GitIcon name="copy" size={14} />} aria-label={t('client.git.copyRevisionNumber')}
         onClick={() => copy(t('client.git.revisionNumber'), commit.hash)} /></div>
     <span className="git-tools-muted">{commit.author} · {new Date(commit.date).toLocaleString(getLocale())}</span>
     <ReadStatus {...result} />
     {details && <>
       <pre className="git-tools-code gt-commit-body">{details.message}</pre>
       <div className="git-tools-row">
-        <Button onClick={() => copy(t('client.gitTimeline.message'), details.message)} icon={<Copy size={14} />}>
+        <Button onClick={() => copy(t('client.gitTimeline.message'), details.message)}
+          icon={<GitIcon name="copy" size={14} />}>
           {t('client.gitTimeline.copyMessage')}</Button>
       </div>
       {!!details.branches.length && <div className="git-tools-stack">
@@ -51,7 +52,7 @@ function Details({ target, client }: Props) {
       </div>}
       {!!commit.parents.length && <div className="git-tools-row">
         <strong>{t('client.gitTimeline.parents')}</strong>
-        {commit.parents.map(hash => <Button type="text" key={hash} title={hash} icon={<Copy size={12} />}
+        {commit.parents.map(hash => <Button type="text" key={hash} title={hash} icon={<GitIcon name="copy" size={12} />}
           onClick={() => copy(t('client.git.revisionNumber'), hash)}>{hash.slice(0, 10)}</Button>)}
       </div>}
     </>}

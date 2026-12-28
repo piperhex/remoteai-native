@@ -1,11 +1,11 @@
 import { Button } from 'antd';
-import { GitPullRequestArrow, Upload } from 'lucide-react';
+import { GitIcon } from '../views/GitIcon';
 import { useEffect, useRef, useState } from 'react';
 import { displayError, t } from '../../localization/browserClient';
 import { destinationOf, type SyncMethod } from '../../remote-chat/gitExtras/sync';
 import type { PushFailure } from '../../remote-chat/gitExtras/pushCommit';
 import { entriesFor, Feedback, initialRoot, MethodPicker, Progress, SyncFrame, type SyncProps } from './common';
-import { confirmedTargets, destination, executeTransfers, isPull, isPush, prepareTargets, pushTarget,
+import { confirmedTargets, destination, executeTransfers, isPull, prepareTargets, pushTarget,
   ready, type Target, type TransferMode } from './transfer';
 import { TransferRow } from './TransferRow';
 
@@ -123,7 +123,7 @@ export function TransferDialog(host: Props) {
         destination: readyToPush, setUpstream: host.dialog.setUpstream })}>
       {t('client.gitSync.reviewPush')}</Button>}
     {!finished && <Button type="primary" disabled={blocked} loading={panel.busy} onClick={transfer}
-      icon={isPush(mode) ? <Upload size={14} /> : <GitPullRequestArrow size={14} />}>
+      icon={<GitIcon name={mode === 'commitPush' ? 'push' : mode} size={14} />}>
       {t(publishing ? 'client.gitSync.publish' : ACTIONS[mode])}
     </Button>}
   </>;

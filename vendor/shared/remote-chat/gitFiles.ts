@@ -14,13 +14,13 @@ export function fileArea(file: GitChange): GitArea['id'] {
   if (file.status[0] === ' ') return 'unstaged';
   return file.status[1] === ' ' ? 'staged' : 'mixed';
 }
-export interface GitFileNode {
-  path: string; name: string; files: GitChange[]; children: GitFileNode[]; file?: GitChange;
+export interface GitFileNode<T = GitChange> {
+  path: string; name: string; files: T[]; children: GitFileNode<T>[]; file?: T;
   repository?: GitRepositoryEntry;
 }
-export function fileTree(files: GitChange[], repositories: GitRepositoryEntry[] = []): GitFileNode[] {
-  const root: GitFileNode = { path: '', name: '', files: [], children: [] };
-  const nodes = new Map<string, GitFileNode>();
+export function fileTree<T extends { path: string }>(files: T[], repositories: GitRepositoryEntry[] = []) {
+  const root: GitFileNode<T> = { path: '', name: '', files: [], children: [] };
+  const nodes = new Map<string, GitFileNode<T>>();
   const repositoryByPath = new Map(repositories.map(entry => [entry.path, entry]));
   for (const file of files) {
     let parent = root;
@@ -38,10 +38,21 @@ export function fileTree(files: GitChange[], repositories: GitRepositoryEntry[] 
       node.files.push(file); parent = node;
     });
   }
-  const sort = (nodes: GitFileNode[]): GitFileNode[] => nodes.sort((a, b) =>
+  const sort = (nodes: GitFileNode<T>[]): GitFileNode<T>[] => nodes.sort((a, b) =>
     Number(!!a.file && !a.repository && !a.children.length) - Number(!!b.file && !b.repository && !b.children.length) || a.name.localeCompare(b.name)).map(node =>
     ({ ...node, children: sort(node.children) }));
   return sort(root.children);
+}
+// Only compact chains of ordinary directories. A repository can have its own selectable Git link.
+export function compactDirectory<T>(node: GitFileNode<T>) {
+  const names = [node.name];
+  while (!node.file && !node.repository && node.children.length === 1) {
+    const child = node.children[0];
+    if (child.file || child.repository) break;
+    names.push(child.name);
+    node = child;
+  }
+  return names.length === 1 ? node : { ...node, name: names.join('/') };
 }
 export function selectionState(files: GitChange[], selected: Record<string, string>): boolean | 'mixed' {
   const selectable = files.filter(file => !file.conflict);

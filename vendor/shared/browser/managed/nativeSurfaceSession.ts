@@ -1,4 +1,4 @@
-interface Visibility { visible: boolean; preservePreview?: boolean }
+interface Visibility { visible: boolean; preservePreview?: boolean; suspendMedia?: boolean }
 
 export interface NativePageFullscreenEvent { pageFullscreen?: boolean }
 
@@ -21,6 +21,7 @@ export function nativeSurfaceSession<Request extends Visibility>(options: {
   let flight: Promise<void> | undefined;
   let closed = false;
   let visible = false;
+  let cancelPreview: (() => void) | undefined;
   const preserve = async (current: () => boolean) => {
     try {
       const image = await options.capture();
@@ -30,14 +31,25 @@ export function nativeSurfaceSession<Request extends Visibility>(options: {
       console.debug('Native browser overlay preview unavailable', error);
     }
   };
+  // Dismissal must wait for native creation, but never for a menu snapshot or image decode.
+  const previewUntilDismissed = async (current: () => boolean) => {
+    let cancelled = false;
+    const dismissed = new Promise<void>(resolve => {
+      cancelPreview = () => { cancelled = true; resolve(); };
+    });
+    await Promise.race([preserve(() => !cancelled && current()), dismissed]);
+    cancelPreview = undefined;
+  };
   const flush = async () => {
     while (pending && !closed) {
       const request = pending; pending = undefined;
+      // Hidden pages have no bounds or navigation to apply. Ignore repeated background layout events.
+      if (last?.suspendMedia && request.suspendMedia && !last.visible && !request.visible) continue;
       if (last && options.same?.(last, request)) continue;
       const current = () => !closed && (!pending || pending.visible === request.visible
-        && pending.preservePreview === request.preservePreview);
+        && pending.preservePreview === request.preservePreview && pending.suspendMedia === request.suspendMedia);
       try {
-        if (visible && !request.visible && request.preservePreview) await preserve(current);
+        if (visible && !request.visible && request.preservePreview) await previewUntilDismissed(current);
         if (!current()) { last = undefined; continue; }
         await options.apply(request);
         last = request;
@@ -53,8 +65,9 @@ export function nativeSurfaceSession<Request extends Visibility>(options: {
     update: (request: Request) => {
       if (closed) return;
       pending = request;
+      if (request.suspendMedia) cancelPreview?.();
       if (!flight) start();
     },
-    close: async () => { closed = true; pending = undefined; await flight; },
+    close: async () => { closed = true; pending = undefined; cancelPreview?.(); await flight; },
   };
 }

@@ -1,7 +1,7 @@
 import { displayError } from '../../localization/browserClient';
 import { useContext, useEffect, useId, useMemo, useRef } from 'react';
 import { Spin } from 'antd';
-import { ArrowLeft } from 'lucide-react';
+import { GitIcon } from './GitIcon';
 import { parseDiff, type DiffFile } from '../../chat/diff';
 import type { GitClient, GitDiff as GitDiffValue } from '../../remote-chat/gitTypes';
 import { useGitDiff, type GitDetail } from '../../remote-chat/useRemoteGit';
@@ -18,13 +18,14 @@ interface Props {
 function GitDiffPreview({ value, detail }: { value: GitDiffValue; detail: DiffDetail }) {
   const panel = useContext(DetailsContext);
   const id = useId();
+  const revision = detail.commit ?? detail.amend;
   const entry = useMemo(() => {
     const parsed = parseDiff(value.text);
     const empty: DiffFile = { path: detail.path, kind: 'update', raw: value.text, lines: [], added: 0, removed: 0 };
     return { id, files: parsed.length ? parsed : [empty],
-      title: detail.commit ? `Git · ${detail.commit.hash.slice(0, 8)}` : 'Git',
+      title: revision ? `Git · ${revision.hash.slice(0, 8)}` : 'Git',
       status: value.truncated ? "client.git.thisDiffIsLargeOnlyPartOfItIsShown" : undefined };
-  }, [id, detail.path, detail.commit?.hash, value]);
+  }, [id, detail.path, revision?.hash, value]);
   const open = panel?.open;
   const update = panel?.update;
   const latest = useRef(entry);
@@ -43,7 +44,7 @@ export function GitDiff({ client, cwd, detail, enabled, desktop, onBack, version
   return <>
     {!desktop && <button type="button" className="git-detail-title" onClick={onBack}
       aria-label={detail.commit ? t("client.projectBrowser.backToFiles") : undefined}>
-      <ArrowLeft size={18} /><span>{detail.title}</span></button>}
+      <GitIcon name="back" /><span>{detail.title}</span></button>}
     {diff.error && <p role="alert" className="git-error">{displayError(diff.error)}</p>}
     {!diff.value && !diff.error && enabled && <div className="git-loading"><Spin /></div>}
     {diff.value && (desktop ? <GitDiffPreview value={diff.value} detail={detail} />

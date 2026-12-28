@@ -1,5 +1,5 @@
 import { Button, Popconfirm, Spin } from 'antd';
-import { ArrowLeft, Save } from 'lucide-react';
+import { GitIcon } from '../views/GitIcon';
 import { useEffect, useRef, useState } from 'react';
 import { displayError, t } from '../../localization/browserClient';
 import type { StagingResponse } from '../../remote-chat/gitExtras/staging';
@@ -51,13 +51,13 @@ export function SourceEditor({ jump, panel, connected, onReturn }: {
     <div className="git-tools-row">
       <Popconfirm title={t('client.gitStaging.leaveEditor')} disabled={!dirty} overlayStyle={{ maxWidth: 400 }}
         okText={t('client.git.rollBack')} cancelText={t('client.accounts.cancel')} onConfirm={onReturn}>
-        <Button data-git-back icon={<ArrowLeft size={15} />} disabled={panel.busy}
+        <Button data-git-back icon={<GitIcon name="back" size={15} />} disabled={panel.busy}
           onClick={dirty ? undefined : onReturn}>
           {t('client.gitStaging.return')}</Button>
       </Popconfirm>
       <strong>{path}</strong>
       <Button type="primary" disabled={!dirty || !connected || panel.busy || file?.readOnly}
-        icon={<Save size={15} />} onClick={save}>{t('client.gitStaging.save')}</Button>
+        icon={<GitIcon name="save" size={15} />} onClick={save}>{t('client.gitStaging.save')}</Button>
     </div>
     {!file && !error && connected && <Spin />}
     {error && <p role="alert" className="git-tools-message git-tools-danger">{error}</p>}

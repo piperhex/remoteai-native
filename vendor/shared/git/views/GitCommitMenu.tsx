@@ -1,6 +1,5 @@
 import { GitContextMenu } from './GitContextMenu';
-import { Copy, FileDown, FileDiff, FilePenLine, GitBranchPlus, GitCommitHorizontal, GitCompareArrows,
-  GitPullRequestArrow, History, Info, ListRestart, Pin, RotateCcw, Tag, Undo2 } from 'lucide-react';
+import { GitIcon } from './GitIcon';
 import type { MenuProps } from 'antd';
 import type { ReactElement } from 'react';
 import type { GitCommit } from '../../remote-chat/gitTypes';
@@ -16,27 +15,27 @@ function timelineItems(commit: GitCommit, panel: RemoteGit, disabled: boolean): 
   const writeDisabled = disabled || !repository?.branch || !!repository.integration;
   const location = { root: commit.repository ?? panel.cwd, commit: commit.hash };
   return [
-    { key: 'details', label: t('client.gitTimeline.details'), icon: <Info size={16} />, disabled },
-    { key: 'compareLocal', label: t('client.gitTimeline.compareLocal'), icon: <FileDiff size={16} />, disabled },
-    ...(base && base.hash !== commit.hash ? [{ key: 'compareBase', disabled, icon: <GitCompareArrows size={16} />,
+    { key: 'details', label: t('client.gitTimeline.details'), icon: <GitIcon name="info" />, disabled },
+    { key: 'compareLocal', label: t('client.gitTimeline.compareLocal'), icon: <GitIcon name="diff" />, disabled },
+    ...(base && base.hash !== commit.hash ? [{ key: 'compareBase', disabled, icon: <GitIcon name="move" />,
       label: t('client.gitTimeline.compareTo', { hash: base.hash.slice(0, 8) }) }] : []),
     { key: 'selectBase', label: t('client.gitTimeline.selectBase'), disabled,
-      icon: <Pin size={16} />, onClick: () => panel.timeline.setBase(commit) },
+      icon: <GitIcon name="pin" />, onClick: () => panel.timeline.setBase(commit) },
     { type: 'divider' },
     ...(panel.syncClient ? [
       { key: 'createBranch', label: t('client.gitTimeline.createBranch'), disabled,
-        icon: <GitBranchPlus size={16} />, onClick: () => panel.requestSync('createBranch', location) },
+        icon: <GitIcon name="branch" />, onClick: () => panel.requestSync('createBranch', location) },
       { key: 'createTag', label: t('client.gitTimeline.createTag'), disabled,
-        icon: <Tag size={16} />, onClick: () => panel.requestSync('createTag', location) },
+        icon: <GitIcon name="tag" />, onClick: () => panel.requestSync('createTag', location) },
     ] : []),
-    { key: 'cherryPick', label: t('client.gitTimeline.cherryPick'), icon: <GitPullRequestArrow size={16} />,
+    { key: 'cherryPick', label: t('client.gitTimeline.cherryPick'), icon: <GitIcon name="cherryPick" />,
       disabled: writeDisabled },
-    { key: 'revert', label: t('client.gitTimeline.revert'), icon: <RotateCcw size={16} />, disabled: writeDisabled },
-    { key: 'undo', label: t('client.gitTimeline.undo'), icon: <History size={16} />,
+    { key: 'revert', label: t('client.gitTimeline.revert'), icon: <GitIcon name="revert" />, disabled: writeDisabled },
+    { key: 'undo', label: t('client.gitTimeline.undo'), icon: <GitIcon name="recent" />,
       disabled: writeDisabled || repository?.head !== commit.hash },
-    { key: 'reword', label: t('client.gitTimeline.reword'), icon: <FilePenLine size={16} />,
+    { key: 'reword', label: t('client.gitTimeline.reword'), icon: <GitIcon name="edit" />,
       disabled: writeDisabled || commit.parents.length > 1 },
-    { key: 'rebase', label: t('client.gitTimeline.rebase'), icon: <ListRestart size={16} />,
+    { key: 'rebase', label: t('client.gitTimeline.rebase'), icon: <GitIcon name="rebase" />,
       disabled: writeDisabled || commit.parents.length > 1 },
     { type: 'divider' },
   ];
@@ -54,14 +53,15 @@ export function GitCommitMenu({ commit, panel, connected, onPatch, onAction, chi
     align={{ offset: [0, 0], overflow: { adjustX: true, adjustY: true, shiftX: true, shiftY: true } }}
     overlayStyle={panel.timeline.available ? { minWidth: 'min(15em, calc(100vw - 24px))' } : undefined}
     menu={{ items: [
-      { key: 'copy', label: t("client.git.copyRevisionNumber"), icon: <Copy size={16} /> },
-      { key: 'patch', label: t("client.git.createPatch"), icon: <FileDown size={16} />, disabled: disabled || !onPatch },
+      { key: 'copy', label: t("client.git.copyRevisionNumber"), icon: <GitIcon name="copy" /> },
+      { key: 'patch', label: t("client.git.createPatch"), icon: <GitIcon name="patch" />,
+        disabled: disabled || !onPatch },
       { type: 'divider' },
       ...(panel.timeline.available && onAction ? timelineItems(commit, panel, disabled) ?? [] : []),
-      { key: 'checkout', label: t("client.git.checkoutRevision"), icon: <GitCommitHorizontal size={16} />,
+      { key: 'checkout', label: t("client.git.checkoutRevision"), icon: <GitIcon name="commit" />,
         disabled: mutationDisabled },
       { type: 'divider' },
-      { key: 'reset', label: t("client.git.resetCurrentBranchToHere"), icon: <Undo2 size={16} />,
+      { key: 'reset', label: t("client.git.resetCurrentBranchToHere"), icon: <GitIcon name="rollback" />,
         disabled: mutationDisabled || !repository?.branch },
     ], onClick: ({ key }) => {
       if (key === 'copy') void copyText(t("client.git.revisionNumber"), commit.hash);

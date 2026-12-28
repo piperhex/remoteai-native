@@ -1,5 +1,5 @@
 import { Button } from 'antd';
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import { GitIcon } from '../views/GitIcon';
 import type { GitCommit } from '../../remote-chat/gitTypes';
 import type { ReplayStep } from '../../remote-chat/gitExtras/timeline';
 import { t } from '../../localization/browserClient';
@@ -41,9 +41,11 @@ export function ReplayEditor({ commits, steps, disabled, change }: {
               {t(label)}</option>)}
           </select>
           <div className="gt-plan-move">
-            <Button type="text" aria-label={t('client.gitTimeline.moveUp', { hash })} icon={<ArrowUp size={15} />}
+            <Button type="text" aria-label={t('client.gitTimeline.moveUp', { hash })}
+              icon={<GitIcon name="moveUp" size={15} />}
               disabled={disabled || index === 0} onClick={() => move(index, -1)} />
-            <Button type="text" aria-label={t('client.gitTimeline.moveDown', { hash })} icon={<ArrowDown size={15} />}
+            <Button type="text" aria-label={t('client.gitTimeline.moveDown', { hash })}
+              icon={<GitIcon name="moveDown" size={15} />}
               disabled={disabled || index === steps.length - 1} onClick={() => move(index, 1)} />
           </div>
         </div>;

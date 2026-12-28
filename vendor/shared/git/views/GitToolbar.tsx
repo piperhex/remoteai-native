@@ -1,7 +1,8 @@
 import { displayError, displayText, t } from '../../localization/browserClient';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Button, Popover, Spin, theme, type PopoverProps } from 'antd';
-import { GitBranch, ChevronDown, RefreshCw, Download, ArrowDown, ArrowUp, ArrowDownUp, Undo2 } from 'lucide-react';
+import { GitIcon } from './GitIcon';
+import { label, type Page } from '../workspace/model';
 import type { RemoteGit } from '../../remote-chat/useRemoteGit';
 import { GIT_ACTIONS, gitSyncCounts } from '../../remote-chat/gitActions';
 import type { GitAction, GitClient } from '../../remote-chat/gitTypes';
@@ -11,7 +12,6 @@ import '../sync/branchMenu.less';
 
 const SyncDialogs = lazy(() => import('../sync/SyncDialogs'));
 
-const ACTION_ICONS = { fetch: Download, pull: ArrowDown, update: ArrowDownUp, push: ArrowUp };
 const MENU_POPOVER_PROPS: PopoverProps = {
   trigger: 'click', arrow: false, destroyOnHidden: true,
   // Edge-aligned popovers must also shift when neither side fits inside a narrow drawer.
@@ -33,22 +33,39 @@ function GitSetup({ panel, refresh }: { panel: RemoteGit; refresh: () => void })
   const { token } = theme.useToken();
   return <div className="git-project-empty" style={{ fontSize: token.fontSize, lineHeight: token.lineHeight }}>
     <div className="git-setup-content">
-    <span className="git-setup-icon"><GitBranch size={24} aria-hidden /></span>
+    <span className="git-setup-icon"><GitIcon name="branch" /></span>
     {folder && <strong>{folder}</strong>}
     <code>{panel.cwd}</code>
     {panel.error && <p role="alert">{displayError(panel.error)}</p>}
     <div className="git-setup-actions">
       {panel.syncClient && <Button type="primary" disabled={panel.busy} aria-haspopup="dialog"
         onClick={() => panel.requestSync('setup')}>{t('client.gitSync.setup')}</Button>}
-      <Button disabled={panel.busy} icon={<RefreshCw size={14} />} onClick={refresh}>{t('client.git.refreshGit')}</Button>
+      <Button disabled={panel.busy} icon={<GitIcon name="refresh" />} onClick={refresh}>
+        {t('client.git.refreshGit')}
+      </Button>
     </div>
     {!panel.syncClient && <p>{t('client.gitSync.unavailable')}</p>}
   </div></div>;
 }
 
-export function GitToolbar({ panel, connected, onRefresh, source, active = true }: {
+function ProjectName({ panel, openTool, disabled }: {
+  panel: RemoteGit; openTool?: (page: Page) => void; disabled: boolean;
+}) {
+  const name = panel.cwd.split(/[\\/]/).filter(Boolean).at(-1) ?? panel.cwd;
+  if (!name) return null;
+  const initials = name.split(/[-_.\s]+/).filter(Boolean).map(word => Array.from(word)[0]);
+  const badge = (initials.length > 1 ? initials[0] + initials.at(-1) : Array.from(name).slice(0, 2).join(''));
+  const title = <><span className="git-project-mark" aria-hidden>{badge.toUpperCase()}</span>
+    <span className="git-project-name">{name}</span></>;
+  return openTool ? <button type="button" className="git-project" title={panel.cwd} aria-label={label('trees')}
+    aria-haspopup="dialog" disabled={disabled} onClick={() => openTool('trees')}>{title}<GitIcon name="down" /></button>
+    : <span className="git-project" title={panel.cwd}>{title}</span>;
+}
+
+export function GitToolbar({ panel, connected, onRefresh, source, active = true, openTool }: {
   panel: RemoteGit; connected: boolean; onRefresh?: () => void;
   source?: GitClient; active?: boolean;
+  openTool?: (page: Page) => void;
 }) {
   const [menu, setMenu] = useState<ToolbarMenu | null>(null);
   const [query, setQuery] = useState('');
@@ -74,6 +91,7 @@ export function GitToolbar({ panel, connected, onRefresh, source, active = true 
     if (event.key === 'Escape' && menu) { event.stopPropagation(); close(); }
   }}>
     <div className="git-toolbar">
+      {panel.fileList.compact && <ProjectName panel={panel} openTool={openTool} disabled={disabled} />}
       <div className="git-branch-slot">
         <Popover {...MENU_POPOVER_PROPS} placement="bottomLeft" open={menu === 'branches'}
           onOpenChange={open => changeMenu('branches', open)}
@@ -81,14 +99,13 @@ export function GitToolbar({ panel, connected, onRefresh, source, active = true 
             query={query} onQueryChange={setQuery} />}>
           <button className="git-branch" type="button" aria-label={t('client.git.switchBranch')} disabled={disabled}
             aria-expanded={menu === 'branches'}>
-            <GitBranch size={16} /><span>{panel.changes?.branch ?? t('client.git.detachedHead')}</span>
-            <ChevronDown size={14} />
+            <GitIcon name="branch" /><span>{panel.changes?.branch ?? t('client.git.detachedHead')}</span>
+            <GitIcon name="down" />
           </button>
         </Popover>
       </div>
       <div className="git-toolbar-actions">
         {GIT_ACTIONS.map(item => {
-          const Icon = ACTION_ICONS[item.action];
           const count = counts[item.action];
           const open = menu === item.action;
           const label = displayText(item.label);
@@ -98,7 +115,7 @@ export function GitToolbar({ panel, connected, onRefresh, source, active = true 
             aria-description={count !== undefined ? t('client.git.commitsToSync', { count }) : undefined}
             aria-expanded={panel.syncDialog?.mode === item.action}
             onClick={() => { close(); panel.requestSync(item.action); }}>
-            <Icon size={18} />
+            <GitIcon name={item.action} />
             {count !== undefined && <span className="git-action-count" aria-hidden="true">{count}</span>}
           </button>;
           return <Popover key={item.action} {...MENU_POPOVER_PROPS} placement="bottomRight" open={open}
@@ -108,19 +125,22 @@ export function GitToolbar({ panel, connected, onRefresh, source, active = true 
               title={open ? undefined : displayText(item.label)}
               className={count !== undefined ? 'git-counted-action' : undefined}
               aria-description={count !== undefined ? t('client.git.commitsToSync', { count }) : undefined}
-              aria-expanded={open}><Icon size={18} />
+              aria-expanded={open}><GitIcon name={item.action} />
               {count !== undefined && <span className="git-action-count" aria-hidden="true">{count}</span>}</button>
           </Popover>;
         })}
-        <button type="button" aria-label={t('client.git.rollBackSelectedFiles')}
+        {openTool && <button type="button" aria-label={label('prs')} title={label('prs')} aria-haspopup="dialog"
+          disabled={disabled} onClick={() => { close(); openTool('prs'); }}><GitIcon name="request" /></button>}
+        {!panel.fileList.compact && <button type="button" aria-label={t('client.git.rollBackSelectedFiles')}
           title={t('client.git.rollBackSelectedFiles')}
           disabled={disabled || !Object.keys(panel.selected).length || panel.changes?.files.some(file =>
             file.conflict || (file.submodule && panel.selected[file.path]))}
-          onClick={() => { close(); panel.requestFileAction('rollback'); }}><Undo2 size={18} /></button>
-        <button type="button" aria-label={t('client.git.refreshGit')} title={t('client.git.refreshGit')}
+          onClick={() => { close(); panel.requestFileAction('rollback'); }}><GitIcon name="rollback" /></button>}
+        {(!panel.fileList.compact || panel.tab !== 'changes') && <button type="button"
+          aria-label={t('client.git.refreshGit')} title={t('client.git.refreshGit')}
           disabled={panel.busy || !connected}
           onClick={refresh}>
-          <RefreshCw size={18} /></button>
+          <GitIcon name="refresh" /></button>}
       </div>
     </div>
   </div><GitUpdateStatus panel={panel} connected={connected} />

@@ -1,6 +1,5 @@
 import { theme } from 'antd';
 import type { CSSProperties } from 'react';
-import type { GitArea } from '../../remote-chat/gitFiles';
 
 /** Put tokens on the drawer portal so desktop and Web share the active Ant Design theme. */
 export function useGitTheme(matchWorkspace = false): CSSProperties {
@@ -9,6 +8,10 @@ export function useGitTheme(matchWorkspace = false): CSSProperties {
   // Small status labels need more contrast than the default accent hues in either theme.
   const statusColor = (color: string) => `color-mix(in srgb, ${color} 70%, ${token.colorText} 30%)`;
   return {
+    '--git-font': `${token.fontSize}px`,
+    '--git-blue': token.blue6,
+    '--git-blue-text': statusColor(token.blue6),
+    '--git-blue-bg': token.blue1,
     '--git-ink': workspaceColor('--ink', token.colorText),
     '--git-muted': workspaceColor('--muted', token.colorTextSecondary),
     '--git-border': workspaceColor('--line', token.colorBorder),
@@ -33,16 +36,4 @@ export function useGitTheme(matchWorkspace = false): CSSProperties {
     '--git-untracked-bg': token.colorWarningBg,
     '--git-shadow': token.boxShadowSecondary,
   } as CSSProperties;
-}
-
-export function gitAreaColors(area: GitArea['id']): CSSProperties {
-  return { color: `var(--git-${area})`, background: `var(--git-${area}-bg)` };
-}
-
-export function gitCommitColors(status: string): CSSProperties {
-  const areas: Record<string, GitArea['id']> = {
-    A: 'staged', M: 'unstaged', D: 'conflict', R: 'mixed', C: 'mixed', T: 'untracked',
-  };
-  return areas[status] ? gitAreaColors(areas[status])
-    : { color: 'var(--git-muted)', background: 'var(--git-subtle)' };
 }

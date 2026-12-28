@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button, Modal } from 'antd';
-import { ChevronRight, RotateCcw } from 'lucide-react';
+import { GitIcon } from '../views/GitIcon';
 import { displayError, t } from '../../localization/browserClient';
 import type { RemoteGit } from '../../remote-chat/useRemoteGit';
 import type { TimelineChanges, TimelineRequest } from '../../remote-chat/gitExtras/timeline';
@@ -38,7 +38,7 @@ function ConflictFiles({ state, pick, disabled }: {
       <strong>{t(kind === 'unresolved' ? 'client.gitTimeline.unresolved' : 'client.gitTimeline.resolved')}
         {' · '}{state[kind].length}</strong>
       {state[kind].map(path => <button type="button" key={path} disabled={disabled} onClick={() => pick(path)}>
-        <code>{path}</code>{kind === 'resolved' ? <RotateCcw size={14} /> : <ChevronRight size={14} />}
+        <code>{path}</code><GitIcon name={kind === 'resolved' ? 'revert' : 'right'} size={14} />
       </button>)}
     </section>)}
   </div>;

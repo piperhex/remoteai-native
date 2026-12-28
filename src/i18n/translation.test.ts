@@ -1,6 +1,5 @@
+import type { Message, Messages } from '@remoteai/i18n';
 import { resources as clientResources } from '@remoteai/i18n/client';
-const english: Readonly<Record<string, string>> = clientResources.en;
-const russian: Readonly<Record<string, string>> = clientResources.ru;
 import { displayText } from './index';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
@@ -20,7 +19,9 @@ import { settingOptions, settingValue } from '../../vendor/shared/remote-chat/se
 import { collaborationSummary } from '../../vendor/shared/conversation/collaborationActivity';
 
 const placeholders = (text: string) => [...text.matchAll(/\{\w+\}/g)].map(match => match[0]).sort();
-const dictionaries: Readonly<Record<string, string>>[] = [english, russian, clientResources.ja];
+const dictionaries: Messages[] = [clientResources.en, clientResources.ru, clientResources.ja];
+const variants = (message: Message) => typeof message === 'string'
+  ? [message] : Object.values(message).filter(value => value !== undefined);
 afterEach(() => setInterfaceLanguage('zh'));
 
 it('covers all explicitly translated native copy in every released language', () => {
@@ -34,15 +35,31 @@ it('covers all explicitly translated native copy in every released language', ()
       if (ts.isCallExpression(node) && node.expression.getText(ast) === 't') {
         const source = node.arguments[0];
         if (source && ts.isStringLiteralLike(source)) {
+          const original = clientResources.zh[source.text as keyof typeof clientResources.zh];
+          const expected = placeholders(typeof original === 'string' ? original : original.other);
           for (const dictionary of dictionaries) {
             expect(Object.hasOwn(dictionary, source.text), `${file}: ${source.text}`).toBe(true);
-            expect(placeholders(dictionary[source.text]), source.text).toEqual(placeholders(clientResources.zh[source.text as keyof typeof clientResources.zh]));
+            for (const template of variants(dictionary[source.text])) {
+              expect(placeholders(template), source.text).toEqual(expected);
+            }
           }
         }
       }
       ts.forEachChild(node, visit);
     };
     visit(ast);
+  }
+});
+
+it('formats Git file counts in each client language, including singular and Russian plural forms', () => {
+  for (const [language, expected] of [
+    ['zh', ['1 个文件', '2 个文件', '5 个文件']],
+    ['en', ['1 file', '2 files', '5 files']],
+    ['ja', ['1 ファイル', '2 ファイル', '5 ファイル']],
+    ['ru', ['1 файл', '2 файла', '5 файлов']],
+  ] as const) {
+    const counts = [1, 2, 5].map(count => translateMessage(language, 'client.gitStaging.fileCount', { count }));
+    expect(counts).toEqual(expected);
   }
 });
 

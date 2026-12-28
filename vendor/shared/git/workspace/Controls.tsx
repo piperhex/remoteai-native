@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Button, Checkbox, Popconfirm, Spin, Typography } from 'antd';
-import { Copy, Download, RefreshCw } from 'lucide-react';
+import { GitIcon } from '../views/GitIcon';
 import { displayError } from '../../localization/browserClient';
 import { label } from './model';
 import { useGitHost } from './host';
@@ -12,7 +12,7 @@ export function Feedback({ error, loading, retry }: { error?: unknown; loading?:
 }
 
 export function Refresh({ refresh, loading }: { refresh: () => void; loading?: boolean }) {
-  return <Button aria-label={label('refresh')} icon={<RefreshCw size={15} />} onClick={refresh}
+  return <Button aria-label={label('refresh')} icon={<GitIcon name="refresh" />} onClick={refresh}
     disabled={loading} type="text" />;
 }
 
@@ -59,8 +59,8 @@ export function PatchView({ text, exportable = false }: { text: string; exportab
   };
   return <div className="git-tools-stack">
     {exportable && <div className="git-tools-row">
-      <Button icon={<Copy size={14} />} onClick={() => void copy()}>{label('copy')}</Button>
-      <Button icon={<Download size={14} />} onClick={() => void save()}>{label('download')}</Button>
+      <Button icon={<GitIcon name="copy" />} onClick={() => void copy()}>{label('copy')}</Button>
+      <Button icon={<GitIcon name="fetch" />} onClick={() => void save()}>{label('download')}</Button>
       {feedback && <span role="status">{feedback}</span>}
     </div>}
     <pre className="git-tools-scroll git-tools-code git-extra-diff">{text}</pre>

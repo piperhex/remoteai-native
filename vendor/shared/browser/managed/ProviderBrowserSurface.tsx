@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { BrowserMediaSuspended } from '../media';
 import { isTauri, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { Globe } from 'lucide-react';
@@ -47,7 +48,8 @@ function PlatformBrowserSurface(props: BrowserSurfaceProps) {
   const openHttps = address?.protocol === 'https:' && <a href={address.href}
     target="_blank" rel="noopener noreferrer">{uiText('client.workspaceActions.openInBrowser')}</a>;
   const { image, preview } = useNativeBrowserPreview();
-  const latest = { tab, active, pageFullscreen, onNavigate, onPopup, onLoadingChange, obscured,
+  const suspendMedia = useContext(BrowserMediaSuspended);
+  const latest = { tab, active, pageFullscreen, onNavigate, onPopup, onLoadingChange, obscured, suspendMedia,
     onVisit: props.onVisit, onPageTitle: props.onPageTitle, onWindowClose: props.onWindowClose };
   const state = useRef(latest);
   state.current = latest;
@@ -67,18 +69,23 @@ function PlatformBrowserSurface(props: BrowserSurfaceProps) {
     }, preview);
     let frame = 0;
     let modalVisible = false;
+    const place = () => {
+      const current = state.current;
+      if (!current.tab.url) return;
+      const bounds = element.getBoundingClientRect();
+      const visible = current.active && !modalVisible && !doc.hidden && bounds.width > 0 && bounds.height > 0;
+      session.update({ incognito: current.tab.incognito, url: current.tab.url, headers: current.tab.headers,
+        windowId: doc.documentElement.dataset.browserWindow, headerOrigin: current.tab.headerOrigin, visible,
+        suspendMedia: current.suspendMedia,
+        preservePreview: !current.suspendMedia && (current.obscured || modalVisible),
+        navigate: nativeNavigation.current !== current.tab.url,
+        bounds: nativeSurfaceBounds(bounds, current.pageFullscreen && visible, view) });
+    };
     const sync = () => {
       view.cancelAnimationFrame(frame);
-      frame = view.requestAnimationFrame(() => {
-        const current = state.current;
-        const bounds = element.getBoundingClientRect();
-        const visible = current.active && !modalVisible && !doc.hidden && bounds.width > 0 && bounds.height > 0;
-        if (!current.tab.url) return;
-        session.update({ incognito: current.tab.incognito, url: current.tab.url, headers: current.tab.headers, windowId: doc.documentElement.dataset.browserWindow,
-          headerOrigin: current.tab.headerOrigin, visible, preservePreview: current.obscured || modalVisible,
-          navigate: nativeNavigation.current !== current.tab.url,
-          bounds: nativeSurfaceBounds(bounds, current.pageFullscreen && visible, view) });
-      });
+      // A hidden window can stop delivering animation frames before its last placement.
+      if (state.current.suspendMedia) place();
+      else frame = view.requestAnimationFrame(place);
     };
     refresh.current = sync;
     const stopMappings = browserMappings.subscribe(sync);
@@ -130,7 +137,7 @@ function PlatformBrowserSurface(props: BrowserSurfaceProps) {
       void session.close().catch((error) => console.error('Provider browser close failed', error));
     };
   }, [desktop, tab.id, attempt, hideForModal, preview]);
-  useEffect(() => { refresh.current?.(); }, [active, tab.url, obscured, pageFullscreen]);
+  useEffect(() => { refresh.current?.(); }, [active, tab.url, obscured, pageFullscreen, suspendMedia]);
   useEffect(() => {
     if (!command || command.sequence === lastCommand.current) return;
     lastCommand.current = command.sequence;

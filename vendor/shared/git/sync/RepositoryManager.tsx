@@ -1,5 +1,5 @@
 import { Button, Popconfirm } from 'antd';
-import { RefreshCw } from 'lucide-react';
+import { GitIcon } from '../views/GitIcon';
 import { useState } from 'react';
 import { t } from '../../localization/browserClient';
 import { inspectSync, snapshotOf, type SyncRef } from '../../remote-chat/gitExtras/sync';
@@ -40,7 +40,7 @@ export function RepositoryManager(host: SyncProps) {
             {repoName(item)}</option>)}
         </select>
       </label>
-      <Button icon={<RefreshCw size={14} />} disabled={writer.disabled}
+      <Button icon={<GitIcon name="refresh" size={14} />} disabled={writer.disabled}
         onClick={() => { writer.clear(); refresh(); }}>{t('client.git.refreshGit')}</Button>
     </div>
     <div className="git-tools-row git-sync-tabs">

@@ -6,6 +6,7 @@ import type { RemoteGit } from '../../remote-chat/useRemoteGit';
 import { t, getLocale } from '../../localization/browserClient';
 import { useGitHistoryScroll } from './useGitHistoryScroll';
 import { GitCommitMenu } from './GitCommitMenu';
+import { GitIcon } from './GitIcon';
 import type { GitCommit } from '../../remote-chat/gitTypes';
 import { GitHistoryRepository } from './GitHistoryRepository';
 import { HistorySearch } from '../timeline/HistorySearch';
@@ -46,7 +47,8 @@ export function GitHistory({ panel, connected, onPatch }: {
     {graph.rows.map(row => <GitCommitMenu key={`${row.commit.repository ?? ''}:${row.commit.hash}`} commit={row.commit} panel={panel}
       connected={connected} onPatch={onPatch}
       onAction={command => setTarget(historyTarget(panel, row.commit, command))}>
-      <button type="button" className="git-history-row"
+      <button type="button" className="git-history-row" aria-pressed={panel.detail?.commit?.hash === row.commit.hash}
+        title={row.commit.subject} data-head={row.commit.refs.some(ref => ref.startsWith('HEAD'))}
       onKeyDown={event => {
         if (!search.available || event.nativeEvent.isComposing || !connected || panel.busy) return;
         if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'f') {
@@ -58,7 +60,7 @@ export function GitHistory({ panel, connected, onPatch }: {
           event.preventDefault(); setTarget(historyTarget(panel, row.commit, 'details'));
         }
       }}
-      style={{ minWidth: `calc(${row.width}px + var(--git-history-content-width, 560px))` }}
+      style={{ minWidth: `calc(${row.width}px + var(--git-history-content-width, 0px))` }}
       disabled={!connected || panel.busy} onClick={() => panel.setDetail({ kind: 'files', commit: row.commit })}>
       <svg className="git-history-graph" width={row.width} aria-hidden="true">
         {row.lines.map((line, index) => <line key={index} x1={line.x1} x2={line.x2}
@@ -69,7 +71,10 @@ export function GitHistory({ panel, connected, onPatch }: {
       </svg>
       <span className="git-history-text">
         <span className="git-history-summary"><strong>{row.commit.subject}</strong>
-          <span className="git-refs">{row.commit.repositoryPath && <em>{row.commit.repositoryPath}</em>}{row.commit.refs.map(ref => <em key={ref}>{ref}</em>)}</span>
+          <span className="git-refs">
+            {row.commit.repositoryPath && <em title={row.commit.repositoryPath}>{row.commit.repositoryPath}</em>}
+            {row.commit.refs.map(ref => <em key={ref} title={ref}><GitIcon name="tag" /><span>{ref}</span></em>)}
+          </span>
         </span>
         <small className="git-history-hash">{row.commit.hash.slice(0, 8)}</small>
         <small className="git-history-author">{row.commit.author}</small>

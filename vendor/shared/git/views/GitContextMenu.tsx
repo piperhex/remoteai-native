@@ -1,6 +1,6 @@
 import { Dropdown, type DropdownProps } from 'antd';
 import { cloneElement, useCallback, useEffect, useRef, useState } from 'react';
-import type { HTMLAttributes, PointerEvent, ReactElement } from 'react';
+import type { HTMLAttributes, MouseEvent as ReactMouseEvent, PointerEvent, ReactElement } from 'react';
 import { GIT_LONG_PRESS_MS } from '../../remote-chat/gitMenu';
 import './gitContextMenu.css';
 
@@ -73,7 +73,8 @@ export function GitContextMenu({ children, ...props }: Omit<DropdownProps,
         > MOVE_TOLERANCE_PX) cancel();
     },
     onPointerUp: cancel, onPointerCancel: cancel, onPointerLeave: cancel,
-    onContextMenu: () => {
+    onContextMenu: (event: ReactMouseEvent<HTMLElement>) => {
+      children.props.onContextMenu?.(event);
       if (origin.current) consumeRelease();
       cancel();
     },

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Button, Modal, Popconfirm, Spin } from 'antd';
-import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronUp, Redo2, Undo2 } from 'lucide-react';
+import { GitIcon } from './GitIcon';
 import type { RemoteGit } from '../../remote-chat/useRemoteGit';
 import type { GitConflict } from '../../remote-chat/gitTypes';
 import { createMergeModel, containsConflictMarkers } from '../../git-merge/model';
@@ -65,21 +65,23 @@ function MergeContent({ conflict, panel, connected }: {
       <span role="status">{t('client.gitConflict.remaining', { count: remaining })}</span></div>
     <div className="gm-toolbar" role="toolbar" aria-label={t('client.gitConflict.tools')}>
       <Button aria-label={t('client.gitConflict.previous')} onClick={() => editor.focus((editor.active + total - 1) % total)}>
-        <ChevronUp size={16} /></Button>
+        <GitIcon name="up" /></Button>
       <span>{editor.active + 1} / {total}</span>
       <Button aria-label={t('client.gitConflict.next')} onClick={() => editor.focus((editor.active + 1) % total)}>
-        <ChevronDown size={16} /></Button>
+        <GitIcon name="down" /></Button>
       <Button disabled={disabled || conflict.ours === null} onClick={() => editor.choose(editor.active, 'left')}>
-        <ArrowRight size={16} />{t('client.gitConflict.useLeft')}</Button>
+        <GitIcon name="forward" />{t('client.gitConflict.useLeft')}</Button>
       <Button disabled={disabled || conflict.theirs === null} onClick={() => editor.choose(editor.active, 'right')}>
-        <ArrowLeft size={16} />{t('client.gitConflict.useRight')}</Button>
+        <GitIcon name="back" />{t('client.gitConflict.useRight')}</Button>
       <Button disabled={disabled || conflict.ours === null || conflict.theirs === null}
         onClick={() => editor.choose(editor.active, 'both')}>
         {t('client.gitConflict.useBoth')}</Button>
       <Button disabled={disabled} onClick={() => editor.choose(editor.active, 'manual')}>
-        <Check size={16} />{t('client.gitConflict.markBlock')}</Button>
-      <Button disabled={disabled} aria-label={t('client.projectBrowser.undo')} onClick={editor.undo}><Undo2 size={16} /></Button>
-      <Button disabled={disabled} aria-label={t('client.projectBrowser.redo')} onClick={editor.redo}><Redo2 size={16} /></Button>
+        <GitIcon name="accept" />{t('client.gitConflict.markBlock')}</Button>
+      <Button disabled={disabled} aria-label={t('client.projectBrowser.undo')} onClick={editor.undo}>
+        <GitIcon name="rollback" /></Button>
+      <Button disabled={disabled} aria-label={t('client.projectBrowser.redo')} onClick={editor.redo}>
+        <GitIcon name="redo" /></Button>
     </div>
     <div className="gm-panes">
       {(['left', 'result', 'right'] as const).map(side => <section key={side} className={`gm-pane gm-${side}`}>

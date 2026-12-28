@@ -1,0 +1,173 @@
+@import (reference) '../../chat/threadScrollbar.less';
+
+.chat-git {
+  --git-line: color-mix(in srgb, var(--git-ink) 11%, transparent);
+  --git-selected: color-mix(in srgb, var(--git-blue) 18%, var(--git-surface));
+  --git-input: var(--git-surface);
+  --git-gutter: max(12px, .85em);
+  --git-icon-size: max(26px, 2em);
+  --git-glyph: clamp(16px, 1.16em, 22px);
+  --git-icon-color: color-mix(in srgb, var(--git-muted) 70%, var(--git-ink));
+  --git-folder-fill: color-mix(in srgb, var(--git-muted) 40%, transparent);
+  container: git / inline-size;
+  font-size: var(--git-font, inherit);
+  line-height: 1.45;
+  min-width: 0;
+  .git-icon {
+    background: transparent; border: none; border-radius: 4px; color: var(--git-icon-color);
+    display: inline-flex; flex: none; align-items: center; justify-content: center;
+    width: var(--git-icon-size); height: var(--git-icon-size); padding: 0;
+    svg { width: var(--git-glyph); height: var(--git-glyph); }
+    &:hover:not(:disabled), &[aria-expanded="true"] { background: var(--git-hover); color: var(--git-ink); }
+    &[aria-pressed="true"] { background: var(--git-blue-bg); color: var(--git-blue-text); }
+  }
+  :is(button, select):focus-visible { outline: 2px solid var(--git-blue); outline-offset: -2px; }
+  .ant-checkbox-wrapper { align-items: center; }
+  .ant-checkbox-inner {
+    width: var(--git-glyph);
+    height: var(--git-glyph);
+    border-radius: 3px;
+    border-color: color-mix(in srgb, var(--git-muted) 55%, var(--git-border));
+    background: var(--git-subtle);
+  }
+  .ant-checkbox-checked .ant-checkbox-inner,
+  .ant-checkbox-indeterminate .ant-checkbox-inner {
+    background: var(--git-blue); border-color: var(--git-blue);
+  }
+  .ant-checkbox-indeterminate .ant-checkbox-inner::after {
+    height: 2px; width: 60%; border-radius: 2px; background: var(--git-on-action);
+  }
+  .ant-checkbox-wrapper:not(.ant-checkbox-wrapper-disabled):hover .ant-checkbox-inner {
+    border-color: var(--git-blue);
+  }
+}
+:root[data-theme="dark"] .chat-git {
+  --git-selected: color-mix(in srgb, #3769bf 46%, var(--git-surface));
+  --git-input: color-mix(in srgb, var(--git-surface) 75%, #313339);
+  --git-blue: #3574e5;
+  --git-icon-color: #b7bac0;
+  --git-folder-fill: #43454a;
+  --git-blue-text: #83b8ff;
+  --git-blue-bg: color-mix(in srgb, #3574e5 22%, var(--git-surface));
+  .ant-checkbox:not(.ant-checkbox-checked, .ant-checkbox-indeterminate) .ant-checkbox-inner {
+    border-color: #686b70; background: #2b2d30;
+  }
+}
+.git-change-tools, .git-stage-actions, .git-select-all {
+  display: flex; align-items: center; flex: none; gap: .12em;
+}
+.git-change-tools {
+  flex-wrap: wrap;
+  padding: .34em var(--git-gutter) .38em;
+  color: var(--git-muted);
+  .git-mode {
+    position: relative;
+    &::after {
+      content: ''; position: absolute; inset: auto .34em .3em auto;
+      width: .32em; height: .32em; background: currentColor;
+      clip-path: polygon(100% 0, 100% 100%, 0 100%);
+    }
+  }
+  .git-divider { width: 1px; height: 1.25em; margin-inline: .24em; background: var(--git-line); }
+  .git-stage-actions {
+    margin-inline-start: .24em; border-inline-start: 1px solid var(--git-line); padding-inline-start: .24em;
+  }
+  .git-select-all {
+    margin-inline-start: auto; gap: .35em;
+    min-height: var(--git-icon-size);
+    > span { font-size: .92em; font-variant-numeric: tabular-nums; }
+  }
+}
+.git-change-tree {
+  .thread-scrollbar(var(--git-muted));
+  .git-file {
+    display: flex; align-items: center;
+    min-width: 0; min-height: max(25px, 1.85em);
+    margin-inline: var(--git-gutter); padding-inline-end: .45em;
+    border-radius: 4px;
+    &:hover { background: var(--git-hover); }
+    &[aria-selected="true"] { background: var(--git-line); }
+    &[aria-selected="true"]:focus-within { background: var(--git-selected); }
+    &:has(.git-file-button:focus-visible) { outline: 1px solid var(--git-blue); outline-offset: -1px; }
+    > .ant-checkbox-wrapper { align-self: stretch; padding-inline: .35em .55em; flex: none; }
+  }
+  .git-tree-chevron {
+    display: flex; align-items: center; justify-content: center; flex: none;
+    width: var(--git-glyph); align-self: stretch; color: var(--git-icon-color);
+    svg { width: var(--git-glyph); height: var(--git-glyph); }
+    &:not(:empty) { cursor: pointer; }
+    &:hover { color: var(--git-ink); }
+  }
+  .git-file-button {
+    display: flex; align-items: center; gap: .38em; align-self: stretch;
+    min-width: 0; flex: 1; line-height: 1.45; padding: .1em 0;
+    border: none; text-align: start; background: transparent;
+    &:focus-visible { outline: none; }
+  }
+  small, .git-file-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  small { color: var(--git-muted); font-size: .94em; }
+  .git-file-name { flex: 0 1 auto; }
+  .git-file-name small { margin-inline-start: .6em; }
+  .git-file-area:not([data-area="untracked"]) .git-file-name { font-weight: 600; }
+  .git-amend-icon { color: #eeb342; flex: none; }
+  .git-revision-file[data-active="true"] { background: var(--git-selected); }
+  .git-file-area small, .git-file-folder small { flex: none; max-width: 50%; }
+  .git-index-label, .git-status { margin-inline-start: auto; flex: none; color: var(--git-staged); }
+  .git-status { color: var(--git-muted); }
+  [data-tone="modified"] { color: #1663ae; }
+  [data-tone="added"] { color: #297637; }
+  [data-tone="untracked"], [data-tone="deleted"] { color: #b53c32; }
+  [data-tone="renamed"] { color: var(--git-mixed); }
+  [data-tone="conflict"] { color: var(--git-error); }
+}
+:root[data-theme="dark"] .git-change-tree {
+  [data-tone="modified"] { color: #75baff; }
+  [data-tone="added"] { color: #79c979; }
+  [data-tone="untracked"], [data-tone="deleted"] { color: #ff9184; }
+}
+.git-file-icon { width: var(--git-glyph); height: var(--git-glyph); flex: none; color: var(--git-icon-color); }
+.git-file-icon-json { color: #d9a343; }
+.git-file-icon-code { color: #dc8051; }
+.git-file-icon-image { color: #a17cd6; }
+.git-file-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 1.52em; height: 1.52em; flex: none;
+  font: bold max(8.5px, .67em)/1 Arial, sans-serif; border-radius: 2px;
+  background: #307ac5; color: #fff; letter-spacing: -.04em;
+  &[data-type="JS"] { background: #f7c34e; color: #3a300f; }
+  &[data-type="M↓"] { background: transparent; color: var(--git-blue-text); font-weight: 900; }
+  &[data-type="V"], &[data-type="GO"] { background: #149071; }
+  &[data-type="RS"] { background: #b56037; }
+  &[data-type="#"] { background: #9468d6; }
+  &[data-type="PY"] { background: #396a95; color: #ffe478; }
+}
+@container git (max-width: 29em) {
+  .git-change-tools { gap: 0; padding-inline: .55em; --git-icon-size: max(23px, 1.82em); }
+}
+@container git (max-width: 24em) {
+  .git-change-tools {
+    --git-icon-size: clamp(22px, 7.1cqi, 1.7em);
+    .git-divider { margin-inline: .1em; }
+    .git-stage-actions { margin-inline-start: .1em; padding-inline-start: .1em; }
+    .git-icon svg { width: min(1.08em, 80%); height: min(1.08em, 80%); }
+    .git-select-all > span { display: none; }
+  }
+  .git-change-tree .git-file { margin-inline: .5em; }
+}
+@container git (max-width: 320px) {
+  .git-change-tools { padding-inline: .35em; }
+  .git-change-tools .git-divider { margin-inline: .1em; }
+}
+@container git (max-width: 13em) {
+  .git-change-tools {
+    padding-inline: .2em; --git-icon-size: clamp(21px, 7.1cqi, 1.7em);
+    .git-divider { margin-inline: 0; }
+    .git-stage-actions { margin-inline-start: 0; padding-inline-start: 0; }
+  }
+  .git-panel > .git-change-tree { min-height: min(26vh, 5.75em); }
+}
+@media (pointer: coarse) {
+  .git-change-tree .git-file { min-height: max(36px, 1.9em); }
+  .git-change-tree .git-file > .ant-checkbox-wrapper { padding-inline: .6em; }
+  .git-change-tools .git-icon { min-height: 34px; }
+}

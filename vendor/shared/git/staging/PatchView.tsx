@@ -1,6 +1,6 @@
 import { presentableDiff } from '@codemirror/merge';
 import { Button, Checkbox } from 'antd';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { GitIcon } from '../views/GitIcon';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { pairDiffLines, type DiffLine, type DiffPair } from '../../chat/diff';
 import { parseFileChange } from '../../chat/diffParser';
@@ -119,10 +119,10 @@ export function PatchView(props: Props) {
   return <>
     {hunks.length > 1 && <div className="git-tools-row git-stage-navigation">
       <Button type="text" size="small" aria-label={t('client.gitStaging.previousHunk')}
-        icon={<ChevronUp size={16} />} onClick={() => move(-1)} />
+        icon={<GitIcon name="up" />} onClick={() => move(-1)} />
       <span>{active + 1} / {hunks.length}</span>
       <Button type="text" size="small" aria-label={t('client.gitStaging.nextHunk')}
-        icon={<ChevronDown size={16} />} onClick={() => move(1)} />
+        icon={<GitIcon name="down" />} onClick={() => move(1)} />
     </div>}
     <div className="git-stage-patch git-tools-scroll" ref={scroll} tabIndex={0}
       role="group" aria-label={t('client.chat.codeDiffFor', { path })}

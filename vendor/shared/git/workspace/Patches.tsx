@@ -1,6 +1,6 @@
 import { Button, Input, Segmented, Typography } from 'antd';
 import { useRef, useState } from 'react';
-import { FileUp } from 'lucide-react';
+import { GitIcon } from '../views/GitIcon';
 import { Confirm, Feedback, PatchView } from './Controls';
 import { label, selectedFiles, useQuery, type SectionProps } from './model';
 import { useGitHost } from './host';
@@ -59,7 +59,7 @@ export function Patches({ read, write, selected, changes, disabled, selection }:
           if (file) void open(file);
           event.target.value = '';
         }} />
-        <Button icon={<FileUp size={14} />} onClick={() => void pick()}>{label('loadFile')}</Button>
+        <Button icon={<GitIcon name="importFile" size={14} />} onClick={() => void pick()}>{label('loadFile')}</Button>
       </div>
       <Input.TextArea value={text} rows={7} className="git-tools-code" aria-label={label('paste')}
         placeholder={label('paste')} onChange={event => change(event.target.value)} disabled={disabled} />

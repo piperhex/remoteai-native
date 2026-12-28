@@ -1,7 +1,7 @@
-import { displayError } from '../../localization/browserClient';
+import { displayError, t } from '../../localization/browserClient';
 import { Button, Spin } from 'antd';
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { useContext, useEffect, useMemo, useState } from 'react';
+import { GitIcon } from './GitIcon';
 import type { GitClient, GitCommit } from '../../remote-chat/gitTypes';
 import { parentGitDetail, useRemoteGit } from '../../remote-chat/useRemoteGit';
 import { useGitCommitFiles } from '../../remote-chat/useGitCommitFiles';
@@ -13,17 +13,20 @@ import { createGitWorkspaceClient } from '../../remote-chat/gitWorkspaceClient';
 import { GitFileActionDialog } from './GitFileActionDialog';
 import { GitRevisionDialog } from './GitRevisionDialog';
 import { GitDiff } from './GitDiff';
-import { t } from '../../localization/browserClient';
+import { WorkspaceDrawerContext } from '../../chat/workspaceDrawer';
+import { GitTabs } from './GitTabs';
 import { useGitTheme } from './gitTheme';
-import { GitWorkspaceTools } from '../workspace/GitWorkspaceTools';
+import { GitSaveTab, GitWorkspaceTools } from '../workspace/GitWorkspaceTools';
 import { useGitJournal } from '../workspace/activity';
-import { label } from '../workspace/model';
+import { label, type Page } from '../workspace/model';
 import './git.css';
 import './gitTools.less';
+import './gitPanel.less';
 
 interface PanelProps {
   client: GitClient; cwd: string; connected: boolean; active: boolean;
   desktopDiffs?: boolean;
+  onHide?: () => void;
   onPatch: (commit: GitCommit) => Promise<void>;
 }
 
@@ -33,7 +36,8 @@ export function useGitPanelModel({ client, cwd, active, connected }: Omit<PanelP
   const root = linked && linked.owner === cwd && linked.host === client ? linked.path : cwd;
   const log = useGitJournal(client, root);
   const workspace = useMemo(() => createGitWorkspaceClient(log.client, root), [log, root]);
-  const panel = useRemoteGit({ client: workspace.client, cwd: root, active, connected, refreshInterval: 1000 });
+  const panel = useRemoteGit({ client: workspace.client, cwd: root, active, connected,
+    grouping: 'commit', refreshInterval: 1000 });
   const switchTree = (path: string) => setLinked(path === cwd ? undefined : { owner: cwd, host: client, path });
   return { client: workspace.client, source: log.client, panel, onRefresh: workspace.refreshRepositories,
     linked: root !== cwd, switchTree, log, cwd: root, original: cwd };
@@ -51,19 +55,34 @@ export function GitPanel(props: PanelProps) {
 export function GitPanelContent(props: PanelProps & ReturnType<typeof useGitPanelModel>) {
   const { panel } = props;
   const setup = showGitSetup(panel, props.connected);
+  const workspace = useContext(WorkspaceDrawerContext);
+  const [page, setPage] = useState<Page>();
+  const openTool = panel.client.workspace && panel.repository?.syncVersion === 1 ? setPage : undefined;
+  const { active, connected, switchTree, log } = props;
+  const tools = { panel, active, connected, switchTree, log };
+  const saveTab = panel.tab === 'stash' || panel.tab === 'shelf' ? panel.tab : undefined;
   const diffPath = panel.detail?.kind === 'diff' ? panel.detail.path : undefined;
+  const revision = panel.detail?.kind === 'diff' ? panel.detail.commit ?? panel.detail.amend : undefined;
   const detail = props.desktopDiffs && panel.detail?.kind === 'diff' ? parentGitDetail(panel.detail) : panel.detail;
-  const commitFiles = useGitCommitFiles(props.client, detail?.commit?.repository ?? props.cwd, detail?.commit?.hash, props.active && props.connected);
-  return <div className="chat-git">
+  const commitFiles = useGitCommitFiles(props.client, detail?.commit?.repository ?? props.cwd,
+    detail?.commit?.hash, props.active && props.connected);
+  const showHistory = !setup && !panel.loading && panel.tab === 'history'
+    && (!detail || (detail.kind === 'files' && props.desktopDiffs));
+  const files = detail?.kind === 'files' && <GitCommitFiles key={detail.commit.hash} panel={panel}
+    commit={detail.commit} state={commitFiles} connected={connected} onBack={() => panel.setDetail(null)}
+    onSelect={file => panel.setDetail({ kind: 'diff', path: file.path, commit: detail.commit,
+      title: `${file.path} · ${detail.commit.hash.slice(0, 8)}` })} />;
+  return <div className="chat-git git-panel" data-desktop={Boolean(props.desktopDiffs)}>
       {props.linked && <div className="git-view-tree">
-        <Button type="text" icon={<ArrowLeft size={15} />} disabled={panel.busy} aria-label={label('returnProject')}
+        <Button type="text" icon={<GitIcon name="back" />} disabled={panel.busy} aria-label={label('returnProject')}
           title={label('returnProject')} onClick={() => props.switchTree(props.original)} />
         <span className="git-tools-code">{props.cwd}</span>
       </div>}
       <GitToolbar source={props.source} panel={panel} active={props.active}
-        connected={props.connected} onRefresh={props.onRefresh} />
-      <GitWorkspaceTools key={props.cwd} panel={panel} active={props.active} connected={props.connected}
-        switchTree={props.switchTree} log={props.log} />
+        connected={props.connected} onRefresh={props.onRefresh} openTool={openTool} />
+      {!setup && <GitTabs panel={panel} onHide={props.desktopDiffs ? workspace?.tabs.hide : props.onHide}>
+        <GitWorkspaceTools key={props.cwd} {...tools} page={page} setPage={setPage} />
+      </GitTabs>}
       {props.active && panel.fileAction && <GitFileActionDialog panel={panel} connected={props.connected} />}
       {props.active && panel.revisionAction && <GitRevisionDialog panel={panel} connected={props.connected} />}
       {!props.cwd && <p className="git-notice">{t("client.git.chooseAProjectFirst")}</p>}
@@ -74,30 +93,25 @@ export function GitPanelContent(props: PanelProps & ReturnType<typeof useGitPane
       {panel.busy && !panel.loading && !panel.updating
         && <div className="git-loading"><Spin size="small" />{t("client.threadActions.working")}</div>}
       {panel.detail?.kind === 'diff' && <GitDiff
-        key={JSON.stringify([props.cwd, panel.detail.path, panel.detail.commit?.hash])}
-        client={props.client} cwd={panel.detail.commit?.repository ?? props.cwd} detail={panel.detail} enabled={props.active && props.connected}
-        version={panel.detail.commit ? undefined
+        key={JSON.stringify([props.cwd, panel.detail.path, revision?.hash])}
+        client={props.client} cwd={revision?.repository ?? props.cwd} detail={panel.detail}
+        enabled={props.active && props.connected} version={revision ? undefined
           : panel.changes?.files.find(file => file.path === diffPath)?.version}
         desktop={Boolean(props.desktopDiffs)} onBack={panel.backDetail} />}
-      {detail?.kind === 'files' && <GitCommitFiles panel={panel} commit={detail.commit} state={commitFiles}
-        connected={props.connected} onBack={() => panel.setDetail(parentGitDetail(detail))}
-        onSelect={file => panel.setDetail({ kind: 'diff', path: file.path, commit: detail.commit,
-          title: `${file.path} · ${detail.commit.hash.slice(0, 8)}` })} />}
-      {!setup && !detail && <>
-        <div className="git-tabs" role="tablist" aria-label={t("client.git.gitView")}>
-          <button type="button" role="tab" aria-selected={panel.tab === 'changes'}
-            onClick={() => { panel.setDetail(null); panel.setTab('changes'); }}>
-            {t("client.git.changes")}{panel.changes ? ` ${panel.changes.files.length}` : ''}</button>
-          <button type="button" role="tab" aria-selected={panel.tab === 'history'}
-            onClick={() => { panel.setDetail(null); panel.setTab('history'); }}>
-            {t("client.git.history")}</button></div>
-        {panel.loading && <div className="git-initial-loading" role="status" aria-live="polite">
-          <Spin />
-          <span>{t(panel.tab === 'changes' ? "client.git.loadingChanges" : "client.git.loadingCommitHistory")}</span>
-        </div>}
-        {!panel.loading && panel.tab === 'changes' && <GitChanges panel={panel} connected={props.connected} />}
-        {!panel.loading && panel.tab === 'history' && <GitHistory panel={panel} connected={props.connected}
-          onPatch={props.onPatch} />}
-      </>}
+      {showHistory ? <div className="git-log">
+        <div className="git-log-list">
+          <GitHistory panel={panel} connected={props.active && props.connected} onPatch={props.onPatch} />
+        </div>
+        {files && <div className="git-log-details">{files}</div>}
+      </div> : files}
+      {!setup && !detail && panel.loading && <div className="git-initial-loading" role="status" aria-live="polite">
+        <Spin />
+        <span>{t(panel.tab === 'history' ? 'client.git.loadingCommitHistory' : 'client.git.loadingChanges')}</span>
+      </div>}
+      {!setup && !detail && !panel.loading && panel.tab === 'changes' && <GitChanges
+        key={props.cwd} panel={panel} connected={props.connected} active={props.active}
+        desktop={props.desktopDiffs} openTool={openTool} onRefresh={props.onRefresh} />}
+      {!setup && !detail && !panel.loading && saveTab && <GitSaveTab key={props.cwd + saveTab}
+        {...tools} page={saveTab} />}
     </div>;
 }

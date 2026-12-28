@@ -1,5 +1,5 @@
 import { Button, Checkbox, Input } from 'antd';
-import { ArrowRight, CheckCircle2, RefreshCw } from 'lucide-react';
+import { GitIcon } from '../views/GitIcon';
 import { useId } from 'react';
 import { t } from '../../localization/browserClient';
 import { snapshotOf } from '../../remote-chat/gitExtras/sync';
@@ -38,7 +38,7 @@ export function TransferRow(props: Props) {
       {!ready(row) && <small>{t('client.gitSync.unavailableRepo')}</small>}
       {row.state === 'working' && <Progress />}
       {row.state === 'done' && <span className="git-sync-status">
-        <CheckCircle2 size={15} />{t('client.gitSync.completed')}</span>}
+        <GitIcon name="complete" size={15} />{t('client.gitSync.completed')}</span>}
       {row.state === 'failed' && <span className="git-tools-danger">{t('client.gitSync.failed')}</span>}
       {row.state === 'skipped' && <small>{t('client.gitSync.skipped')}</small>}
     </div>
@@ -102,7 +102,7 @@ function TransferSettings(props: LiveProps) {
       <Button type="link" size="small" disabled={disabled} onClick={() => edit(true)}>
         {t('client.gitSync.remotes')}</Button>
       {mode !== 'fetch' && <Button type="link" size="small" disabled={disabled || remote.multiple}
-        icon={<RefreshCw size={13} />} onClick={fetch}>{t('client.gitSync.fetchLatest')}</Button>}
+        icon={<GitIcon name="refresh" size={13} />} onClick={fetch}>{t('client.gitSync.fetchLatest')}</Button>}
     </div>
     {(remote.multiple || (row.allRemotes && repo.remotes.some(item => item.multiple)))
       && <Feedback error="client.gitSync.multipleUrls" />}
@@ -153,7 +153,7 @@ function DestinationPicker({ row, mode, update }: LiveProps) {
         {repo.refs.filter(ref => ref.kind === 'branch').map(ref => <option key={ref.ref}>{ref.name}</option>)}
       </select>
     </label>}
-    {mode === 'push' && <ArrowRight className="git-sync-arrow" size={15} aria-hidden />}
+    {mode === 'push' && <GitIcon name="forward" className="git-sync-arrow" size={15} />}
     <label className="git-sync-field"><span>{t('client.gitSync.remotes')}</span>
       <select value={row.remote} onChange={e => update({ remote: e.target.value, previewKey: '' })}>
         {!repo.remotes.some(item => item.name === row.remote) && <option value={row.remote} disabled>—</option>}

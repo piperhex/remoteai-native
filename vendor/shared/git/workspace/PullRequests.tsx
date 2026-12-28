@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Checkbox, Input, Segmented, Select, Tag, Typography } from 'antd';
-import { Check, ChevronLeft, GitPullRequest, Plus } from 'lucide-react';
+import { GitIcon } from '../views/GitIcon';
 import type { GitPr, GitPrLine, GitPrSummary, MergeStyle, PrDecision, PrStatus }
   from '../../remote-chat/gitExtras/workspace';
 import { Confirm, Feedback, Refresh, togglePath } from './Controls';
@@ -29,7 +29,7 @@ export function PullRequests(props: SectionProps) {
   const version = item.data ? reviewKey(item.data.pr) : '';
   if (selected || creating) return <>
     <div className="git-tools-row">
-      <Button icon={<ChevronLeft size={14} />} onClick={() => { setCreating(false); setSelected(undefined); }}
+      <Button icon={<GitIcon name="left" size={14} />} onClick={() => { setCreating(false); setSelected(undefined); }}
         disabled={props.disabled}>{label('back')}</Button>
       {selected && <Refresh {...item} />}
     </div>
@@ -46,7 +46,7 @@ export function PullRequests(props: SectionProps) {
       <Input.Search className="git-extra-flex" maxLength={200} allowClear aria-label={label('prSearch')}
         placeholder={label('prSearch')} value={search} onChange={event => setSearch(event.target.value)}
         onSearch={value => { setQuery(value.trim()); setLimit(30); }} />
-      <Button icon={<Plus size={15} />} disabled={props.disabled}
+      <Button icon={<GitIcon name="add" size={15} />} disabled={props.disabled}
         onClick={() => setCreating(true)}>{label('newPr')}</Button>
     </div>
     <div className="git-tools-row">
@@ -59,7 +59,7 @@ export function PullRequests(props: SectionProps) {
     {list.data && !list.data.prs.length && <Typography.Text>{label('empty')}</Typography.Text>}
     <div className="git-tools-scroll git-extra-list">{list.data?.prs.map(pr =>
       <button className="git-extra-button git-extra-item" key={pr.number} onClick={() => setSelected(pr.number)}>
-        <GitPullRequest size={16} /><PrHeading pr={pr} />
+        <GitIcon name="request" /><PrHeading pr={pr} />
         <Tag>{label(pr.isDraft ? 'draft' : stateLabel(pr.state))}</Tag>
       </button>)}</div>
     {list.data?.prs.length === limit && limit < 200 &&
@@ -219,7 +219,7 @@ function Checks({ pr }: { pr: GitPr }) {
     {pr.mergeable === 'CONFLICTING' && <div className="git-extra-item git-tools-danger">{label('conflicts')}</div>}
     {pr.checks.map((check, index) => <div className="git-extra-item" key={index}>
       <span className="git-extra-flex">{check.name}</span>
-      {stateLabel(check.status) === 'passed' && <Check size={15} />}
+      {stateLabel(check.status) === 'passed' && <GitIcon name="accept" size={15} />}
       <Tag>{label(stateLabel(check.status))}</Tag></div>)}
     {pr.reviews.map((review, index) => <div className="git-extra-item" key={index}>
       <strong>{review.author}</strong> {label(stateLabel(review.state))}</div>)}

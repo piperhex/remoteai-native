@@ -1,37 +1,32 @@
 import { Button, Checkbox, Input, Modal, Spin } from 'antd';
-import { useEffect, useState } from 'react';
-import { displayError, t } from '../../localization/browserClient';
-import type { CommitOptions as Options } from '../../remote-chat/gitExtras/staging';
+import { useEffect, useRef, useState } from 'react';
+import { t } from '../../localization/browserClient';
 import type { RemoteGit } from '../../remote-chat/useRemoteGit';
 import { useGitTheme } from '../views/gitTheme';
-import { fileGroups } from './model';
+import type { CommitDefaults } from './useCommitDefaults';
 
-export function CommitOptions({ panel, close }: { panel: RemoteGit; close: () => void }) {
+interface Props { panel: RemoteGit; defaults: CommitDefaults; close: () => void }
+
+export function CommitOptions({ panel, defaults, close }: Props) {
   const theme = useGitTheme();
   const [settings, setSettings] = useState(panel.commitOptions);
-  const [draft, setDraft] = useState(panel.message);
-  const [options, setOptions] = useState<Options>();
-  const [error, setError] = useState('');
-  const selected = fileGroups(panel, panel.commitSnapshot().files);
-  const entry = selected[0]?.entry;
-  const root = entry?.root ?? panel.changes?.root ?? panel.cwd;
-  const canAmend = selected.length < 2 && !(entry?.path && !entry.independent);
-  const client = panel.client.staging;
+  const [draft, update] = useState(panel.message);
+  const [suggested, setSuggested] = useState(panel.suggested);
+  const setDraft = (text: string, fromRevision = false) => { update(text); setSuggested(fromRevision); };
+  const revision = JSON.stringify([defaults.root, defaults.head, defaults.branch]);
+  const previous = useRef(revision);
   useEffect(() => {
-    if (!client) return;
-    let valid = true;
-    setOptions(undefined); setError('');
-    client(root, { action: 'options' }).then(result => {
-      if (result.kind !== 'options') throw new Error('client.gitStaging.unavailable');
-      if (valid) setOptions(result);
-    }).catch(reason => { if (valid) setError(displayError(reason)); });
-    return () => { valid = false; };
-  }, [client, root]);
+    if (previous.current === revision) return;
+    previous.current = revision;
+    setSettings(current => ({ ...current, amend: false }));
+    if (suggested) setDraft('');
+  }, [revision, suggested]);
+  const { canAmend, options, error } = defaults;
   const author = settings.author?.trim() || undefined;
   const invalid = author && !/^[^<>\r\n]+\s*<[^<>\s@]+@[^<>\s@]+>$/.test(author);
   const save = () => {
     panel.setCommitOptions({ author, amend: !!settings.amend, sign: !!settings.sign, signOff: !!settings.signOff });
-    if (!panel.autoMessage) panel.setMessage(draft);
+    if (!panel.autoMessage) panel.setMessage(draft, suggested);
     close();
   };
   return <Modal open centered style={theme} className="git-tools-modal git-commit-options"
@@ -48,8 +43,9 @@ export function CommitOptions({ panel, close }: { panel: RemoteGit; close: () =>
           const amend = event.target.checked;
           setSettings({ ...settings, amend });
           if (!panel.autoMessage && amend && !draft && options?.messages.length) {
-            setDraft(options.messages[0].slice(0, 4000));
+            setDraft(options.messages[0].slice(0, 4000), true);
           }
+          if (!amend && suggested) setDraft('');
         }}>{t('client.gitStaging.amend')}</Checkbox>
       {settings.amend && <div className="git-tools-message git-tools-danger">
         {t(canAmend ? 'client.gitStaging.amendWarning' : 'client.gitStaging.amendOne')}</div>}

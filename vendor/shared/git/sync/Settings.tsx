@@ -1,5 +1,5 @@
 import { Button, Checkbox, Input, InputNumber, Popconfirm } from 'antd';
-import { Database, FolderPlus, GitFork, Search } from 'lucide-react';
+import { GitIcon } from '../views/GitIcon';
 import { useState } from 'react';
 import { displayError, t } from '../../localization/browserClient';
 import { snapshotOf, validRemoteUrl, type SyncRemote, type SyncRepository } from '../../remote-chat/gitExtras/sync';
@@ -23,9 +23,9 @@ export function Setup(props: SyncProps) {
       {t(clone ? 'client.gitSync.clone' : 'client.gitSync.init')}
     </Button>}>
     <div className="git-tools-row git-sync-tabs">
-      <Button aria-pressed={!clone} icon={<FolderPlus size={16} />} type={!clone ? 'primary' : 'default'}
+      <Button aria-pressed={!clone} icon={<GitIcon name="newFolder" />} type={!clone ? 'primary' : 'default'}
         onClick={() => { setClone(false); writer.clear(); }}>{t('client.gitSync.init')}</Button>
-      <Button aria-pressed={clone} icon={<GitFork size={16} />} type={clone ? 'primary' : 'default'}
+      <Button aria-pressed={clone} icon={<GitIcon name="fork" />} type={clone ? 'primary' : 'default'}
         onClick={() => { setClone(true); writer.clear(); }}>{t('client.gitSync.clone')}</Button>
     </div>
     <p className="git-sync-path">{panel.cwd}</p>
@@ -143,7 +143,7 @@ export function Mappings({ host, repo, writer, refresh }: SettingsProps) {
   return <div className="git-tools-stack">
     <p className="git-tools-message">{t('client.gitSync.mappingsHint')}</p>
     {repo.mappings.map(name => <div key={name} className="git-tools-row git-sync-box">
-      <Database size={16} /><span className="git-sync-path">{name}</span>
+      <GitIcon name="repository" /><span className="git-sync-path">{name}</span>
       <Button disabled={writer.disabled} onClick={() => attach(name, false)}>{t('client.gitSync.detach')}</Button>
     </div>)}
     <div className="git-tools-row">
@@ -151,7 +151,7 @@ export function Mappings({ host, repo, writer, refresh }: SettingsProps) {
         aria-label={t('client.gitSync.projectPath')} onChange={event => setPath(event.target.value)} />
       <Button type="primary" disabled={!path.trim() || writer.disabled || loading}
         onClick={() => attach(path.trim(), true)}>{t('client.gitSync.attach')}</Button>
-      <Button icon={<Search size={14} />} loading={loading} onClick={() => void scan()}>
+      <Button icon={<GitIcon name="search" size={14} />} loading={loading} onClick={() => void scan()}>
         {t('client.gitSync.scan')}</Button>
     </div>
     <small>{t('client.gitSync.scanHint')}</small>
@@ -159,7 +159,7 @@ export function Mappings({ host, repo, writer, refresh }: SettingsProps) {
     <Feedback error={error} />
     {matches && (matches.length ? <div className="git-sync-list">
       {matches.map(name => <button type="button" className="git-sync-row" key={name}
-        onClick={() => setPath(name)}><GitFork size={16} />{name}</button>)}
+        onClick={() => setPath(name)}><GitIcon name="fork" />{name}</button>)}
     </div> : <p>{t('client.gitSync.noCandidates')}</p>)}
   </div>;
 }

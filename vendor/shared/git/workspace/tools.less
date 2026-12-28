@@ -1,28 +1,7 @@
 @import (reference) '../../chat/threadScrollbar.less';
 
-.git-workflow-strip {
-  display: flex; align-items: stretch; flex: 0 0 auto; gap: 4px;
-  padding: 0 16px 8px; min-width: 0; container-type: inline-size;
-  button {
-    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    background: transparent; border: 1px solid var(--git-border); border-radius: 7px;
-    min-height: 32px; min-width: 0; flex: 1; padding: 4px 6px; color: var(--git-ink); overflow-wrap: anywhere;
-    &:last-child { flex: 0 0 36px; }
-    &:hover:not(:disabled), &[aria-expanded="true"] {
-      border-color: var(--git-focus); color: var(--git-accent); background: var(--git-accent-bg);
-    }
-    svg { flex-shrink: 0; }
-  }
-}
-@container (max-width: 340px) {
-  .git-workflow-strip button { gap: 3px; padding-inline: 2px; }
-  .git-workflow-strip button > span { font-size: .94em; }
-}
-@container (max-width: 225px) {
-  .git-workflow-strip button > span { display: none; }
-}
 .git-panel-embedded, .git-panel-embedded > .chat-git { height: 100%; min-height: 0; }
-.git-panel-embedded { background: var(--git-surface); color: var(--git-ink); }
+.git-panel-embedded { width: 100%; min-width: 0; background: var(--git-surface); color: var(--git-ink); }
 .git-workspace-dialog {
   .git-extra-list {
     display: flex; flex-direction: column; max-height: 34vh; margin: 0; padding: 0;

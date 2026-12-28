@@ -3,14 +3,14 @@ import { GIT_ACTIONS } from '../../remote-chat/gitActions';
 import type { GitAction } from '../../remote-chat/gitTypes';
 import { displayText, t } from '../../localization/browserClient';
 import { Button } from 'antd';
-import { GitBranch, GitFork, Network, Tag } from 'lucide-react';
+import { GitIcon } from './GitIcon';
 import type { SyncMode } from '../../remote-chat/gitExtras/sync';
 
 const MANAGEMENT = [
-  { mode: 'branches', label: 'client.gitSync.branches', icon: GitBranch },
-  { mode: 'tags', label: 'client.gitSync.tags', icon: Tag },
-  { mode: 'remotes', label: 'client.gitSync.remotes', icon: Network },
-  { mode: 'mappings', label: 'client.gitSync.mappings', icon: GitFork },
+  { mode: 'branches', label: 'client.gitSync.branches', icon: 'branch' },
+  { mode: 'tags', label: 'client.gitSync.tags', icon: 'tag' },
+  { mode: 'remotes', label: 'client.gitSync.remotes', icon: 'remotes' },
+  { mode: 'mappings', label: 'client.gitSync.mappings', icon: 'fork' },
 ] as const;
 
 interface MenuProps {
@@ -28,8 +28,8 @@ export function GitBranchMenu({ panel, disabled, onClose, query, onQueryChange }
   const open = (mode: SyncMode) => { onClose(); panel.requestSync(mode); };
   return <div className="git-menu" role="region" aria-label={t('client.git.switchBranch')}>
     {manage && <div className="git-management-grid">
-      {MANAGEMENT.map(({ mode, label, icon: Icon }) => <Button key={mode} type="text"
-        disabled={disabled} icon={<Icon size={15} />} onClick={() => open(mode)}>{t(label)}</Button>)}
+      {MANAGEMENT.map(({ mode, label, icon }) => <Button key={mode} type="text"
+        disabled={disabled} icon={<GitIcon name={icon} />} onClick={() => open(mode)}>{t(label)}</Button>)}
     </div>}
     <div className="git-menu-heading"><strong>{t('client.git.switchBranch')}</strong></div>
     {manage && (panel.repository?.repositories?.length ?? 0) > 1 && <p>

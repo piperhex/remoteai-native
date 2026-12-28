@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button, Checkbox, Input, Segmented, Select, Typography } from 'antd';
-import { ArrowRightLeft, GitFork, LockKeyhole } from 'lucide-react';
+import { GitIcon } from '../views/GitIcon';
 import type { GitWorktree, WorkspaceRequest } from '../../remote-chat/gitExtras/workspace';
 import { inspectSync, type SyncRepository } from '../../remote-chat/gitExtras/sync';
 import { Confirm, Feedback, FilePicker, PatchView, Refresh } from './Controls';
@@ -44,10 +44,10 @@ function TreeList({ trees, disabled, write, refresh, switchTree }: TreeProps) {
     <Typography.Text type="secondary">{label('workingHere')}</Typography.Text>
     <div className="git-tools-scroll git-extra-list">{trees.map(tree => <section key={tree.path}
       className="git-extra-group git-tools-stack" data-active={tree.current}>
-      <div className="git-tools-row"><GitFork size={15} /><strong>{treeName(tree)}</strong>
+      <div className="git-tools-row"><GitIcon name="fork" size={15} /><strong>{treeName(tree)}</strong>
         {tree.current && <span className="git-extra-badge">{label('current')}</span>}
         {tree.primary && <small>{label('primary')}</small>}
-        {tree.locked && <LockKeyhole size={14} aria-label={label('locked')} />}
+        {tree.locked && <GitIcon name="lock" size={14} label={label('locked')} />}
         {tree.prunable ? <span>{label('missing')}</span> : tree.dirty !== null &&
           <Typography.Text type={tree.dirty ? 'warning' : 'secondary'}>{label(tree.dirty ? 'dirty' : 'clean')}</Typography.Text>}
       </div>
@@ -139,7 +139,7 @@ function CompareTrees({ trees, disabled, read, write }: TreeProps) {
       <Select aria-label={label('left')} className="git-extra-flex" value={left}
         options={[{ label: label('basePair'), value: '' }, ...options.filter(option => option.value !== right)]}
         onChange={value => { reset(); setLeft(value); }} />
-      <ArrowRightLeft size={16} />
+      <GitIcon name="move" />
       <Select aria-label={label('right')} className="git-extra-flex" value={right} placeholder={label('right')}
         options={options.filter(item => item.value !== left && !trees.find(t => t.path === item.value)?.current)}
         onChange={value => { reset(); setRight(value); }} />

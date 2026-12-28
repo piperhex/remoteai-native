@@ -49,19 +49,27 @@ it('opens the offline Git document and keeps workflow actions and language tied 
       changes: { root: '/project', branch: 'main', head: 'a'.repeat(40),
         files: [{ path: 'file.ts', status: 'MM', version: 'v1', conflict: false }] },
       history: { commits: [], hasMore: false },
+      staging: { kind: 'options', messages: ['Previous change'], template: '', author: '', signed: false },
     };
     const panel = () => dom.window.document.querySelector('.chat-git');
     await vi.waitFor(() => {
       for (const item of requestLog().filter(entry => entry.type === 'request' && !sent.has(entry.id))) {
-        expect(Object.hasOwn(replies, item.method)).toBe(true);
+        expect(Object.hasOwn(replies, item.method), item.method).toBe(true);
+        if (item.method === 'staging') expect(item.args).toEqual(['/project', { action: 'options' }]);
         sent.add(item.id);
         receive({ type: 'reply', id: item.id, data: replies[item.method] });
       }
       expect(errors).toEqual([]);
-      expect(panel()?.textContent).toContain('Select staged only');
+      expect(panel()?.querySelector('button[aria-label="Select staged only"] svg')).toBeTruthy();
+      expect(panel()?.querySelector('[role="tab"][data-view="history"]')?.textContent).toBe('Log');
+      expect(panel()?.querySelector('.git-amend-dropdown')?.disabled).toBe(false);
     }, { timeout: 5000 });
     receive({ ...settings, language: 'zh', mode: 'dark', fontScale: 1.3 });
-    await vi.waitFor(() => expect(panel()?.textContent).toContain('仅选已暂存'));
+    await vi.waitFor(() => {
+      expect(panel()?.querySelector('button[aria-label="仅选已暂存"] svg')).toBeTruthy();
+      expect(panel()?.querySelector('[role="tab"][data-view="history"]')?.textContent).toBe('日志');
+      expect(panel()?.querySelector('.git-generate-message')?.getAttribute('aria-label')).toBe('AI 生成');
+    });
     expect(dom.window.document.documentElement.dataset.theme).toBe('dark');
     expect(requestLog()).toContainEqual({ type: 'mounted' });
     expect(errors).toEqual([]);

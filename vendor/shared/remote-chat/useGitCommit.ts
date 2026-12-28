@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getInterfaceLanguage } from "../localization/interfaceLanguage";
 import type { GitChanges, GitClient, GitCommitRequest, GitRepository } from './gitTypes';
 import { useGitSettings } from './useGitSettings';
+import { useCommitDraft } from './gitExtras/useCommitDraft';
 import { useSelection } from './gitExtras/useSelection';
 import { isMixed } from './gitExtras/staging';
 import { commitSelected } from './gitWorkspaceCommit';
@@ -27,16 +28,17 @@ interface Options {
 export function useGitCommit(options: Options) {
   const { client, cwd, scope, changes, repository, selected, enabled, busy, isCurrent,
     run, load, setNotice, onCommitted } = options;
-  const [message, setMessage] = useState('');
   const selection = useSelection(scope, selected);
-  const stagingAvailable = !!client.staging && repository?.syncVersion === 1;
-  const mixedSelected = !!changes?.files.some(file => isMixed(file) && selected[file.path] === file.version);
   const preferences = useGitSettings(client, enabled);
   const { autoMessage, settingsBusy } = preferences;
+  const draft = useCommitDraft(options, selection, autoMessage);
+  const { message, setMessage } = draft;
+  const stagingAvailable = !!client.staging && repository?.syncVersion === 1;
+  const mixedSelected = !!changes?.files.some(file => isMixed(file) && selected[file.path] === file.version);
   const [generatingMessage, setGeneratingMessage] = useState(false);
   const available = useRef(enabled);
   available.current = enabled;
-  useEffect(() => { setMessage(''); setGeneratingMessage(false); }, [scope]);
+  useEffect(() => { setGeneratingMessage(false); }, [scope]);
   const canGenerateMessage = enabled && !busy && !settingsBusy && !!changes && Object.keys(selected).length > 0
     && !changes.files.some(file => file.conflict) && (!mixedSelected || stagingAvailable);
   const canPush = (stagingAvailable && !!client.sync)
@@ -114,7 +116,7 @@ export function useGitCommit(options: Options) {
       }
     });
   };
-  return { ...preferences, ...selection, message, setMessage, generatingMessage, generateMessage,
+  return { ...preferences, ...selection, ...draft, generatingMessage, generateMessage,
     stagingAvailable, mixedSelected, commitSnapshot: snapshot,
     canGenerateMessage, commit, canCommit, canCommitAndPush: canCommit && canPush };
 }

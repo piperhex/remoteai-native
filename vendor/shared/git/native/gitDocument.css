@@ -8,5 +8,3 @@ html, body, #root {
 .chat-git-drawer button { -webkit-tap-highlight-color: transparent; }
 .chat-git-drawer .git-context-trigger { -webkit-touch-callout: none; }
 .chat-git-drawer .ant-drawer-body { min-width: 0; }
-.chat-git-drawer .git-panel-embedded { width: 100%; min-width: 0; }
-.git-panel-embedded .chat-git { height: 100%; }

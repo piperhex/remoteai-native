@@ -1,0 +1,157 @@
+@import (reference) '../../chat/threadScrollbar.less';
+
+.git-commit-form {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  container: git-editor / inline-size;
+  gap: .5em;
+  padding: .4em 1em .65em;
+  border-top: 1px solid var(--git-line, var(--git-border));
+  min-width: 0;
+  .git-message-resize {
+    position: absolute; inset: -4px 0 auto;
+    height: 8px; touch-action: none; cursor: row-resize;
+    &:hover, &:focus-visible, &:active { box-shadow: inset 0 3px 0 var(--git-blue); outline: none; }
+  }
+  textarea {
+    box-sizing: border-box;
+    width: 100%; height: clamp(6em, 24vh, 19em);
+    min-height: 4em; max-height: max(4em, 48vh);
+    resize: none;
+    border: 1px solid var(--git-border); border-radius: 4px;
+    padding: .35em .55em; color: inherit;
+    font: 1em/1.5 var(--mono, 'Cascadia Mono', Consolas, monospace);
+    background: var(--git-input, var(--git-surface));
+    &:focus { outline: 1px solid var(--git-blue); border-color: var(--git-blue); }
+    &:disabled { color: var(--git-muted); background: var(--git-subtle); cursor: default; }
+    .thread-scrollbar(var(--git-muted));
+  }
+  p {
+    max-width: 400px; margin: 0; color: var(--git-muted); font-size: .94em;
+    line-height: 1.5; overflow-wrap: anywhere;
+    &.git-amend-warning { color: var(--git-error); }
+  }
+  .ant-checkbox-wrapper { white-space: nowrap; color: inherit; font-size: inherit; }
+  .ant-checkbox + span { padding-inline: .45em 0; }
+}
+.git-message-bar, .git-amend, .git-message-options, .git-commit-actions, .git-submit-options {
+  display: flex; align-items: center; min-width: 0;
+}
+.git-message-bar { gap: .25em; }
+.git-amend {
+  gap: .12em; flex: 0 0 auto;
+  .git-amend-short { display: none; }
+  .git-icon.git-amend-dropdown { width: 1.38em; }
+  .git-amend-dropdown svg { width: var(--git-glyph); }
+}
+.git-message-options {
+  margin-inline-start: auto; gap: .6em;
+  .ant-checkbox-wrapper { flex: none; }
+  .git-generate-message {
+    display: inline-flex; align-items: center; gap: .35em;
+    min-width: 0; min-height: 2em; padding: .2em .5em;
+    border: none; border-radius: 4px;
+    color: var(--git-blue-text); background: transparent;
+    white-space: nowrap;
+    span { overflow: hidden; text-overflow: ellipsis; }
+    svg { width: var(--git-glyph); height: var(--git-glyph); flex: none; }
+    &:not(:disabled):hover { background: var(--git-blue-bg); }
+    &:disabled { color: var(--git-muted); opacity: .84; }
+  }
+}
+@keyframes git-generate { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  .git-message-spinner { animation: git-generate 1s linear infinite; }
+}
+.chat-git .git-commit-actions {
+  gap: .5em; align-items: stretch;
+  .git-submit-buttons { display: flex; min-width: 0; gap: inherit; flex-wrap: wrap; }
+  .git-submit {
+    display: inline-flex; align-items: center; justify-content: center;
+    flex: none; max-width: 100%; text-wrap: balance;
+    padding: .35em 1.05em; min-height: 2.25em; min-width: 0;
+    line-height: 1.35; overflow-wrap: anywhere;
+    border-radius: 4px; border: 1px solid var(--git-border);
+    background: transparent; color: var(--git-ink);
+    &:hover:not(:disabled) { background: var(--git-hover); }
+    &:first-child {
+      background: var(--git-blue); color: var(--git-on-action);
+      border-color: transparent; font-weight: 600;
+      &:not(:disabled):hover { filter: brightness(1.1); }
+    }
+    &:disabled { opacity: .72; }
+  }
+  .git-submit-options { flex: none; margin-inline-start: auto; justify-content: flex-end; }
+  .git-icon[data-modified="true"] { color: var(--git-blue-text); background: var(--git-blue-bg); }
+}
+.git-last-commit, .git-recent-messages {
+  width: min(22em, 400px, calc(100vw - 52px)); color: var(--git-ink);
+  overflow-wrap: anywhere;
+  button {
+    background: transparent; border: none; border-radius: 4px; cursor: pointer;
+    text-align: start; color: inherit; font: inherit; padding: .4em .55em; width: 100%;
+    &:hover { background: var(--git-hover); }
+  }
+}
+.git-last-commit {
+  code { color: var(--git-muted); }
+  p {
+    margin: .6em 0; white-space: pre-wrap; max-height: 38vh; overflow: auto;
+    .thread-scrollbar(var(--git-muted));
+  }
+  button { color: var(--git-blue-text); }
+}
+.git-recent-list {
+  margin-top: .5em; max-height: min(34vh, 320px); overflow: auto;
+  .thread-scrollbar(var(--git-muted));
+  button { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+}
+@container git-editor (max-width: 29em) {
+  .git-amend .git-amend-long { display: none; }
+  .git-amend .git-amend-short { display: inline; }
+  .chat-git .git-commit-actions .git-submit { padding-inline: .7em; }
+}
+@container git-editor (max-width: 21em) {
+  .git-message-options { gap: .25em; }
+  .git-message-options .git-generate-message { padding-inline: .35em; }
+  .chat-git .git-commit-actions { gap: .25em; }
+  .chat-git .git-commit-actions .git-submit { padding-inline: .4em; }
+  .git-amend, .git-submit-options { --git-icon-size: 1.65em; }
+}
+@container git-editor (max-width: 17em) {
+  .git-message-options .git-generate-message span { display: none; }
+  .git-message-options .git-generate-message { flex: none; }
+  .git-amend, .git-submit-options { --git-icon-size: 1.45em; }
+  .git-amend {
+    flex-shrink: 1;
+    .ant-checkbox-wrapper, .ant-checkbox + span { min-width: 0; }
+    .ant-checkbox + span { overflow: hidden; text-overflow: ellipsis; }
+  }
+  .git-message-options { flex-shrink: 0; }
+  .chat-git .git-commit-actions .git-submit { padding-inline: .28em; }
+  .chat-git .git-commit-actions .git-submit-options { align-self: flex-end; min-height: 2.25em; }
+  .git-commit-form textarea { height: clamp(4em, 15vh, 8em); }
+}
+@container git-editor (max-width: 15em) {
+  .git-message-options .git-generate-message { padding-inline: .1em; }
+  .git-amend .git-icon.git-amend-dropdown { width: 1em; }
+  .git-amend { gap: 0; }
+}
+@container git-editor (max-width: 13em) {
+  .chat-git .git-commit-actions {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
+    .git-submit-buttons { display: contents; }
+    .git-submit-options { grid-area: 1 / 2; align-self: center; }
+    .git-submit:nth-child(2) { grid-column: 1 / -1; }
+  }
+  .git-panel .git-commit-form textarea { height: 4em; }
+}
+@container git (max-width: 25em) {
+  .git-commit-form { padding: .35em .65em .5em; }
+}
+.git-panel[data-desktop="false"] .git-commit-form textarea { height: clamp(5em, 13vh, 10em); }
+@media (max-height: 580px) {
+  .git-commit-form textarea, .git-panel[data-desktop="false"] .git-commit-form textarea { height: 4.5em; }
+}

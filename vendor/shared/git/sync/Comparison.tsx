@@ -1,5 +1,5 @@
 import { Button } from 'antd';
-import { ChevronDown, ChevronRight, FileDiff, GitCompare } from 'lucide-react';
+import { GitIcon } from '../views/GitIcon';
 import { useEffect, useRef, useState } from 'react';
 import type { GitCommitFile, GitDiff } from '../../remote-chat/gitTypes';
 import type { SyncRepository } from '../../remote-chat/gitExtras/sync';
@@ -36,8 +36,9 @@ function Files({ paths, read }: ContentProps) {
       {paths.slice(0, limit).map(file => <button type="button" key={file.path} className="git-sync-row"
         aria-expanded={file.path === selected} aria-pressed={file.path === selected}
         onClick={() => setSelected(selected === file.path ? '' : file.path)}>
-        {file.path === selected ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-        <FileDiff size={15} /><span className="git-sync-label">{file.originalPath && file.originalPath + ' → '}
+        <GitIcon name={file.path === selected ? 'down' : 'right'} size={14} />
+        <GitIcon name="diff" size={15} />
+        <span className="git-sync-label">{file.originalPath && file.originalPath + ' → '}
           {file.path}</span><small>{file.status}</small>
       </button>)}
       {paths.length > limit && <Button onClick={() => setLimit(limit + 100)}>{t('client.gitSync.moreFiles')}</Button>}
@@ -97,7 +98,7 @@ export function Comparison({ host, repo, initial }: { host: SyncProps; repo: Syn
   const base = resolveRef(repo, from);
   const target = resolveRef(repo, to);
   return <div className="git-tools-stack">
-    <strong className="git-tools-row"><GitCompare size={16} />{t('client.gitSync.compareAction')}</strong>
+    <strong className="git-tools-row"><GitIcon name="diff" />{t('client.gitSync.compareAction')}</strong>
     <div className="git-tools-row">
       <RefPicker repo={repo} label={t('client.gitSync.compareFrom')} value={from} choose={setFrom} />
       <RefPicker repo={repo} label={t('client.gitSync.compareTo')} value={to} choose={setTo} allowWorktree />

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Popconfirm, Spin } from 'antd';
-import { RefreshCw } from 'lucide-react';
+import { GitIcon } from '../views/GitIcon';
 import { displayError, t } from '../../localization/browserClient';
 import type { GitClient } from '../../remote-chat/gitTypes';
 import { checkStatus, type CheckKind, type ReviewSnapshot } from '../../remote-chat/taskReview';
@@ -77,7 +77,8 @@ export function ProjectChecks(props: Props) {
   return <section className="git-tools-stack git-stage-checks">
     <div className="git-tools-row">
       <strong>{t('client.taskReview.projectChecks')}</strong>
-      <Button type="text" size="small" icon={<RefreshCw size={14} />} aria-label={t('client.taskReview.refreshReview')}
+      <Button type="text" size="small" icon={<GitIcon name="refresh" size={14} />}
+        aria-label={t('client.taskReview.refreshReview')}
         disabled={!props.enabled || busy} onClick={() => void state.perform()} />
       {busy && <Spin size="small" />}
     </div>

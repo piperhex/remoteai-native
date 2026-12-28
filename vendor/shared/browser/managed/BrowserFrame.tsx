@@ -1,4 +1,5 @@
 import { BrowserFrameMenu } from './BrowserFrameMenu';
+import { BrowserMediaSuspended } from '../media';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { BrowserSurfaceProps } from '../../provider-market/ProviderBrowser';
 import { readPageIcons } from '../icons/pageIcons';
@@ -12,6 +13,22 @@ import { isHostedWebApp } from '../../platform/localBackend';
 import { HostedBrowserSurface } from './HostedBrowserSurface';
 import { restoreBrowserFrame, takeBrowserFrame, transferredAddress } from '../tabWindows/frameTransfer';
 
+function suspendFrame(frame: HTMLIFrameElement, signal: AbortSignal) {
+  // A Web host can control same-origin documents. Closing the tab releases all nested frames.
+  const doc = frame.contentDocument;
+  const view = doc?.defaultView;
+  if (!doc || !view) return;
+  const options = { capture: true, signal };
+  doc.addEventListener('play', event => {
+    if (event.target instanceof view.HTMLMediaElement) event.target.pause();
+  }, options);
+  doc.addEventListener('load', event => {
+    if (event.target instanceof view.HTMLIFrameElement) suspendFrame(event.target, signal);
+  }, options);
+  doc.querySelectorAll<HTMLMediaElement>('video, audio').forEach(media => media.pause());
+  doc.querySelectorAll('iframe').forEach(child => suspendFrame(child, signal));
+}
+
 export function BrowserFrame(props: BrowserSurfaceProps & { onError: () => void }) {
   if (isHostedWebApp) return <HostedBrowserSurface {...props} key={props.tab.url} />;
   return <WebBrowserFrame {...props} />;
@@ -22,6 +39,7 @@ function WebBrowserFrame({ tab, active, command, onLoadingChange, onVisit, onPag
   onPopup, t, onError, ownerDocument }:
   BrowserSurfaceProps & { onError: () => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const suspendMedia = useContext(BrowserMediaSuspended);
   const titleObserver = useRef<MutationObserver>();
   const downloads = useContext(WebsiteDownloadsContext);
   const browser = useContext(BrowserNavigationContext);
@@ -42,6 +60,15 @@ function WebBrowserFrame({ tab, active, command, onLoadingChange, onVisit, onPag
   }, [managed, pdf]);
   const lastCommand = useRef(command?.sequence ?? 0);
   const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const element = frame.current;
+    if (!suspendMedia || !element) return;
+    const controller = new AbortController();
+    const stop = () => suspendFrame(element, controller.signal);
+    element.addEventListener('load', stop, { signal: controller.signal });
+    stop();
+    return () => controller.abort();
+  }, [suspendMedia, attempt]);
   const owner = ownerDocument ?? document;
   const arrival = useRef<{ requested: string; url?: string }>();
   if (!arrival.current || arrival.current.requested !== tab.url) {

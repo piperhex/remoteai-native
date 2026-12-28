@@ -1,5 +1,5 @@
 import { Button, Checkbox, Modal, Popconfirm, Spin } from 'antd';
-import { ArrowLeft, ArrowRight, FileCode2 } from 'lucide-react';
+import { GitIcon } from '../views/GitIcon';
 import { useEffect, useState } from 'react';
 import { CopyButton } from '../../conversation/CopyButton';
 import { displayError, t } from '../../localization/browserClient';
@@ -109,7 +109,8 @@ function SelectedDiff(props: DiffProps) {
         {t('client.gitStaging.ignoreWhitespace')}</Checkbox>
       <Checkbox checked={words} onChange={event => setWords(event.target.checked)}>
         {t('client.gitStaging.wordHighlight')}</Checkbox>
-      {patch?.canEdit && <Button type="text" size="small" icon={<FileCode2 size={15} />} onClick={() => edit(1)}>
+      {patch?.canEdit && <Button type="text" size="small" icon={<GitIcon name="code" size={15} />}
+        onClick={() => edit(1)}>
         {t('client.gitStaging.jump')}</Button>}
       {patch && <CopyButton text={patch.text} label={t('client.chat.copyDiff')} />}
     </div>
@@ -145,11 +146,12 @@ export function StagingReview({ panel, connected }: PanelProps) {
     {jump ? <SourceEditor panel={panel} connected={connected} jump={jump} onReturn={() => setJump(null)} />
       : file ? <div className="git-tools-stack">
         <div className="git-tools-row">
-          <Button size="small" type="text" icon={<ArrowLeft size={15} />}
+          <Button size="small" type="text" icon={<GitIcon name="back" size={15} />}
             aria-label={t('client.gitStaging.previousFile')}
             disabled={files.length < 2} onClick={() => move(-1)} />
           <span>{active + 1} / {files.length}</span>
-          <Button size="small" type="text" icon={<ArrowRight size={15} />} aria-label={t('client.gitStaging.nextFile')}
+          <Button size="small" type="text" icon={<GitIcon name="forward" size={15} />}
+            aria-label={t('client.gitStaging.nextFile')}
             disabled={files.length < 2} onClick={() => move(1)} />
           <strong>{file.path}</strong>
         </div>

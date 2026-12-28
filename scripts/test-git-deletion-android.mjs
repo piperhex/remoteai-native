@@ -97,7 +97,7 @@ async function documentControls(page) {
     else await input('tap', x, y);
   };
   return { tap, text: () => page.locator('body').innerText(), check: async () => {
-    await expect(page.getByRole('tab', { name: '改动 4' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: '提交', exact: true })).toHaveAccessibleDescription('4 个文件');
     await expect(button('查看 docs/guide.md')).toHaveCount(0);
   }, kept: async () => {
     await tree.evaluate(el => { el.scrollTop = el.scrollHeight; });

@@ -1,6 +1,6 @@
 import { useState, type RefObject } from 'react';
 import { Button, Checkbox, Input, Modal, Spin, type InputRef } from 'antd';
-import { Crosshair, Filter, Search, X } from 'lucide-react';
+import { GitIcon } from '../views/GitIcon';
 import type { RemoteGit } from '../../remote-chat/useRemoteGit';
 import type { TimelineFilters } from '../../remote-chat/gitExtras/timeline';
 import { hasFilters } from '../../remote-chat/gitExtras/useTimelineSearch';
@@ -74,14 +74,15 @@ export function HistorySearch({ search, disabled, inputRef }: {
         onChange={event => search.setFilters({ ...fields, text: event.target.value })}
         onPressEnter={event => { if (!event.nativeEvent.isComposing && !disabled) void search.search(); }}
         suffix={result?.loading ? <Spin size="small" /> : <span />} />
-      {icon(t('client.gitTimeline.search'), () => void search.search(), <Search size={16} />)}
-      {icon(t('client.gitTimeline.filters'), () => setDialog('filters'), <Filter size={16} />, hasFilters(fields))}
-      {icon(t('client.gitTimeline.jump'), () => setDialog('jump'), <Crosshair size={16} />)}
-      {(result || hasFilters(filters)) && icon(t('client.gitTimeline.clearFilters'), search.clear, <X size={16} />)}
+      {icon(t('client.gitTimeline.search'), () => void search.search(), <GitIcon name="search" />)}
+      {icon(t('client.gitTimeline.filters'), () => setDialog('filters'), <GitIcon name="filter" />, hasFilters(fields))}
+      {icon(t('client.gitTimeline.jump'), () => setDialog('jump'), <GitIcon name="locate" />)}
+      {(result || hasFilters(filters))
+        && icon(t('client.gitTimeline.clearFilters'), search.clear, <GitIcon name="close" />)}
     </div>
     {base && <div className="gt-search-base">
       <span title={base.subject}>{t('client.gitTimeline.base', { hash: base.hash.slice(0, 8) })} · {base.subject}</span>
-      {icon(t('client.gitTimeline.clearBase'), () => search.setBase(undefined), <X size={14} />)}
+      {icon(t('client.gitTimeline.clearBase'), () => search.setBase(undefined), <GitIcon name="close" />)}
     </div>}
     {result?.error && <div role="alert" className="git-tools-message git-tools-danger">
       {displayError(result.error)}

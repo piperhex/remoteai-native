@@ -1,5 +1,5 @@
 import { Button, Checkbox, Input, Radio, Typography } from 'antd';
-import { ListPlus, PencilLine } from 'lucide-react';
+import { GitIcon } from '../views/GitIcon';
 import { useState } from 'react';
 import type { GitGroup } from '../../remote-chat/gitExtras/workspace';
 import { Confirm, Feedback, Refresh } from './Controls';
@@ -30,7 +30,7 @@ export function Groups(props: SectionProps) {
       <Input style={{ flex: 1, minWidth: '8em' }} value={name} aria-label={label('name')} maxLength={64}
         placeholder={label('name')} onChange={e => setName(e.target.value)} />
       <Button type="primary" disabled={!canName || !list.data || props.disabled}
-        icon={editing ? <PencilLine size={15} /> : <ListPlus size={15} />}
+        icon={<GitIcon name={editing ? 'edit' : 'newGroup'} size={15} />}
         onClick={() => void (editing ? rename() : move(name.trim(), true))}>
         {label(editing ? 'rename' : 'newGroup')}</Button>
       {editing && <Button onClick={() => { setName(''); setEditing(''); }}>{label('cancel')}</Button>}

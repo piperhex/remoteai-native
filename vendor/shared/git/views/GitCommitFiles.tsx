@@ -1,11 +1,9 @@
 import { displayError } from '../../localization/browserClient';
 import { Spin } from 'antd';
-import { ArrowLeft, ChevronRight } from 'lucide-react';
+import { GitIcon } from './GitIcon';
 import type { GitCommit, GitCommitFile } from '../../remote-chat/gitTypes';
 import type { CommitFilesState } from '../../remote-chat/useGitCommitFiles';
-import { commitFileStatus } from '../../remote-chat/gitCommitFiles';
-import { gitCommitColors } from './gitTheme';
-import fileIcon from '../../remote-chat/assets/git-icons/file-v2.png';
+import { RevisionFile, useRevisionTree, type RevisionRow } from './GitRevisionTree';
 import { getLocale, t } from '../../localization/browserClient';
 import { GitVirtualList } from './GitVirtualList';
 import { useState } from 'react';
@@ -13,7 +11,7 @@ import type { RemoteGit } from '../../remote-chat/useRemoteGit';
 import { CommitPreview } from '../timeline/CommitPreview';
 import { historyTarget, type HistoryTarget } from '../timeline/historyActions';
 
-const fileKey = (file: GitCommitFile) => file.path;
+const fileKey = (row: RevisionRow) => row.id;
 
 interface Props {
   panel?: RemoteGit;
@@ -23,9 +21,23 @@ interface Props {
 
 export function GitCommitFiles({ commit, state, connected, onSelect, onBack, panel }: Props) {
   const [target, setTarget] = useState<HistoryTarget>();
+  const tree = useRevisionTree(state.files);
+  const changed = t('client.git.changedFiles', { count: state.files?.length ?? 0 });
+  const expand = t('client.gitStaging.expandAll');
+  const collapse = t('client.gitStaging.collapseAll');
   return <>
-    <button type="button" className="git-detail-title" onClick={onBack}>
-      <ArrowLeft size={18} /><span>{t("client.git.backToHistory")}</span></button>
+    <div className="git-history-file-tools">
+      <button type="button" className="git-detail-title" onClick={onBack}
+        title={t('client.git.backToHistory')} aria-label={t('client.git.backToHistory')}>
+        <GitIcon name="back" /><span>{t('client.git.backToHistory')}</span>
+      </button>
+      {state.files && <><span>{changed}</span>
+        <button type="button" className="git-icon" title={expand} aria-label={expand}
+          onClick={tree.expand}><GitIcon name="expand" /></button>
+        <button type="button" className="git-icon" title={collapse} aria-label={collapse}
+          onClick={tree.collapse}><GitIcon name="collapse" /></button>
+      </>}
+    </div>
     <div className="git-commit-heading"><strong>{commit.subject}</strong>
       <small>{commit.hash.slice(0, 8)} · {commit.author} · {new Date(commit.date).toLocaleString(getLocale())}</small>
       {commit.parents.length > 1 && <small>{t("client.git.changesComparedWithTheFirstParent")}</small>}
@@ -42,24 +54,10 @@ export function GitCommitFiles({ commit, state, connected, onSelect, onBack, pan
     {state.error && <><p role="alert" className="git-error">{displayError(state.error)}</p>
       <button type="button" className="git-more" disabled={!connected} onClick={state.retry}>{t("client.terminal.retry")}</button></>}
     {!state.files && !state.error && connected && <Spin />}
-    {state.files && <>
-      <div className="git-detail-title">{t("client.git.changedFiles", { count: state.files.length })}</div>
-      <GitVirtualList items={state.files} itemKey={fileKey} className="git-commit-files"
-        empty={<p className="git-notice">{t("client.git.thisCommitHasNoFileChanges")}</p>}>
-        {file => {
-          const status = commitFileStatus(file.status);
-          const colors = gitCommitColors(file.status);
-          return <button key={file.path} type="button" className="git-commit-file" disabled={!connected}
-            aria-label={t("client.git.view", { path: file.path })} onClick={() => onSelect(file)}>
-            <img src={fileIcon} className="git-tree-icon" alt="" />
-            <span className="git-commit-file-path" style={{ color: colors.color }}>{file.path.split('/').pop()}
-              {file.path.includes('/') && <small>{file.path}</small>}
-              {file.originalPath && <small>{file.originalPath} → {file.path}</small>}</span>
-            <span className="git-commit-status" style={colors}>
-              {t(status.label)}</span><ChevronRight size={14} />
-          </button>;
-        }}
-      </GitVirtualList>
-    </>}
+    {state.files && <GitVirtualList items={tree.rows} itemKey={fileKey} className="git-commit-files git-change-tree"
+      role="tree" label={changed} empty={<p className="git-notice">{t('client.git.thisCommitHasNoFileChanges')}</p>}>
+      {row => <RevisionFile row={row} toggle={tree.toggle} disabled={!connected} history
+        view={() => { if (row.node.file) onSelect(row.node.file); }} />}
+    </GitVirtualList>}
   </>;
 }

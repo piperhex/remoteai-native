@@ -1,13 +1,13 @@
 import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { Drawer } from 'antd';
-import { GitBranch } from 'lucide-react';
+import { GitIcon } from './GitIcon';
 import { WorkspaceDrawerContext, workspaceTabId } from '../../chat/workspaceDrawer';
 import { WorkspaceDrawerTab } from '../../chat/WorkspaceDrawerTab';
 import { useDesktopLayout } from '../../layout/useDesktopLayout';
 import { useGitTheme } from './gitTheme';
 import { t } from '../../localization/browserClient';
 
-const GIT_ICON = <GitBranch size={16} />;
+const GIT_ICON = <GitIcon name="branch" />;
 
 export function GitDrawer({ active, desktopDiffs, cwd = '', onClose, onHide, onVisibilityChange, children }: {
   active: boolean; desktopDiffs?: boolean; cwd?: string; onClose: () => void;

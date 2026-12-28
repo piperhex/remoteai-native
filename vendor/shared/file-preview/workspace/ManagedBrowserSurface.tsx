@@ -1,4 +1,5 @@
 import { useContext, useEffect, useRef, useState } from 'react';
+import { BrowserMediaSuspended } from '../../browser/media';
 import { listen } from '@tauri-apps/api/event';
 import { Globe } from 'lucide-react';
 import type { BrowserSurfaceProps } from '../../provider-market/ProviderBrowser';
@@ -30,10 +31,12 @@ function ManagedBrowserSurface({ tab, active, onNavigate, onLoadingChange, onPag
   onPopup, t, obscured }:
   BrowserSurfaceProps) {
   const client = useContext(BrowserClientContext);
+  const suspendMedia = useContext(BrowserMediaSuspended);
   const host = useRef<HTMLDivElement>(null);
   const [pageFullscreen, setPageFullscreen] = useState(false);
-  const current = useRef({ active, onNavigate, onLoadingChange, onPageTitle, obscured, pageFullscreen });
-  current.current = { active, onNavigate, onLoadingChange, onPageTitle, obscured, pageFullscreen };
+  const latest = { active, onNavigate, onLoadingChange, onPageTitle, obscured, pageFullscreen, suspendMedia };
+  const current = useRef(latest);
+  current.current = latest;
   const { image: overlayImage, preview } = useNativeBrowserPreview();
   const [image, setImage] = useState('');
   const [failure, setFailure] = useState<ReturnType<typeof browserCommandError>>();
@@ -97,7 +100,8 @@ function ManagedBrowserSurface({ tab, active, onNavigate, onLoadingChange, onPag
       const modal = hasBrowserOverlay(element);
       const visible = current.current.active && !doc.hidden && !modal && bounds.width > 0 && bounds.height > 0;
       session.update({ threadId: tab.automationThread, tabId: tab.id,
-        visible, preservePreview: Boolean(current.current.obscured || modal),
+        visible, suspendMedia: current.current.suspendMedia,
+        preservePreview: !current.current.suspendMedia && Boolean(current.current.obscured || modal),
         bounds: nativeSurfaceBounds(bounds, current.current.pageFullscreen && visible, view) });
     };
     refresh.current = sync;
@@ -129,12 +133,12 @@ function ManagedBrowserSurface({ tab, active, onNavigate, onLoadingChange, onPag
         if (placements.get(tab.id) !== element) return;
         placements.delete(tab.id);
         return placeBrowser({ threadId: tab.automationThread, tabId: tab.id,
-          visible: false, bounds: { x: 0, y: 0, width: 1, height: 1 } });
+          visible: false, suspendMedia: true, bounds: { x: 0, y: 0, width: 1, height: 1 } });
       })
         .catch(error => console.debug('Browser preview already closed', error));
     };
   }, [client, tab.id, tab.automationThread, preview]);
-  useEffect(() => { refresh.current?.(); }, [active, obscured, pageFullscreen]);
+  useEffect(() => { refresh.current?.(); }, [active, obscured, pageFullscreen, suspendMedia]);
   useEffect(() => {
     if (client.native || !active || !tab.automationThread) return;
     let stopped = false;

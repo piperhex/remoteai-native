@@ -51,6 +51,7 @@ function App({ options }: { options: GitSettings }) {
         <GitDrawer active={active} cwd={cwd} onClose={() => notify('closed')} onHide={hide}
           onVisibilityChange={() => undefined}>
           {visible => <GitPanel key={cwd} client={client} cwd={cwd} connected={connected} active={active && visible}
+            onHide={hide}
             onPatch={async commit => {
               if (!downloads) throw new Error('client.git.connectToTheComputerToCreateAPatch');
               await bridge.device.downloadPatch(commit.repository ?? cwd, commit.hash);

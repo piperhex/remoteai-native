@@ -74,6 +74,12 @@
       min-height: 38px;
     }
     .git-sync-arrow { display: none; }
+    .git-sync-reference {
+      display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto;
+      gap: 0 .45em;
+      code { grid-area: 1 / 4; }
+      small { grid-column: 3 / -1; }
+    }
     .git-sync-tabs {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));

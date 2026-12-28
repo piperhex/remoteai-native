@@ -1,5 +1,5 @@
 import { Button, Checkbox, Input } from 'antd';
-import { ChevronDown, ChevronRight, GitBranch, Network, Plus, Tag } from 'lucide-react';
+import { GitIcon } from '../views/GitIcon';
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../../localization/browserClient';
 import { snapshotOf, type SyncMethod, type SyncRef, type SyncRequest } from '../../remote-chat/gitExtras/sync';
@@ -35,7 +35,7 @@ export function ReferenceManager(props: RefProps) {
       <Input className="git-sync-grow" value={query}
         onChange={event => { setQuery(event.target.value); setActive(undefined); }}
         aria-label={t('client.gitSync.filter')} placeholder={t('client.gitSync.filter')} allowClear />
-      <Button icon={<Plus size={15} />} disabled={writer.disabled || !repo.head}
+      <Button icon={<GitIcon name="add" size={15} />} disabled={writer.disabled || !repo.head}
         onClick={() => { setActive(undefined); manage('create'); }}>
         {t(tags ? 'client.gitSync.createTag' : 'client.gitSync.createBranch')}</Button>
     </div>
@@ -43,12 +43,12 @@ export function ReferenceManager(props: RefProps) {
     <div className="git-sync-list" role="group"
       aria-label={t(tags ? 'client.gitSync.tags' : 'client.gitSync.branches')}>
       {filtered.map(ref => {
-        const Icon = ref.kind === 'tag' ? Tag : ref.kind === 'remote' ? Network : GitBranch;
+        const icon = ref.kind === 'tag' ? 'tag' : ref.kind === 'remote' ? 'remotes' : 'branch';
         const selected = active?.ref === ref.ref;
-        return <button className="git-sync-row" key={ref.ref} type="button" aria-pressed={selected}
+        return <button className="git-sync-row git-sync-reference" key={ref.ref} type="button" aria-pressed={selected}
           disabled={writer.disabled} onClick={() => { writer.clear(); setActive(selected ? undefined : ref); }}>
-          {selected ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-          <Icon size={16} /><span className="git-sync-label">{ref.name}</span>
+          <GitIcon name={selected ? 'down' : 'right'} size={14} />
+          <GitIcon name={icon} /><span className="git-sync-label">{ref.name}</span>
           {ref.kind === 'branch' && ref.name === repo.branch && <small>{t('client.gitSync.current')}</small>}
           {ref.occupied && <small>{t('client.git.usedByAnotherWorktree')}</small>}
           <code>{ref.id.slice(0, 8)}</code>

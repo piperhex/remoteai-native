@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 
 interface Placement {
   threadId?: string; tabId: string; visible: boolean;
+  suspendMedia?: boolean;
   bounds: { x: number; y: number; width: number; height: number };
 }
 const placements = new Map<string, Promise<void>>();

@@ -14,7 +14,7 @@ import { useGitConflicts } from './useGitConflicts';
 import { useTimelineSearch } from './gitExtras/useTimelineSearch';
 
 export type GitDetail = { kind: 'files'; commit: GitCommit }
-  | { kind: 'diff'; path: string; commit?: GitCommit; title: string };
+  | { kind: 'diff'; path: string; commit?: GitCommit; amend?: Pick<GitCommit, 'repository' | 'hash'>; title: string };
 
 interface FileTool {
   page: 'saves' | 'groups' | 'patches' | 'ignore';
@@ -26,8 +26,11 @@ export function parentGitDetail(detail: GitDetail | null): GitDetail | null {
   return detail?.kind === 'diff' && detail.commit ? { kind: 'files', commit: detail.commit } : null;
 }
 
-export function useRemoteGit({ client, cwd, active, connected, refreshInterval }: {
+export type GitTab = 'changes' | 'history' | 'shelf' | 'stash';
+
+export function useRemoteGit({ client, cwd, active, connected, refreshInterval, grouping }: {
   client: GitClient; cwd: string; active: boolean; connected: boolean; refreshInterval?: number;
+  grouping?: 'status' | 'commit';
 }) {
   const scope = useMemo(() => ({}), [client, cwd]);
   const current = useRef(scope);
@@ -35,12 +38,12 @@ export function useRemoteGit({ client, cwd, active, connected, refreshInterval }
   const [repository, setRepository] = useState<GitRepository | null>(null);
   const [strategy, setStrategy] = useState<GitStrategy>('merge');
   const [changes, setChanges] = useState<GitChanges | null>(null);
-  const fileList = useGitFileList(changes?.files ?? [], changes?.repositories);
+  const fileList = useGitFileList(changes?.files ?? [], changes?.repositories, grouping);
   const historyTarget = useMemo(() => ({ root: cwd, revision: 0, pages: new Map<string, GitHistory>() }), [scope, cwd]);
   const [historyRepository, setHistoryRepository] = useState(cwd);
   const [{ commits, hasMore }, setHistory] = useState<GitHistory>({ commits: [], hasMore: false });
   const [selected, setSelected] = useState<Record<string, string>>({});
-  const [tab, setTab] = useState<'changes' | 'history'>('changes');
+  const [tab, setTab] = useState<GitTab>('changes');
   const timeline = useTimelineSearch({ client, changes, repository, root: historyRepository,
     enabled: active && connected });
   const [detail, setDetail] = useState<GitDetail | null>(null);
@@ -85,7 +88,7 @@ export function useRemoteGit({ client, cwd, active, connected, refreshInterval }
     current.current = scope;
     setChanges(null); setHistory({ commits: [], hasMore: false }); setSelected({}); setDetail(null);
     setRepository(null); setFileAction(null); setFileTool(undefined);
-    setHistoryRepository(cwd);
+    setHistoryRepository(cwd); setTab('changes');
     return () => { current.current = {}; };
   }, [scope, cwd]);
   const selectHistoryRepository = (root: string) => run(async () => {
@@ -178,7 +181,7 @@ export function useGitDiff(client: GitClient, cwd: string, detail: GitDetail | n
   options: boolean | { enabled: boolean; version?: string }) {
   const { enabled, version } = typeof options === 'boolean' ? { enabled: options, version: undefined } : options;
   const path = detail?.kind === 'diff' ? detail.path : undefined;
-  const commit = detail?.commit?.hash;
+  const commit = detail?.commit?.hash ?? (detail?.kind === 'diff' ? detail.amend?.hash : undefined);
   const [value, setValue] = useState<GitDiff | null>(null);
   const [error, setError] = useState('');
   const requests = useMemo(() => new Map<string, Promise<GitDiff>>(), [client]);

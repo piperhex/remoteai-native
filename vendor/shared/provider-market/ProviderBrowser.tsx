@@ -33,6 +33,7 @@ import { isDesktopApp, isHostedWebApp } from '../platform/localBackend';
 import { useCompactBrowser } from '../browser/bookmarks/useCompactBrowser';
 import { MobileBrowserToolbar, MobileTabManagerToolbar } from '../browser/MobileBrowserToolbar';
 import { BrowserPages } from '../browser/BrowserPages';
+import { BrowserMediaSuspended } from '../browser/media';
 import { BrowserSiteModeSetting } from '../browser/BrowserSiteModeSetting';
 import { uiText } from '../localization/uiText';
 import { useMobileBrowserHome } from '../browser/useMobileBrowserHome';
@@ -80,6 +81,8 @@ export interface BrowserSurfaceProps {
 }
 export interface BrowserWindowProps {
   title?: string;
+  /** A resize can hide the native surface without closing its browser. */
+  suspendMedia?: boolean;
   open: boolean; tabs: BrowserTab[]; activeId: string; language: Language;
   onSelect: (id: string) => void; onCloseTab: (id: string) => void; onNewTab: (incognito?: boolean) => void; onClose: () => void;
   onCloseTabs: (ids: string[]) => void; onExitIncognito: (id: string) => void;
@@ -104,7 +107,11 @@ export function BrowserContents(props: BrowserWindowProps & {
   mainBrowser?: boolean; returnAtStart?: boolean; windowControls?: ReactNode; tabBarHost?: HTMLElement | null;
   onPageNavigate?: (id: string, url: string) => void; tabBarStart?: ReactNode;
 }) {
-  return <BrowserOverlayProvider popupDocument={props.popupDocument}><BrowserContentsView {...props} /></BrowserOverlayProvider>;
+  return <BrowserOverlayProvider popupDocument={props.popupDocument}>
+    <BrowserMediaSuspended.Provider value={props.suspendMedia ?? !props.open}>
+      <BrowserContentsView {...props} />
+    </BrowserMediaSuspended.Provider>
+  </BrowserOverlayProvider>;
 }
 
 function BrowserContentsView(props: Parameters<typeof BrowserContents>[0]) {
