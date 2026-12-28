@@ -75,7 +75,8 @@ it('long presses open menus while ordinary presses still open file and commit de
 
 it('folder actions preserve their target files and exclude already deleted files', () => {
   const deleted = { ...file, path: 'deleted.ts', status: ' D' };
-  const folder = { ...row, kind: 'folder' as const, files: [file, deleted] };
+  const stagedOnly = { ...deleted, path: 'staged-only.ts', status: 'AD' };
+  const folder = { ...row, kind: 'folder' as const, files: [file, deleted, stagedOnly] };
   const { tree, git, close } = renderMenu({ kind: 'file', row: folder });
   action(tree, '提交文件夹内改动').props.onPress!();
   expect(git.requestFileAction).toHaveBeenLastCalledWith('commit', folder.files);
@@ -83,6 +84,21 @@ it('folder actions preserve their target files and exclude already deleted files
   expect(git.requestFileAction).toHaveBeenLastCalledWith('delete', [file]);
   expect(git.confirmFileAction).not.toHaveBeenCalled();
   expect(close).toHaveBeenCalledTimes(2);
+});
+
+it('pairs every staged file with its own deletion effect before confirmation', () => {
+  const git = panel();
+  const added = { ...file, path: 'new.ts' };
+  git.fileAction = { action: 'delete', head: 'head', files: [added, file],
+    deleteEffects: new Map([[added.path, 'unstage'], [file.path, 'keep']]) };
+  const dialog = GitFileActionConfirmation({ panel: git, connected: true })!;
+  const [first, second] = dialog.props.children[0];
+  expect(first.props.children[0]).toBe(added.path);
+  expect(first.props.children[1].props.children).toContain('将同时取消暂存');
+  expect(second.props.children[0]).toBe(file.path);
+  expect(second.props.children[1].props.children).toContain('将保留暂存版本');
+  dialog.props.close();
+  expect(git.confirmFileAction).not.toHaveBeenCalled();
 });
 
 it('copies the full hash and offers patch, checkout and reset for the held commit', async () => {

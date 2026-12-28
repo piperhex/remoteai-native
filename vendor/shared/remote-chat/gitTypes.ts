@@ -3,6 +3,8 @@ import type { EnabledLanguage } from '@remoteai/i18n';
 export interface GitChange {
   path: string; originalPath: string | null; status: string; conflict: boolean; version: string;
   submodule?: boolean; referenceChanged?: boolean;
+  /** The host has verified this addition and supports removing it from the index on deletion. */
+  unstageOnDelete?: boolean;
   indexGitlink?: string; worktreeGitlink?: string;
 }
 export interface GitChanges {
@@ -43,10 +45,12 @@ export interface GitMessageRequest extends Omit<GitCommitRequest, 'message'> {
 export interface GitSettings { autoMessage: boolean; revision: number }
 export type GitFileAction = 'rollback' | 'delete';
 export interface GitFileActionRequest extends Omit<GitCommitRequest, 'message'> {
-  action: GitFileAction;
+  action: GitFileAction | 'deleteAndUnstageAdded';
 }
+export type GitDeleteEffect = 'unstage' | 'keep';
 export interface GitFileActionPrompt extends Omit<GitCommitRequest, 'cwd' | 'message'> {
   action: GitFileAction | 'commit';
+  deleteEffects?: ReadonlyMap<string, GitDeleteEffect>;
 }
 export interface GitBranch {
   name: string; ref: string; remote: boolean; occupied: boolean;

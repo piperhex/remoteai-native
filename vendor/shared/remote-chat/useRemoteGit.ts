@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GitChange, GitChanges, GitClient, GitCommit, GitDiff, GitHistory, GitRepository,
   GitFileActionPrompt, GitStrategy } from './gitTypes';
 import { toggleFiles } from './gitFiles';
+import { gitDeleteEffects } from './gitMenu';
 import { useGitSync } from './useGitSync';
 import { useGitFileList } from './useGitFileList';
 import { gitErrorText, useGitRequests } from './useGitRequests';
@@ -114,21 +115,23 @@ export function useRemoteGit({ client, cwd, active, connected, refreshInterval }
     const files = (Array.isArray(targets) ? targets : [targets]).map(({ path, version }) => ({ path, version }));
     if (!files.length) return;
     clearActionError();
-    setFileAction({ action, head: changes.head, files, ...(action === 'commit' && {
+    const deleteEffects = action === 'delete' ? gitDeleteEffects(changes.files, files) : undefined;
+    setFileAction({ action, head: changes.head, files, deleteEffects, ...(action === 'commit' && {
       ...parentLinkGuard(changes, files),
       ...(submission.stagingAvailable && { selection: submission.fileSelection(files) }),
     }) });
   };
   const confirmFileAction = (commitMessage = '') => run(async () => {
     if (!fileAction || (fileAction.action === 'commit' && !commitMessage.trim())) return;
-    const { action, ...snapshot } = fileAction;
+    const { action, deleteEffects, ...snapshot } = fileAction;
     let notice: string;
     try {
       if (action === 'commit') {
         const result = await client.commit({ ...snapshot, cwd, message: commitMessage.trim() });
         notice = `已提交 ${result.hash.slice(0, 8)}`;
       } else {
-        await client.fileAction({ ...snapshot, cwd, action });
+        const unstage = action === 'delete' && deleteEffects && [...deleteEffects.values()].includes('unstage');
+        await client.fileAction({ ...snapshot, cwd, action: unstage ? 'deleteAndUnstageAdded' : action });
         notice = action === 'rollback' ? '已回退所选文件' : '文件已删除';
       }
     } catch (error) {

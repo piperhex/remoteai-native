@@ -70,3 +70,9 @@ for first push, Setup for a new project, Conflict for integration recovery and L
 Files opens the actual project editor with the same in-memory history and Blame fixtures.
 Verify back navigation retains the commit draft and the close button releases it. Use Light and Dark
 at device font scales 1.0 and 1.3, then restore the original scale.
+
+For deletion checks, set `ANDROID_SERIAL` to the physical device and run
+`node scripts/test-git-deletion-android.mjs` from this checkout after building the isolated APK.
+The Delete and Legacy delete scenarios use in-memory files. Check long-press menus, cancellation,
+automatic unstaging of unchanged additions and preservation of edits in the screenshots under
+`.codex-tmp/git-delete-android/`. The test restores the original font scale on exit.

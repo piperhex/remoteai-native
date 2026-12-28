@@ -13,7 +13,7 @@ import { workflowFixture } from '../vendor/apps/desktop/e2e/git-workflows-fixtur
 import { browserRequest } from '../vendor/apps/desktop/e2e/project-browser-fixture';
 import { createProjectBrowserClient } from '../vendor/shared/project-browser/protocol';
 import { ChatFileReferencesProvider } from '../vendor/shared/chat/ChatFileReferences';
-import { createAsyncGitFixture } from '../vendor/shared/remote-chat/testing/gitFixture';
+import { createAsyncGitFixture, deletionFixtureFiles } from '../vendor/shared/remote-chat/testing/gitFixture';
 import { createGitRepositoriesFixture } from '../vendor/shared/remote-chat/testing/gitRepositoriesFixture';
 import { setInterfaceLanguage } from '../vendor/shared/localization/interfaceLanguage';
 
@@ -22,6 +22,7 @@ const cwd = 'C:/project';
 const scenarios = [
   ['Git', 'default'], ['Multi', 'multi'], ['Unpublished', 'syncUnpublished'], ['Setup', 'syncNewFolder'],
   ['Conflict', 'timelineConflict'], ['Clean', 'timelineClean'], ['Long list', 'syncMany'],
+  ['Delete', 'deletion'], ['Legacy delete', 'legacyDeletion'],
 ] as const;
 type Scenario = typeof scenarios[number][1];
 
@@ -43,10 +44,13 @@ function GitWorkflowsFixture() {
     ...createProjectBrowserClient(browserRequest),
     timeline: workflowFixture(createAsyncGitFixture(), new Set<string>()).timeline,
   }), []);
-  const client = useMemo(() => scenario && workflowFixture(
-    scenario === 'multi' ? createGitRepositoriesFixture(cwd) : createAsyncGitFixture(),
-    new Set<string>([scenario]),
-  ), [scenario]);
+  const client = useMemo(() => {
+    if (!scenario) return;
+    if (scenario === 'legacyDeletion') return createAsyncGitFixture(deletionFixtureFiles());
+    const files = scenario === 'deletion' ? deletionFixtureFiles() : undefined;
+    const host = scenario === 'multi' ? createGitRepositoriesFixture(cwd) : createAsyncGitFixture(files);
+    return workflowFixture(host, new Set<string>([scenario]));
+  }, [scenario]);
   return <ChatFileReferencesProvider><SafeAreaProvider><ProjectBrowserWindowHost>
     <ThemeStatusBar />
     <SafeAreaView style={{ flex: 1, padding: 16, backgroundColor: color('#fff', 'canvas') }}>

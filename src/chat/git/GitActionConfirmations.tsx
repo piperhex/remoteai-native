@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Pressable, Text, TextInput } from 'react-native';
 import type { RemoteGit } from '../../../vendor/shared/remote-chat/useRemoteGit';
 import type { GitResetMode } from '../../../vendor/shared/remote-chat/gitTypes';
-import { GIT_RESET_MODES } from '../../../vendor/shared/remote-chat/gitMenu';
+import { gitDeleteLabels, GIT_RESET_MODES } from '../../../vendor/shared/remote-chat/gitMenu';
 import { t, useLanguage } from '../../i18n';
 import { GitActionDialog, useGitActionStyles } from './GitActionDialog';
 
@@ -20,7 +20,14 @@ export function GitFileActionConfirmation({ panel, connected }: { panel: RemoteG
   return <GitActionDialog title={title} close={panel.cancelFileAction} busy={panel.busy}
     confirm={() => void panel.confirmFileAction(message)} label={label} danger={!committing}
     disabled={!connected || (committing && !message.trim())}>
-    {prompt.files.map(file => <Text key={file.path} style={styles.text}>{file.path}</Text>)}
+    {prompt.files.map(file => {
+      const effect = prompt.deleteEffects?.get(file.path);
+      return <Text key={file.path} style={styles.text}>{file.path}
+        {effect && <Text style={effect === 'unstage' ? styles.danger : styles.hint}>
+          {'  '}{t(gitDeleteLabels[effect])}
+        </Text>}
+      </Text>;
+    })}
     {committing ? <TextInput accessibilityLabel={t("client.git.commitMessage")} multiline maxLength={4000}
       autoFocus value={message} editable={!panel.busy} onChangeText={setMessage} style={styles.input} />
       : <Text style={styles.text}>{t(prompt.action === 'rollback'

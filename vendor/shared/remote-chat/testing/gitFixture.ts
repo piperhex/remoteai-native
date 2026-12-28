@@ -11,11 +11,21 @@ type SyncGitClient = { [Key in keyof Omit<GitClient, 'commitAndPush' | 'savedRev
   | keyof import('../gitExtras/protocol').GitExtensions>]:
   (...args: Parameters<GitClient[Key]>) => Awaited<ReturnType<GitClient[Key]>> };
 
-export function createGitFixture(): SyncGitClient {
+export function deletionFixtureFiles(): GitChanges['files'] {
+  return [
+    { path: 'docs/guide.md', originalPath: null, status: 'A ', unstageOnDelete: true, conflict: false, version: 'a' },
+    { path: 'docs/manual.md', originalPath: null, status: 'M ', conflict: false, version: 'm' },
+    { path: 'draft.md', originalPath: null, status: 'AM', conflict: false, version: 'am' },
+    { path: 'config.js', originalPath: null, status: ' M', conflict: false, version: 'worktree' },
+    { path: 'notes.txt', originalPath: null, status: '??', conflict: false, version: 'new' },
+  ];
+}
+
+export function createGitFixture(initial?: GitChanges['files']): SyncGitClient {
   let settings = { autoMessage: false, revision: 0 };
   let branch: string | null = 'main';
   let head = hash(5);
-  let files: GitChanges['files'] = [
+  let files: GitChanges['files'] = initial ?? [
     { path: 'src/app.ts', originalPath: null, status: ' M', conflict: false, version: 'app-v1' },
     { path: 'README.md', originalPath: null, status: 'M ', conflict: false, version: 'readme-v1' },
     { path: '新文件 [1].txt', originalPath: null, status: '??', conflict: false, version: 'new-v1' },
@@ -77,14 +87,17 @@ export function createGitFixture(): SyncGitClient {
       files = files.flatMap(file => {
         if (!selected.has(file.path)) return [file];
         if (input.action === 'rollback' || file.status === '??') return [];
-        return [{ ...file, status: ' D', version: `${file.version}-deleted` }];
+        if (input.action === 'deleteAndUnstageAdded' && file.unstageOnDelete) return [];
+        return [{ ...file, unstageOnDelete: false, status: file.status[0] + 'D', version: `${file.version}-deleted` }];
       });
     },
   };
 }
 
-export function createAsyncGitFixture(): GitClient & Required<Pick<GitClient, 'savedReview'>> {
-  const git = createGitFixture();
+export function createAsyncGitFixture(
+  initial?: GitChanges['files'],
+): GitClient & Required<Pick<GitClient, 'savedReview'>> {
+  const git = createGitFixture(initial);
   return { repository: async cwd => git.repository(cwd), action: async input => git.action(input),
     savedReview: async ({ file }) => file === undefined ? { files: [], next: null } : { text: '', next: null },
     conflict: async (cwd, path) => git.conflict(cwd, path),
