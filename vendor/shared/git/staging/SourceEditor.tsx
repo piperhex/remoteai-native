@@ -17,6 +17,8 @@ export function SourceEditor({ jump, panel, connected, onReturn }: {
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
   const editor = useRef<HTMLTextAreaElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  const [confirming, confirm] = useState(false);
   const client = panel.client.staging;
   useEffect(() => {
     if (!client || !connected || file) return;
@@ -47,11 +49,18 @@ export function SourceEditor({ jump, panel, connected, onReturn }: {
       onReturn();
     }, 'client.gitStaging.saved');
   };
-  return <div className="git-tools-stack">
+  return <div className="git-tools-stack" onKeyDown={event => {
+    if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (confirming) confirm(false);
+    else back.current?.click();
+  }}>
     <div className="git-tools-row">
-      <Popconfirm title={t('client.gitStaging.leaveEditor')} disabled={!dirty} overlayStyle={{ maxWidth: 400 }}
+      <Popconfirm open={confirming} onOpenChange={confirm} title={t('client.gitStaging.leaveEditor')}
+        disabled={!dirty} overlayStyle={{ maxWidth: 400 }}
         okText={t('client.git.rollBack')} cancelText={t('client.accounts.cancel')} onConfirm={onReturn}>
-        <Button data-git-back icon={<GitIcon name="back" size={15} />} disabled={panel.busy}
+        <Button data-git-back ref={back} icon={<GitIcon name="back" size={15} />} disabled={panel.busy}
           onClick={dirty ? undefined : onReturn}>
           {t('client.gitStaging.return')}</Button>
       </Popconfirm>

@@ -31,13 +31,13 @@ export function GitChanges(props: ChangesProps) {
   const rows = head ? [...panel.fileList.rows, ...revision.rows] : panel.fileList.rows;
   const viewRevision = (path: string) => {
     if (head) panel.setDetail({ kind: 'diff', path, title: `${path} · ${head.slice(0, 8)}`,
-      amend: { hash: head, repository: defaults.root } });
+      amend: { hash: head, repository: defaults.root, files: previous.files } });
   };
   return <>
     <GitConflicts panel={panel} connected={connected} />
     <GitChangeToolbar {...props} focused={tree.focused} showDiff={() => tree.open(tree.focused)}
       revision={revision} />
-    {panel.stagingReview && <StagingReview panel={panel} connected={connected} />}
+    {panel.stagingReview && <StagingReview panel={panel} connected={connected && props.active !== false} />}
     {previous.error && <p className="git-error" role="alert">{displayError(previous.error)}</p>}
     <GitVirtualList items={rows} itemKey={rowKey} role="tree" focusRequest={tree.request}
       label={t('client.git.gitRepository')} className="git-change-tree"
@@ -57,7 +57,7 @@ function groupName(row: GitFileRow) {
   return t(row.area.label);
 }
 
-function GitRow({ row, panel, connected, desktop, tree }: ChangesProps & {
+function GitRow({ row, panel, connected, tree }: ChangesProps & {
   row: GitFileRow; tree: ReturnType<typeof useGitTreeNavigation>;
 }) {
   const checked = selectionState(row.files, panel.selected);
@@ -86,12 +86,7 @@ function GitRow({ row, panel, connected, desktop, tree }: ChangesProps & {
         aria-label={expandable ? toggle : t('client.git.view', { path: name })} title={title}
         aria-expanded={expandable ? !row.collapsed : undefined} disabled={disabled}
         onKeyDown={event => tree.keyDown(event, row)}
-        onClick={event => {
-          focus();
-          const touch = (event.nativeEvent as PointerEvent).pointerType === 'touch';
-          if (expandable || !desktop || touch || event.detail === 0) open();
-        }}
-        onDoubleClick={desktop && !expandable ? open : undefined}>
+        onClick={() => { focus(); open(); }}>
         <GitChangeLabel row={row} panel={panel} heading={name} />
       </button>
       {row.file?.conflict && <button type="button" className="git-conflict-entry"

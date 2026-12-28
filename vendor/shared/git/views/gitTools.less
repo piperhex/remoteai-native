@@ -44,9 +44,9 @@
 // Desktop's dark theme colors every native scrollbar. Chromium treats a non-auto scrollbar-color
 // as an instruction to bypass the custom track and render system arrow buttons.
 :root[data-theme='dark'] :is(
-  .chat-git, .git-files, .git-history, .git-diff-scroll, .git-branch-list, .git-menu,
+  .chat-git, .git-files, .git-history, .git-branch-list, .git-menu,
   .git-tools-modal .ant-modal-body, .git-tools-scroll, .git-sync-list, .git-project-empty,
-  .git-stage-patch, .git-stage-source, .git-commit-context-menu .ant-dropdown-menu,
+  .git-stage-source, .git-commit-context-menu .ant-dropdown-menu,
   .git-file-context-menu .ant-dropdown-menu
 ) {
   .thread-scrollbar(var(--git-muted, var(--muted, currentColor)));

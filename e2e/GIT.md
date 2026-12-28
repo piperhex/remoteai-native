@@ -71,6 +71,12 @@ Files opens the actual project editor with the same in-memory history and Blame 
 Verify back navigation retains the commit draft and the close button releases it. Use Light and Dark
 at device font scales 1.0 and 1.3, then restore the original scale.
 
+For the Diff scenario, set `ANDROID_SERIAL` to a physical test device and run
+`node scripts/test-git-diff-android.mjs` from this checkout. It exercises tap, line selection,
+unified and side-by-side comparison, the file picker, stash, system Back and the AI draft at
+both font scales and themes. It restores the system font scale and removes its test package.
+Inspect screenshots in `.codex-tmp/git-diff-android/` or the directory set in `GIT_DIFF_ARTIFACTS`.
+
 For deletion checks, set `ANDROID_SERIAL` to the physical device and run
 `node scripts/test-git-deletion-android.mjs` from this checkout after building the isolated APK.
 The Delete and Legacy delete scenarios use in-memory files. Check long-press menus, cancellation,

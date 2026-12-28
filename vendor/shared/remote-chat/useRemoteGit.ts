@@ -13,8 +13,10 @@ import { parentLinkGuard } from './gitWorkspaceModel';
 import { useGitConflicts } from './useGitConflicts';
 import { useTimelineSearch } from './gitExtras/useTimelineSearch';
 
+type AmendRevision = Pick<GitCommit, 'repository' | 'hash'> & { files?: readonly { path: string }[] };
+
 export type GitDetail = { kind: 'files'; commit: GitCommit }
-  | { kind: 'diff'; path: string; commit?: GitCommit; amend?: Pick<GitCommit, 'repository' | 'hash'>; title: string };
+  | { kind: 'diff'; path: string; commit?: GitCommit; amend?: AmendRevision; title: string };
 
 interface FileTool {
   page: 'saves' | 'groups' | 'patches' | 'ignore';

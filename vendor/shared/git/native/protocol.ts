@@ -25,6 +25,7 @@ export interface GitSettings {
   language: Language;
   mode: 'light' | 'dark';
   fontScale: number;
+  safeArea?: { top: number; right: number; bottom: number; left: number };
   cwd: string;
   connected: boolean;
   active: boolean;

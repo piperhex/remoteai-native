@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View,
   useWindowDimensions } from 'react-native';
 import { WebView } from 'react-native-webview';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Asset } from 'expo-asset';
 import { readAsStringAsync } from 'expo-file-system';
 import { createGitBridge } from '../../../vendor/shared/git/native/bridge';
@@ -33,6 +34,7 @@ export function GitDocumentWindow(props: Props) {
   const styles = useStyles();
   const color = useThemeColor();
   const { fontScale } = useWindowDimensions();
+  const safeArea = useSafeAreaInsets();
   const [html, setHtml] = useState('');
   const [generation, setGeneration] = useState(0);
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -43,7 +45,7 @@ export function GitDocumentWindow(props: Props) {
   current.current = bridge;
   const source = useWebviewSource(html, { mode, background: 'transparent', foreground: color('#202c29', 'ink') },
     generation);
-  const settings: GitSettings = { type: 'settings', mode, language, fontScale, cwd, connected,
+  const settings: GitSettings = { type: 'settings', mode, language, fontScale, safeArea, cwd, connected,
     active: active && props.foreground !== false, checks: !!client.checks, downloads: !!downloads };
   const previous = useRef('');
   const emit = useCallback((message: GitHostMessage) => {

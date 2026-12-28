@@ -10,6 +10,7 @@ import { ThemeStatusBar } from '../src/theme/ThemeStatusBar';
 import { textMetrics } from '../src/theme/text';
 import { updateThemeMode, useThemeColor } from '../src/theme/store';
 import { workflowFixture } from '../vendor/apps/desktop/e2e/git-workflows-fixture';
+import { gitReferenceFiles } from '../vendor/apps/desktop/e2e/git-staging-fixture';
 import { browserRequest } from '../vendor/apps/desktop/e2e/project-browser-fixture';
 import { createProjectBrowserClient } from '../vendor/shared/project-browser/protocol';
 import { ChatFileReferencesProvider } from '../vendor/shared/chat/ChatFileReferences';
@@ -22,7 +23,8 @@ const cwd = 'C:/project';
 const scenarios = [
   ['Git', 'default'], ['Multi', 'multi'], ['Unpublished', 'syncUnpublished'], ['Setup', 'syncNewFolder'],
   ['Conflict', 'timelineConflict'], ['Clean', 'timelineClean'], ['Long list', 'syncMany'],
-  ['Delete', 'deletion'], ['Legacy delete', 'legacyDeletion'],
+  ['Delete', 'deletion'], ['Legacy delete', 'legacyDeletion'], ['Diff', 'gitReference'],
+  ['Diff list', 'longPicker'],
 ] as const;
 type Scenario = typeof scenarios[number][1];
 
@@ -47,7 +49,9 @@ function GitWorkflowsFixture() {
   const client = useMemo(() => {
     if (!scenario) return;
     if (scenario === 'legacyDeletion') return createAsyncGitFixture(deletionFixtureFiles());
-    const files = scenario === 'deletion' ? deletionFixtureFiles() : undefined;
+    const files = scenario === 'deletion' ? deletionFixtureFiles()
+      : scenario === 'gitReference' || scenario === 'longPicker' ? gitReferenceFiles(scenario === 'longPicker')
+        : undefined;
     const host = scenario === 'multi' ? createGitRepositoriesFixture(cwd) : createAsyncGitFixture(files);
     return workflowFixture(host, new Set<string>([scenario]));
   }, [scenario]);

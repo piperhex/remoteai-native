@@ -1,57 +1,37 @@
-import { displayError } from '../../localization/browserClient';
-import { useContext, useEffect, useId, useMemo, useRef } from 'react';
 import { Spin } from 'antd';
-import { GitIcon } from './GitIcon';
-import { parseDiff, type DiffFile } from '../../chat/diff';
-import type { GitClient, GitDiff as GitDiffValue } from '../../remote-chat/gitTypes';
+import { displayError, t } from '../../localization/browserClient';
+import type { GitClient } from '../../remote-chat/gitTypes';
 import { useGitDiff, type GitDetail } from '../../remote-chat/useRemoteGit';
-import { DetailsContext } from '../../conversation/detailsContext';
-import { t } from '../../localization/browserClient';
+import { DiffDialog, type FileChoice } from '../diff/DiffDialog';
+import { DiffViewer } from '../diff/DiffViewer';
+import { useViewOptions } from '../diff/DiffToolbar';
 
 type DiffDetail = Extract<GitDetail, { kind: 'diff' }>;
 interface Props {
-  client: GitClient; cwd: string; detail: DiffDetail; enabled: boolean; desktop: boolean; onBack: () => void;
+  client: GitClient; cwd: string; detail: DiffDetail; enabled: boolean; onBack: () => void;
   version?: string;
+  files?: readonly FileChoice[];
+  choose?: (path: string) => void;
 }
 
-/** Use the file review workspace so Git and conversation changes share every diff interaction. */
-function GitDiffPreview({ value, detail }: { value: GitDiffValue; detail: DiffDetail }) {
-  const panel = useContext(DetailsContext);
-  const id = useId();
-  const revision = detail.commit ?? detail.amend;
-  const entry = useMemo(() => {
-    const parsed = parseDiff(value.text);
-    const empty: DiffFile = { path: detail.path, kind: 'update', raw: value.text, lines: [], added: 0, removed: 0 };
-    return { id, files: parsed.length ? parsed : [empty],
-      title: revision ? `Git · ${revision.hash.slice(0, 8)}` : 'Git',
-      status: value.truncated ? "client.git.thisDiffIsLargeOnlyPartOfItIsShown" : undefined };
-  }, [id, detail.path, revision?.hash, value]);
-  const open = panel?.open;
-  const update = panel?.update;
-  const latest = useRef(entry);
-  latest.current = entry;
-  useEffect(() => {
-    open?.(latest.current);
-  }, [id, detail, open]);
-  useEffect(() => {
-    update?.(entry);
-  }, [entry, update]);
-  return null;
-}
-
-export function GitDiff({ client, cwd, detail, enabled, desktop, onBack, version }: Props) {
+function RevisionDiff({ client, cwd, detail, enabled, version, ...view }: Props & ReturnType<typeof useViewOptions>) {
   const diff = useGitDiff(client, cwd, detail, { enabled, version });
-  return <>
-    {!desktop && <button type="button" className="git-detail-title" onClick={onBack}
-      aria-label={detail.commit ? t("client.projectBrowser.backToFiles") : undefined}>
-      <GitIcon name="back" /><span>{detail.title}</span></button>}
-    {diff.error && <p role="alert" className="git-error">{displayError(diff.error)}</p>}
-    {!diff.value && !diff.error && enabled && <div className="git-loading"><Spin /></div>}
-    {diff.value && (desktop ? <GitDiffPreview value={diff.value} detail={detail} />
-      : <div className="git-diff-scroll">
-        {diff.value.truncated && <p className="git-notice">{t("client.git.thisDiffIsLargeOnlyPartOfItIsShown")}</p>}
-        <pre className="git-diff">{diff.value.text ? diff.value.text.split('\n').map((line, index) =>
-          <span key={index} data-kind={line[0]}>{line}{'\n'}</span>) : t("client.git.noTextDiffToDisplay")}</pre>
-      </div>)}
-  </>;
+  const revision = detail.commit ?? detail.amend;
+  const before = detail.commit?.parents[0]?.slice(0, 8) ?? t('client.chat.before');
+  const after = revision?.hash.slice(0, 8) ?? t('client.gitTimeline.workspace');
+  if (!enabled) return <p role="alert" className="git-diff-note">{t('client.git.connectToYourComputerToUseGit')}</p>;
+  if (diff.error) return <p role="alert" className="git-diff-note">{displayError(diff.error)}</p>;
+  if (!diff.value) return <div className="git-diff-loading"><Spin /></div>;
+  return <DiffViewer {...view} value={diff.value} path={detail.path} labels={[before, after]} />;
+}
+
+/** Keep the originating tree mounted, including when an older host only supplies a read-only patch. */
+export function GitDiff(props: Props) {
+  const { cwd, detail, onBack, files, choose } = props;
+  const options = useViewOptions();
+  const hash = (detail.commit ?? detail.amend)?.hash;
+  return <DiffDialog path={detail.path} title={t('client.chat.fileChangeDetails')} revision={hash?.slice(0, 8)}
+    files={files ?? []} choose={files?.length && props.enabled ? choose : undefined} close={onBack}>
+    <RevisionDiff key={JSON.stringify([cwd, detail.path, hash])} {...props} {...options} />
+  </DiffDialog>;
 }

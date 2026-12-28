@@ -103,6 +103,9 @@ window.nativeGitMessage = message => {
   const size = normalizeFontSize(DEFAULT_FONT_SIZE * message.fontScale);
   html.style.setProperty('--app-font-scale', String(size / DEFAULT_FONT_SIZE));
   html.style.setProperty('--git-document-font', size + 'px');
+  for (const edge of ['top', 'right', 'bottom', 'left'] as const) {
+    html.style.setProperty('--git-safe-' + edge, (message.safeArea?.[edge] ?? 0) + 'px');
+  }
   root.render(<App options={message} />);
 };
 notify('ready');

@@ -45,7 +45,7 @@ export function FilePicker({ files, selected, onChange, onView, active, disabled
     </div>)}</div>;
 }
 
-export function PatchView({ text, exportable = false }: { text: string; exportable?: boolean }) {
+export function PatchActions({ text, downloadOnly }: { text: string; downloadOnly?: boolean }) {
   const host = useGitHost();
   const [feedback, setFeedback] = useState('');
   useEffect(() => setFeedback(''), [text]);
@@ -57,12 +57,16 @@ export function PatchView({ text, exportable = false }: { text: string; exportab
     try { await host.savePatch(text); setFeedback(label('completed')); }
     catch (reason) { setFeedback(displayError(reason)); }
   };
+  return <div className="git-tools-row">
+    {!downloadOnly && <Button icon={<GitIcon name="copy" />} onClick={() => void copy()}>{label('copy')}</Button>}
+    <Button icon={<GitIcon name="fetch" />} onClick={() => void save()}>{label('download')}</Button>
+    {feedback && <span className="git-tools-message" role="status">{feedback}</span>}
+  </div>;
+}
+
+export function PatchView({ text, exportable = false }: { text: string; exportable?: boolean }) {
   return <div className="git-tools-stack">
-    {exportable && <div className="git-tools-row">
-      <Button icon={<GitIcon name="copy" />} onClick={() => void copy()}>{label('copy')}</Button>
-      <Button icon={<GitIcon name="fetch" />} onClick={() => void save()}>{label('download')}</Button>
-      {feedback && <span role="status">{feedback}</span>}
-    </div>}
+    {exportable && <PatchActions text={text} />}
     <pre className="git-tools-scroll git-tools-code git-extra-diff">{text}</pre>
   </div>;
 }

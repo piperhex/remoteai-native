@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import { copyText } from '../../clipboard';
 
 export interface GitHost {
   copy: (text: string) => Promise<void>;
@@ -7,7 +8,7 @@ export interface GitHost {
 }
 
 export const GitHostContext = createContext<GitHost>({
-  copy: text => navigator.clipboard.writeText(text),
+  copy: copyText,
   async savePatch(text) {
     const url = URL.createObjectURL(new Blob([text], { type: 'text/x-patch;charset=utf-8' }));
     const link = document.createElement('a');

@@ -1,4 +1,4 @@
-import { displayError, t } from '../../localization/browserClient';
+import { displayError, t, useLanguage } from '../../localization/browserClient';
 import { Button, Spin } from 'antd';
 import { useContext, useEffect, useMemo, useState } from 'react';
 import { GitIcon } from './GitIcon';
@@ -53,6 +53,7 @@ export function GitPanel(props: PanelProps) {
 }
 
 export function GitPanelContent(props: PanelProps & ReturnType<typeof useGitPanelModel>) {
+  useLanguage();
   const { panel } = props;
   const setup = showGitSetup(panel, props.connected);
   const workspace = useContext(WorkspaceDrawerContext);
@@ -61,9 +62,9 @@ export function GitPanelContent(props: PanelProps & ReturnType<typeof useGitPane
   const { active, connected, switchTree, log } = props;
   const tools = { panel, active, connected, switchTree, log };
   const saveTab = panel.tab === 'stash' || panel.tab === 'shelf' ? panel.tab : undefined;
-  const diffPath = panel.detail?.kind === 'diff' ? panel.detail.path : undefined;
-  const revision = panel.detail?.kind === 'diff' ? panel.detail.commit ?? panel.detail.amend : undefined;
-  const detail = props.desktopDiffs && panel.detail?.kind === 'diff' ? parentGitDetail(panel.detail) : panel.detail;
+  const diff = panel.detail?.kind === 'diff' ? panel.detail : null;
+  const revision = diff?.commit ?? diff?.amend;
+  const detail = panel.detail?.kind === 'diff' ? parentGitDetail(panel.detail) : panel.detail;
   const commitFiles = useGitCommitFiles(props.client, detail?.commit?.repository ?? props.cwd,
     detail?.commit?.hash, props.active && props.connected);
   const showHistory = !setup && !panel.loading && panel.tab === 'history'
@@ -92,12 +93,12 @@ export function GitPanelContent(props: PanelProps & ReturnType<typeof useGitPane
         ? t("client.git.committed", { hash: panel.notice.slice(4) }) : displayError(panel.notice)}</p>}
       {panel.busy && !panel.loading && !panel.updating
         && <div className="git-loading"><Spin size="small" />{t("client.threadActions.working")}</div>}
-      {panel.detail?.kind === 'diff' && <GitDiff
-        key={JSON.stringify([props.cwd, panel.detail.path, revision?.hash])}
-        client={props.client} cwd={revision?.repository ?? props.cwd} detail={panel.detail}
-        enabled={props.active && props.connected} version={revision ? undefined
-          : panel.changes?.files.find(file => file.path === diffPath)?.version}
-        desktop={Boolean(props.desktopDiffs)} onBack={panel.backDetail} />}
+      {props.active && diff && <GitDiff
+        client={props.client} cwd={revision?.repository ?? props.cwd} detail={diff}
+        enabled={props.connected} version={revision ? undefined
+          : panel.changes?.files.find(file => file.path === diff.path)?.version}
+        files={revision ? diff.amend?.files ?? commitFiles.files : panel.changes?.files.filter(file => !file.conflict)}
+        choose={path => panel.setDetail({ ...diff, path, title: path })} onBack={panel.backDetail} />}
       {showHistory ? <div className="git-log">
         <div className="git-log-list">
           <GitHistory panel={panel} connected={props.active && props.connected} onPatch={props.onPatch} />

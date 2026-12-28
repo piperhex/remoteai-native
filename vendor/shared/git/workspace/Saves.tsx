@@ -2,8 +2,11 @@ import { useState } from 'react';
 import { Button, Checkbox, Input, Segmented, Tag, Typography } from 'antd';
 import { GitIcon } from '../views/GitIcon';
 import type { GitSave } from '../../remote-chat/gitExtras/workspace';
-import { getLocale } from '../../localization/browserClient';
-import { Confirm, Feedback, FilePicker, PatchView, Refresh } from './Controls';
+import { getLocale, t } from '../../localization/browserClient';
+import { DiffDialog, type FileChoice } from '../diff/DiffDialog';
+import { DiffViewer } from '../diff/DiffViewer';
+import { useViewOptions } from '../diff/DiffToolbar';
+import { Confirm, Feedback, FilePicker, PatchActions, PatchView, Refresh } from './Controls';
 import { label, selectedFiles, useQuery, type SectionProps } from './model';
 import { SavedFiles } from './SavedFiles';
 
@@ -74,6 +77,25 @@ export function SaveSelection({ changes, selected, disabled, write, complete, ki
   </div>;
 }
 
+function SavedDiff({ save, active, choose, files, read, inline }: Pick<SaveProps, 'read'> & {
+  save: GitSave; active: string; choose: (path: string) => void; files: FileChoice[]; inline?: boolean;
+}) {
+  const options = useViewOptions();
+  const id = save.id;
+  const diff = useQuery(read, inline && !active ? undefined : { action: 'savedDiff', id, path: active }, 'diff');
+  const feedback = <Feedback {...diff} retry={diff.refresh} />;
+  if (!active) return <>{feedback}{diff.data && <PatchView text={diff.data.text} exportable />}</>;
+  return <DiffDialog title={t('client.chat.fileChangeDetails')} path={active} close={() => choose('')}
+    files={files} choose={choose}>
+    {feedback}
+    {diff.data && <>
+      <DiffViewer key={active} {...options} value={diff.data} path={active}
+        labels={[t('client.chat.before'), save.name]} />
+      <div className="git-diff-actions"><PatchActions text={diff.data.text} downloadOnly /></div>
+    </>}
+  </DiffDialog>;
+}
+
 export function SavedDetail({ read, write, changes, save, close, disabled, inline }: SaveProps & {
   save: GitSave; close: () => void; inline?: boolean;
 }) {
@@ -83,7 +105,6 @@ export function SavedDetail({ read, write, changes, save, close, disabled, inlin
   const [name, setName] = useState(save.name);
   const id = save.id;
   const list = useQuery(read, { action: 'savedFiles', id }, 'files');
-  const diff = useQuery(read, inline && !active ? undefined : { action: 'savedDiff', id, path: active }, 'diff');
   const edit = async (name: string | null) => {
     if (await write({ action: 'shelfEdit', id, name })) close();
   };
@@ -107,8 +128,7 @@ export function SavedDetail({ read, write, changes, save, close, disabled, inlin
       active={active} onView={path => setActive(active === path ? '' : path)} disabled={disabled} />}
     {!inline && list.data && <FilePicker files={list.data.files} selected={selected} onChange={setSelected}
       active={active} onView={path => setActive(active === path ? '' : path)} disabled={disabled} />}
-    <Feedback {...diff} retry={diff.refresh} />
-    {diff.data && <PatchView text={diff.data.text} exportable />}
+    <SavedDiff {...{ read, inline, save, active }} choose={setActive} files={list.data?.files ?? []} />
     <Typography.Text type="secondary" className="git-saved-hint">{label('savedHint')}</Typography.Text>
     <div className="git-tools-row git-saved-actions">
       {!isShelf(save) && <Checkbox checked={!selected.length && index} disabled={!!selected.length}

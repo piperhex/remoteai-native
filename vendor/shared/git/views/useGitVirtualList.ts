@@ -62,7 +62,8 @@ export function useGitVirtualList(keys: string[], fontSize: number) {
       let difference = 0;
       let changed = false;
       for (const row of rows) {
-        const height = row.getBoundingClientRect().height;
+        // An opening popover scales its descendants. Cache the fractional layout height before that transform.
+        const height = Number.parseFloat(getComputedStyle(row).height) || row.offsetHeight;
         const key = row.dataset.gitRowKey!;
         if (height <= 0 || next.get(key) === height) continue;
         difference += height - (next.get(key) ?? ESTIMATED_ROW_HEIGHT);
