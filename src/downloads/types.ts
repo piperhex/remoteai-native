@@ -29,7 +29,7 @@ export interface DownloadTask {
   revision?: string;
   readyToSave?: boolean;
   savedBytes?: number;
-  website?: { url: string; userAgent?: string };
+  website?: { url: string; userAgent?: string; savedLink?: boolean };
   mail?: { owner: string; accountId: string; folderId: string; messageId: string; partId: string };
   preparation?: import('../../vendor/shared/remote-chat/archiveDownload').ArchiveProgress;
 }

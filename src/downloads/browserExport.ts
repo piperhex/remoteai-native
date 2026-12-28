@@ -3,6 +3,7 @@ import type { DownloadTask } from './types';
 
 export interface BrowserExportMetadata {
   pageUrl: string;
+  downloadUrl?: string;
   name: string;
   mimeType: string;
   size: number;

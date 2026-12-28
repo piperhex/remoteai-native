@@ -13,9 +13,10 @@ import { isMapDownload } from '../../vendor/shared/mind-map/exportDownloads';
 import { exportTitleKey } from '../../vendor/shared/downloads/exportSource';
 
 export function DownloadCard({ task, connected, busy, action, share, remove, selected = false, toggleSelection,
-  menuOpen, openMenu, openPdf }: {
+  menuOpen, openMenu, openPdf, copyLink }: {
   task: DownloadTask; connected: boolean; busy: boolean;
   action: () => void; share: () => void; remove: () => void;
+  copyLink?: () => void;
   selected?: boolean; toggleSelection?: () => void;
   menuOpen?: boolean; openMenu?: (anchor: View) => void; openPdf?: () => void;
 }) {
@@ -59,13 +60,21 @@ export function DownloadCard({ task, connected, busy, action, share, remove, sel
       </Pressable>}
     </View>
     <View style={styles.progressCopy}>
-      <View style={styles.statusRow}>
+      <View style={[styles.statusRow, copyLink && styles.linkRow]}>
         <View style={[styles.statusBadge, paused && styles.pausedBadge, failed && styles.failedBadge]}>
           <Text style={[styles.status, paused && styles.paused, failed && styles.danger]}>
             {downloadStatusLabel(task)}</Text>
         </View>
         <Text style={styles.caption}>{complete
           ? (task.mail ? formatMailAttachmentSize : formatBytes)(task.size) : progressCaption}</Text>
+        {copyLink && <Pressable accessibilityRole="button" accessibilityLabel={t('client.mobile.copyLink')}
+          accessibilityState={{ disabled: busy }} disabled={busy}
+          onPress={event => { event.stopPropagation(); copyLink(); }}
+          style={({ pressed }) => [styles.shareButton, styles.linkButton,
+            busy && styles.disabled, pressed && styles.pressed]}>
+          <Ionicons name="link-outline" size={16} color={color(colors.green, 'accent')} />
+          <Text style={styles.buttonText}>{t('client.mobile.copyLink')}</Text>
+        </Pressable>}
       </View>
       {!complete && <>
         <View accessibilityRole="progressbar" accessibilityLabel={t("client.mobile.downloadProgress", { value1: task.name })}

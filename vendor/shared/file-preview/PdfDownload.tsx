@@ -2,7 +2,7 @@ import { createContext, useContext, useRef, useState } from 'react';
 import { Check, Download, LoaderCircle } from 'lucide-react';
 import { displayText as t } from '../localization/messages';
 
-export type PdfDownload = (file: Blob, name: string, button: HTMLButtonElement) => Promise<void>;
+export type PdfDownload = (file: Blob, name: string, button: HTMLButtonElement, url?: string) => Promise<void>;
 export const PdfDownloadContext = createContext<PdfDownload | 'saved' | undefined>(undefined);
 
 /** The file is already loaded by the viewer. Only a deliberate click may publish a download. */

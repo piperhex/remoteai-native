@@ -23,10 +23,10 @@ export interface CachedPdf {
   discard: () => Promise<void>;
 }
 
-function cache(name: string, pageUrl: string, size = 0) {
+function cache(metadata: BrowserExportMetadata) {
   const directory = `${fs.dirs.CacheDir}/pdf-${randomUUID()}`;
   return {
-    directory, file: `${directory}/${name}`, metadata: { name, pageUrl, size, mimeType },
+    directory, file: `${directory}/${metadata.name}`, metadata: { ...metadata, mimeType },
     async discard() { if (await fs.exists(directory)) await fs.unlink(directory); },
   };
 }
@@ -34,8 +34,8 @@ function cache(name: string, pageUrl: string, size = 0) {
 /** Read a private response in its original WebView without publishing a download. */
 export async function capturePdf(metadata: BrowserExportMetadata, open: (pdf: CachedPdf) => void):
   Promise<BrowserExport> {
-  const { name, pageUrl, size } = metadata;
-  const pdf = cache(name, pageUrl, size);
+  const { size } = metadata;
+  const pdf = cache(metadata);
   let received = 0;
   let handedOff = false;
   await fs.mkdir(pdf.directory);
@@ -70,7 +70,7 @@ export function websitePdf(owner: string, request: BrowserDownloadRequest) {
   const task = browserDownloadTask(owner, randomUUID(), { downloadUrl: pageUrl, downloadName: name,
     userAgent: request.userAgent, mimeType });
   return { name, async load(signal: AbortSignal): Promise<CachedPdf> {
-    const pdf = cache(name, pageUrl);
+    const pdf = cache({ name, pageUrl, downloadUrl: task.website?.url, size: 0, mimeType });
     try {
       await transferBrowserDownload({ task, directory: pdf.directory, signal, update: () => {} });
       pdf.metadata.size = task.size;

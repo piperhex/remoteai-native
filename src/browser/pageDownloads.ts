@@ -1,4 +1,6 @@
 import { byteLength } from 'base64-js';
+import { downloadUrl } from '../../vendor/shared/downloads/downloadUrl';
+import { browserUrl } from '../../vendor/shared/browser/data/model';
 import type { BrowserExport, BrowserExportMetadata } from '../downloads/browserExport';
 import { PAGE_DOWNLOAD_CHUNK_BYTES, PAGE_DOWNLOAD_PREFIX } from './pageDownloadScript';
 
@@ -12,7 +14,7 @@ export interface PageDownloadHandlers {
 }
 
 type Packet = { id: string; action: 'finish' } | { id: string; action: 'abort' }
-  | { id: string; action: 'start'; name: string; mimeType: string; size: number }
+  | { id: string; action: 'start'; name: string; mimeType: string; size: number; downloadUrl?: string }
   | { id: string; action: 'write'; offset: number; data: string };
 
 interface Flight {
@@ -31,7 +33,8 @@ function parsePacket(raw: string): Packet | undefined {
   if (action === 'abort') return { id, action };
   if (action === 'start' && typeof value.name === 'string' && typeof value.mimeType === 'string'
     && typeof value.size === 'number' && Number.isSafeInteger(value.size) && value.size >= 0) {
-    return { id, action, name: value.name, mimeType: value.mimeType, size: value.size };
+    return { id, action, name: value.name, mimeType: value.mimeType, size: value.size,
+      downloadUrl: downloadUrl(value.downloadUrl) };
   }
   if (action === 'write' && typeof value.offset === 'number' && Number.isSafeInteger(value.offset) && value.offset >= 0
     && typeof value.data === 'string' && value.data.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(value.data)) {
@@ -63,7 +66,11 @@ export class PageDownloads {
     let flight = this.flights.get(id);
     if (action === 'start') {
       if (flight) return;
-      flight = { file: handlers.begin({ pageUrl, name: packet.name, mimeType: packet.mimeType, size: packet.size }) };
+      // Page messages are untrusted. A generated export's page address is never its download link.
+      const link = packet.downloadUrl && browserUrl(packet.downloadUrl)?.origin === browserUrl(pageUrl)?.origin
+        ? packet.downloadUrl : undefined;
+      flight = { file: handlers.begin({ pageUrl, name: packet.name, mimeType: packet.mimeType,
+        size: packet.size, downloadUrl: link }) };
       this.flights.set(id, flight);
     }
     if (!flight || flight.pending) return;

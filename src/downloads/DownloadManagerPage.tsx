@@ -2,11 +2,14 @@ import { displayError } from '../i18n/index';
 import { t, useLanguage } from '../i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, BackHandler, Platform, Text, View, type FlatListProps } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { Toast } from '../components/AppToast';
 import { BottomSheet } from '../components/BottomSheet';
 import { ScrollIndicatorThumb } from '../components/ScrollIndicatorThumb';
 import type { AuthSession } from '../types';
 import { DownloadBrowser } from './DownloadBrowser';
 import { DownloadCard } from './DownloadCard';
+import { canCopyDownloadLink, readDownloadLink } from './downloadLink';
 import { DownloadEmptyState } from './DownloadEmptyState';
 import { DownloadPageHeader } from './DownloadPageHeader';
 import { DownloadRetrySettings } from './DownloadRetrySettings';
@@ -23,6 +26,17 @@ import { useDownloadedFileActions } from './DownloadedFileActions';
 import { DownloadOpenMenu, type DownloadMenuViewport } from './DownloadOpenMenu';
 import { isMapDownload, mapDownloadReader, type OpenMapDownload } from '../../vendor/shared/mind-map/exportDownloads';
 import { readMapDownload } from '../discovery/readMapFile';
+
+async function copyDownloadLink(task: DownloadTask) {
+  try {
+    const url = await readDownloadLink(task);
+    if (url && await Clipboard.setStringAsync(url)) {
+      Toast.success(t('client.officialAccounts.linkCopied'));
+      return;
+    }
+  } catch { /* Report the same failure for unavailable links and clipboard errors. */ }
+  Toast.fail(t('client.app.couldNotCopyPleaseTryAgain'));
+}
 
 export function DownloadManagerPage({ session, onBack, fromDiscovery = true, onReference, onOpenMap }: {
   session: AuthSession; onBack: () => void; fromDiscovery?: boolean; onReference?: () => void;
@@ -70,6 +84,7 @@ export function DownloadManagerPage({ session, onBack, fromDiscovery = true, onR
             remove={() => setDeleting(tasks.filter(task => selected.has(task.id)))} />
         </>}
         renderItem={({ item }) => <DownloadCard task={item} busy={!!busy}
+          copyLink={canCopyDownloadLink(item) ? () => { void copyDownloadLink(item); } : undefined}
           selected={selected.has(item.id)} toggleSelection={() => toggle(item.id)}
           connected={!!item.website || !!item.mail || !!downloadManager.connectionForSource(item.source)?.ready}
           action={() => { void run(item, 'action'); }} share={() => { void run(item, 'share'); }}

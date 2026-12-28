@@ -79,7 +79,8 @@ export const PAGE_DOWNLOAD_SCRIPT = `
     const id = pageId + '-' + (++nextId);
     try {
       const blob = await read(url, privateRequest);
-      await request({ action: 'start', id, name, mimeType: blob.type, size: blob.size });
+      await request({ action: 'start', id, name, mimeType: blob.type, size: blob.size,
+        downloadUrl: privateRequest && /^https?:/i.test(url) ? url : undefined });
       for (let offset = 0; offset < blob.size; offset += chunkSize) {
         const data = await encode(blob.slice(offset, offset + chunkSize));
         await request({ action: 'write', id, offset, data });

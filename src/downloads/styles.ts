@@ -71,6 +71,8 @@ export const useStyles = createThemedStyles((color) => ({
   fileCopy: { flex: 1, gap: 5 },
   title: { color: color(colors.ink, 'ink'), ...textMetrics(15, 22), fontWeight: '600' },
   statusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  linkRow: { flexWrap: 'wrap', justifyContent: 'flex-start' },
+  linkButton: { marginStart: 'auto', maxWidth: '100%' },
   status: { color: color(colors.green, 'accent'), ...textMetrics(11, 17), fontWeight: '500' },
   statusBadge: { borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3, backgroundColor: color(colors.paleGreen, 'accentSoft') },
   pausedBadge: { backgroundColor: color('#f3f1eb', 'canvas') },

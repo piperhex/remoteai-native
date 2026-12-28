@@ -21,7 +21,15 @@ const adb = async (...args) => (await run('adb', ['-s', serial, ...args],
 const shell = (...args) => adb('shell', ...args);
 const layout = '/data/local/tmp/remoteai-download-preview.xml';
 const screen = '/data/local/tmp/remoteai-download-preview.png';
+let holdDownload = false;
 const server = createServer((request, response) => {
+  if (request.url === '/file?part=1%2B2&part=3') {
+    const data = Buffer.alloc(1024 * 1024, 7);
+    response.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': data.length });
+    if (holdDownload) response.write(data.subarray(0, data.length / 2));
+    else response.end(data);
+    return;
+  }
   if (request.url === '/report' || request.url === '/Report.pdf') {
     response.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': pdf.length,
       'Content-Disposition': request.url === '/Report.pdf' ? 'inline' : 'attachment; filename="Report.pdf"' });
@@ -81,14 +89,58 @@ async function screenshot(name) {
   await adb('pull', screen, path.join(output, name + '.png'));
 }
 
-async function verify(scale, theme, link) {
-  const prefix = 'android-' + (theme === '深色' ? 'dark' : 'light') + '-' + scale;
+async function launch() {
+  await shell('am', 'start', '-W', '-S', '-n', app + '/com.codexswitch.mobile.MainActivity');
+  await delay(2200);
+}
+
+async function setup(scale, theme) {
   await shell('pm', 'clear', app);
   await shell('settings', 'put', 'system', 'font_scale', scale);
   await delay(1000);
-  await shell('am', 'start', '-W', '-S', '-n', app + '/com.codexswitch.mobile.MainActivity');
-  await delay(2200);
+  await launch();
   await tap(theme);
+  return 'android-' + (theme === '深色' ? 'dark' : 'light') + '-' + scale;
+}
+
+async function verifyLink(scale, theme) {
+  const prefix = await setup(scale, theme);
+  holdDownload = true;
+  await tap('下载示例');
+  await find('暂停');
+  await find('复制链接');
+  await screenshot(prefix + '-active');
+  await tap('暂停');
+  await find('已暂停');
+  await screenshot(prefix + '-paused');
+  await tap('复制链接');
+  await screenshot(prefix + '-paused-copied');
+  await find('已暂停');
+  await back();
+  await tap('核对链接');
+  await find('链接一致');
+  holdDownload = false;
+  await tap('下载管理');
+  await tap('继续下载');
+  await find('已完成');
+  await launch();
+  await tap(theme);
+  await tap('下载管理');
+  await find('已完成');
+  await screenshot(prefix + '-completed');
+  await tap('复制链接');
+  // Android's clipboard overlay can delay UIAutomator until the toast disappears.
+  // Capture the feedback immediately, then check the actual clipboard from the fixture.
+  await screenshot(prefix + '-copied');
+  assert.ok(!(await nodes()).some(node => node.checked === 'true'));
+  await back();
+  await tap('核对链接');
+  await find('链接一致');
+  console.log('Clipboard and restored download passed', scale, theme);
+}
+
+async function verify(scale, theme, link) {
+  const prefix = await setup(scale, theme);
   await tap('打开网页');
   await tap(link);
   await find('下载：Report.pdf');
@@ -107,6 +159,8 @@ async function verify(scale, theme, link) {
   await tap('下载管理');
   await find('打开方式');
   assert.equal((await nodes()).filter(node => node.text === 'Report.pdf').length, 1);
+  assert.equal((await nodes()).some(node => node['content-desc'] === '复制链接'), link !== 'PDF');
+  await screenshot(prefix + '-pdf-download');
   await tap('打开方式');
   await find('默认应用');
   await find('在内置浏览器中打开');
@@ -128,6 +182,8 @@ await new Promise(resolve => server.listen(port, '127.0.0.1', resolve));
 try {
   await adb('reverse', '--no-rebind', address, address);
   try {
+    await verifyLink('1.0', '浅色');
+    await verifyLink('1.3', '深色');
     await verify('1.0', '浅色', 'PDF');
     await verify('1.3', '深色', 'HTTP PDF');
     await verify('1.3', '浅色', 'Inline PDF');
@@ -144,4 +200,4 @@ try {
     await shell('am', 'force-stop', app);
     await shell('rm', '-f', layout, screen);
   }
-} finally { server.close(); }
+} finally { server.closeAllConnections(); server.close(); }

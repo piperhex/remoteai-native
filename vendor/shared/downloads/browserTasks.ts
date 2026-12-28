@@ -4,10 +4,11 @@ export interface BrowserDownload {
   id: string;
   awaitingConfirmation: boolean;
   canResume: boolean;
+  canCopyLink?: boolean;
   sequence?: number;
 }
 
-export type BrowserDownloadAction = DownloadOperation | 'pause' | 'resume';
+export type BrowserDownloadAction = DownloadOperation | 'pause' | 'resume' | 'copyLink';
 type Transport = (id: string, action: BrowserDownloadAction) => Promise<void>;
 let transport: Transport | undefined;
 

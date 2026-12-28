@@ -153,7 +153,10 @@ function BrowserProviderContents({ scope, channel, children, devices = [], foote
                     }}
                     referenceRequest={active ? reference.request : undefined}
                     annotationRequest={active ? annotation.request : undefined}
-                    onDownload={download} pageDownloads={pageDownloads} openDownloads={openDownloads}
+                    onDownload={download} openDownloads={openDownloads}
+                    pageDownloads={tab.incognito ? { ...pageDownloads,
+                      begin: metadata => pageDownloads.begin({ ...metadata, downloadUrl: undefined }),
+                    } : pageDownloads}
                     inspector={selected ? inspector : undefined} onInspectorObscuredChange={setInspectorObscured}
                     desktop={tab.desktop}
                     onDesktopChange={desktop => browser.update(tab.id, { desktop, preview: undefined })}

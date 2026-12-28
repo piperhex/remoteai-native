@@ -155,7 +155,7 @@ export class WebDownloadManager {
   }
   taskConnected = (task: DownloadTask) => this.hostActive.has(task.id) || !!this.connected(task);
   /** Generated files already have all their bytes. Publish a new snapshot without a remote transfer. */
-  async addExport(source: DownloadSource, file: Blob) {
+  async addExport(source: DownloadSource, file: Blob, website?: string) {
     await this.initialize();
     if (this.failure) throw new Error(this.failure);
     // Empty notes are valid Markdown. Other export formats must include a payload.
@@ -167,7 +167,7 @@ export class WebDownloadManager {
     const id = randomUUID();
     this.pendingExports.add(id);
     const backend = downloadBackend();
-    const task: DownloadTask = { id, source, name: source.path, size: file.size, mimeType: file.type,
+    const task: DownloadTask = { id, source, name: source.path, size: file.size, mimeType: file.type, website,
       status: 'preparing', received: 0, createdAt: Date.now(), message: '' };
     try {
       // Browser storage commits the Blob and its record together. The native writer first needs a

@@ -2,6 +2,22 @@ import { expect, it, vi } from 'vitest';
 import { PageDownloads } from './pageDownloads';
 import { PAGE_DOWNLOAD_PREFIX } from './pageDownloadScript';
 
+it.each([
+  ['https://example.test/a.pdf?x=%2F#page=2', 'https://example.test/a.pdf?x=%2F'],
+  ['https://elsewhere.test/file', undefined],
+  ['https://a:b@example.test/doc', undefined],
+  ['blob:https://example.test/abc', undefined],
+  [undefined, undefined],
+])('keeps only a same-origin download URL from the page message %s', async (downloadUrl, expected) => {
+  const file = { write: vi.fn(), finish: vi.fn(), discard: vi.fn() };
+  const handlers = { begin: vi.fn(async () => file), finished: vi.fn(), failed: vi.fn() };
+  const downloads = new PageDownloads();
+  const packet = { id: 'page-1', action: 'start', name: 'file.pdf', mimeType: 'application/pdf', size: 3, downloadUrl };
+  downloads.receive(PAGE_DOWNLOAD_PREFIX + JSON.stringify(packet), 'https://example.test/page', handlers, vi.fn());
+  expect(handlers.begin).toHaveBeenCalledWith(expect.objectContaining({ downloadUrl: expected }));
+  downloads.reset();
+});
+
 it('waits for each write before acknowledging it and cleans up when the tab closes', async () => {
   const file = { write: vi.fn(async () => {}), finish: vi.fn(async () => {}), discard: vi.fn(async () => {}) };
   const handlers = { begin: vi.fn(async () => file), finished: vi.fn(), failed: vi.fn() };

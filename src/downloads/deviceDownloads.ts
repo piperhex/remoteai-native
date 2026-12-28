@@ -9,6 +9,7 @@ import type { DownloadClient } from '../../vendor/shared/remote-chat/downloads';
 import type { DownloadSource, DownloadTask } from './types';
 import { browserDownloadTask, transferBrowserDownload, type BrowserDownloadRequest } from './browserDownload';
 import { openBrowserExport, type BrowserExportMetadata } from './browserExport';
+import { removeDownloadLink, saveDownloadLink } from './downloadLink';
 import { DownloadRetry } from '../../vendor/shared/remote-chat/downloadRetry';
 import { deviceRetrySettings } from './retrySettings';
 import { DeviceNetworkError, downloadRequest } from './networkRetry';
@@ -105,7 +106,7 @@ export class DeviceDownloads {
       downloadUrl: metadata.pageUrl, downloadName: metadata.name, mimeType: metadata.mimeType,
     });
     return openBrowserExport({ task, size: metadata.size, directory: `${BROWSER_DIRECTORY}/${id}`,
-      publish: task => this.add(task) });
+      publish: task => this.add(task, metadata.downloadUrl) });
   }
   async addExport(source: DownloadSource, token: string, size: number, mimeType: string) {
     await this.initialize();
@@ -136,13 +137,15 @@ export class DeviceDownloads {
     }
     return destination;
   }
-  private async add(task: DownloadTask) {
+  private async add(task: DownloadTask, downloadUrl?: string) {
+    if (downloadUrl) await saveDownloadLink(task, downloadUrl);
     this.pending.add(task.id);
     this.tasks.push(task);
     try { await this.persist(); }
     catch (error) {
       this.tasks = this.tasks.filter(item => item !== task);
       this.changed([...this.tasks]);
+      await removeDownloadLink(task);
       throw error;
     } finally { this.pending.delete(task.id); }
     this.schedule();
@@ -170,6 +173,7 @@ export class DeviceDownloads {
     if (!task || !/^[a-f\d-]{36}$/i.test(id)) return;
     if (task.mail) (await import('./mailOwner')).assertMailDownloadAccess(task);
     const directory = `${task.website || task.mail ? BROWSER_DIRECTORY : DIRECTORY}/${id}`;
+    await removeDownloadLink(task);
     if (await fs.exists(directory)) await fs.unlink(directory);
     this.tasks = this.tasks.filter(item => item.id !== id); await this.persist();
   }
@@ -204,9 +208,11 @@ export class DeviceDownloads {
   }
   private async runHttpDownload(task: DownloadTask, signal: AbortSignal) {
     try {
+      const url = task.website?.url;
       const transfer = task.mail ? (await import('./mailDownload')).transferMailDownload : transferBrowserDownload;
       await transfer({ task, directory: `${BROWSER_DIRECTORY}/${task.id}`, signal,
         update: () => this.changed([...this.tasks]) });
+      if (url) await saveDownloadLink(task, url);
       this.clearRetry(task.id);
     } catch (error) {
       task.received = 0;

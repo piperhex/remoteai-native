@@ -1,13 +1,16 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useContext, useEffect, useState } from 'react';
 import { randomUUID } from '../../crypto/randomUUID';
 import { portableFilename } from '../../downloads/portableFilename';
 import { fileResourceUrl } from '../../file-preview/resourceAddress';
+import { PdfDownloadContext } from '../../file-preview/PdfDownload';
+import { downloadUrl } from '../../downloads/downloadUrl';
 import type { BrowserResource } from '../../file-preview/workspace/browserResources';
 import { uiText } from '../../localization/uiText';
 
 const PdfPreview = lazy(() => import('../../file-preview/PdfPreview'));
 
-function WebPdf({ loading, name }: { loading: Promise<Blob>; name: string }) {
+function WebPdf({ loading, name, url }: { loading: Promise<Blob>; name: string; url?: string }) {
+  const download = useContext(PdfDownloadContext);
   const [file, setFile] = useState<Blob>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -17,7 +20,11 @@ function WebPdf({ loading, name }: { loading: Promise<Blob>; name: string }) {
   }, [loading]);
   const feedback = <p className="file-preview-feedback" role="status">
     {uiText(failed ? 'client.filePreview.pdfUnavailable' : 'client.projectBrowser.loading')}</p>;
-  return file ? <Suspense fallback={feedback}><PdfPreview file={file} name={name} /></Suspense> : feedback;
+  if (!file) return feedback;
+  return <PdfDownloadContext.Provider value={typeof download === 'function'
+    ? (blob, filename, button) => download(blob, filename, button, url) : download}>
+    <Suspense fallback={feedback}><PdfPreview file={file} name={name} /></Suspense>
+  </PdfDownloadContext.Provider>;
 }
 
 export function websitePdfResource(url: URL, filename: string): BrowserResource {
@@ -32,5 +39,6 @@ export function websitePdfResource(url: URL, filename: string): BrowserResource 
   // A tab may be closed before its first render. WebPdf handles the error while mounted.
   void loading.catch(() => undefined);
   return { key: randomUUID(), title: name, url: fileResourceUrl(`/Downloads/${name}`),
-    render: () => <WebPdf loading={loading} name={name} />, release: () => controller.abort() };
+    render: () => <WebPdf loading={loading} name={name} url={downloadUrl(url.href)} />,
+    release: () => controller.abort() };
 }
