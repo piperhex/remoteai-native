@@ -6,6 +6,7 @@ import { successfulResult, type AndroidAccess, type DeviceApproval, type DeviceR
 export interface AccessStatus {
   mode: AndroidAccess;
   port: number;
+  adbRootRequest?: string | null;
   paired: boolean;
   pairing: boolean;
   pairingError?: string | null;
@@ -14,6 +15,11 @@ export interface AccessStatus {
   notificationsEnabled?: boolean;
   pairingStage?: 'searching' | 'ready' | 'pairing' | 'connecting' | null;
   commandBackground?: 'starting' | 'active' | 'locked' | 'notifications' | 'unavailable' | null;
+}
+
+/** The mode reports effective privileges. Only a Wi-Fi transport has a local port. */
+export function isWirelessDebugging({ mode, port }: AccessStatus) {
+  return mode === 'adb' || (mode === 'root' && port > 0);
 }
 
 /** Background access is local and expires with the currently authorized device session. */
@@ -34,6 +40,7 @@ interface AndroidDeviceApi {
   status(): Promise<AccessStatus>;
   pair(port: number, code: string): Promise<AccessStatus>;
   connect(port: number): Promise<AccessStatus>;
+  confirmAdbRoot(request: string): Promise<AccessStatus>;
   enableRoot(): Promise<AccessStatus>;
   setCommandBackground(mode: ApprovalPolicy['mode'] | null): void;
   configureCommandBackground(labels: Record<string, string>): void;
@@ -105,7 +112,7 @@ export function refreshCommandNotification() {
   requiredApi().configureCommandBackground({
     title: t(root ? 'client.wifiDebug.rootCommandChannel' : 'client.wifiDebug.adbCommandChannel'),
     message: t('client.wifiDebug.rootCommandNotification'),
-    stop: t(root ? 'client.wifiDebug.rootOff' : 'client.wifiDebug.disconnect'),
+    stop: t(isWirelessDebugging(state) ? 'client.wifiDebug.disconnect' : 'client.wifiDebug.rootOff'),
   });
 }
 
@@ -189,16 +196,19 @@ export function checkAccess(changed = false): Promise<AccessStatus> {
 
 export const pair = (port: number, code: string) => commit(native => native.pair(port, code));
 export const connect = (port: number) => commit(native => native.connect(port));
+export const confirmAdbRoot = (request: string) => commit(native => native.confirmAdbRoot(request));
 export const enableRoot = () => commit(native => native.enableRoot());
 export const openSetupSettings = (target: SetupDestination) => requiredApi().settings(target);
 export const cancelOperation = (id: string) => nativeApi()?.cancel(id);
 export function dismissNotification() {
   nativeApi()?.dismissNotification();
-  if (!state.pairing) update({ pairingStage: null, pairingError: null });
+  if (state.pairing) return;
+  statusChange++;
+  update({ pairingStage: null, pairingError: null, adbRootRequest: null });
 }
 
 export async function disconnect() {
-  update({ mode: 'basic', port: 0, pairingError: null, pairingStage: null });
+  update({ mode: 'basic', port: 0, pairingError: null, pairingStage: null, adbRootRequest: null });
   await commit(native => native.disconnect());
 }
 
@@ -216,7 +226,7 @@ export async function preparePairing() {
     invalid: t('client.wifiDebug.invalidCode'), expired: t('client.wifiDebug.codeTimeout'),
     retry: t('client.wifiDebug.retryPairing'), connecting: t('client.wifiDebug.searchConnection'),
     paired: t('client.wifiDebug.pairedOnly'), connected: t('client.wifiDebug.return'),
-    root: t('client.wifiDebug.adbRoot'),
+    root: t('client.wifiDebug.adbRootNotice'),
   });
 }
 

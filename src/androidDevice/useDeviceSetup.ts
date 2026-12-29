@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Keyboard } from 'react-native';
 import {
-  canPair, checkAccess, connect, disconnect, dismissNotification, enableRoot,
+  canPair, checkAccess, confirmAdbRoot, connect, disconnect, dismissNotification, enableRoot, isWirelessDebugging,
   openSetupSettings, pair, preparePairing, useDeviceAccess,
 } from './bridge';
 import type { DevicePanel } from './panels';
@@ -12,7 +12,7 @@ const errors = {
   BUSY: 'client.remoteCommand.busy', ROOT: 'client.wifiDebug.rootDenied', UNSUPPORTED: 'client.wifiDebug.unsupported',
   SETTINGS: 'client.wifiDebug.settingsError', PAIR: 'client.wifiDebug.pairFailed',
   CONNECT: 'client.wifiDebug.connectFailed', NO_PAIRING: 'client.wifiDebug.noPairing',
-  NOTIFICATIONS: 'client.wifiDebug.noNotifications', ADB_ROOT: 'client.wifiDebug.adbRoot',
+  NOTIFICATIONS: 'client.wifiDebug.noNotifications',
   PAIR_REQUIRED: 'client.wifiDebug.pairRequired',
 } as const;
 
@@ -27,7 +27,8 @@ export function useDeviceSetup(panel: DevicePanel) {
   const status = useDeviceAccess();
   const { mode, paired, pairing, pairingError, pairingStage } = status;
   const root = panel === 'root';
-  const connected = mode === (root ? 'root' : 'adb');
+  const wireless = isWirelessDebugging(status);
+  const connected = root ? mode === 'root' : wireless;
   const blocked = !connected && mode !== 'basic';
   const [route, setRoute] = useState<Step>();
   const step = route ?? (paired ? 'connect' : 'start');
@@ -49,9 +50,11 @@ export function useDeviceSetup(panel: DevicePanel) {
   const needsWireless = status.wirelessEnabled === false && !confirmed && !searching;
 
   function showError(reason: string) {
-    if (reason === 'CONNECT' || reason === 'ADB_ROOT') setRoute('connect');
+    if (reason === 'CONNECT') {
+      setRoute('connect');
+      setCustomPort(true);
+    }
     if (reason === 'PAIR_REQUIRED') setRoute('start');
-    if (reason === 'CONNECT') setCustomPort(true);
     setError(reason);
   }
 
@@ -126,18 +129,25 @@ export function useDeviceSetup(panel: DevicePanel) {
   }
 
   return {
-    ...status, root, connected, blocked, setup, step, working, busy, navigate, manual, searching, needsWireless,
+    ...status, root, wireless, connected, blocked, setup, step, working, busy, navigate, manual,
+    searching, needsWireless,
     customPort, showPort: () => setCustomPort(true), confirmWireless: () => setConfirmed(true),
     back: setup && step !== 'start' && !working,
     message: failure(error), number, validPort, code, setCode, setPairPort, setConnectionPort,
     disconnect: () => run(disconnect),
+    confirmAdbRoot: (request: string) => run(() => confirmAdbRoot(request)),
+    cancelAdbRoot: () => {
+      setRoute('connect');
+      setPairPort('');
+      dismissNotification();
+    },
     enableRoot: () => run(enableRoot),
     begin: () => run(prepareSettings),
     openSettings: () => run(() => openSetupSettings('wireless')),
     openWifi: () => run(() => openSetupSettings('wifi')),
     openNotifications: () => run(() => {
       returnToGuide.current = !root && !connected;
-      if (root) return openSetupSettings('rootNotifications');
+      if (root || mode === 'root') return openSetupSettings('rootNotifications');
       return openSetupSettings(connected ? 'adbNotifications' : 'notifications');
     }),
     stopSearch: () => navigate('start'),

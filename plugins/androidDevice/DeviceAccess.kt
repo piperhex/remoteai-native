@@ -6,6 +6,7 @@ import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.WritableMap
 import io.github.muntashirakon.adb.AdbAuthenticationFailedException
 import io.github.muntashirakon.adb.AdbPairingRequiredException
+import java.util.UUID
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.SynchronousQueue
@@ -16,28 +17,35 @@ import java.util.concurrent.atomic.AtomicReference
 internal sealed class DeviceAccess(val mode: String) {
     object Basic : DeviceAccess("basic")
     object Root : DeviceAccess("root")
-    class Debug(val adb: WirelessAdb, val port: Int) : DeviceAccess("adb")
+    class Debug(val adb: WirelessAdb, val port: Int, val identity: AdbIdentity) : DeviceAccess(identity.mode)
 }
 
 internal class AccessError(val code: String) : Exception()
 
 /** No permission survives a logout. Pairing remembers only the keystore identity, never a port or code. */
 internal class DeviceSession(private val context: Context) {
+    private class RootPrompt(val port: Int, val id: String = UUID.randomUUID().toString())
+
     private val access = AtomicReference<DeviceAccess>(DeviceAccess.Basic)
     private val history = context.getSharedPreferences("remoteai.adb", Context.MODE_PRIVATE)
     private val closeWorker = Executors.newSingleThreadExecutor()
     // A wrong manual port may accept TLS without ever replying. Never queue PINs or grow the worker pool.
-    private val protocol = ThreadPoolExecutor(0, 1, 10, TimeUnit.SECONDS, SynchronousQueue())
+    private val protocol = ThreadPoolExecutor(0, 1, 10, TimeUnit.SECONDS, SynchronousQueue()) { task, pool ->
+        // A completed probe can wake its caller just before the worker is ready for the next handshake.
+        if (pool.isShutdown || !pool.queue.offer(task, 100, TimeUnit.MILLISECONDS)) throw AccessError("BUSY")
+    }
     private var generation = 0L
     private var retained: DeviceAccess? = null
 
     @Volatile var pairingActive = false
     @Volatile var pairingError: String? = null
+    @Volatile private var rootPrompt: RootPrompt? = null
+    val adbRootRequest: String? get() = rootPrompt?.id
 
     fun current(): DeviceAccess {
         val session = access.get()
         if (session is DeviceAccess.Debug && !session.adb.isConnected) {
-            if (access.compareAndSet(session, DeviceAccess.Basic)) closeWorker.execute { close(session) }
+            if (access.compareAndSet(session, DeviceAccess.Basic)) closeLater(session.adb)
         }
         return access.get()
     }
@@ -50,6 +58,7 @@ internal class DeviceSession(private val context: Context) {
             putBoolean("paired", history.getBoolean("paired", false))
             putBoolean("pairing", pairingActive)
             putString("pairingError", pairingError)
+            putString("adbRootRequest", adbRootRequest)
         }
     }
 
@@ -73,16 +82,17 @@ internal class DeviceSession(private val context: Context) {
     }
 
     @Synchronized fun revoke(rootOnly: Boolean = false) {
-        if (rootOnly && access.get() !== DeviceAccess.Root) return
+        if (rootOnly && access.get().mode != DeviceAccess.Root.mode) return
+        rootPrompt = null
         retained = null
         generation++
         val previous = access.getAndSet(DeviceAccess.Basic)
-        if (previous is DeviceAccess.Debug) closeWorker.execute { close(previous) }
+        if (previous is DeviceAccess.Debug) closeLater(previous.adb)
     }
 
-    private fun close(session: DeviceAccess.Debug) {
+    private fun closeLater(adb: WirelessAdb) = closeWorker.execute {
         try {
-            session.adb.disconnect()
+            adb.disconnect()
         } catch (_: java.io.IOException) {
             // The peer may have closed the socket when wireless debugging was disabled.
         }
@@ -90,7 +100,10 @@ internal class DeviceSession(private val context: Context) {
 
     @Synchronized private fun install(ticket: Long, session: DeviceAccess) {
         check(generation == ticket && access.compareAndSet(DeviceAccess.Basic, session))
+        rootPrompt = null
     }
+
+    @Synchronized fun dismissAdbRoot() { rootPrompt = null }
 
     fun root(ticket: Long) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || current() !== DeviceAccess.Basic) throw AccessError("ROOT")
@@ -117,33 +130,63 @@ internal class DeviceSession(private val context: Context) {
     fun connect(ticket: Long, port: Int) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) throw AccessError("UNSUPPORTED")
         check(current() === DeviceAccess.Basic && ticket == ticket())
+        dismissAdbRoot()
         val resolved = if (port == 0) localAdbPort(context, false) else port
         if (resolved !in 1..65535) throw AccessError("CONNECT")
-        val session = DeviceAccess.Debug(WirelessAdb(), resolved)
         try {
-            withTimeout("CONNECT") {
-                check(ticket == ticket())
-                session.adb.connectLocal(resolved)
-                checkAdbAccess(session.adb)
-            }
-            install(ticket, session)
+            openAdb(ticket, resolved)
             history.edit().putBoolean("paired", true).apply()
-        } catch (error: Exception) {
-            closeWorker.execute { close(session) }
-            if (port == 0 && error is AccessError && error.code == "PAIR_REQUIRED") {
+        } catch (error: AccessError) {
+            if (port == 0 && error.code == "PAIR_REQUIRED") {
                 history.edit().remove("paired").apply()
             }
-            throw (error as? AccessError ?: AccessError("CONNECT"))
+            throw error
         }
     }
 
-    private fun withTimeout(error: String, work: () -> Unit) {
-        val task = protocol.submit(work)
+    /** Consume exactly one local prompt. Never rediscover another port or use su on approval. */
+    fun confirmAdbRoot(ticket: Long, request: String, unlocked: () -> Boolean) {
+        val prompt = synchronized(this) {
+            check(ticket == generation && current() === DeviceAccess.Basic)
+            val pending = checkNotNull(rootPrompt)
+            check(pending.id == request)
+            rootPrompt = null
+            pending
+        }
+        openAdb(ticket, prompt.port, unlocked)
+    }
+
+    private fun openAdb(ticket: Long, port: Int, confirmed: (() -> Boolean)? = null) {
+        val adb = WirelessAdb()
+        var installed = false
         try {
-            task.get(12, TimeUnit.SECONDS)
+            val identity = withTimeout("CONNECT") {
+                check(ticket == ticket())
+                adb.connectLocal(port)
+                checkAdbAccess(adb)
+            }
+            synchronized(this) {
+                check(ticket == generation && current() === DeviceAccess.Basic)
+                if (confirmed == null && identity == AdbIdentity.ROOT) {
+                    // Drop the probe connection. Only a one-use prompt survives while the user decides.
+                    rootPrompt = RootPrompt(port)
+                    return
+                }
+                if (confirmed != null) check(confirmed() && identity == AdbIdentity.ROOT)
+                install(ticket, DeviceAccess.Debug(adb, port, identity))
+                installed = true
+            }
+        } finally {
+            if (!installed) closeLater(adb)
+        }
+    }
+
+    private fun <T> withTimeout(error: String, work: () -> T): T {
+        val task = protocol.submit<T>(work)
+        try {
+            return task.get(12, TimeUnit.SECONDS)
         } catch (e: ExecutionException) {
             throw AccessError(when (e.cause) {
-                is PrivilegedAdb -> "ADB_ROOT"
                 is AdbPairingRequiredException, is AdbAuthenticationFailedException -> "PAIR_REQUIRED"
                 else -> error
             })

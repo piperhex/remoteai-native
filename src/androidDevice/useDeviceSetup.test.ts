@@ -8,7 +8,7 @@ import type { DevicePanel } from './panels';
 import { useDeviceSetup, type DeviceSetup } from './useDeviceSetup';
 
 const api = vi.hoisted(() => ({
-  status: vi.fn(), pair: vi.fn(), connect: vi.fn(), enableRoot: vi.fn(), disconnect: vi.fn(),
+  status: vi.fn(), pair: vi.fn(), connect: vi.fn(), confirmAdbRoot: vi.fn(), enableRoot: vi.fn(), disconnect: vi.fn(),
   execute: vi.fn(), info: vi.fn(), settings: vi.fn(), prepareNotification: vi.fn(),
   dismissNotification: vi.fn(), permission: vi.fn(), setCommandBackground: vi.fn(),
   configureCommandBackground: vi.fn(), check: vi.fn(),
@@ -25,6 +25,8 @@ vi.mock('../i18n', () => ({ t: (key: string) => key }));
 const basic: AccessStatus = { mode: 'basic', paired: false, port: 0, pairing: false, pairingError: null };
 const root: AccessStatus = { ...basic, mode: 'root' };
 const adb: AccessStatus = { ...basic, mode: 'adb', paired: true, port: 45000 };
+const pendingRoot: AccessStatus = { ...basic, paired: true, adbRootRequest: 'connection-1' };
+const adbRoot: AccessStatus = { ...adb, mode: 'root', adbRootRequest: null };
 let view: Root;
 let state: DeviceSetup;
 function Setup({ panel }: { panel: DevicePanel }) {
@@ -47,18 +49,92 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('never asks for Root on mount, device discovery or a failed wireless connection', async () => {
+it('requires a fresh decision for root ADB and preserves the manual port after cancellation', async () => {
   await mount('wifi');
   await act(async () => { await checkAccess(); });
   expect(state.step).toBe('start');
   act(() => state.navigate('connect'));
-  api.connect.mockRejectedValueOnce({ code: 'ADB_ROOT' });
+  act(() => { state.showPort(); state.setConnectionPort('45000'); });
+  api.connect.mockResolvedValue(pendingRoot);
+  api.status.mockResolvedValue(pendingRoot);
   await act(async () => { state.connect(); });
-  expect(api.connect).toHaveBeenCalledWith(0);
-  expect(state.message).toBe('client.wifiDebug.adbRoot');
+  expect(api.connect).toHaveBeenCalledWith(45000);
+  expect(state.adbRootRequest).toBe('connection-1');
+  expect(state.message).toBeUndefined();
+  expect(state.connected).toBe(false);
+  expect(approvalPolicy()).toBeUndefined();
+  act(() => state.cancelAdbRoot());
+  expect(state.adbRootRequest).toBeNull();
   expect(state.mode).toBe('basic');
+  expect(state.number).toBe('45000');
+  expect(state.paired).toBe(true);
+  expect(api.confirmAdbRoot).not.toHaveBeenCalled();
   expect(api.enableRoot).not.toHaveBeenCalled();
   expect(api.execute).not.toHaveBeenCalled();
+});
+
+it('retains pairing after a root probe and never resends the PIN or switches to su', async () => {
+  await mount('required');
+  act(() => state.navigate('manual'));
+  act(() => state.setCode('000321'));
+  api.pair.mockResolvedValue(pendingRoot);
+  api.status.mockResolvedValue(pendingRoot);
+  await act(async () => { state.pair(); });
+  expect(state.adbRootRequest).toBe('connection-1');
+  expect(state.code).toBe('');
+  expect(state.mode).toBe('basic');
+  expect(api.confirmAdbRoot).not.toHaveBeenCalled();
+  api.confirmAdbRoot.mockResolvedValue(adbRoot);
+  api.status.mockResolvedValue(adbRoot);
+  await act(async () => {
+    await Promise.all([state.confirmAdbRoot('connection-1'), state.confirmAdbRoot('connection-1')]);
+  });
+  expect(api.confirmAdbRoot).toHaveBeenCalledExactlyOnceWith('connection-1');
+  expect(api.pair).toHaveBeenCalledExactlyOnceWith(0, '000321');
+  expect(api.connect).not.toHaveBeenCalled();
+  expect(api.enableRoot).not.toHaveBeenCalled();
+  expect(state).toMatchObject({ mode: 'root', connected: true, wireless: true, port: 45000 });
+  await mount('root');
+  expect(state.connected).toBe(true);
+  expect(state.wireless).toBe(true);
+});
+
+it('clears a cancelled prompt even if a poll started before the decision', async () => {
+  api.status.mockResolvedValue(pendingRoot);
+  await checkAccess();
+  await mount('wifi');
+  let resolve!: (status: AccessStatus) => void;
+  api.status.mockReturnValueOnce(new Promise<AccessStatus>(done => { resolve = done; }));
+  await act(async () => {
+    const reading = checkAccess();
+    await Promise.resolve();
+    state.cancelAdbRoot();
+    api.status.mockResolvedValue({ ...pendingRoot, adbRootRequest: null });
+    resolve(pendingRoot);
+    await reading;
+  });
+  expect(state.adbRootRequest).toBeNull();
+  expect(state.step).toBe('connect');
+  expect(api.confirmAdbRoot).not.toHaveBeenCalled();
+});
+
+it('does not carry Allow all through a new Wi-Fi root prompt on the same port', async () => {
+  setPresence('phone', true);
+  api.status.mockResolvedValue(adbRoot);
+  await checkAccess();
+  await mount('wifi');
+  await act(async () => setApprovalChoice(approvalPolicy()!, 'always'));
+  const prior = approvalPolicy()!;
+  api.status.mockResolvedValue(pendingRoot);
+  await act(async () => { await checkAccess(); });
+  expect(approvalPolicy()).toBeUndefined();
+  expect(api.setCommandBackground).toHaveBeenLastCalledWith(null);
+  api.confirmAdbRoot.mockResolvedValue(adbRoot);
+  api.status.mockResolvedValue(adbRoot);
+  await act(async () => state.confirmAdbRoot('connection-1'));
+  act(() => setApprovalChoice(prior, 'always'));
+  expect(approvalPolicy()).toEqual({ mode: 'root', choice: 'ask' });
+  expect(api.setCommandBackground.mock.calls).toEqual([['root'], [null]]);
 });
 
 it('keeps notification pairing optional, validates the port and clears the one-time code on failure', async () => {
@@ -91,7 +167,7 @@ it('opens settings after preparing the notification and returns to the saved con
     stop: 'client.wifiDebug.stopSearch', retry: 'client.wifiDebug.retryPairing',
     invalid: 'client.wifiDebug.invalidCode', expired: 'client.wifiDebug.codeTimeout',
     connecting: 'client.wifiDebug.searchConnection', paired: 'client.wifiDebug.pairedOnly',
-    connected: 'client.wifiDebug.return', root: 'client.wifiDebug.adbRoot',
+    connected: 'client.wifiDebug.return', root: 'client.wifiDebug.adbRootNotice',
   }));
   api.status.mockResolvedValue({ ...basic, paired: true, pairingError: 'CONNECT' });
   await act(async () => { await checkAccess(); });
@@ -278,7 +354,7 @@ it('deduplicates simultaneous polls and ignores a late response after disconnect
   expect(api.status).toHaveBeenCalledTimes(2);
 });
 
-it.each([root, adb])('scopes $mode consent to a single online foreground session', async status => {
+it.each([root, adb, adbRoot])('scopes $mode consent on port $port to one online foreground session', async status => {
   api.status.mockResolvedValue(status);
   await checkAccess();
   expect(approvalPolicy()).toBeUndefined();
@@ -352,6 +428,27 @@ it('binds background approval to one Wi-Fi connection and its own notification c
   expect(approvalPolicy()).toEqual({ mode: 'adb', choice: 'ask' });
   expect(api.setCommandBackground).toHaveBeenLastCalledWith(null);
   expect(api.enableRoot).not.toHaveBeenCalled();
+});
+
+it('uses the Root warning channel but disconnects the Wi-Fi transport when stopping background access', async () => {
+  api.status.mockResolvedValue(adbRoot);
+  setPresence('phone', true);
+  await checkAccess();
+  await mount('wifi');
+  expect(approvalPolicy()).toEqual({ mode: 'root', choice: 'ask' });
+  await act(async () => setApprovalChoice(approvalPolicy()!, 'always'));
+  expect(api.setCommandBackground).toHaveBeenCalledExactlyOnceWith('root');
+  expect(api.configureCommandBackground).toHaveBeenLastCalledWith({
+    title: 'client.wifiDebug.rootCommandChannel', message: 'client.wifiDebug.rootCommandNotification',
+    stop: 'client.wifiDebug.disconnect',
+  });
+  await act(async () => state.openNotifications());
+  expect(api.settings).toHaveBeenCalledExactlyOnceWith('rootNotifications');
+  api.status.mockResolvedValue(root);
+  await act(async () => { await checkAccess(); });
+  expect(approvalPolicy()).toEqual({ mode: 'root', choice: 'ask' });
+  expect(api.setCommandBackground).toHaveBeenLastCalledWith(null);
+  expect(state.blocked).toBe(true);
 });
 
 it('limits lasting approval to the same secure device and active mode', async () => {

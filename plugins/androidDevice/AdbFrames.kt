@@ -13,10 +13,11 @@ private const val CLOSE_STDIN = 4
 private const val HEADER_SIZE = 5
 private const val MAX_FRAME = 1024 * 1024
 
-internal class PrivilegedAdb : Exception()
+internal enum class AdbIdentity(val mode: String) { SHELL("adb"), ROOT("root") }
+internal class AdbIdentityChanged : Exception()
 
-/** Some Android builds start adbd as root. Check this exact shell before sending any user input. */
-internal fun DataInputStream.requireShellUid() {
+/** Accept only a complete id response, including when it spans several stdout frames. */
+internal fun DataInputStream.readAdbIdentity(): AdbIdentity {
     val expected = "2000\n".toByteArray()
     val uid = ByteArray(expected.size)
     var length = 0
@@ -26,10 +27,16 @@ internal fun DataInputStream.requireShellUid() {
         if (size !in 1..(uid.size - length)) throw IOException()
         readFully(uid, length, size)
         length += size
-        if (length == 2 && uid[0] == '0'.code.toByte() && uid[1] == '\n'.code.toByte()) throw PrivilegedAdb()
+        if (length == 2 && uid[0] == '0'.code.toByte() && uid[1] == '\n'.code.toByte()) return AdbIdentity.ROOT
         if (uid[length - 1] == '\n'.code.toByte()) break
     }
     if (!uid.contentEquals(expected)) throw IOException()
+    return AdbIdentity.SHELL
+}
+
+/** Never send user input to a shell with different privileges from the approved connection. */
+internal fun DataInputStream.requireAdbIdentity(expected: AdbIdentity) {
+    if (readAdbIdentity() != expected) throw AdbIdentityChanged()
 }
 
 internal fun inputFrame(bytes: ByteArray): ByteArray =

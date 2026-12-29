@@ -50,6 +50,11 @@ class AndroidDeviceModule(private val context: ReactApplicationContext) :
     }
 
     @ReactMethod
+    fun confirmAdbRoot(request: String, promise: Promise) {
+        change("CONNECT", promise) { ticket -> access.confirmAdbRoot(ticket, request, ::unlocked) }
+    }
+
+    @ReactMethod
     fun enableRoot(promise: Promise) {
         change("ROOT", promise) { ticket ->
             try {
@@ -136,15 +141,15 @@ class AndroidDeviceModule(private val context: ReactApplicationContext) :
     }
 
     private fun pairingResult(error: String?) = when (error) {
-        null -> "connected"
+        null -> if (access.adbRootRequest != null) "root" else "connected"
         "NO_PAIRING", "PAIR", "PAIR_REQUIRED" -> "retry"
-        "ADB_ROOT" -> "root"
         "CONNECT" -> "paired"
         else -> "failed"
     }
 
     @ReactMethod
     fun dismissNotification() {
+        if (!access.pairingActive) access.dismissAdbRoot()
         context.runOnUiQueueThread {
             notice.dismiss()
             if (!access.pairingActive) access.pairingError = null

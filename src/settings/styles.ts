@@ -39,6 +39,12 @@ export const useStyles = createThemedStyles((color) => ({
     ...textMetrics(15, 23), color: color(settingsColors.muted, 'muted'),
     flex: 1, minWidth: 0, textAlign: 'right',
   },
+  wrappingDetails: {
+    flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center',
+    justifyContent: 'space-between', columnGap: 10, rowGap: 2,
+  },
+  wrappingLabel: { flexShrink: 0, maxWidth: '100%' },
+  wrappingValue: { flex: 0, maxWidth: '100%', textAlign: 'left' },
   spacer: { flex: 1, minWidth: 0 },
   pressed: { opacity: 0.6 },
   footer: {

@@ -3,12 +3,13 @@ import React, { act, type PropsWithChildren } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { BottomSheetAction } from '../components/BottomSheet';
-import { approvalPolicy, checkAccess, setPresence } from './bridge';
+import { approvalPolicy, checkAccess, setApprovalChoice, setPresence } from './bridge';
+import { DeviceSettingsRows } from './DeviceSettingsRows';
 import { DeviceSettingsSheet } from './DeviceSettingsSheet';
 
 const api = vi.hoisted(() => ({
   status: vi.fn(), dismissNotification: vi.fn(), execute: vi.fn(), setCommandBackground: vi.fn(),
-  configureCommandBackground: vi.fn(), settings: vi.fn(), request: vi.fn(),
+  configureCommandBackground: vi.fn(), settings: vi.fn(), request: vi.fn(), confirmAdbRoot: vi.fn(),
 }));
 interface Control extends PropsWithChildren {
   accessibilityState?: { checked: boolean };
@@ -17,7 +18,9 @@ interface Control extends PropsWithChildren {
 }
 vi.mock('react-native', () => ({
   NativeModules: { AndroidDevice: api }, Platform: { OS: 'android', Version: 35 },
-  Text: 'span', View: 'div', TextInput: 'input', Keyboard: { dismiss: vi.fn() },
+  Text: ({ children, numberOfLines }: PropsWithChildren<{ numberOfLines?: number }>) =>
+    <span data-lines={numberOfLines}>{children}</span>,
+  View: 'div', TextInput: 'input', Keyboard: { dismiss: vi.fn() },
   PermissionsAndroid: {
     PERMISSIONS: { POST_NOTIFICATIONS: 'notifications' }, check: async () => true, request: api.request,
   },
@@ -74,6 +77,60 @@ async function open(mode: 'root' | 'adb') {
   setPresence('phone', true);
   act(() => root.render(<DeviceSettingsSheet panel={mode === 'root' ? 'root' : 'wifi'} onClose={vi.fn()} />));
 }
+
+it('keeps both Wi-Fi Root and Allow all statuses readable when the settings rows need to wrap', async () => {
+  api.status.mockResolvedValue({ mode: 'root', port: 37123, paired: true, pairing: false });
+  await checkAccess();
+  setPresence('phone', true);
+  setApprovalChoice(approvalPolicy()!, 'always');
+  act(() => root.render(<DeviceSettingsRows />));
+  const rows = container.querySelectorAll('button');
+  expect(rows[0].textContent).toContain('client.wifiDebug.adbRootStatus');
+  expect(rows[1].textContent).toContain(always);
+  expect(container.querySelector('[data-lines="1"]')).toBeNull();
+});
+
+it('requires a local decision after notification pairing and a separate Root review for Allow all', async () => {
+  const pending = { mode: 'basic', port: 0, paired: true, pairing: false, adbRootRequest: 'first' };
+  api.status.mockResolvedValue(pending);
+  await checkAccess();
+  setPresence('phone', true);
+  act(() => root.render(<DeviceSettingsSheet panel="wifi" onClose={vi.fn()} />));
+  expect(container.textContent).toContain('client.wifiDebug.adbRootTitle');
+  expect(container.textContent).toContain('client.wifiDebug.adbRootDetails');
+  const confirm = 'client.wifiDebug.adbRootConfirm';
+  expect(button(confirm).disabled).toBe(true);
+  expect(button(always)).toBeUndefined();
+  click('client.accounts.cancel');
+  expect(button(confirm)).toBeUndefined();
+  expect(button('client.wifiDebug.connect')).toBeDefined();
+  expect(api.confirmAdbRoot).not.toHaveBeenCalled();
+  expect(api.execute).not.toHaveBeenCalled();
+  api.status.mockResolvedValue({ ...pending, adbRootRequest: 'second' });
+  await act(async () => { await checkAccess(); });
+  act(() => { vi.advanceTimersByTime(1000); });
+  const accepted = { ...pending, mode: 'root', port: 37123, adbRootRequest: null };
+  api.confirmAdbRoot.mockResolvedValue(accepted);
+  api.status.mockResolvedValue(accepted);
+  await act(async () => button(confirm).click());
+  expect(api.confirmAdbRoot).toHaveBeenCalledExactlyOnceWith('second');
+  expect(container.textContent).toContain('client.wifiDebug.adbRootConnected');
+  expect(button('client.wifiDebug.disconnect')).toBeDefined();
+  expect(approvalPolicy()).toEqual({ mode: 'root', choice: 'ask' });
+  click(always);
+  expect(container.textContent).toContain('client.wifiDebug.allowAlwaysTitle');
+  expect(container.textContent).toContain('client.wifiDebug.rootHint');
+  expect(button(always).disabled).toBe(true);
+  expect(api.setCommandBackground).not.toHaveBeenCalled();
+  act(() => { vi.advanceTimersByTime(1000); });
+  click(always);
+  expect(approvalPolicy()).toEqual({ mode: 'root', choice: 'always' });
+  expect(api.setCommandBackground).toHaveBeenCalledExactlyOnceWith('root');
+  expect(button(always).getAttribute('aria-checked')).toBe('true');
+  click(manual);
+  expect(api.setCommandBackground).toHaveBeenLastCalledWith(null);
+  expect(approvalPolicy()?.choice).toBe('ask');
+});
 
 it.each(['root', 'adb'] as const)('guards %s session consent and immediately restores manual approval', async mode => {
   await open(mode);

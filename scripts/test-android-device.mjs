@@ -1,6 +1,7 @@
 // Use only with the isolated APK from android-device-fixture.init.gradle.
 // ANDROID_SERIAL selects a USB device with adb reverse tcp:15437 tcp:15437.
 // Launch the fixture first. The adb phase requires an existing manual wireless pairing.
+// For adb-root, start at the Wi-Fi Root prompt on a paired test emulator with notifications enabled.
 // For root-background, choose Allow all on the phone after the fixture connects to this script.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -14,7 +15,7 @@ import { WebSocketServer } from 'ws';
 const serial = process.env.ANDROID_SERIAL;
 assert.ok(serial, 'Select an Android test device with ANDROID_SERIAL');
 const phase = process.argv[2] || 'basic';
-assert.ok(['basic', 'settings', 'adb', 'root', 'root-background'].includes(phase));
+assert.ok(['basic', 'settings', 'adb', 'adb-root', 'root', 'root-background'].includes(phase));
 const app = 'com.codexswitch.mobile.wifidebugtest';
 const output = path.resolve(process.env.DEVICE_OUTPUT ?? '.codex-tmp/android-device');
 const exec = promisify(execFile);
@@ -119,7 +120,9 @@ function coordinator() {
 
 async function waitForRootService(host) {
   // Approval can only be granted locally while online. Keep the test server running during setup.
-  console.log('Enable Root, select Allow all and allow notifications on the test phone.');
+  if (phase === 'root-background') {
+    console.log('Enable Root, select Allow all and allow notifications on the test phone.');
+  }
   const deadline = Date.now() + 120_000;
   while (Date.now() < deadline) {
     const services = await shell('dumpsys', 'activity', 'services', app + '/com.codexswitch.device.RootCommandService');
@@ -130,6 +133,52 @@ async function waitForRootService(host) {
     await delay(750);
   }
   throw new Error('Root command notification did not start on the test device');
+}
+
+async function wirelessRoot(host) {
+  const mode = async () => (await host.request(': remoteai-android-access-v1')).data?.stdout;
+  const prompt = '允许以 Root 身份连接？';
+  await control(prompt);
+  await capture('adb-root-review');
+  await tap('取消');
+  assert.equal(await mode(), 'basic');
+  await tap('连接');
+  await control(prompt);
+  await delay(950);
+  await tap('确认连接');
+  await control('逐条确认');
+  assert.equal(await mode(), 'root');
+  await capture('adb-root-connected');
+  const first = host.request('id -u');
+  await control('允许在本机执行命令？');
+  await capture('adb-root-command');
+  await tap('允许本次');
+  assert.equal((await first).data?.stdout.trim(), '0');
+  await tap('本次全部允许');
+  await control('允许本次连接的所有命令？');
+  await capture('adb-root-session-review');
+  await tap('本次全部允许');
+  assert.equal((await host.request('id -u')).data?.stdout.trim(), '0');
+  await capture('adb-root-session');
+  await tap('全部允许');
+  await control('允许所有 Root 命令？');
+  await capture('adb-root-allow-all-review');
+  await tap('全部允许');
+  await waitForRootService(host);
+  await capture('adb-root-allow-all');
+  await backgroundRoot(host);
+  await tap('逐条确认');
+  const next = host.request('id -u');
+  await control('允许在本机执行命令？');
+  await tap('拒绝');
+  assert.ok((await next).error);
+  await tap('断开连接');
+  assert.equal(await mode(), 'basic');
+  await tap('连接');
+  await control(prompt);
+  assert.equal(await mode(), 'basic');
+  await shell('input', 'keyevent', 'BACK');
+  await control('连接');
 }
 
 async function backgroundRoot(host) {
@@ -216,14 +265,19 @@ async function privileged(request) {
 
 await mkdir(output, { recursive: true });
 await foreground();
+if (phase === 'adb-root') {
+  // Only automate the two local Root decisions on a disposable emulator.
+  assert.equal(await shell('getprop', 'ro.kernel.qemu'), '1', 'Use a test emulator for adb-root');
+}
 const host = coordinator();
 try {
   await host.ready();
   if (phase === 'root-background') await waitForRootService(host);
   const access = await host.request(': remoteai-android-access-v1');
-  const mode = { settings: 'basic', 'root-background': 'root' }[phase] ?? phase;
+  const mode = { settings: 'basic', 'adb-root': 'basic', 'root-background': 'root' }[phase] ?? phase;
   assert.equal(access.data.stdout, mode);
   if (phase === 'basic') await basic(host.request);
+  else if (phase === 'adb-root') await wirelessRoot(host);
   else if (phase === 'settings') await settings(host);
   else if (phase === 'root-background') await backgroundRoot(host);
   else await privileged(host.request);

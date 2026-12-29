@@ -209,6 +209,7 @@ it('keeps Root consent inactive through repeated incomplete handshakes', async (
 
 const root = { mode: 'root', port: 0, paired: false, pairing: false } as const;
 const adb = { mode: 'adb', port: 41000, paired: true, pairing: false } as const;
+const adbRoot = { ...adb, mode: 'root' } as const;
 
 async function grantBackground(signedIn = session, access: bridge.AccessStatus = root) {
   mocks.access.mockResolvedValue(access);
@@ -223,7 +224,7 @@ async function grantBackground(signedIn = session, access: bridge.AccessStatus =
   return device;
 }
 
-it.each([root, adb])('keeps $mode commands on the authenticated socket after Home', async access => {
+it.each([root, adb, adbRoot])('keeps $mode commands on port $port on the socket after Home', async access => {
   const device = await grantBackground(session, access);
   const socket = sockets[0];
   let finish!: (result: ReturnType<typeof successfulResult>) => void;
@@ -318,7 +319,7 @@ it('keeps presence through a lock during a poll without replaying interrupted wo
   device.stop();
 });
 
-it.each([root, adb])('answers discovery while locked and runs a queued $mode command after unlock', async access => {
+it.each([root, adb, adbRoot])('answers discovery while locked but waits to run $mode on $port', async access => {
   const device = await grantBackground(session, access);
   const socket = sockets[0];
   mocks.foreground?.('background');
@@ -344,7 +345,7 @@ it.each([root, adb])('answers discovery while locked and runs a queued $mode com
   device.stop();
 });
 
-it.each([root, adb])('serves only the exact device summary while $mode is locked', async access => {
+it.each([root, adb, adbRoot])('serves only the exact device summary while $mode on $port is locked', async access => {
   const device = await grantBackground(session, access);
   mocks.foreground?.('background');
   await changeLock('locked', access);
@@ -361,16 +362,16 @@ it.each([root, adb])('serves only the exact device summary while $mode is locked
   device.stop();
 });
 
-it('drops a waiting Wi-Fi request and the background grant if the ADB session ends', async () => {
-  const device = await grantBackground(session, adb);
+it.each([adb, adbRoot])('drops queued commands and background access when Wi-Fi ends in $mode', async access => {
+  const device = await grantBackground(session, access);
   mocks.foreground?.('background');
-  await changeLock('locked', adb);
+  await changeLock('locked', access);
   sockets[0].command('pwd', 'stale');
-  mocks.access.mockResolvedValue({ ...adb, mode: 'basic', port: 0, commandBackground: null });
+  mocks.access.mockResolvedValue({ ...access, mode: 'basic', port: 0, commandBackground: null });
   await bridge.checkAccess();
   expect(sockets[0].close).toHaveBeenCalledOnce();
   expect(mocks.backgroundMode).toHaveBeenLastCalledWith(null);
-  await changeLock('active', adb);
+  await changeLock('active', access);
   expect(bridge.canReceiveCommands(false)).toBe(false);
   expect(mocks.execute).not.toHaveBeenCalled();
   device.stop();

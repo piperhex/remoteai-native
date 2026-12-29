@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppRegistry, AppState } from 'react-native';
 import { useLanguage } from '../i18n';
 import type { AuthSession } from '../types';
-import { checkAccess, isAndroid, refreshCommandNotification, useDeviceAccess } from './bridge';
+import { checkAccess, isAndroid, isWirelessDebugging, refreshCommandNotification, useDeviceAccess } from './bridge';
 import { registerDevice } from './deviceConnection';
 import { DevicePanelContext, type DevicePanel } from './panels';
 import type { DeviceApproval } from './protocol';
@@ -24,8 +24,10 @@ function DeviceHost({ children, session }: Props) {
   const [panel, setPanel] = useState<DevicePanel>();
   const [request, setRequest] = useState<DeviceApproval>();
   const connection = useRef<ReturnType<typeof registerDevice> | undefined>(undefined);
-  const { mode, pairing, approval } = useDeviceAccess();
-  const monitorAdb = mode === 'adb' && approval?.choice === 'always';
+  const access = useDeviceAccess();
+  const { pairing, approval } = access;
+  const wireless = isWirelessDebugging(access);
+  const monitorAdb = wireless && approval?.choice === 'always';
   const language = useLanguage();
   useEffect(() => { refreshCommandNotification(); }, [language]);
 
@@ -42,14 +44,14 @@ function DeviceHost({ children, session }: Props) {
   }, [session]);
 
   useEffect(() => {
-    if (!pairing && mode !== 'adb' && !panel) return;
+    if (!pairing && !wireless && !panel) return;
     const refresh = () => {
       if (monitorAdb || AppState.currentState === 'active') void checkAccess().catch(() => undefined);
     };
     refresh();
     const timer = setInterval(refresh, pairing ? 750 : 3000);
     return () => clearInterval(timer);
-  }, [mode, pairing, panel, monitorAdb]);
+  }, [wireless, pairing, panel, monitorAdb]);
 
   return <DevicePanelContext.Provider value={setPanel}>
     {children}

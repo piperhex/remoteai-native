@@ -94,16 +94,20 @@ private fun frames(vararg data: Pair<Int, String>): DataInputStream {
 }
 
 private fun verifyAdb() {
-    val root = frames(1 to "0\n")
-    check(runCatching { root.requireShellUid() }.exceptionOrNull() is PrivilegedAdb)
-    val splitRoot = frames(1 to "0", 1 to "\n")
-    check(runCatching { splitRoot.requireShellUid() }.exceptionOrNull() is PrivilegedAdb)
+    check(frames(1 to "0\n").readAdbIdentity() == AdbIdentity.ROOT)
+    check(frames(1 to "2000\n").readAdbIdentity() == AdbIdentity.SHELL)
+    frames(1 to "0", 1 to "\n").requireAdbIdentity(AdbIdentity.ROOT)
+    val elevated = frames(1 to "0", 1 to "\n")
+    check(runCatching { elevated.requireAdbIdentity(AdbIdentity.SHELL) }.exceptionOrNull() is AdbIdentityChanged)
+    val reduced = frames(1 to "20", 1 to "00\n")
+    check(runCatching { reduced.requireAdbIdentity(AdbIdentity.ROOT) }.exceptionOrNull() is AdbIdentityChanged)
     for (invalid in listOf(frames(1 to "2001\n"), frames(1 to "2000\nX"), frames(2 to "2000\n"),
+        frames(1 to "0\nX"), frames(1 to "00\n"), frames(2 to "0\n"), frames(1 to "0"),
         frames(3 to "\u0000"), frames(1 to "200"), frames(1 to ""))) {
-        check(runCatching { invalid.requireShellUid() }.isFailure)
+        check(runCatching { invalid.readAdbIdentity() }.isFailure)
     }
     val valid = frames(1 to "20", 1 to "00\n", 1 to "ok", 2 to "err", 1 to "\n", 3 to "\u0007")
-    valid.requireShellUid()
+    valid.requireAdbIdentity(AdbIdentity.SHELL)
     val result = ShellResult()
     valid.readResult(result)
     check(result.stdout.toString() == "ok\n" && result.stderr.toString() == "err" && result.exitCode == 7)

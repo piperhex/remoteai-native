@@ -36,7 +36,7 @@ internal class DeviceShell {
                 val session = access()
                 val checkActive = { check(active.get() === task && access() === session) }
                 when (session) {
-                    is DeviceAccess.Debug -> runAdb(session.adb, command, task.result, checkActive)
+                    is DeviceAccess.Debug -> runAdb(session, command, task.result, checkActive)
                     DeviceAccess.Root -> RootShell().execute(command, task.result, checkActive) { process ->
                         task.process = process
                         if (active.get() !== task) process.destroyForcibly()
@@ -44,7 +44,7 @@ internal class DeviceShell {
                     DeviceAccess.Basic -> throw IllegalStateException()
                 }
                 if (active.compareAndSet(task, null)) reply.resolve(task.result.response())
-            } catch (_: PrivilegedAdb) {
+            } catch (_: AdbIdentityChanged) {
                 if (active.compareAndSet(task, null)) reply.reject("ADB_ROOT", "client.wifiDebug.adbRoot")
             } catch (_: RootDenied) {
                 if (active.compareAndSet(task, null)) reply.reject("ROOT", "client.wifiDebug.rootDenied")
