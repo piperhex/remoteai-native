@@ -93,6 +93,7 @@
       "./plugins/withChatBackground.cjs",
       "./plugins/withAppBadge.cjs",
       "./plugins/withComposerShortcut.cjs",
+      "./plugins/withImagePreviewKeys.cjs",
       "./plugins/withChatTextSelection.cjs",
       "./plugins/withChatScroll.cjs",
       "./plugins/withMapFileDrop.cjs",

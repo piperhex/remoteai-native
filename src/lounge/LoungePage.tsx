@@ -133,7 +133,8 @@ export function LoungePage({ controller, onBack }: { controller: LoungeControlle
       close={() => model.setAvatar(false)} />}
     {model.moderating && state.policy.moderator && <LoungeModeration user={model.moderating} controller={controller}
       close={() => model.setModerating(undefined)} />}
-    {model.preview && <LoungePreview uri={model.preview} close={() => model.setPreview(undefined)} />}
+    {model.preview && <LoungePreview controller={controller} initial={model.preview}
+      close={() => model.setPreview(undefined)} />}
     {model.blocking && <LoungeBlockDialog user={model.blocking} blocked={state.blocked.includes(model.blocking.id)}
       controller={controller} close={() => model.setBlocking(undefined)} />}
     <LoungeProfile model={model} controller={controller} />

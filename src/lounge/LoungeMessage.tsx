@@ -16,6 +16,7 @@ import { messageMinimumWidth } from './messageLayout';
 import { LoungeSender } from './LoungeSender';
 import type { LoungeReply } from '../../vendor/shared/lounge/reply';
 import type { LoungeController } from '../../vendor/shared/lounge/controller';
+import type { PreviewLoungeImage } from '../../vendor/shared/lounge/imageGallery';
 import type { MenuAnchor } from '../../vendor/shared/lounge/messageMenuLayout';
 import { HISTORY_MESSAGE_FONT_SIZE, useHistoryStyles } from './historyStyles';
 
@@ -67,7 +68,7 @@ export function LoungeUnreadBadge({ count, overlay = false }: { count: number; o
 
 interface Props {
   message: Message; own?: boolean; manage?: (user: LoungeAccount) => void;
-  preview: (uri: string) => void; onImageLoad?: () => void;
+  preview: PreviewLoungeImage; onImageLoad?: () => void;
   reply?: (message: Message) => void;
   direct?: () => void; block?: () => void; blocked?: boolean;
   profile?: () => void; mention?: () => void;
@@ -121,8 +122,10 @@ export function LoungeMessage({ message, own, manage, preview, onImageLoad, repl
             : text) : message.text}
         </Text>}
         {message.attachments?.map(file => <LoungeAttachment key={file.id} file={file} message={message}
-          controller={controller} preview={preview} onLoad={onImageLoad} onLongPress={openMenu} />)}
-        {message.images.map((uri, index) => <LoungeImage key={index} uri={uri} preview={preview}
+          controller={controller} preview={uri => preview({ message, slot: file.id, uri })}
+          onLoad={onImageLoad} onLongPress={openMenu} />)}
+        {message.images.map((uri, index) => <LoungeImage key={index} uri={uri}
+          preview={() => preview({ message, slot: index, uri })}
           onLongPress={openMenu} onLoad={onImageLoad} />)}
       </Pressable></GestureDetector>
       <View style={history ? historyStyles.footer : styles.messageFooter}>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type SetStateAction } from 'react';
 import type { LoungeController } from './controller';
+import type { LoungeImageSelection } from './imageGallery';
 import type { LoungeAccount, LoungeMessage } from './types';
 import type { ComposerDraft } from './useComposerDraft';
 import { quoteMessage, type LoungeReply } from './reply';
@@ -23,7 +24,7 @@ export function useMobileLounge(controller: LoungeController, active = true) {
   const scrollPositions = useRef(new Map<string, number>());
   const [history, setHistory] = useState(false);
   const [avatar, setAvatar] = useState(false);
-  const [preview, setPreview] = useState<string>();
+  const [preview, setPreview] = useState<LoungeImageSelection>();
   const [moderating, setModerating] = useState<LoungeAccount>();
   const [blocking, setBlocking] = useState<LoungeAccount>();
   const [profileUser, setProfile] = useState<LoungeAccount>();

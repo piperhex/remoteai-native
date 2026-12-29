@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useHistoryTimeline, type HistoryTimelineModel } from '../../vendor/shared/lounge/useHistoryTimeline';
 import { historyTimelineRows } from '../../vendor/shared/lounge/historyTimelineRows';
 import type { LoungeController } from '../../vendor/shared/lounge/controller';
+import type { LoungeImageSelection } from '../../vendor/shared/lounge/imageGallery';
 import type { LoungeAccount, LoungeMessage as Message } from '../../vendor/shared/lounge/types';
 import type { LoungeReply } from '../../vendor/shared/lounge/reply';
 import type { LoungeNavigationError } from '../../vendor/shared/lounge/useLoungeNavigation';
@@ -31,7 +32,7 @@ export function LoungeHistory({ controller, close, reply, direct, profile, menti
   const actions = useLoungeHistoryActions(controller, true);
   const locale = getLocale();
   const rows = useMemo(() => historyTimelineRows(history.messages, locale), [history.messages, locale]);
-  const [preview, setPreview] = useState<string>();
+  const [preview, setPreview] = useState<LoungeImageSelection>();
   const readViewability = useLoungeReadViewability<(typeof rows)[number]>({ controller,
     message: item => item.message, scope: history.key, history: true, suspended: !active || !!preview });
   const nearLatest = useRef(true);
@@ -65,7 +66,7 @@ export function LoungeHistory({ controller, close, reply, direct, profile, menti
       </SelectableHistoryRow>}
       ListHeaderComponent={history.loading === 'newer' ? <HistoryStatus history={history} /> : null}
       ListFooterComponent={history.loading === 'older' ? <HistoryStatus history={history} /> : null} />
-    {preview && <LoungePreview uri={preview} close={() => setPreview(undefined)} />}
+    {preview && <LoungePreview controller={controller} initial={preview} close={() => setPreview(undefined)} />}
     <HistoryConfirmation actions={actions} />
     </SafeAreaView></GestureHandlerRootView>
   </Modal>;

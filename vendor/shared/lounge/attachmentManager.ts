@@ -14,6 +14,7 @@ import type { GroupAttempt } from './groupAttempts';
 
 export class LoungeAttachmentManager {
   private readonly pendingImages = new Map<string, ImageTransfer>();
+  private readonly imageListeners = new Set<(id: string) => void>();
   private readonly sources = new Map<string, { source: AttachmentSource; peer?: string; sentAt?: number }>();
   private readonly connection?: AttachmentConnection;
   private available = false;
@@ -86,6 +87,15 @@ export class LoungeAttachmentManager {
     if (signal?.aborted) { close(); throw new Error('client.lounge.fileUnavailable'); }
     return { read: (offset: number, length: number) => peer.exchange.read(offset, length), close };
   }
+  /** Browsing adjacent pictures must never restart an unavailable or cancelled transfer. */
+  storedImage(id: string) { return this.options.session?.attachmentImages?.get(id); }
+  onImageStored(listener: (id: string) => void) {
+    this.imageListeners.add(listener);
+    return () => { this.imageListeners.delete(listener); };
+  }
+  private imageStored(id: string) {
+    for (const listener of this.imageListeners) listener(id);
+  }
   image(file: LoungeAttachment, message?: LoungeMessage): Promise<string> {
     const previous = this.pendingImages.get(file.id);
     if (previous) return previous.result;
@@ -107,7 +117,7 @@ export class LoungeAttachmentManager {
       if (this.pendingImages.get(file.id) === pending) this.pendingImages.delete(file.id);
     };
     this.pendingImages.set(file.id, pending);
-    void pending.result.then(release, release);
+    void pending.result.then(() => { release(); this.imageStored(file.id); }, release);
     return pending.result;
   }
   watchImage(file: LoungeAttachment, message: LoungeMessage | undefined, progress: (fraction: number) => void) {
@@ -125,7 +135,10 @@ export class LoungeAttachmentManager {
     const store = this.options.session?.attachmentImages;
     if (!store?.subscribe) return;
     let active = true;
-    const receive = (uri?: string) => { if (active && uri) { active = false; stored(uri); } };
+    const receive = (uri?: string) => {
+      if (!active || !uri) return;
+      active = false; stored(uri); this.imageStored(id);
+    };
     const release = store.subscribe(id, receive);
     // Cover a commit between the failed transfer releasing its listener and the card rendering the error.
     void store.get(id).then(receive, () => {});
