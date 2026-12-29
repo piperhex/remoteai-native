@@ -8,6 +8,8 @@ import { ChatTerminal } from './ChatTerminal';
 import { ChatGit } from './git/ChatGit';
 import { RemoteDesktopWindow } from './desktop/RemoteDesktopWindow';
 import { ChatToolsMenu } from './ChatToolsMenu';
+import type { SideChatOptions } from '../../vendor/shared/conversation/sideChat/protocol';
+import { SideChatDrawer } from './sideChat/SideChatDrawer';
 import { PortMappings } from './portMapping/PortMappings';
 import type { AuthSession } from '../types';
 import { ProjectBrowser } from './ProjectBrowser';
@@ -21,12 +23,15 @@ interface Props {
   closeDeviceDesktop?: () => void;
   scope: string; session?: AuthSession;
   downloads?: DownloadClient;
+  sideChat?: SideChatOptions;
 }
 
 export function ChatTools(props: Props) {
   const canPrepareFiles = useHasProjectBrowserWindowHost();
   const [menu, setMenu] = useState<{ preparing?: string } | null>(null);
   const [mapping, setMapping] = useState(false);
+  const [sideOpen, setSideOpen] = useState(false);
+  useEffect(() => { setSideOpen(false); }, [props.active, props.sideChat?.parentId, props.sideChat?.client]);
   const files = useRetainedProjects();
   const git = useRetainedProjects();
   const desktop = useDesktopLauncher();
@@ -34,7 +39,9 @@ export function ChatTools(props: Props) {
   const [terminalLaunch, setTerminalLaunch] = useState(0);
   const terminal = useRemoteTerminalLauncher({ client: props.client.terminal, cwd: terminalCwd,
     connected: props.connected });
-  const hideTools = () => { files.hide(); git.hide(); desktop.hide(); terminal.hide(); Keyboard.dismiss(); };
+  const hideTools = () => {
+    files.hide(); git.hide(); desktop.hide(); terminal.hide(); setSideOpen(false); Keyboard.dismiss();
+  };
   const showFiles = () => { hideTools(); setTerminalCwd(props.cwd); files.open(props.cwd); setMenu(null); };
   const openFiles = () => {
     if (!canPrepareFiles || files.projects.includes(props.cwd) || !props.cwd) showFiles();
@@ -58,11 +65,14 @@ export function ChatTools(props: Props) {
   return <>
     <ChatToolsMenu visible={live && !!menu} changeMenu={open => setMenu(open ? {} : null)}
       preparingFiles={!!pending} connected={props.connected} cwd={props.cwd}
+      openSideChat={props.sideChat ? () => { hideTools(); setSideOpen(true); } : undefined}
       opened={{ desktop: desktop.opened, terminal: terminal.anyOpened,
         git: git.projects.length > 0, files: files.projects.length > 0 }}
       openMappings={() => { hideTools(); setMapping(true); }}
       openDesktop={() => { hideTools(); desktop.open(); }} openTerminal={openTerminal}
       openGit={() => { hideTools(); git.open(props.cwd); }} openFiles={openFiles} />
+    {props.sideChat && <SideChatDrawer options={props.sideChat} visible={visible && sideOpen}
+      close={() => setSideOpen(false)} />}
     {projects.map(cwd => <ProjectBrowser key={cwd} client={props.client.projectBrowser} cwd={cwd}
       active={visible && files.visible === cwd && !terminal.open} connected={props.connected}
       onPrepared={pending === cwd ? showFiles : undefined}

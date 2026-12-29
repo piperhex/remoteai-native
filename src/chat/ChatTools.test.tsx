@@ -9,11 +9,14 @@ vi.mock('react-native', () => ({ Keyboard: { dismiss: vi.fn() } }));
 vi.mock('./ProjectBrowserWindow', () => ({ useHasProjectBrowserWindowHost: () => true }));
 vi.mock('./ChatToolsMenu', () => ({ ChatToolsMenu: (props: {
   opened: Record<string, boolean>; openFiles: () => void; openGit: () => void; openDesktop: () => void;
-  visible: boolean; changeMenu: (open: boolean) => void;
+  visible: boolean; changeMenu: (open: boolean) => void; openSideChat?: () => void;
 }) => <nav data-open={props.visible}><button onClick={() => props.changeMenu(false)}>dismiss</button>
+  {props.openSideChat && <button onClick={props.openSideChat}>side</button>}
   <button onClick={props.openFiles}>files</button><button onClick={props.openGit}>git</button>
   <button onClick={props.openDesktop}>desktop</button><output>{JSON.stringify(props.opened)}</output></nav> }));
 vi.mock('./ChatTerminal', () => ({ ChatTerminal: () => null }));
+vi.mock('./sideChat/SideChatDrawer', () => ({ SideChatDrawer: ({ visible }: { visible: boolean }) =>
+  <section data-tool="sideChat" hidden={!visible} /> }));
 vi.mock('./portMapping/PortMappings', () => ({ PortMappings: () => null }));
 vi.mock('./ProjectBrowser', () => ({ ProjectBrowser: (props: {
   cwd: string; active: boolean; onClose: () => void; onHide: () => void; onPrepared?: () => void;
@@ -43,13 +46,32 @@ afterEach(async () => { for (const root of roots.splice(0)) await act(async () =
 const click = (host: Element, label: string) => act(async () => {
   Array.from(host.querySelectorAll('button')).find(button => button.textContent === label)!.click();
 });
-function fixture() {
+function fixture(sideChat?: React.ComponentProps<typeof ChatTools>['sideChat']) {
   const host = document.createElement('div');
   const root = createRoot(host); roots.push(root);
   const client = { terminal: { list: async () => [] } } as unknown as GuiToolsClient;
   return { host, render: (cwd = '/first', active = true, foreground = true) => act(async () => root.render(
-    <ChatTools client={client} cwd={cwd} scope="device" connected active={active} foreground={foreground} />)) };
+    <ChatTools client={client} cwd={cwd} scope="device" connected active={active} foreground={foreground}
+      sideChat={sideChat} />)) };
 }
+
+it('opens side chat only when available, hides other tools, and dismisses it on navigation', async () => {
+  const legacy = fixture();
+  await legacy.render();
+  expect(legacy.host.querySelector('[data-tool="sideChat"]')).toBeNull();
+  const test = fixture({ client: { request: vi.fn(), subscribe: vi.fn() }, parentId: 'main',
+    connected: true, settings: { model: 'model', effort: 'high' } });
+  await test.render();
+  const drawer = test.host.querySelector('[data-tool="sideChat"]')!;
+  expect(drawer.hasAttribute('hidden')).toBe(true);
+  await click(test.host, 'git');
+  await click(test.host, 'side');
+  expect(drawer.hasAttribute('hidden')).toBe(false);
+  expect(test.host.querySelector('[data-tool="git"]')!.hasAttribute('hidden')).toBe(true);
+  await test.render('/first', false);
+  await test.render();
+  expect(drawer.hasAttribute('hidden')).toBe(true);
+});
 
 it('keeps Git and file drafts across dismiss, navigation and project switches; X releases only that project', async () => {
   const test = fixture(); await test.render();

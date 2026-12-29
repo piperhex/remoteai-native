@@ -1,7 +1,8 @@
 import { createThemedStyles } from '../theme/styles';
 import { t, useLanguage } from '../i18n';
 import { useEffect, useLayoutEffect, useState, type ReactNode, type RefObject } from 'react';
-import { BackHandler, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { BackHandler, Pressable, StyleSheet, View } from 'react-native';
+import { IndicatorScrollView } from '../components/IndicatorScrollView';
 import { useChatOverlay } from './ChatOverlay';
 
 interface Props {
@@ -42,8 +43,9 @@ export function ChatToolsPopover({ anchor, children, close }: Props) {
       <Pressable accessibilityRole="button" accessibilityLabel={t("client.mobile.closeToolsMenu")}
         onPress={close} style={StyleSheet.absoluteFill} />
       <View accessibilityViewIsModal style={[popoverStyles.panel, position]}>
-        <ScrollView keyboardShouldPersistTaps="always" style={popoverStyles.scroll}
-          contentContainerStyle={popoverStyles.content}>{children}</ScrollView>
+        <IndicatorScrollView label={t('client.git.openTools')} thumbColor={popoverStyles.muted.color}>
+          <View style={popoverStyles.content}>{children}</View>
+        </IndicatorScrollView>
       </View>
     </>);
   }, [host, position, children, close]);
@@ -55,6 +57,6 @@ const usePopoverStyles = createThemedStyles((color) => ({
   panel: { position: 'absolute', borderRadius: 12, backgroundColor: color('#fff', 'surface'),
     shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 16, shadowOffset: { width: 0, height: 4 },
     elevation: 8 },
-  scroll: { flexShrink: 1, borderRadius: 12 },
-  content: { padding: 8, gap: 4 },
+  muted: { color: color('#718078', 'muted') },
+  content: { paddingHorizontal: 8, paddingVertical: 4, gap: 4 },
 }));

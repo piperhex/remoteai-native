@@ -2,6 +2,7 @@
 export function hasDirectChatInput(value: unknown): boolean {
   if (!value || typeof value !== 'object') return false;
   const request = value as Record<string, unknown>;
+  if (request.operation === 'sideChat' && request.action === 'send') return request.transferMode === 'direct';
   if (request.operation === 'send' || request.operation === 'steer') return request.transferMode === 'direct';
   return request.operation === 'sendBatch' && Array.isArray(request.messages)
     && request.messages.some((message: unknown) => message !== null && typeof message === 'object'

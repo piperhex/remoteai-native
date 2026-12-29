@@ -44,8 +44,8 @@ public final class NativeCliHierarchy extends UiAutomatorTestCase {
     }
 
     private static final class NativeTextField extends UiObject {
-        NativeTextField(String label) {
-            super(new UiSelector().packageName("com.codexswitch.mobile.cliguitest")
+        NativeTextField(String app, String label) {
+            super(new UiSelector().packageName(app)
                 .className("android.widget.EditText").description(label));
         }
 
@@ -64,7 +64,11 @@ public final class NativeCliHierarchy extends UiAutomatorTestCase {
         String target = getParams().getString("target");
         String label = "folder".equals(target) ? "名称" : "edit".equals(target) ? "编辑消息内容" : "聊天消息";
         String text = getParams().getString("value", "Check project");
-        NativeTextField field = new NativeTextField(label);
+        boolean search = "side-search".equals(target);
+        boolean side = search || "side-chat".equals(target);
+        if (side) label = search ? "搜索模型" : "问个小问题…";
+        NativeTextField field = new NativeTextField(side ? "com.codexswitch.mobile.sidechattest"
+            : "com.codexswitch.mobile.cliguitest", label);
         assertTrue("The message field is available", field.waitForExists(5000));
         assertTrue("The message is entered through the native control", field.replace(text));
     }

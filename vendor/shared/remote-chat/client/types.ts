@@ -34,6 +34,7 @@ export interface ChatState extends ComputerUseSetup {
   groupLoading?: Record<string, boolean>;
   taskRecoverySupported?: boolean;
   sideChatSupported?: boolean;
+  sideChatInputs?: boolean;
   runningAgentsSupported?: boolean;
   agentProjectsSupported?: boolean;
   codexProjectsSupported?: boolean;

@@ -1,7 +1,10 @@
 gradle.afterProject { project ->
     if (project.path == ':app') {
-        project.layout.buildDirectory.set(new File(project.projectDir, 'build-cli-gui'))
-        project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.cliguitest'
+        def sideChat = System.getenv('EXPO_PUBLIC_SIDE_CHAT_FIXTURE') == '1'
+        project.layout.buildDirectory.set(new File(project.projectDir, sideChat ? 'build-side-chat' : 'build-cli-gui'))
+        project.android.defaultConfig.applicationId = sideChat ?
+            'com.codexswitch.mobile.sidechattest' : 'com.codexswitch.mobile.cliguitest'
+        if (sideChat) project.android.buildTypes.debug.debuggable = false
         project.extensions.getByName('react').entryFile =
             new File(project.rootDir, '../scripts/fixtures/cli-gui-app.tsx')
         project.extensions.getByName('react').debuggableVariants = []

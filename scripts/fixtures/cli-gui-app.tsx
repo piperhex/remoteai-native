@@ -34,6 +34,7 @@ import { textMetrics } from '../../src/theme/text';
 import { updateThemeMode } from '../../src/theme/store';
 import { setInterfaceLanguage } from '../../vendor/shared/localization/interfaceLanguage';
 import { createCliFixture } from './cli-gui';
+import { createSideChatFixture } from './side-chat';
 
 setInterfaceLanguage('zh');
 const dark = PixelRatio.getFontScale() > 1.15;
@@ -88,6 +89,17 @@ const browser = { open() {}, openTab() {}, openResource() {}, close() {},
   visible: false, hasBottomNavigation: false };
 const connection = { client: host.guiAccounts, deviceName: 'Office PC', chooseDevice() {} };
 const models = cliPickerModels([{ id: 'model-a', label: 'Model A', efforts: [{ id: 'high', label: 'High' }] }]);
+if (process.env.EXPO_PUBLIC_SIDE_CHAT_FIXTURE === '1') {
+  codex.name = '评审界面改动';
+  models[0].displayName = 'GPT-6';
+  models.push({ ...models[0], id: 'model-b', model: 'model-b', displayName: 'GPT-6 Mini', isDefault: false,
+    defaultReasoningEffort: 'low', supportedReasoningEfforts: [{ reasoningEffort: 'low', description: 'Low' }] });
+  if (dark) models.push(...Array.from({ length: 30 }, (_, index) => ({
+    ...models[1], id: 'extra-' + index, model: 'extra-' + index, displayName: 'Test model ' + (index + 1),
+  })));
+  Object.assign(host, { sideChat: createSideChatFixture() });
+  Object.assign(host.snapshot(), { selected: codex, sideChatSupported: true, sideChatInputs: true });
+}
 const selection = { model: 'model-a', effort: 'high', access: 'read-only' as const, speed: 'normal' as const };
 const readUsage = async () => ({ totalTokens: 125000, estimatedCostUsd: 4.5, primaryRemainingPercent: 80,
   primaryRemainingAggregated: false, providerEstimatedCost: null });
@@ -126,7 +138,7 @@ function Screen({ active }: { active: boolean }) {
           drawer={history} openDrawer={openDrawer}
           device={{ deviceId: 'fixture', name: connection.deviceName, platform: 'windows', online: true,
             localProxyRunning: true, lastSeenAt: '', capabilities: [] }}
-          tools={<ChatTools client={host.guiTools} active={active} connected cwd={hub.cwd}
+          tools={<ChatTools client={host.guiTools} active={active} connected cwd={hub.cwd} sideChat={hub.sideChat}
             scope="cli-gui-test" deviceName={connection.deviceName} />} />
       </ChatQuotesProvider>
     </ChatOverlay>

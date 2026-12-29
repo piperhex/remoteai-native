@@ -15,6 +15,7 @@ interface Props {
   opened: Record<'desktop' | 'terminal' | 'git' | 'files', boolean>;
   openMappings: () => void; openDesktop: () => void; openTerminal: () => void;
   openGit: () => void; openFiles: () => void;
+  openSideChat?: () => void;
 }
 
 export function ChatToolsMenu(props: Props) {
@@ -23,7 +24,8 @@ export function ChatToolsMenu(props: Props) {
   const menuStyles = useMenuStyles();
   const color = useThemeColor();
   const anchor = useRef<View>(null);
-  const items: { id: keyof Props['opened'] | 'mappings'; icon: keyof typeof Ionicons.glyphMap | 'remote-desktop';
+  const items: { id: keyof Props['opened'] | 'mappings' | 'sideChat';
+    icon: keyof typeof Ionicons.glyphMap | 'remote-desktop';
     label: string; open: () => void; disabled?: boolean }[] = [
     { id: 'mappings', icon: 'swap-horizontal-outline', label: t('client.portForwarding.portMapping'),
       open: props.openMappings },
@@ -35,6 +37,8 @@ export function ChatToolsMenu(props: Props) {
     { id: 'files', icon: 'folder-open-outline', label: t('client.projectBrowser.browseFiles'),
       open: props.openFiles, disabled: (!props.connected || !props.cwd) && !props.opened.files },
   ];
+  if (props.openSideChat) items.unshift({ id: 'sideChat', icon: 'chatbubble-ellipses-outline',
+    label: t('client.sideChat.title'), open: props.openSideChat, disabled: !props.connected });
   return <>
     <Pressable ref={anchor} collapsable={false} accessibilityRole="button" accessibilityLabel={t('client.git.openTools')}
       accessibilityState={{ expanded: props.visible }} style={styles.back}
@@ -42,7 +46,7 @@ export function ChatToolsMenu(props: Props) {
       <Ionicons name="construct-outline" size={24} color={color(palette.ink, 'ink')} /></Pressable>
     {props.visible && <ChatToolsPopover anchor={anchor} close={() => props.changeMenu(false)}>
       {items.map(item => {
-        const opened = item.id !== 'mappings' && props.opened[item.id];
+        const opened = item.id !== 'mappings' && item.id !== 'sideChat' && props.opened[item.id];
         const busy = item.id === 'files' && props.preparingFiles;
         const tintColor = opened ? color(palette.green, 'accent') : color(palette.ink, 'ink');
         return <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.label}

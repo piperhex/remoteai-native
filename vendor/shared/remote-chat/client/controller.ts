@@ -699,6 +699,8 @@ export class ChatController {
           && 'taskRecoveryV1' in response && response.taskRecoveryV1 === true,
         sideChatSupported: !!response && typeof response === 'object'
           && 'sideChatV1' in response && response.sideChatV1 === true,
+        sideChatInputs: !!response && typeof response === 'object'
+          && 'sideChatInputsV1' in response && response.sideChatInputsV1 === true,
         runningAgentsSupported: !!response && typeof response === 'object'
           && 'runningAgentsV1' in response && response.runningAgentsV1 === true,
         agentProjectsSupported: !!response && typeof response === 'object'

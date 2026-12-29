@@ -68,6 +68,11 @@ export function useRemoteAgentHub(state: ChatState, controller: ChatController, 
     await hub.controller.loadCatalog();
   };
   const archived = cli.origin?.archived ?? state.selectedArchived;
+  const sideChat = state.sideChatSupported && !document && !hub.external && !cli.origin && !archived
+    ? { client: controller.sideChat, parentId: hub.codexId, connected: state.ready,
+      settings: state.settings, models: state.models, enhanced: state.sideChatInputs === true,
+      mode: state.mode, loadImage: controller.imagePreview }
+    : undefined;
   const accountCatalog = !hub.external || cli.catalog?.usesGuiModels;
   const catalogTimedOut = accountCatalog && state.settingsError === MODEL_CATALOG_TIMEOUT;
   const settingsError = !hub.external || speedId === null || catalogTimedOut
@@ -93,6 +98,6 @@ export function useRemoteAgentHub(state: ChatState, controller: ChatController, 
   }, [controller, hub.attached, hub.controller]);
   const cliEditor = hub.cliEditor && !state.olderView ? { ...hub.cliEditor,
     disabled: hub.cliEditor.disabled || !state.ready || Boolean(state.historyOffline) } : undefined;
-  return { ...hub, cliEditor, send, composer, settingsError, runningTurn, imagePreview, details, archived, draftScope,
-    workspace, loadNewer, showLatest };
+  return { ...hub, sideChat, cliEditor, send, composer, settingsError, runningTurn, imagePreview, details, archived,
+    draftScope, workspace, loadNewer, showLatest };
 }

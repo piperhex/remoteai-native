@@ -1,0 +1,130 @@
+// @vitest-environment jsdom
+import React, { act, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, expect, it, vi } from 'vitest';
+import type { SideChatOptions, SideChatRequest } from '../../../vendor/shared/conversation/sideChat/protocol';
+import { testModels } from '../../../vendor/shared/conversation/testing/models';
+import { t } from '../../i18n';
+import { SideChatDrawer } from './SideChatDrawer';
+
+const photos = vi.hoisted(() => ({ selectPhotos: vi.fn(), preparePhoto: vi.fn() }));
+vi.mock('../chatPhotos', () => photos);
+type Children = { children?: ReactNode };
+type Button = Children & { accessibilityLabel?: string; onPress: () => void; disabled?: boolean };
+vi.mock('react-native', () => ({
+  View: ({ children }: Children) => <div>{children}</div>,
+  Text: ({ children }: Children) => <span>{children}</span>,
+  TextInput: () => null, ActivityIndicator: () => null, Keyboard: { dismiss: vi.fn() },
+  ScrollView: ({ children }: Children) => <div>{children}</div>,
+  Image: ({ source }: { source: { uri: string } }) => <img src={source.uri} alt="" />,
+  Pressable: ({ accessibilityLabel, disabled, onPress, children }: Button) =>
+    <button aria-label={accessibilityLabel} disabled={disabled} onClick={onPress}>{children}</button>,
+  useWindowDimensions: () => ({ width: 360, height: 800, fontScale: 1 }),
+}));
+vi.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+vi.mock('../../components/BottomSheet', () => ({ BottomSheet: ({ children }: Children) => children }));
+vi.mock('../../components/IndicatorScrollView', () => ({ IndicatorScrollView: ({ children }: Children) => children }));
+vi.mock('../ChatImage', async () => ({ ChatImageContext: (await import('react')).createContext(null) }));
+vi.mock('../ChatImagePreview', () => ({ ChatImagePreviewProvider: ({ children }: Children) => children }));
+vi.mock('./SideChatMessages', () => ({ SideChatMessages: () => null }));
+vi.mock('./styles', () => ({ useSideStyles: () => ({ muted: {}, accent: {} }) }));
+
+const url = 'data:image/png;base64,iVBORw0KGgo=';
+const asset = { uri: 'content://photo/1' };
+const attach = t('client.lounge.addImage');
+const send = t('client.sideChat.send');
+const model = t('client.shared.chooseModel');
+const roots: ReturnType<typeof createRoot>[] = [];
+afterEach(async () => {
+  for (const root of roots.splice(0)) await act(async () => root.unmount());
+  vi.unstubAllGlobals();
+  vi.resetAllMocks();
+});
+
+async function drawer() {
+  vi.stubGlobal('React', React);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  roots.push(root);
+  const submit = vi.fn().mockResolvedValue({ turn: { id: 'answer', status: 'inProgress', items: [] } });
+  const requests: SideChatRequest[] = [];
+  const options: SideChatOptions = {
+    parentId: 'main', connected: true, models: testModels, mode: 'relay',
+    settings: { model: 'gpt-test', effort: 'low' },
+    client: {
+      subscribe: () => () => {},
+      request: async <T,>(request: SideChatRequest) => {
+        requests.push(request);
+        if (request.action === 'list') return { supported: true, data: [] } as T;
+        if (request.action === 'create') return { supported: true, id: 'child' } as T;
+        if (request.action === 'send') return submit(request);
+        throw new Error('Unexpected ' + request.action);
+      },
+    },
+  };
+  const render = (visible: boolean) => act(async () => root.render(
+    <SideChatDrawer options={options} visible={visible} close={vi.fn()} />));
+  const button = (name: string) => Array.from(host.querySelectorAll('button'))
+    .find(node => (node.getAttribute('aria-label') || node.textContent) === name)!;
+  const press = (name: string) => act(async () => button(name).click());
+  photos.preparePhoto.mockResolvedValue({ dataUrl: url });
+  photos.selectPhotos.mockResolvedValue({ canceled: false, assets: [asset] });
+  await render(true);
+  return { host, requests, submit, render, button, press, options };
+}
+
+it('cancels and removes photos without creating a side chat, using the remaining picker capacity', async () => {
+  const { host, button, press, requests } = await drawer();
+  photos.selectPhotos.mockResolvedValueOnce({ canceled: true });
+  await press(attach);
+  expect(photos.preparePhoto).not.toHaveBeenCalled();
+  expect(button(send).disabled).toBe(true);
+  await press(attach);
+  expect(photos.selectPhotos).toHaveBeenLastCalledWith('library', 8);
+  expect(photos.preparePhoto).toHaveBeenCalledWith(asset, 'relay');
+  expect(button(send).disabled).toBe(false);
+  await press(attach);
+  expect(photos.selectPhotos).toHaveBeenLastCalledWith('library', 7);
+  expect(host.querySelectorAll('img')).toHaveLength(2);
+  await press(t('client.chat.removeImage', { value1: 1 }));
+  await press(t('client.chat.removeImage', { value1: 1 }));
+  expect(button(send).disabled).toBe(true);
+  expect(requests.map(request => request.action)).toEqual(['list']);
+});
+
+it('restores an image and independent model, retrying only the failed turn on the same child', async () => {
+  const { host, requests, render, press, button, options, submit } = await drawer();
+  await press(model);
+  await press('next-model');
+  await press(attach);
+  await render(false);
+  await render(true);
+  expect(button(model).textContent).toBe('next-model');
+  expect(options.settings).toEqual({ model: 'gpt-test', effort: 'low' });
+  submit.mockRejectedValueOnce(new Error('offline'));
+  await press(send);
+  expect(host.textContent).toContain(t('client.sideChat.sendFailed'));
+  expect(host.querySelector('img')?.getAttribute('src')).toBe(url);
+  await press(send);
+  expect(requests.map(request => request.action)).toEqual(['list', 'list', 'create', 'send', 'send']);
+  expect(submit.mock.calls[1]).toEqual(submit.mock.calls[0]);
+  expect(requests.at(-1)).toMatchObject({ threadId: 'main', sideId: 'child', images: [url], text: '',
+    model: 'next-model', effort: 'high', localTools: true });
+  expect(host.querySelector('img')).toBeNull();
+});
+
+it('keeps an existing attachment removable and blocks sending it to a text-only host', async () => {
+  const { host, requests, render, press, button, options } = await drawer();
+  await press(attach);
+  await render(false);
+  options.enhanced = false;
+  await render(true);
+  expect(button(model)).toBeUndefined();
+  expect(button(attach)).toBeUndefined();
+  expect(button(send).disabled).toBe(true);
+  expect(host.querySelector('img')?.getAttribute('src')).toBe(url);
+  await press(t('client.chat.removeImage', { value1: 1 }));
+  expect(host.querySelector('img')).toBeNull();
+  expect(requests.map(request => request.action)).toEqual(['list', 'list']);
+});

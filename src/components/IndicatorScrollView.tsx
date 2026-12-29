@@ -4,10 +4,12 @@ import { useSheetScrollGesture } from './SheetScrollGesture';
 import { ScrollIndicatorThumb } from './ScrollIndicatorThumb';
 
 export function IndicatorScrollView({ children, label, thumbColor, fill = false, nestedScrollEnabled,
-  scrollRef, onScroll, refreshControl }: {
+  scrollRef, onScroll, refreshControl, onContentSizeChange, contentContainerStyle }: {
   children: ReactNode; label: string; thumbColor: ColorValue; fill?: boolean; nestedScrollEnabled?: boolean;
   scrollRef?: RefObject<ScrollView | null>; onScroll?: ScrollViewProps['onScroll'];
   refreshControl?: ScrollViewProps['refreshControl'];
+  onContentSizeChange?: ScrollViewProps['onContentSizeChange'];
+  contentContainerStyle?: ScrollViewProps['contentContainerStyle'];
 }) {
   const inner = useRef<ScrollView>(null);
   const scroll = scrollRef ?? inner;
@@ -17,11 +19,16 @@ export function IndicatorScrollView({ children, label, thumbColor, fill = false,
   const [content, setContent] = useState(0);
   const animate = Animated.event([{ nativeEvent: { contentOffset: { y: offset } } }],
     { useNativeDriver: true, listener: gesture.onScroll });
-  return <View style={[styles.viewport, fill && styles.fill]} onLayout={event => setViewport(event.nativeEvent.layout.height)}>
-    <Animated.ScrollView ref={scroll} {...gesture} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+  return <View style={[styles.viewport, fill && styles.fill]}
+    onLayout={event => setViewport(event.nativeEvent.layout.height)}>
+    <Animated.ScrollView ref={scroll} {...gesture} showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
       refreshControl={refreshControl} nestedScrollEnabled={nestedScrollEnabled}
-      accessibilityLabel={label} contentContainerStyle={styles.content}
-      onContentSizeChange={(_, height) => setContent(height)} onScroll={animate} scrollEventThrottle={16}>
+      accessibilityLabel={label} contentContainerStyle={[styles.content, contentContainerStyle]}
+      onContentSizeChange={(width, height) => {
+        setContent(height);
+        onContentSizeChange?.(width, height);
+      }} onScroll={animate} scrollEventThrottle={16}>
       {children}
     </Animated.ScrollView>
     <ScrollIndicatorThumb viewport={viewport} content={content} offset={offset} color={thumbColor} />

@@ -266,7 +266,7 @@ function ConnectedChatContent({ session, device, devices, phones, phone, selecte
     <ChatConversation chat={chat} hub={hub} active={active} selected={selected} error={error}
       fileDeviceId={phone?.deviceId ?? device?.deviceId}
       device={device && deviceName ? { ...device, name: deviceName } : device} openDrawer={openDrawer} drawer={drawer}
-      tools={<ChatTools client={controller.guiTools} downloads={controller.downloads}
+      tools={<ChatTools client={controller.guiTools} downloads={controller.downloads} sideChat={hub.sideChat}
         closeDeviceDesktop={deviceDesktop && deviceDesktop.deviceId === device?.deviceId
           ? deviceDesktop.close : undefined}
         active={active} foreground={foreground} connected={ready}
