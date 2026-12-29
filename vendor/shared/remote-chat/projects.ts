@@ -4,6 +4,7 @@ import type { ChatState } from './client/types';
 export const PROJECT_LIST_OPERATION = 'guiProjects';
 export const PROJECT_SELECT_OPERATION = 'guiProjectSelect';
 export const PROJECT_PIN_OPERATION = 'guiProjectPin';
+export const PROJECT_EDIT_OPERATION = 'guiProjectEdit';
 export const PROJECT_REMOVE_OPERATION = 'guiProjectRemove';
 export interface ProjectSelection { cwd: string; threadId?: string }
 

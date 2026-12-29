@@ -2,6 +2,8 @@ import 'react-native-gesture-handler';
 import { registerRootComponent } from 'expo';
 import { useFonts } from 'expo-font';
 import Feather from '@expo/vector-icons/Feather';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { AntigravityAccountsFixture } from './AntigravityAccountsFixture';
 import { useMemo, useState } from 'react';
 import { Pressable, Text } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -11,7 +13,8 @@ import { imageSettingsFixture } from '../vendor/shared/remote-chat/testing/image
 import { ChatListButton } from '../src/chat/ChatListButton';
 import { ChatUsageContext } from '../vendor/shared/remote-chat/ChatUsageContext';
 import { useChatUsage } from '../vendor/shared/remote-chat/client/useChatUsage';
-import { accountThreads, concurrentAccounts, readAccountUsage } from '../vendor/shared/remote-chat/testing/concurrentAccounts';
+import { accountThreads, concurrentAccounts, managedAccountFixture,
+  readAccountUsage } from '../vendor/shared/remote-chat/testing/concurrentAccounts';
 import { ComposerModelButton } from '../src/chat/ComposerModelButton';
 import { setInterfaceLanguage } from '../vendor/shared/localization/interfaceLanguage';
 import { initialSettings, settingsCardFixture } from '../vendor/shared/remote-chat/testing/settingsFixture';
@@ -22,15 +25,23 @@ import { updateThemeMode } from '../src/theme/store';
 setInterfaceLanguage('zh');
 
 function ChatSettingsFixture() {
-  const [fontsReady] = useFonts(Feather.font);
+  const [fontsReady] = useFonts({ ...Feather.font, ...Ionicons.font });
+  const [accountsOpen, setAccountsOpen] = useState<'short' | 'long'>();
   const [open, setOpen] = useState(true);
   const [selection, setSelection] = useState(initialSettings);
   const [threadId, setThreadId] = useState('');
   const [imageCount, setImageCount] = useState(3);
   const images = useMemo(() => imageSettingsFixture(imageCount, !imageCount), [imageCount]);
-  const fixture = threadId ? { ...settingsCardFixture, threadId, readUsage: readAccountUsage,
-    connection: { ...settingsCardFixture.connection, client: concurrentAccounts } } : settingsCardFixture;
+  const managed = useMemo(() => threadId === 'antigravity' ? managedAccountFixture(model =>
+    setSelection(model ? { ...initialSettings, model: model.model, effort: model.defaultReasoningEffort }
+      : initialSettings)) : null, [threadId]);
+  const fixture = threadId ? { ...settingsCardFixture, threadId, readUsage: managed?.readUsage ?? readAccountUsage,
+    models: managed?.models ?? settingsCardFixture.models,
+    connection: { ...settingsCardFixture.connection, client: managed?.client ?? concurrentAccounts },
+  } : settingsCardFixture;
   const usage = useChatUsage(fixture.readUsage, true, fixture.threadId);
+  if (accountsOpen) return <AntigravityAccountsFixture manyDevices={accountsOpen === 'long'}
+    close={() => setAccountsOpen(undefined)} />;
   return <ChatUsageContext.Provider value={{ ...usage, visible: true }}>
   <SafeAreaProvider><SafeAreaView style={{ flex: 1, backgroundColor: '#f4f4f4', padding: 20 }}>
     <Pressable onPress={() => setOpen(true)} accessibilityRole="button"
@@ -41,13 +52,19 @@ function ChatSettingsFixture() {
       onPress={() => updateThemeMode('dark')}>
       <Text style={textMetrics(16, 24)}>{t('client.settings.dark')}</Text>
     </Pressable>
-    {fontsReady && <ComposerModelButton models={settingsCardFixture.models} selection={selection}
+    {fontsReady && <ComposerModelButton models={fixture.models} selection={selection}
       compact={false} onPress={() => setOpen(true)} />}
-    {fontsReady && <ComposerModelButton models={settingsCardFixture.models} selection={selection}
+    {fontsReady && <ComposerModelButton models={fixture.models} selection={selection}
       compact onPress={() => setOpen(true)} />}
     <ChatListButton client={fixture.connection.client} active ready expanded={false} onPress={() => setOpen(true)} />
     {accountThreads.map(id => <Pressable key={id} accessibilityLabel={id} accessibilityRole="button"
       onPress={() => { setThreadId(id); setOpen(true); }}><Text style={textMetrics(16, 32)}>{id}</Text></Pressable>)}
+    <Pressable accessibilityRole="button" onPress={() => setAccountsOpen('short')}>
+      <Text style={textMetrics(16, 32)}>{t('client.accounts.accounts')}</Text>
+    </Pressable>
+    <Pressable accessibilityRole="button" onPress={() => setAccountsOpen('long')}>
+      <Text style={textMetrics(16, 32)}>{t('client.accounts.accounts')} (25)</Text>
+    </Pressable>
     {[0, 1, 3, 24].map(count => <Pressable key={count} accessibilityRole="button"
       onPress={() => { setImageCount(count); setOpen(true); }}>
       <Text style={textMetrics(16, 32)}>{t('client.imageGeneration.title')} {count}</Text>

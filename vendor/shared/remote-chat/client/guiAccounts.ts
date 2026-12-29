@@ -1,12 +1,26 @@
 import { GUI_ACCOUNTS_EVENT, type GuiAccountsClient } from '../guiAccounts';
+import type { AntigravityTransport } from '../../accounts/antigravityAccounts';
+import type { ClaudeAccountTransport } from '../../accounts/claudeAccounts';
+import type { WatchGuiTool } from '../toolUpdates';
 import type { GuiEvent } from './types';
+
+export function createAccountTransports(send: <T>(body: unknown) => Promise<T>, watch?: WatchGuiTool) {
+  const antigravityAccounts: AntigravityTransport = {
+    request: request => send({ operation: 'antigravityAccounts', request }),
+  };
+  const claudeAccounts: ClaudeAccountTransport = {
+    watch,
+    request: request => send({ operation: 'claudeAccounts', request }),
+  };
+  return { antigravityAccounts, claudeAccounts };
+}
 
 export function createGuiAccountsClient(options: {
   request: <T>(body: unknown) => Promise<T>;
   subscribe: (listener: (event: GuiEvent) => void) => () => void;
 }): GuiAccountsClient {
   return {
-    antigravity: { request: request => options.request({ operation: 'antigravityAccounts', request }) },
+    antigravity: createAccountTransports(options.request).antigravityAccounts,
     read: () => options.request({ operation: 'guiAccountsRead' }),
     select: (selection) => options.request({ operation: 'guiAccountSelect', selection }),
     subscribe: (changed) => options.subscribe((event) => {

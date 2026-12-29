@@ -31,6 +31,7 @@ export function useThreadGroups(state: ChatState, hasMore?: (threads: Thread[]) 
     const entry = projects?.get(group.id);
     const canPage = entry && entry.loaded < entry.count && (entry.count > THREAD_GROUP_PREVIEW_COUNT || showAll);
     return { ...group, expanded: showAll, collapsed: isCollapsed,
+      chatCount: Math.max(group.data.length, entry?.count ?? 0),
       canToggle: !isCollapsed && !filtering
         && Boolean(group.data.length > THREAD_GROUP_PREVIEW_COUNT || unloadedGroup || canPage || hasMore?.(group.data)),
       data: isCollapsed ? [] : visibleThreads };

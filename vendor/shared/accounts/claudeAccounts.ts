@@ -1,5 +1,5 @@
 import { invoke } from '../platform/localBackend';
-import { uiText } from '../localization/uiText';
+export { officialAccountError as claudeAccountError } from './officialAccountError';
 
 export type ClaudeLoginMethod = 'cli' | 'pkce';
 export type ClaudeAccountRequest =
@@ -30,16 +30,5 @@ export interface ClaudeLoginStatus {
 export const localClaudeAccounts: ClaudeAccountTransport = {
   request: request => invoke('claude_account_request', { request }),
 };
-
-const errorKeys = [
-  'invalidRequest', 'storageFailed', 'cliRequired', 'loginFailed', 'loginExpired', 'stateMismatch',
-  'signInRequired', 'busy', 'networkFailed', 'keychainFailed', 'credentialsChanged', 'authOverride',
-] as const;
-
-export function claudeAccountError(error: unknown): string {
-  const code = error instanceof Error ? error.message : String(error);
-  const key = errorKeys.find(key => code === `client.officialAccounts.${key}`);
-  return key ? uiText(`client.officialAccounts.${key}`) : uiText('client.officialAccounts.loginFailed');
-}
 
 export function isClaudeAccountId(id: string): boolean { return /^claude_[a-f\d]{32}$/i.test(id); }

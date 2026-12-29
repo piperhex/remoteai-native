@@ -1,5 +1,5 @@
 import { projectPath, type ProjectEntry } from '../chat/directory/projects';
-import { distinctProjectPaths } from '../chat/projectPaths';
+import { distinctProjectPaths, projectIdentity } from '../chat/projectPaths';
 import type { GuiState } from '../conversation/types';
 import type { ChatProject, ChatState } from '../remote-chat/client/types';
 import { PROJECT_PREFIX, projectLocation } from '../remote-chat/projectComputer';
@@ -47,4 +47,24 @@ export function remoteProjectChoices(state: Pick<ChatState, 'sidebar' | 'threads
     ...saved.filter(project => !project.cwd.startsWith(PROJECT_PREFIX)),
     ...paths.map(directoryProject),
   ]);
+}
+
+/** Desktop can display edited names from the sidebar before the picker loads the saved catalog. */
+export function desktopProjectChoices(state: Pick<ChatState, 'sidebar' | 'threads' | 'archived'>,
+  cli: ProjectSources | undefined, saved: ChatProject[], deviceId?: string) {
+  const choices = remoteProjectChoices(state, cli, saved, deviceId);
+  if (deviceId || state.archived) return choices;
+  const names = new Map<string, string>();
+  for (const thread of state.threads) {
+    const info = state.sidebar.threads[thread.id];
+    if (info?.projectName && info.cwd) names.set(projectIdentity(info.cwd), info.projectName);
+  }
+  for (const row of state.sidebar.projects ?? []) {
+    if (row.label && row.key.startsWith('project:')) names.set(projectIdentity(projectPath(row.key)), row.label);
+  }
+  for (const project of saved) names.delete(projectIdentity(project.cwd));
+  return choices.map(project => {
+    const label = names.get(projectIdentity(project.cwd));
+    return label ? { ...project, label } : project;
+  });
 }

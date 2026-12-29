@@ -81,6 +81,7 @@ export class ChatConnection {
   get attempts(): import('../connectionAttempts').AttemptSource | undefined { return this.lease?.session.attempts; }
   get nativeSync() { return this.lease?.session.nativeSync; }
   get capabilitiesKnown() { return this.lease?.session.clients.negotiated === true; }
+  get supportsGuiToolWatch() { return this.lease?.session.clients.guiToolWatch === true; }
   setBulkSupport(value: unknown) { this.lease?.session.clients.setBulkSupport(value); }
 
   request<T>(method: RpcRequest['method'], body?: unknown): Promise<T> {

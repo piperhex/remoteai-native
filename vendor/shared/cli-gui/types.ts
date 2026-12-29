@@ -10,7 +10,7 @@ export const CLI_DETAIL_CHUNK_CHARS = 256 * 1024;
 export const CLI_DETAIL_MAX_CHARS = 64 * 1024 * 1024;
 
 export interface CliModel { id: string; label: string; isDefault?: boolean;
-  defaultEffort?: string; efforts?: { id: string; label: string }[] }
+  effortSuffix?: boolean; defaultEffort?: string; efforts?: { id: string; label: string }[] }
 export interface CliMode { id: string; label: string }
 export interface CliCatalog {
   status: 'ready' | 'unavailable' | 'loading' | 'error';

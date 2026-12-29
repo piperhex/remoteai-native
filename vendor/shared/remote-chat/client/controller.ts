@@ -58,7 +58,7 @@ import { LocalOutbox, type OutboxMessage } from './localOutbox';
 import { uiText } from '../../localization/uiText';
 import type { ChatComputer } from '../devices';
 import { AsyncAnswers } from './asyncAnswers';
-import { createGuiAccountsClient } from './guiAccounts';
+import { createAccountTransports, createGuiAccountsClient } from './guiAccounts';
 import { createRemoteDictationClient } from '../dictation';
 import { GUI_ACCOUNT_SELECTION_EVENT } from '../guiAccounts';
 import { createContextSettingsClient } from './contextSettings';
@@ -342,13 +342,10 @@ export class ChatController {
       if (event.method === 'cliGui/changed') listener(event.params as import('../../cli-gui/types').CliChange);
     }),
   };
-  readonly claudeAccounts: import('../../accounts/claudeAccounts').ClaudeAccountTransport = {
-    watch: this.watchGuiTool,
-    request: request => this.connection.request('request', { operation: 'claudeAccounts', request }),
-  };
-  readonly antigravityAccounts: import('../../accounts/antigravityAccounts').AntigravityTransport = {
-    request: request => this.connection.request('request', { operation: 'antigravityAccounts', request }),
-  };
+  private readonly accountTransports = createAccountTransports(
+    body => this.connection.request('request', body), this.watchGuiTool);
+  readonly claudeAccounts = this.accountTransports.claudeAccounts;
+  readonly antigravityAccounts = this.accountTransports.antigravityAccounts;
   private emit() {
     const current = this.state.selected;
     if (current && !this.resident.has(current)) {

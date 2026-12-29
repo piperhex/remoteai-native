@@ -1,7 +1,9 @@
 import { useThemeColor } from '../theme/store';
+import type { ReactNode } from 'react';
 import { t, useLanguage } from '../i18n';
 import { Ionicons } from '@expo/vector-icons';
-import { ActivityIndicator, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View, useWindowDimensions, type ScrollViewProps } from 'react-native';
+import { IndicatorScrollView } from '../components/IndicatorScrollView';
 import { accountColors as colors, useStyles } from './styles';
 
 interface AccountOverviewProps {
@@ -15,6 +17,17 @@ interface AccountOverviewProps {
   onTogglePrivacy: () => void;
   onRefreshUsage: () => void;
   onConsumeQuota: () => void;
+}
+
+export function AccountList({ children, refreshControl }: Pick<ScrollViewProps, 'children' | 'refreshControl'>) {
+  const styles = useStyles();
+  useLanguage();
+  return <View style={styles.page}>
+    <IndicatorScrollView label={t('client.accounts.accounts')} thumbColor={styles.updatedText.color}
+      fill refreshControl={refreshControl}>
+      <View style={styles.scroll}>{children}</View>
+    </IndicatorScrollView>
+  </View>;
 }
 
 function OverviewStat({ value, label, icon }: {
@@ -86,7 +99,9 @@ export function AccountOverview(props: AccountOverviewProps) {
   </View>;
 }
 
-export function AccountToolbar({ updatedAt, onAddAccount }: { updatedAt: string; onAddAccount: () => void }) {
+export function AccountToolbar({ updatedAt, onAddAccount, computer }: {
+  updatedAt: string; onAddAccount: () => void; computer?: ReactNode;
+}) {
   const styles = useStyles();
   const color = useThemeColor();
   useLanguage();
@@ -95,10 +110,13 @@ export function AccountToolbar({ updatedAt, onAddAccount }: { updatedAt: string;
       <Ionicons name="time-outline" size={16} color={color(colors.muted, 'muted')} />
       <Text style={styles.updatedText}>{t("client.accounts.usageUpdated")}{updatedAt}</Text>
     </View>
-    <Pressable accessibilityRole="button" onPress={onAddAccount}
-      style={({ pressed }) => [styles.add, pressed && styles.pressed]}>
-      <Ionicons name="add" size={22} color={color(colors.green, 'accent')} />
-      <Text style={styles.addText}>{t("client.accounts.addAccount")}</Text>
-    </Pressable>
+    <View style={styles.toolbarControls}>
+      {computer}
+      <Pressable accessibilityRole="button" onPress={onAddAccount}
+        style={({ pressed }) => [styles.add, pressed && styles.pressed]}>
+        <Ionicons name="add" size={22} color={color(colors.green, 'accent')} />
+        <Text style={styles.addText}>{t("client.accounts.addAccount")}</Text>
+      </Pressable>
+    </View>
   </View>;
 }

@@ -1,5 +1,5 @@
 import { object } from './protocol';
-import { isCodexAccount } from '../accounts/source';
+import { isAntigravityAccountId, isCodexAccount } from '../accounts/source';
 import type { ConcurrentUsage } from './usage';
 import type { GuiEngine } from '../cli-gui/types';
 import type { AntigravityTransport } from '../accounts/antigravityAccounts';
@@ -31,12 +31,18 @@ export interface GuiAccountsSnapshot {
   running: boolean;
 }
 
+/** A managed Google login can be pinned manually, even while Codex rotates its own accounts. */
+export function isAntigravityChoice(choice?: GuiAccountSelection): boolean {
+  return choice?.kind === 'provider' && isAntigravityAccountId(choice.id);
+}
+
 /** Availability is supplied separately because local and remote choices encode it differently. */
 export function concurrentAccountFilter(pool: ConcurrentUsage) {
   const disabled = new Set(pool.disabledAccountIds);
   return (choice: Pick<GuiAccountChoice, 'kind' | 'id' | 'accountSource'>) =>
     choice.kind === 'account' && isCodexAccount(choice) && !disabled.has(choice.id)
-    || choice.kind === 'provider' && choice.id === pool.fallbackProviderId;
+    || choice.kind === 'provider' && choice.id === pool.fallbackProviderId
+    || isAntigravityChoice(choice);
 }
 export interface GuiAccountsClient {
   antigravity?: AntigravityTransport;

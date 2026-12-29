@@ -39,7 +39,7 @@ export function ChatProfileMenu(props: Props) {
   const [panel, setPanel] = useState<'profile' | 'accounts' | 'update' | null>(null);
   const [query, setQuery] = useState('');
   const accounts = useGuiAccounts(client, active && ready);
-  const { current, initials, choices: pool, concurrent, pending, refreshUsage } =
+  const { current, initials, choices: pool, concurrent, pending, isSelected, refreshUsage } =
     useChatAccount(accounts.snapshot, t('client.chat.me'), cli?.state.engine);
   const dark = useThemeMode() === 'dark';
   const name = <View style={[pickerStyles.identity, settings && pickerStyles.alignRight]}>
@@ -52,7 +52,7 @@ export function ChatProfileMenu(props: Props) {
         accessibilityLabel={t('client.workspaceSettings.concurrentAssignment')}>auto</Text>}
     </View>}
   </View>;
-  const disabled = pending || !!concurrent || accounts.loading || Boolean(accounts.saving) || !ready || !accounts.snapshot?.running;
+  const disabled = accounts.loading || Boolean(accounts.saving) || !ready || !accounts.snapshot?.running;
   const search = query.trim().toLowerCase();
   const choices = pool.filter((choice) =>
     `${choice.name} ${choice.detail} ${choice.searchDetail ?? ''}`.toLowerCase().includes(search));
@@ -63,7 +63,7 @@ export function ChatProfileMenu(props: Props) {
     if (ready) { accounts.refresh(); refreshUsage?.(); }
   };
   const select = async (choice: GuiAccountChoice) => {
-    if (disabled || !choice.available || choice === current) return;
+    if (disabled || !choice.available || isSelected(choice)) return;
     if (await accounts.select({ kind: choice.kind, id: choice.id,
       ...(cli ? { engine: cli.state.engine } : {}) })) {
       refreshUsage?.(); setPanel(settings ? null : 'profile');
@@ -137,7 +137,7 @@ export function ChatProfileMenu(props: Props) {
         <SheetScrollView style={pickerStyles.list} contentContainerStyle={pickerStyles.readable}
           keyboardShouldPersistTaps="handled">
           {choices.map((choice) => {
-            const selected = !!concurrent || choice === current;
+            const selected = isSelected(choice);
             return <Pressable key={`${choice.kind}:${choice.id}`} accessibilityRole="button"
               accessibilityLabel={choice.name} accessibilityState={{
                 selected, disabled: disabled || selected || !choice.available,
@@ -151,7 +151,7 @@ export function ChatProfileMenu(props: Props) {
               </View>
               {accounts.saving === `${choice.kind}:${choice.id}`
                 ? <ActivityIndicator color={color(palette.green, 'accent')} accessibilityLabel={t("client.mobile.switching")} />
-                : concurrent ? <Feather name="check" size={20} color={color(palette.green, 'accent')} />
+                : concurrent && selected ? <Feather name="check" size={20} color={color(palette.green, 'accent')} />
                 : selected && <Text style={styles.buttonText}>{t("client.accounts.current")}</Text>}
             </Pressable>;
           })}

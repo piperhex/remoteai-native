@@ -2,9 +2,13 @@
 gradle.afterProject { project ->
     if (project.path == ':app') {
         def sourceRoot = new File(project.rootDir, '..')
-        def fixture = project.hasProperty('phoneChatFixture') ? 'PhoneChatFixture' : 'AndroidDeviceFixture'
-        project.layout.buildDirectory.set(new File(project.projectDir, 'build-android-device'))
-        project.android.defaultConfig.applicationId = 'com.codexswitch.mobile.wifidebugtest'
+        def chatSettings = project.hasProperty('chatSettingsFixture')
+        def fixture = chatSettings ? 'ChatSettingsFixture' :
+            (project.hasProperty('phoneChatFixture') ? 'PhoneChatFixture' : 'AndroidDeviceFixture')
+        project.layout.buildDirectory.set(new File(project.projectDir,
+            chatSettings ? 'build-chat-settings' : 'build-android-device'))
+        project.android.defaultConfig.applicationId = chatSettings ?
+            'com.codexswitch.mobile.chatsettingstest' : 'com.codexswitch.mobile.wifidebugtest'
         project.android.buildTypes.debug.debuggable = false
         project.tasks.matching { it.name.startsWith('createBundle') }.configureEach {
             inputs.file(new File(sourceRoot, 'vendor/source-lock.json'))
@@ -13,10 +17,15 @@ gradle.afterProject { project ->
             inputs.files(project.fileTree(new File(sourceRoot, 'src/androidDevice')))
             inputs.files(project.fileTree(new File(sourceRoot, 'src/chat')))
             inputs.files(project.fileTree(new File(sourceRoot, 'src/settings')))
+            if (chatSettings) {
+                inputs.file(new File(sourceRoot, 'e2e/AntigravityAccountsFixture.tsx'))
+                inputs.files(project.fileTree(new File(sourceRoot, 'src/accounts')))
+            }
         }
         def react = project.extensions.getByName('react')
         react.root.set(sourceRoot)
         react.entryFile = new File(sourceRoot, "e2e/${fixture}.tsx")
         react.debuggableVariants = []
+        if (chatSettings) react.extraPackagerArgs = ['--max-workers', '2']
     }
 }

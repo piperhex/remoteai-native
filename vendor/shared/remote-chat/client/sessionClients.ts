@@ -46,13 +46,14 @@ export class SessionClients {
   private nextId = 0;
   private transport?: { prefix: string; send: Send; control: ChatRpc; streams?: ChatRpc };
   private handshake?: Promise<unknown>;
-  private capabilities?: { portStreams: boolean; fileBulk: boolean };
+  private capabilities?: { portStreams: boolean; fileBulk: boolean; guiToolWatch: boolean };
 
   constructor(private readonly interruptBulk?: InterruptBulk) {}
 
   get empty() { return this.members.size === 0; }
   get portStreams() { return this.capabilities?.portStreams === true; }
   get fileBulk() { return this.capabilities?.fileBulk === true; }
+  get guiToolWatch() { return this.capabilities?.guiToolWatch === true; }
   get negotiated() { return !!this.capabilities; }
 
   add(client: SessionClient) {
@@ -95,9 +96,9 @@ export class SessionClients {
   }
 
   setBulkSupport(value: unknown) {
-    const capabilities = value as { portStreamsV1?: unknown; fileBulkV1?: unknown } | null;
+    const capabilities = value as { portStreamsV1?: unknown; fileBulkV1?: unknown; guiToolWatchV1?: unknown } | null;
     this.capabilities = { portStreams: capabilities?.portStreamsV1 === true,
-      fileBulk: capabilities?.fileBulkV1 === true };
+      fileBulk: capabilities?.fileBulkV1 === true, guiToolWatch: capabilities?.guiToolWatchV1 === true };
   }
 
   /** Share the in-flight handshake only. A newly opened chat still needs a fresh approvals snapshot. */

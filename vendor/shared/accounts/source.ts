@@ -20,3 +20,8 @@ export function accountSourceLabel(account: AccountSource): string {
 export function isCodexAccount(account: AccountSource): boolean {
   return accountSource(account) === 'codex';
 }
+
+/** Managed OAuth accounts are routed by their provider ID, independently of the local gateway preset. */
+export function isAntigravityAccountId(id: string): boolean {
+  return /^antigravity_[a-f\d]{32}$/i.test(id);
+}

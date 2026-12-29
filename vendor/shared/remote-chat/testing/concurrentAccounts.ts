@@ -1,7 +1,9 @@
-import type { GuiAccountsClient } from '../guiAccounts';
+import type { GuiAccountsClient, SelectableGuiAccount } from '../guiAccounts';
+import { sample, sampleProvider } from '../../accounts/testing/antigravityAccount';
+import type { Model } from '../client/types';
 import type { ReadUsage } from '../usage';
 
-export const accountThreads = ['alex', 'robin', 'backup', 'legacy'];
+export const accountThreads = ['alex', 'robin', 'backup', 'legacy', 'antigravity'];
 
 export const concurrentAccounts: GuiAccountsClient = {
   read: async () => ({
@@ -37,3 +39,29 @@ export const readAccountUsage: ReadUsage = async threadId => {
     },
   };
 };
+
+export function managedAccountFixture(onChange?: (model: Model | undefined) => void) {
+  const { id, model, modelReasoningEfforts } = sampleProvider(sample);
+  const models: Model[] = Object.entries(modelReasoningEfforts).map(([name, levels]) => ({
+    id: name, model: name, displayName: name, isDefault: name === model, effortSuffix: true,
+    defaultReasoningEffort: 'high',
+    supportedReasoningEfforts: levels.map(reasoningEffort => ({ reasoningEffort, description: '' })),
+  }));
+  let selection: SelectableGuiAccount = { kind: 'account', id: 'alex' };
+  const client: GuiAccountsClient = {
+    ...concurrentAccounts,
+    read: async () => {
+      const snapshot = await concurrentAccounts.read();
+      snapshot.choices.push({ kind: 'provider', id, name: 'Antigravity · user@example.test',
+        detail: model, available: true });
+      return { ...snapshot, selection };
+    },
+    select: async choice => {
+      selection = { kind: choice.kind, id: choice.id };
+      onChange?.(choice.id === id ? models[0] : undefined);
+      return selection;
+    },
+  };
+  const readUsage: ReadUsage = () => readAccountUsage(selection.kind === 'provider' ? 'legacy' : 'alex');
+  return { client, readUsage, get models() { return selection.id === id ? models : undefined; } };
+}

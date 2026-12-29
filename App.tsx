@@ -67,7 +67,10 @@ import type {
 import { useMobileTelemetry } from './src/useMobileTelemetry';
 import { mergeRefreshedUsage, mergeServerAccounts } from './src/utils/accounts';
 import { AccountCard } from './src/accounts/AccountCard';
-import { AccountOverview, AccountToolbar } from './src/accounts/AccountOverview';
+import { AccountComputer } from './src/accounts/AccountComputer';
+import { AntigravityAccountCard } from './src/accounts/AntigravityAccountCard';
+import { useDeviceAntigravity } from './src/accounts/useDeviceAntigravity';
+import { AccountList, AccountOverview, AccountToolbar } from './src/accounts/AccountOverview';
 import { displayDate, maskEmail, resetLabel } from './src/accounts/formatters';
 import { useStyles as useAccountStyles } from './src/accounts/styles';
 import { AdminArea } from './src/admin/AdminArea';
@@ -317,6 +320,7 @@ function AccountCardContent({
 }
 
 function Dashboard({
+  active,
   session,
   accounts,
   devices,
@@ -333,6 +337,7 @@ function Dashboard({
   onSwitch,
   onAccountUpdated,
 }: {
+  active: boolean;
   session: AuthSession;
   accounts: AccountSummary[];
   devices: RemoteDevice[];
@@ -364,27 +369,37 @@ function Dashboard({
     return timestamps.length ? timestamps[timestamps.length - 1] : null;
   }, [accounts]);
   const consumableQuotaCount = quotaConsumptionTargets(accounts).length;
-  const refreshBusy = syncingServer || refreshingUsage || consumingQuota || Boolean(refreshingAccountId);
+  const connection = useDeviceAntigravity(session, devices, active);
+  const antigravity = connection.management;
+  const count = accounts.length + antigravity.accounts.length;
+  const refreshBusy = syncingServer || refreshingUsage || consumingQuota || Boolean(refreshingAccountId)
+    || antigravity.busy;
   return <>
-    <ScrollView style={accountStyles.page} contentContainerStyle={accountStyles.scroll}
-      refreshControl={<RefreshControl refreshing={syncingServer}
-        onRefresh={() => void onRefreshServer()} tintColor={color(COLORS.green, 'accent')} />}>
-      <AccountOverview accountCount={accounts.length}
+    <AccountList refreshControl={<RefreshControl refreshing={syncingServer}
+        onRefresh={() => { antigravity.reload(); void onRefreshServer(); }}
+        tintColor={color(COLORS.green, 'accent')} />}>
+      <AccountOverview accountCount={count}
         onlineDeviceCount={devices.filter((device) => device.online).length}
         refreshBusy={refreshBusy} refreshingUsage={refreshingUsage} consumingQuota={consumingQuota}
         canConsumeQuota={consumableQuotaCount > 0} privateMode={privateMode}
         onTogglePrivacy={() => setPrivateMode((current) => !current)}
-        onRefreshUsage={() => void onRefreshUsage()} onConsumeQuota={() => setQuotaConsumptionOpen(true)} />
-      <AccountToolbar updatedAt={displayDate(latestUpdate)} onAddAccount={() => setAddAccountOpen(true)} />
+        onRefreshUsage={() => { void antigravity.refreshAll(); if (accounts.length) void onRefreshUsage(); }}
+        onConsumeQuota={() => setQuotaConsumptionOpen(true)} />
+      <AccountToolbar updatedAt={displayDate(latestUpdate)} onAddAccount={() => setAddAccountOpen(true)}
+        computer={<AccountComputer {...connection} />} />
+      {!!antigravity.error && <Text accessibilityRole="alert" style={accountStyles.accountError}>
+        {antigravity.error}</Text>}
       {loading ? <View style={styles.loadingBox}><ActivityIndicator size="large" color={color(COLORS.green, 'accent')} /><Text style={styles.loadingText}>{t("client.mobile.loadingAccountOverview")}</Text></View> : null}
-      {!loading && accounts.length === 0 ? <View style={styles.emptyBox}>
+      {!loading && !antigravity.loading && !count ? <View style={styles.emptyBox}>
         <Text style={styles.emptyTitle}>{t("client.mobile.noAccountsToDisplayYet")}</Text>
         <Text style={styles.emptyText}>{t("client.mobile.tapAddAccountAndAuthorizeWithChatgptToViewThe")}</Text>
       </View> : null}
       {!loading && accounts.map((account) => <AccountCard key={account.id} account={account}
         privateMode={privateMode}
         onOpenDetails={(selectedAccount) => setDetailAccountId(selectedAccount.id)} />)}
-    </ScrollView>
+      {!loading && antigravity.accounts.map(account => <AntigravityAccountCard key={account.id} account={account}
+        privateMode={privateMode} manager={antigravity} />)}
+    </AccountList>
     <AccountDetailsDrawer
       account={switchAccount ? null : detailAccount}
       devices={devices}
@@ -1284,7 +1299,8 @@ function AppContent() {
           method: 'POST', body: JSON.stringify({ card, platform: Platform.OS }),
         }).catch(() => undefined);
       }} />,
-    accounts: <Dashboard session={session} accounts={accounts} devices={devices} loading={loading}
+    accounts: <Dashboard session={session} active={activePage === 'accounts'}
+        accounts={accounts} devices={devices} loading={loading}
         syncingServer={syncingServer} refreshingUsage={refreshingUsage} consumingQuota={consumingQuota}
         refreshingAccountId={refreshingAccountId} switchingAccountId={switchingAccountId}
         onRefreshServer={refreshServerData} onRefreshUsage={refreshAllUsage} onConsumeQuota={consumeSelectedQuota}

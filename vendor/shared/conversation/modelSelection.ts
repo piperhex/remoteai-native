@@ -5,7 +5,17 @@ export type ModelSelection = Pick<Settings, "model" | "effort">;
 /** Fill unspecified defaults without replacing a conversation's explicit choice. */
 export function resolveModelSelection(models: Model[], selection: ModelSelection): ModelSelection {
   const selected = models.find((entry) => entry.model === selection.model);
-  if (selection.model && !selected) return { model: selection.model, effort: selection.effort };
+  if (selection.model && !selected) {
+    // Older Antigravity drafts saved the complete ID and a separate generic effort.
+    const split = selection.model.lastIndexOf('-');
+    const base = selection.model.slice(0, split);
+    const suffix = selection.model.slice(split + 1);
+    if (split > 0 && models.some(entry => entry.effortSuffix && entry.model === base
+      && entry.supportedReasoningEfforts.some(level => level.reasoningEffort === suffix))) {
+      return { model: base, effort: suffix };
+    }
+    return { model: selection.model, effort: selection.effort };
+  }
   const target = selected ?? models.find((entry) => entry.isDefault) ?? models[0];
   if (!target) return { model: selection.model, effort: selection.effort };
   const efforts = target.supportedReasoningEfforts.map((entry) => entry.reasoningEffort);

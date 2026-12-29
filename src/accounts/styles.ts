@@ -18,6 +18,7 @@ export const accountColors = {
 
 export const useStyles = createThemedStyles((color) => ({
   page: { flex: 1, backgroundColor: color(accountColors.canvas, 'canvas') },
+  accountError: { ...textMetrics(14, 20), color: color(accountColors.danger, 'danger'), marginBottom: 12 },
   scroll: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 32 },
   overview: {
     padding: 10, paddingTop: 20, borderRadius: 12, backgroundColor: color('#bbf6e6', 'accentSoft'),
@@ -25,7 +26,7 @@ export const useStyles = createThemedStyles((color) => ({
       `linear-gradient(110deg, ${color('#e1fcf3', 'accentSoft')} 0%, ${color('#78efd2', 'surface')} 100%)`,
   },
   headingRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 14, paddingHorizontal: 6 },
-  heading: { flex: 1, color: color('#404963', 'ink'), fontSize: 16, fontWeight: '700' },
+  heading: { ...textMetrics(16, 21), flex: 1, color: color('#404963', 'ink'), fontWeight: '700' },
   privacyButton: { minWidth: 36, minHeight: 32, alignItems: 'center', justifyContent: 'center' },
   overviewRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'stretch' },
   stat: {
@@ -33,8 +34,8 @@ export const useStyles = createThemedStyles((color) => ({
     gap: 8, borderRadius: 10, backgroundColor: color('rgba(255,255,255,0.7)', 'elevated'), padding: 10,
   },
   statContent: { flexShrink: 1, minWidth: 0 },
-  statValue: { color: color(accountColors.ink, 'ink'), fontSize: 22, fontWeight: '700' },
-  statLabel: { color: color(accountColors.muted, 'muted'), fontSize: 12, marginTop: 2 },
+  statValue: { ...textMetrics(22, 27), color: color(accountColors.ink, 'ink'), fontWeight: '700' },
+  statLabel: { ...textMetrics(12, 16), color: color(accountColors.muted, 'muted'), marginTop: 2 },
   actions: { flex: 1.1, minWidth: 104, gap: 6 },
   actionsBelow: { flexDirection: 'row', flexBasis: '100%' },
   pairedAction: { flex: 1, minWidth: 0 },
@@ -54,14 +55,16 @@ export const useStyles = createThemedStyles((color) => ({
   refreshText: {
     ...textMetrics(11, 16), flexShrink: 1, textAlign: 'center', color: '#fff', fontWeight: '700',
   },
-  toolbar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12 },
-  updated: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 5 },
-  updatedText: { flexShrink: 1, color: color(accountColors.muted, 'muted'), fontSize: 12 },
+  toolbar: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingVertical: 12 },
+  toolbarControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8,
+    maxWidth: '100%', marginLeft: 'auto', flexWrap: 'wrap' },
+  updated: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 5 },
+  updatedText: { ...textMetrics(12, 16), flexShrink: 1, color: color(accountColors.muted, 'muted') },
   add: {
     minHeight: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     gap: 6, paddingHorizontal: 12, borderRadius: 10, backgroundColor: color('#fff', 'surface'),
   },
-  addText: { color: color(accountColors.green, 'accent'), fontSize: 14, fontWeight: '700' },
+  addText: { ...textMetrics(14, 20), color: color(accountColors.green, 'accent'), fontWeight: '700', flexShrink: 1 },
   card: {
     flexDirection: 'row', alignItems: 'center', gap: 14,
     backgroundColor: color('#fff', 'surface'), borderRadius: 12, padding: 12, marginBottom: 12,

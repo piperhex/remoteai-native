@@ -62,6 +62,41 @@ it('shows the assigned account and keeps all concurrent choices read-only and se
   expect(state.select).not.toHaveBeenCalled();
 });
 
+it('keeps Antigravity available while waiting for the Codex assignment', async () => {
+  const { managedAccountFixture } = await import('../../vendor/shared/remote-chat/testing/concurrentAccounts');
+  state.snapshot = await managedAccountFixture().client.read();
+  state.usage = { usage: null, refresh: vi.fn() };
+  state.panel = 'accounts';
+  const rows = nodes(ChatProfileMenu({ ...props, ready: true }))
+    .filter(node => node.props.accessibilityState?.selected !== undefined);
+  expect(rows).toHaveLength(1);
+  expect(rows[0].props.accessibilityLabel).toContain('Antigravity');
+  expect(rows[0].props.accessibilityState).toEqual({ selected: false, disabled: false });
+});
+
+it('lets a managed Antigravity login override concurrent assignment without changing pool membership', async () => {
+  const { managedAccountFixture } = await import('../../vendor/shared/remote-chat/testing/concurrentAccounts');
+  const fixture = managedAccountFixture();
+  state.snapshot = await fixture.client.read();
+  state.usage = await fixture.readUsage() as Record<string, unknown>;
+  state.panel = 'accounts';
+  state.engine = 'codex';
+  const rows = nodes(ChatProfileMenu({ ...props, ready: true }))
+    .filter(node => node.props.accessibilityState?.selected !== undefined);
+  expect(rows).toHaveLength(4);
+  const login = rows.find(row => row.props.accessibilityLabel?.includes('Antigravity'))!;
+  expect(login.props.accessibilityState).toEqual({ selected: false, disabled: false });
+  login.props.onPress?.();
+  expect(state.select).toHaveBeenCalledWith({ kind: 'provider', id: `antigravity_${'a'.repeat(32)}`, engine: 'codex' });
+  // The host can acknowledge the new selection before it publishes fresh usage.
+  state.snapshot.selection = { kind: 'provider', id: `antigravity_${'a'.repeat(32)}` };
+  state.panel = 'accounts';
+  const next = nodes(ChatProfileMenu({ ...props, ready: true }));
+  expect(next.find(row => row.props.accessibilityLabel?.includes('Antigravity'))?.props.accessibilityState)
+    .toEqual({ selected: true, disabled: true });
+  expect(next.some(node => node.props.children === 'auto')).toBe(false);
+});
+
 it('opens GUI updates from the avatar and forwards this computer connection and task state', () => {
   const entry = nodes(ChatProfileMenu(props)).find(node => node.props.accessibilityLabel === '更新 Codex GUI');
   expect(entry).toBeDefined(); entry?.props.onPress?.();
