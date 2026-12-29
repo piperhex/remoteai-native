@@ -1,41 +1,47 @@
-import { useCallback, useRef, useState } from 'react';
-import type { GitStatus } from '../gitWorkspace';
-import { useGitRequests } from '../useGitRequests';
+import { useEffect, useState } from 'react';
+import { useConversationWorkspace } from '../../chat/useConversationWorkspace';
+import { remoteProjectRunning } from '../../conversation/projectBranchActivity';
+import { branchKey, branchOption, checkoutRequest, currentBranch, type BranchChoice } from '../gitWorkspace';
 import type { ChatController } from './controller';
 
-import { getGuiToolWatch } from '../toolUpdates';
-
-export interface ProjectBranchProps { cwd: string; controller: ChatController; disabled: boolean }
+export interface ProjectBranchProps {
+  cwd: string; controller: ChatController; disabled: boolean; projectRunning?: boolean;
+}
 
 // Each mounted picker belongs to one connected computer and project directory.
-export function useProjectBranch({ cwd, controller, disabled }: ProjectBranchProps) {
-  const [status, setStatus] = useState<GitStatus>();
+export function useProjectBranch({ cwd: key, controller, disabled, projectRunning }: ProjectBranchProps) {
+  const { cwd, tools } = controller.projectClients.forWorkspace(key);
+  const git = useConversationWorkspace({ cwd, request: tools.workspace, enabled: !!cwd,
+    onBusyChange: controller.setWorkspaceBusy });
   const [open, setOpen] = useState(false);
-  const blocked = useRef(disabled);
-  blocked.current = disabled;
-  const load = useCallback(async () => {
-    try { setStatus(await controller.guiTools.workspace({ operation: 'status', cwd })); }
-    catch (error) { setStatus(undefined); throw error; }
-  }, [controller, cwd]);
-  const watch = getGuiToolWatch(controller.guiTools.workspace);
-  const subscribe = useCallback((apply: (update: () => void) => void, fallback: () => void) =>
-    watch!<GitStatus>({ operation: 'guiGitWorkspace', request: { operation: 'status', cwd } },
-      status => apply(() => setStatus(status)), fallback), [cwd, watch]);
-  const requests = useGitRequests({ scope: controller, enabled: true, load, subscribe: watch && subscribe });
+  const blocked = disabled || !!projectRunning;
+  const locked = blocked || git.busy || git.loading;
+  useEffect(() => {
+    if (blocked && !git.busy) setOpen(false);
+  }, [blocked, git.busy]);
   const show = () => {
-    if (disabled || requests.busy) return;
+    if (blocked || git.busy) return;
     setOpen(true);
-    void requests.refresh();
+    void git.refresh('branches');
   };
-  const choose = (branch: string) => requests.run(async () => {
-    if (blocked.current || controller.snapshot().workspaceBusy || branch === status?.branch
-      || !status?.branches.some(item => item.name === branch && !item.occupied)) return;
-    controller.setWorkspaceBusy(true);
-    try {
-      setStatus(await controller.guiTools.workspace({ operation: 'switch', cwd, branch, create: false }));
-      setOpen(false);
-    } finally { controller.setWorkspaceBusy(false); }
+  const choose = async (item: BranchChoice) => {
+    const state = controller.snapshot();
+    if (locked || !git.status || state.workspaceBusy || remoteProjectRunning(key, state)
+      || item.occupied || currentBranch(item, git.status)) return;
+    if (await git.run(checkoutRequest(cwd, item))) setOpen(false);
+  };
+  const options = (items: BranchChoice[] = []) => {
+    const status = git.status;
+    if (!status || !open) return [];
+    return items.map(item => {
+      const { selected, disabled, destination } = branchOption(item, status);
+      return { item, key: branchKey(item), selected, destination, disabled: locked || disabled,
+        choose: () => void choose(item) };
+    });
+  };
+  const fetch = git.status?.remoteBranches && (() => {
+    if (!locked && !controller.snapshot().workspaceBusy) void git.run({ operation: 'fetch', cwd });
   });
-  return { status, open, show, choose, close: () => setOpen(false), error: requests.error,
-    disabled: disabled || requests.busy };
+  return { status: git.status, open, show, close: () => setOpen(false), error: git.error, disabled: locked,
+    local: options(git.status?.branches), remote: options(git.status?.remoteBranches), fetch };
 }

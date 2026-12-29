@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { remoteProjectChoices, type ProjectSources } from '../../cli-gui/projectChoices';
 import { directoryProject, distinctChatProjects } from '../projectDirectories';
 import { projectDisplayPath, projectIdentity } from '../../chat/projectPaths';
+import { remoteProjectRunning } from '../../conversation/projectBranchActivity';
 import { canSelectProject } from '../projects';
 import type { ChatController } from './controller';
 import type { ChatProject, ChatState } from './types';
@@ -27,7 +28,9 @@ export function useProjectSwitch(props: ProjectSwitchProps) {
   const [revision, setRevision] = useState(0);
   const cwd = projectDisplayPath(workspace?.cwd ?? state.selected?.cwd ?? state.draftProject?.cwd ?? '');
   const disabled = !pickerActive || !!state.workspaceBusy || (workspace ? workspace.disabled : !canSelectProject(state));
-  const branchDisabled = workspace?.branchDisabled ?? (disabled || state.selected?.status?.type === 'active');
+  const projectRunning = remoteProjectRunning(cwd, state, cli);
+  const branchDisabled = workspace ? workspace.branchDisabled ?? workspace.disabled
+    : state.selectedArchived || state.sending || !!state.projectActionBusy;
   useEffect(() => { if (disabled) setScreen(null); }, [disabled]);
   // A form (and any credentials entered in it) belongs to the connected computer.
   useEffect(() => { setScreen(null); setSaved([]); }, [controller]);
@@ -65,7 +68,8 @@ export function useProjectSwitch(props: ProjectSwitchProps) {
     void controller.selectProject(project);
   };
   return { cwd, disabled, screen, projects, loading, error: selectionError || error, choose,
-    branchPicker: active && state.ready && cwd ? { cwd, controller, disabled: branchDisabled || !!state.workspaceBusy }
+    branchPicker: active && state.ready && cwd
+      ? { cwd, controller, projectRunning, disabled: branchDisabled || !!state.workspaceBusy }
       : undefined,
     label: projects.find(project => project.cwd === cwd)?.label ?? '',
     open: () => { if (!disabled) { setSelectionError(''); setScreen('projects'); } },

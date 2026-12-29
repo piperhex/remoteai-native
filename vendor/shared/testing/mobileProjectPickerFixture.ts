@@ -10,18 +10,35 @@ const longProject = '仓储管理系统-移动客户端-长项目名称单行显
 const longBranch = 'feature/warehouse-mobile-client-with-a-very-long-branch-name';
 
 function fixtureGit(cwd: string) {
-  const branch = new Map([[cwd, 'main'], [`${cwd}/${longProject}`, longBranch]]);
+  const checkout = (branch: string) => ({ branch, tracking: new Set<string>(), fetched: false });
+  const repos = new Map([[cwd, checkout('main')], [`${cwd}/${longProject}`, checkout(longBranch)]]);
   return (input: GitRequest): GitStatus => {
-    if (!branch.has(input.cwd)) throw new Error('not a repository');
+    const repo = repos.get(input.cwd);
+    if (!repo) throw new Error('not a repository');
+    const { tracking } = repo;
     const names = ['main', longBranch, 'release', 'worktree'];
     if (input.cwd !== cwd) names.push(...Array.from({ length: 20 }, (_, index) => `topic/change-${index + 1}`));
     if (input.operation === 'switch') {
-      if (input.create || !names.includes(input.branch) || input.branch === 'worktree') throw new Error('checkout');
-      branch.set(input.cwd, input.branch);
+      if (input.create || (!names.includes(input.branch) && !tracking.has(input.branch))
+        || input.branch === 'worktree') throw new Error('checkout');
+      repo.branch = input.branch;
     }
-    return { cwd: input.cwd, branch: branch.get(input.cwd)!, branches: names.map(name => ({
-      name, occupied: name === 'worktree',
-    })), changedFiles: 0, isWorktree: false };
+    if (input.operation === 'fetch') repo.fetched = true;
+    const remotes = ['feature/search', ...(repo.fetched ? ['fix/layout'] : [])];
+    if (input.operation === 'switchRemote') {
+      if (!remotes.includes(input.localBranch) || input.reference !== 'refs/remotes/origin/' + input.localBranch) {
+        throw new Error('checkout');
+      }
+      tracking.add(input.localBranch);
+      repo.branch = input.localBranch;
+    }
+    names.push(...tracking);
+    const expanded = input.operation === 'fetch' || (input.operation === 'status' && input.includeRemoteBranches);
+    return { cwd: input.cwd, branch: repo.branch, changedFiles: 0, isWorktree: false,
+      branches: names.map(name => ({ name, occupied: name === 'worktree' })),
+      remoteBranches: expanded ? remotes.map(localBranch => ({ name: 'origin/' + localBranch, localBranch,
+        reference: 'refs/remotes/origin/' + localBranch, create: !tracking.has(localBranch), occupied: false }))
+        : undefined };
   };
 }
 
@@ -54,7 +71,7 @@ export function createMobileProjectPickerFixture(extraProjects = 0) {
     }
     fixture.calls.push(input);
     if (input.operation === 'guiGitWorkspace') {
-      if (input.request.operation === 'switch' && fixture.failCheckout) {
+      if ((input.request.operation === 'switch' || input.request.operation === 'switchRemote') && fixture.failCheckout) {
         fixture.failCheckout = false;
         throw new Error('client.git.cannotSwitchBranchesCheckLocalChangesAndWhetherAnotherWorktree');
       }
@@ -77,6 +94,11 @@ export function createMobileProjectPickerFixture(extraProjects = 0) {
       entries: children, truncated: false, ...(directory ? {} : { shortcuts }) } as T;
   };
   const controller = new ChatController(() => ({ start() {}, stop() {}, request }));
+  // This fixture has a request transport but no live connection to deliver status events.
+  withGuiToolWatch(controller.guiTools.workspace, (_body, _receive, unavailable) => {
+    unavailable('legacy');
+    return () => {};
+  });
   if (controller.guiTools.git.sync) withGuiToolWatch(controller.guiTools.git.sync, getGuiToolWatch(sync));
   Object.assign(controller.snapshot(), { ready: true, draftProject: projects[0],
     threads: [{ id: 'existing', cwd, preview: '', updatedAt: 1 }] });
