@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "ea8b776b7127aa18403caf27b6916965dddcf4f4",
+  "revision": "4426b62b33ad1441848a34340ba0c3270a260c03",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "2bb1041516b31f9ed85948ada483741221805bc0"
+    "revision": "57f1436d3e8d93a298530296e3c9ffc8f68b5e43"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.190/remoteai-i18n-0.1.190.tgz",
   "workbookEditor": {
@@ -953,7 +953,7 @@
     "shared/remote-chat/useGitSync.ts": "9c099508a0f6dbd52f9021e6b13fa187048e0481eff42550d7a154eb8238a51d",
     "shared/remote-chat/gitSnapshot.ts": "2a794fe34800f56c4c1667148754d3328ab0adbb98901112f07f1414ce47d9ca",
     "shared/remote-chat/useGitRevisionActions.ts": "9c7c16996d31459dc2b82dfd9ec9fb001ce863f49debaabcf4d40ef3d83ecd5f",
-    "shared/remote-chat/useGitCommit.ts": "dd729a332dcbe26ef7a933f89ddcfb218ba5626e8f5acca5633cc0f81b5e91e7",
+    "shared/remote-chat/useGitCommit.ts": "0a0b97f792d30af138dd1b2a1ce2e76ec2892df7d98f4af4b2c3717015ec0029",
     "shared/remote-chat/useGitConflicts.ts": "72f505fd4c2bb661a2501add109804f4c9a9278030c502472b546270518778c8",
     "shared/remote-chat/gitExtras/useTimelineSearch.ts": "703abf649613823566f289627594565d6a9b32b1ac38d222ca36f0b7ddfe4d3d",
     "shared/remote-chat/gitWorkspaceCommit.ts": "5e9a84d11ba1e13bd55136999e4a798f0727cd601d3ebd009dc97a5510218630",
@@ -1224,7 +1224,7 @@
     "shared/git/views/GitChangeToolbar.tsx": "34852806ce4df2b029e6050705a3ae0fdd11e0f76dea8bc03dbc54d89fe8ea95",
     "shared/git/views/GitChangeLabel.tsx": "57fb9f0a365b689baec3c4f12c5f873f9a53ae88f091324699a2d3df4ac0f6fd",
     "shared/git/views/GitFileMenu.tsx": "652dbfa6268bdefb22c93aa7f39e7b188fdee3d4bce8f77f47c71506b7c2304c",
-    "shared/git/views/GitCommitForm.tsx": "48f7d01e69f2d289d18e6f3d42e5f17d7e73310c3ed5c8c95909bf035faea699",
+    "shared/git/views/GitCommitForm.tsx": "3716ae19f17841b9ede4359e85523c1e577a76539d68301ed9886b854d65b41a",
     "shared/git/views/GitConflicts.tsx": "e2386343bc9586a8404f31bae00d9b4d1fae33bcf4d8cea3994031645dbaca73",
     "shared/git/views/GitVirtualList.tsx": "0ed3d4369ee1b08152b011b99e87e9a52ab17b8979c477422929a59ce83f9591",
     "shared/git/views/useGitTreeNavigation.ts": "26369db346842ffb3b6139503cb9edf59eb53ee59fc599cae5180fabf5bbbec1",
@@ -1298,8 +1298,8 @@
     "shared/git/views/GitFileIcon.tsx": "4bc62aa54546253077ee15e1180c915e81fa7657d7c778cff530309d43658b10",
     "shared/git/staging/model.ts": "90ace4d31bb8f8685ea12a652aea655c95ea6a3a2ba78a6e0542896d679e81a1",
     "shared/git/staging/CommitOptions.tsx": "b77878d391e830b40b896078d924c78244d0ccd32e6863efe9150839b86172ce",
-    "shared/git/staging/CommitPreview.tsx": "8958c88f5dfafc8154c6c2fb5f7a0c6071b2a539ecc75f41b0626190867eae9a",
-    "shared/git/views/GitMessageOptions.tsx": "aa2881d6b80e5c5ff77deafd6a339bdeb503a71b10085cdfb48801075da6da2e",
+    "shared/git/staging/CommitPreview.tsx": "43c422e958cf57ff38596d4c370a5c5980e8c0c8b971e28327161eb396d2480d",
+    "shared/git/views/GitMessageOptions.tsx": "e4661a6a9666b03d06f7954d11421ea3908397ffd078a2077dc744a0db9163b7",
     "shared/git/views/GitMessageResize.tsx": "ffdb539d8e22f16786efbadde5d5ac6f38c43eb32826018fa9a3c550365fdc1b",
     "shared/git/views/gitCommit.less": "aeda9761c6331d8a230d4c9a4b0b07765c821f6905be8ce1e1fd6d641df24c16",
     "shared/git/views/GitConflictEditor.tsx": "dbfb32229f659b9392ac3b46f052a15e48bc631b56e3cff01c3e3eb498723dba",

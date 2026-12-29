@@ -95,7 +95,7 @@ export function CommitPreview({ panel, mode, close, submit }: Props) {
       {groups?.map(group => <div key={group.entry.root} className="git-tools-stack">
         <Preview group={group} />
         {confirm && panel.client.checks && <ProjectChecks client={panel.client.checks} root={group.entry.root}
-          enabled={panel.canGenerateMessage && !stale} onBusy={onBusy} />}
+          enabled={panel.canPreviewCommit && !stale} onBusy={onBusy} />}
       </div>)}
     </div>
   </Modal>;

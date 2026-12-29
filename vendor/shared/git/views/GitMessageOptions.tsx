@@ -94,7 +94,7 @@ export function GitMessageOptions(props: MessageTools) {
     {panel.stagingAvailable && <Amend {...props} />}
     <div className="git-message-options">
       <button type="button" className="git-generate-message" aria-label={generate} title={generate}
-        disabled={!panel.canGenerateMessage || panel.autoMessage || !!panel.message.trim()}
+        disabled={disabled || !panel.canGenerateMessage} aria-busy={panel.generatingMessage}
         onClick={() => void panel.generateMessage()}>
         {panel.generatingMessage
           ? <GitIcon name="loading" className="git-message-spinner" /> : <GitIcon name="generate" />}

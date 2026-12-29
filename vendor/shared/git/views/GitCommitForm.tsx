@@ -35,7 +35,7 @@ function CommitActions({ panel, disabled, review, open }: {
     </div>
     {panel.stagingAvailable && <div className="git-submit-options">
       <button type="button" className="git-icon" title={preview} aria-label={preview}
-        disabled={!panel.canGenerateMessage} onClick={() => open('preview')}><GitIcon name="eye" /></button>
+        disabled={!panel.canPreviewCommit} onClick={() => open('preview')}><GitIcon name="eye" /></button>
       <button type="button" className="git-icon" data-modified={modified}
         title={options} aria-label={options} disabled={panel.busy} onClick={() => open('options')}>
         <GitIcon name="settings" />
@@ -81,7 +81,7 @@ export function GitCommitForm({ panel, defaults, active = true, connected = true
           return;
         }
         if (event.key !== 'Tab' || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey
-          || panel.message.trim() || !panel.canGenerateMessage) return;
+          || disabled || !panel.canGenerateMessage) return;
         event.preventDefault();
         void panel.generateMessage();
       }} />

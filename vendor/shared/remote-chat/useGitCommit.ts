@@ -24,7 +24,7 @@ interface Options {
   setNotice: (notice: string) => void; onCommitted: () => void;
 }
 
-/** Generation and commit share one request gate and the exact same selected-file snapshot. */
+/** Manual drafts may describe the whole change list. Commits always use an explicit selection. */
 export function useGitCommit(options: Options) {
   const { client, cwd, scope, changes, repository, selected, enabled, busy, isCurrent,
     run, load, setNotice, onCommitted } = options;
@@ -39,11 +39,13 @@ export function useGitCommit(options: Options) {
   const available = useRef(enabled);
   available.current = enabled;
   useEffect(() => { setGeneratingMessage(false); }, [scope]);
-  const canGenerateMessage = enabled && !busy && !settingsBusy && !!changes && Object.keys(selected).length > 0
+  const ready = enabled && !busy && !settingsBusy && !!changes?.files.length && !changes.integration
     && !changes.files.some(file => file.conflict) && (!mixedSelected || stagingAvailable);
+  const canPreviewCommit = ready && Object.keys(selected).length > 0;
+  const canGenerateMessage = ready && !autoMessage && !message.trim();
   const canPush = (stagingAvailable && !!client.sync)
     || (!!changes?.branch && !!repository?.upstream && !!repository.remotes.length);
-  const canCommit = canGenerateMessage && (autoMessage || !!message.trim());
+  const canCommit = canPreviewCommit && (autoMessage || !!message.trim());
   const snapshot = (): Omit<GitCommitRequest, 'message'> => {
     const files = Object.entries(selected).map(([path, version]) => ({ path, version }));
     return { cwd, head: changes?.head ?? null, files, ...parentLinkGuard(changes, files), ...(stagingAvailable && {
@@ -62,8 +64,12 @@ export function useGitCommit(options: Options) {
     } finally { if (isCurrent()) setGeneratingMessage(false); }
   };
   const generateMessage = () => {
-    if (!canGenerateMessage || autoMessage || message.trim()) return Promise.resolve();
-    const input = snapshot();
+    if (!canGenerateMessage || !changes) return Promise.resolve();
+    // Never put the draft-only fallback into the commit snapshot or change any checkboxes.
+    const input = canPreviewCommit ? snapshot() : {
+      cwd, head: changes.head, files: changes.files.map(({ path, version }) => ({ path, version })),
+      ...(stagingAvailable && { selection: {} }),
+    };
     return run(async () => {
       const generated = await generate(input);
       if (isCurrent() && available.current) setMessage(generated);
@@ -118,5 +124,5 @@ export function useGitCommit(options: Options) {
   };
   return { ...preferences, ...selection, ...draft, generatingMessage, generateMessage,
     stagingAvailable, mixedSelected, commitSnapshot: snapshot,
-    canGenerateMessage, commit, canCommit, canCommitAndPush: canCommit && canPush };
+    canGenerateMessage, canPreviewCommit, commit, canCommit, canCommitAndPush: canCommit && canPush };
 }
