@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "0c2e8e76c8b7102284bbf1037cb18dfec73b61a9",
+  "revision": "0c23e1fd4727ac16d15d8997e1cb35880aefdc87",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "401b8d9b264f733f5ffc5e27b893f7bd32b9203e"
+    "revision": "ad634ff9c3f1a7982cb48c9f71988a9c5768dfa7"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.190/remoteai-i18n-0.1.190.tgz",
   "workbookEditor": {
@@ -381,7 +381,7 @@
     "shared/remote-chat/settingsMenu.ts": "d6f01377be35633810bc79e52e047b393d5efd6cef23acd110db17504eebc4ff",
     "shared/cli-gui/settingsFields.ts": "0827d5ef6270d95fe70b1305cf0d5399afb3582bcd14d9b0c512b50a26f40349",
     "shared/remote-chat/settingSegments.ts": "ecde60e26dff9f105f79a74c76001f819ed02f0e164dc1f76e36839527f7f7e1",
-    "shared/remote-chat/taskStatus.ts": "df921d5285b9414570b3f7b4c35a12ca197e66476ec155374117533490690097",
+    "shared/remote-chat/taskStatus.ts": "9b658dd335ff497da817c742d3b08397735532612c446203f75a95184b9056ac",
     "shared/remote-chat/useRemoteTerminalLauncher.ts": "87dd4eee63406ab140167785e88e56041405b10a070d238233efe4d3b025e2c8",
     "shared/remote-chat/useToolLaunch.ts": "bde7048507977139fc3f3c3c4fb0a267784492a12ea59faeb553673702df22a6",
     "shared/remote-chat/client/useThreadActions.ts": "9f7d0f62c0bc3abd2a47195df0e0ae5c0daf404106806ece531b9751668d117f",

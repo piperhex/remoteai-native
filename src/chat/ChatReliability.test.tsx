@@ -183,14 +183,25 @@ it('keeps routine progress hidden and renders uncertain delivery and failures', 
   expect(text(ChatTaskStatus({ state }))).not.toContain('结果待确认');
   state.deliveries = { thread: { requestId: 'send', threadId: 'thread', phase: 'unknown' } };
   const content = text(ChatTaskStatus({ state }));
-  expect(content).toContain('发送结果待核实');
-  expect(content).toContain('避免重复发送');
+  expect(content).not.toContain('发送结果待核实');
+  expect(content).toContain('上次发送结果尚未确认，请查看聊天后决定是否重发。');
   expect(content).toContain('部分提醒未能保存');
   expect(content).not.toContain('结果待确认');
   state.deliveries = {};
   state.notificationError = false;
   turn.status = 'failed';
   expect(text(ChatTaskStatus({ state }))).toContain('任务未完成');
+});
+
+it('shows one actionable delivery error and keeps independent alerts visible', () => {
+  const state: ChatState = { ...initialChatState(), selected: { id: 'thread', cwd: '', preview: '', updatedAt: 0 },
+    deliveries: { thread: { requestId: 'send', threadId: 'thread', phase: 'unknown' } } };
+  const error = 'client.errorsCodexGui.tooManyQueuedMessagesOrInvalidContentRemoveSomeAttachments';
+  const message = '待发送消息过多或内容无效，请减少附件后重试。';
+  expect(text(ChatTaskStatus({ state, error }))).toBe(message);
+  state.notificationError = true;
+  expect(text(ChatTaskStatus({ state, error }))).toContain('部分提醒未能保存');
+  expect(text(ChatTaskStatus({ error }))).toBe(message);
 });
 
 it('prefers the confirmed public mapping over the phone VPN address in the current P2P connection', () => {

@@ -7,6 +7,7 @@ export const palette = { ink: '#17211b', muted: '#718078', green: '#0b8065', bor
   background: '#f4f4f4', pale: '#e7f5f4', danger: '#c74e47' };
 
 export const CHAT_SETTINGS_GAP = 12;
+const MESSAGE_PADDING = 16;
 
 export const useStyles = createThemedStyles((color) => ({
   fill: { flex: 1 },
@@ -45,8 +46,10 @@ export const useStyles = createThemedStyles((color) => ({
   welcomeTitle: { ...textMetrics(16, 24), color: color(palette.ink, 'ink'), fontWeight: '700', textAlign: 'center' },
   welcomeHint: { ...textMetrics(13, 20), color: color(palette.muted, 'muted'), textAlign: 'center' },
   error: { color: color(palette.danger, 'danger'), fontSize: 12, lineHeight: 18, padding: 12, maxWidth: 400 },
+  conversationError: { ...textMetrics(12, 18), color: color(palette.danger, 'danger'),
+    marginHorizontal: MESSAGE_PADDING, marginVertical: 4 },
   // Separators keep spacing inside FlatList's measured cells; container gaps can leave a blank render window.
-  messages: { padding: 16 },
+  messages: { padding: MESSAGE_PADDING },
   messageSeparator: { height: 20 },
   processSeparator: { height: 6 },
   messageHeader: { marginBottom: 20 },

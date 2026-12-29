@@ -64,3 +64,12 @@ export function taskIssue(state: ChatState): TaskStatus | undefined {
   const status = taskStatus(state);
   return status?.kind === 'issue' ? status : undefined;
 }
+
+/** A rejected send can produce both an unknown receipt and a more useful error. */
+export function chatNotices(state: ChatState | undefined, error: string) {
+  const delivery = state?.selected && state.deliveries?.[state.selected.id];
+  if (delivery?.phase === 'unknown') {
+    return { error: error.trim() || 'client.desktopGuiErrors.couldNotConfirmWhetherTheLastMessageWasSentCheck' };
+  }
+  return { status: state && taskIssue(state), error };
+}

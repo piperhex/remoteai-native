@@ -2,7 +2,7 @@ import { exampleKeys, type AgentView } from '../../vendor/shared/chat/discovery/
 import { useDiscoveryRequests } from '../../vendor/shared/chat/DiscoveryReferences';
 import { useMemo, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { t, displayError, displayText } from '../i18n';
+import { t, displayText } from '../i18n';
 import { ChatListButton } from './ChatListButton';
 import { ChatConnectionInfo } from './ChatConnectionInfo';
 import { threadPresentation } from '../../vendor/shared/remote-chat/sidebar';
@@ -94,9 +94,8 @@ export function ChatConversation({ agent, chat, hub, active, selected, error = '
         {tools}
       </View>
     </View>}
-    {!external && <ChatTaskStatus state={state} />}
-    {!!cli.error && <Text accessibilityRole="alert" style={styles.error}>{cliErrorText(cli.error)}</Text>}
-    {!!error && <Text accessibilityRole="alert" style={styles.error}>{displayError(error)}</Text>}
+    {!!cli.error && <Text accessibilityRole="alert" style={styles.conversationError}>{cliErrorText(cli.error)}</Text>}
+    <ChatTaskStatus state={external ? undefined : state} error={error} />
     {state.desktopOnly && <Text style={[styles.subtitle, { maxWidth: 400, paddingHorizontal: 16 }]}>
       {t("client.remoteDesktop.theDesktopIsReadyOpenRemoteDesktopAndSignIn")}</Text>}
     {selected && <ChatDrawerSurface {...swipe}>
