@@ -4,6 +4,7 @@ import { useLanguage } from '../i18n';
 import type { AuthSession } from '../types';
 import { checkAccess, isAndroid, isWirelessDebugging, refreshCommandNotification, useDeviceAccess } from './bridge';
 import { registerDevice } from './deviceConnection';
+import { TabletReceiver } from '../chat/desktop/TabletReceiver';
 import { DevicePanelContext, type DevicePanel } from './panels';
 import type { DeviceApproval } from './protocol';
 import { ApprovalSheet } from './ApprovalSheet';
@@ -22,6 +23,7 @@ export function AndroidDeviceProvider(props: Props) {
 
 function DeviceHost({ children, session }: Props) {
   const [panel, setPanel] = useState<DevicePanel>();
+  const [registered, setRegistered] = useState<{ session: AuthSession; id: string }>();
   const [request, setRequest] = useState<DeviceApproval>();
   const connection = useRef<ReturnType<typeof registerDevice> | undefined>(undefined);
   const access = useDeviceAccess();
@@ -35,7 +37,7 @@ function DeviceHost({ children, session }: Props) {
     const device = registerDevice(session, {
       confirm: setRequest,
       needsDebugging: () => setPanel(current => current ?? 'required'),
-    });
+    }, id => setRegistered({ session, id }));
     connection.current = device;
     return () => {
       connection.current = undefined;
@@ -55,6 +57,8 @@ function DeviceHost({ children, session }: Props) {
 
   return <DevicePanelContext.Provider value={setPanel}>
     {children}
+    {access.secure && registered?.session === session && registered.id === access.deviceId &&
+      <TabletReceiver session={session} deviceId={registered.id} />}
     {panel && <DeviceSettingsSheet key={panel} panel={panel} onClose={() => setPanel(undefined)} />}
     {request && <ApprovalSheet key={request.id} request={request}
       decide={allow => { void connection.current?.decide(request, allow); }} />}

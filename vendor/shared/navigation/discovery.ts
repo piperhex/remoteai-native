@@ -9,7 +9,8 @@ const catalog = [
   { page: 'boards', label: 'client.boards.title' },
   { page: 'browser', label: 'client.configLabels.browser' },
   { page: 'port-mappings', label: 'client.portForwarding.portMapping' },
-  { page: 'android-display', label: 'client.androidDisplay.title' },
+  { page: 'tablet-display', label: 'client.tabletDisplay.title' },
+  { page: 'android-display', label: 'client.discovery.connectPhone' },
   { page: 'ports', label: 'client.portManager.title' },
   { page: 'devices', label: 'client.app.devices' },
   { page: 'files', label: 'client.projectBrowser.browseFiles' },
@@ -30,7 +31,7 @@ const mobileFirst: readonly (typeof catalog)[number]['page'][] = [
 ];
 const mobileCatalog = [
   ...mobileFirst.flatMap(page => catalog.filter(entry => entry.page === page)),
-  ...catalog.filter(entry => !mobileFirst.includes(entry.page)),
+  ...catalog.filter(entry => entry.page !== 'tablet-display' && !mobileFirst.includes(entry.page)),
 ].map(entry => {
   if (entry.page === 'presentations') return { ...entry, label: 'client.discovery.ppt' as const };
   if (entry.page === 'devices') return { ...entry, label: 'client.discovery.devicesAndRemoteDesktop' as const };
@@ -55,7 +56,7 @@ export function discoveryEntriesFor<Icons extends object>(icons: Icons, layout: 
 // Older Web and Native releases consume a fixed list and cannot render new destinations.
 export const discoveryEntries = catalog.filter(entry =>
   entry.page !== 'boards' && entry.page !== 'android-display' && entry.page !== 'presentations'
-  && entry.page !== 'webhooks');
+  && entry.page !== 'webhooks' && entry.page !== 'tablet-display');
 export type DiscoveryPage = typeof discoveryEntries[number]['page'];
 
 export function isDiscoveryPage(page: string): page is Entry['page'] {

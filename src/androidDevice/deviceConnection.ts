@@ -33,7 +33,7 @@ function revokeAccess() {
 }
 
 /** Only the current sign-in and an explicit, visible command service can keep a background socket. */
-export function registerDevice(session: AuthSession, prompts: Prompts) {
+export function registerDevice(session: AuthSession, prompts: Prompts, registered?: (deviceId: string) => void) {
   let active = true;
   let connection: DeviceStatusConnection | undefined;
   let host: AndroidRequestHost | undefined;
@@ -107,6 +107,7 @@ export function registerDevice(session: AuthSession, prompts: Prompts) {
           error: key => key === 'busy' ? t('client.remoteCommand.busy') : t(`client.wifiDebug.${key}`),
         });
         setPresence(id, true);
+        registered?.(id);
         return true;
       },
       disconnected: () => {

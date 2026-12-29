@@ -88,6 +88,9 @@ export class ChatSession {
   private authRenewal = false;
   private authRenewalTimer?: ReturnType<typeof setTimeout>;
   private leaseTimer?: ReturnType<typeof setTimeout>;
+  private grantUntil = 0;
+  /** Only a live v2 grant can authorize a separate local media stream. */
+  get authenticatedUntil() { return this.resume ? this.grantUntil : 0; }
   private readonly renewal = new SessionRenewal(() => this.renewAuthorization());
 
   constructor(private readonly options: SessionOptions) {
@@ -227,6 +230,7 @@ export class ChatSession {
 
   private lease(expiresAt: unknown) {
     if (typeof expiresAt !== 'number' || !Number.isFinite(expiresAt)) throw new Error('Invalid lease');
+    this.grantUntil = expiresAt;
     this.link?.renew(expiresAt);
     clearTimeout(this.leaseTimer);
     this.leaseTimer = setTimeout(() => this.fail(CONNECTION_ERRORS.expired), Math.max(0, expiresAt - Date.now()));
@@ -432,6 +436,7 @@ export class ChatSession {
     clearTimeout(this.leaseTimer);
     this.renewal.clear();
     this.resume = undefined;
+    this.grantUntil = 0;
     this.resumeUnavailableReplies = 0;
     this.sessionReady = false;
     const link = this.link;

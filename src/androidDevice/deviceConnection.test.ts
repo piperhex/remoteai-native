@@ -74,7 +74,8 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 it('requires the exact registration acknowledgement, then allows only access queries without consent', async () => {
-  const device = registerDevice(session, prompts);
+  const registered = vi.fn();
+  const device = registerDevice(session, prompts, registered);
   await flush();
   const socket = sockets[0];
   expect(socket.url).toBe('wss://host.test/device-switch');
@@ -84,7 +85,9 @@ it('requires the exact registration acknowledgement, then allows only access que
   await flush();
   expect(socket.send).not.toHaveBeenCalled();
   expect(prompts.confirm).not.toHaveBeenCalled();
+  expect(registered).not.toHaveBeenCalled();
   const hello = socket.authenticate();
+  expect(registered).toHaveBeenCalledWith(hello.deviceId);
   expect(hello).toMatchObject({ type: 'authenticate', name: 'Test Phone', accessToken: 'access', platform: 'android' });
   expect(mocks.save).toHaveBeenCalledWith(expect.any(String), hello.deviceId);
   expect(bridge.setPresence).toHaveBeenLastCalledWith(hello.deviceId, true);

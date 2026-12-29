@@ -2,6 +2,8 @@ package com.codexswitch.desktop
 
 import android.content.Context
 import android.os.Build
+import android.provider.Settings
+import com.facebook.react.bridge.Arguments
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -19,6 +21,54 @@ import com.facebook.react.uimanager.UIManagerHelper
 /** Update the viewer's dialog window; Activity status-bar changes do not update an already open RN Modal. */
 class DesktopWindowModule(private val context: ReactApplicationContext) : ReactContextBaseJavaModule(context) {
   override fun getName() = "DesktopWindow"
+
+  @ReactMethod
+  fun tabletDisplayInfo(promise: Promise) {
+    UiThreadUtil.runOnUiThread {
+      val display = context.currentActivity?.window?.decorView?.display
+      if (display == null) {
+        promise.reject("modeError", "modeError")
+        return@runOnUiThread
+      }
+      val supported = display.supportedModes
+      Thread({
+        try {
+          val name = try { Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) }
+            catch (_: SecurityException) { null }
+          promise.resolve(Arguments.createMap().apply {
+            putString("model", Build.MODEL)
+            putString("displayName", name)
+            putArray("modes", tabletModes(supported))
+          })
+        } catch (_: RuntimeException) { promise.reject("modeError", "modeError") }
+      }, "TabletModes").start()
+    }
+  }
+
+  @ReactMethod
+  fun tabletAttach(tag: Int, offer: String, width: Int, height: Int, fps: Int, promise: Promise) {
+    UiThreadUtil.runOnUiThread {
+      val view = try {
+        UIManagerHelper.getUIManagerForReactTag(context, tag)?.resolveView(tag) as? TabletSurface
+      } catch (_: IllegalViewOperationException) { null }
+      val mode = TabletMode(width, height, fps)
+      if (view == null || !mode.valid) promise.reject("modeError", "modeError")
+      else {
+        view.attach(offer, mode)
+        promise.resolve(null)
+      }
+    }
+  }
+
+  @ReactMethod
+  fun tabletInput(tag: Int, events: String) {
+    UiThreadUtil.runOnUiThread {
+      try {
+        val view = UIManagerHelper.getUIManagerForReactTag(context, tag)?.resolveView(tag)
+        (view as? TabletSurface)?.input(events)
+      } catch (_: IllegalViewOperationException) { /* Closed viewer. */ }
+    }
+  }
 
   @ReactMethod
   fun setImmersive(tag: Int, enabled: Boolean, promise: Promise) {

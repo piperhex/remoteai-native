@@ -16,7 +16,10 @@ module.exports = function withDesktopWindow(config) {
   return withDangerousMod(config, ['android', async result => {
     const target = path.join(result.modRequest.platformProjectRoot, 'app/src/main/java/com/codexswitch/desktop');
     await fs.mkdir(target, { recursive: true });
-    for (const name of ['DesktopWindowModule.kt', 'DesktopWindowPackage.kt']) {
+    for (const name of [
+      'DesktopWindowModule.kt', 'DesktopWindowPackage.kt', 'TabletSurface.kt', 'TabletModes.kt',
+      'TabletTouch.kt', 'TabletOffer.java', 'TabletReceiver.java', 'TabletDecoder.java',
+    ]) {
       await fs.copyFile(path.join(__dirname, 'desktopWindow', name), path.join(target, name));
     }
     return result;
