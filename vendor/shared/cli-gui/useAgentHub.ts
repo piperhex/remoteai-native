@@ -1,4 +1,5 @@
-import { useCallback, useLayoutEffect, useMemo } from 'react';
+import { useLayoutEffect, useMemo } from 'react';
+import { getGuiToolWatch, withGuiToolWatch } from '../remote-chat/toolUpdates';
 import type { Item, MessageInput, Model, Thread } from '../conversation/types';
 import type { SendInput } from '../remote-chat/client/types';
 import { useCliGui } from './context';
@@ -60,12 +61,12 @@ export function useAgentHub(host: Host) {
     if (companion?.hasOlder) return controller.loadOlder(true);
     if (codex && host.hasOlder) return host.loadOlder();
   };
-  const toolDetails = useCallback((target: NonNullable<Item['detailsRef']>) => {
+  const toolDetails = useMemo(() => withGuiToolWatch((target: NonNullable<Item['detailsRef']>) => {
     if (target.threadId === history?.session.id || target.threadId === companion?.session.id) {
       return controller.loadToolDetails(target);
     }
     return host.toolDetails(target);
-  }, [controller, host.toolDetails, history?.session.id, companion?.session.id]);
+  }, getGuiToolWatch(host.toolDetails)), [controller, host.toolDetails, history?.session.id, companion?.session.id]);
   const send = (input: SendInput) => {
     const latest = controller.getSnapshot();
     // File reads and dictation can complete after navigation. Never deliver the old input to the new thread.

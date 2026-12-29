@@ -1,6 +1,6 @@
 import type { IceServer } from '../remote-chat/protocol';
-import type { DesktopSignal, DesktopSignalReply, DesktopStats } from './protocol';
-import { addIceCandidate } from '../remote-chat/iceCandidate';
+import type { DesktopSignal, DesktopSignalReply, DesktopStats, WatchDesktopIce } from './protocol';
+import { DesktopIceExchange } from './iceExchange';
 import { DesktopStatsSampler } from './stats';
 import type { NativeMediaSession } from './nativeMedia';
 import type { ConnectionDiagnostic } from '../remote-chat/diagnostics';
@@ -8,9 +8,8 @@ import { RtcObserver } from '../remote-chat/rtcObserver';
 import { DesktopDirectRetry } from './directRetry';
 
 const PROBE_TIMEOUT = 25_000;
-const SIGNAL_INTERVAL = 400;
+const DECODE_CHECK_MS = 400;
 const COMMIT_RETRY = 2000;
-const MAX_CANDIDATES = 128;
 
 /** Probes exclude public relays and keep the current media connection while trying direct paths. */
 export function directIceServers(servers: IceServer[]): IceServer[] {
@@ -29,15 +28,16 @@ interface Options {
   createPeer: (configuration: RTCConfiguration) => RTCPeerConnection;
   iceServers: IceServer[];
   signal: (signal: DesktopSignal) => Promise<DesktopSignalReply>;
+  watch?: WatchDesktopIce;
   activate: (peer: DirectPeer) => void;
   nativeMedia?: NativeMediaSession;
   diagnostic?: ConnectionDiagnostic;
   retry?: DesktopDirectRetry;
 }
 interface Probe {
-  generation: number; pc: RTCPeerConnection; candidates: RTCIceCandidateInit[];
+  generation: number; pc: RTCPeerConnection; ice?: DesktopIceExchange;
   stream?: MediaStream; channel?: RTCDataChannel; clipboard?: RTCDataChannel;
-  started: number; committing: boolean;
+  started: number; committing: boolean; discarding?: boolean;
   observer?: RtcObserver;
   native?: boolean;
 }
@@ -76,7 +76,7 @@ export class DesktopDirectUpgrade {
     let probe: Probe | undefined;
     try {
       const pc = this.options.createPeer({ iceServers: directIceServers(this.options.iceServers) });
-      probe = { pc, generation: ++this.generation, candidates: [], started: Date.now(), committing: false };
+      probe = { pc, generation: ++this.generation, started: Date.now(), committing: false };
       this.probe = probe; this.bind(probe);
       if (this.options.diagnostic) probe.observer = new RtcObserver(pc,
         (event, fields) => this.options.diagnostic?.(event, { ...fields, generation: probe!.generation }));
@@ -86,19 +86,17 @@ export class DesktopDirectUpgrade {
       await pc.setRemoteDescription({ type: 'offer', sdp: offer.sdp });
       const answer = await pc.createAnswer();
       if (!this.current(probe)) return;
+      const current = probe;
+      probe.ice = new DesktopIceExchange({ pc, signal: this.options.signal, watch: this.options.watch,
+        target: { directUpgrade: { generation: probe.generation } }, failed: () => { void this.discard(current); } });
       await pc.setLocalDescription(answer);
-      await this.exchange(probe, answer.sdp);
+      if (await probe.ice.answer(answer.sdp)) await this.checkDecodedFrame(probe);
     } catch { if (probe) await this.discard(probe); }
     finally { this.busy = false; this.update({}); }
   }
 
   private bind(probe: Probe) {
     const { pc } = probe;
-    pc.addEventListener('icecandidate', event => {
-      if (event.candidate && this.current(probe) && probe.candidates.length < MAX_CANDIDATES) {
-        probe.candidates.push(event.candidate.toJSON());
-      }
-    });
     pc.addEventListener('track', event => {
       if (!this.current(probe)) return;
       // Do not play duplicate audio while the relay still supplies the visible stream.
@@ -114,23 +112,20 @@ export class DesktopDirectUpgrade {
     });
   }
 
-  private current(probe: Probe) { return !this.stopped && this.probe === probe; }
-  private signal(probe: Probe, action: 'start' | 'signal' | 'commit' | 'cancel', answer?: string) {
-    return this.options.signal({ directUpgrade: { generation: probe.generation, action }, answer,
-      candidates: action === 'signal' ? probe.candidates.splice(0) : [] });
+  private current(probe: Probe) { return !this.stopped && this.probe === probe && !probe.discarding; }
+  private signal(probe: Probe, action: 'start' | 'commit' | 'cancel') {
+    return this.options.signal({ directUpgrade: { generation: probe.generation, action }, candidates: [] });
   }
 
-  private async exchange(probe: Probe, answer?: string) {
+  private async checkDecodedFrame(probe: Probe) {
     if (!this.current(probe)) return;
     try {
-      const reply = await this.signal(probe, 'signal', answer);
-      if (!this.current(probe)) return;
-      for (const candidate of reply.candidates) await addIceCandidate(probe.pc, candidate);
       if (await this.ready(probe)) { await this.commit(probe); return; }
+      if (!this.current(probe)) return;
       if (Date.now() - probe.started >= PROBE_TIMEOUT || ['failed', 'closed'].includes(probe.pc.connectionState)) {
         await this.discard(probe); return;
       }
-      this.schedule(() => this.exchange(probe), SIGNAL_INTERVAL);
+      this.schedule(() => this.checkDecodedFrame(probe), DECODE_CHECK_MS);
     } catch { await this.discard(probe); }
   }
 
@@ -151,6 +146,7 @@ export class DesktopDirectUpgrade {
 
   private async commit(probe: Probe) {
     probe.committing = true;
+    probe.ice?.close();
     try {
       const reply = await this.signal(probe, 'commit');
       if (!this.current(probe)) return;
@@ -171,8 +167,10 @@ export class DesktopDirectUpgrade {
   }
 
   private async discard(probe: Probe) {
-    if (this.probe !== probe || probe.committing) return;
-    probe.observer?.close(); probe.pc.close();
+    if (!this.current(probe) || probe.committing) return;
+    probe.discarding = true;
+    clearTimeout(this.timer); this.timer = undefined;
+    probe.ice?.close(); probe.observer?.close(); probe.pc.close();
     this.options.diagnostic?.('path-state', { transport: 'rtc', generation: probe.generation, state: 'failed' });
     try { await this.signal(probe, 'cancel'); } catch { /* Host also expires abandoned probes. */ }
     if (this.probe !== probe) return;
@@ -184,6 +182,6 @@ export class DesktopDirectUpgrade {
     if (this.stopped) return;
     this.retry.end();
     this.stopped = true; clearTimeout(this.timer); this.timer = undefined;
-    this.probe?.observer?.close(); this.probe?.pc.close(); this.probe = undefined;
+    this.probe?.ice?.close(); this.probe?.observer?.close(); this.probe?.pc.close(); this.probe = undefined;
   }
 }

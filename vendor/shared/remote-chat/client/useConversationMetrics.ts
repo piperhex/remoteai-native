@@ -1,56 +1,69 @@
 import { useMemo, useSyncExternalStore } from 'react';
-import { CONVERSATION_METRICS_REFRESH_MS, type ConversationMetrics, type ReadConversationMetrics }
+import { getGuiToolWatch } from '../toolUpdates';
+import { CONVERSATION_METRICS_OPERATION, type ConversationMetrics, type ReadConversationMetrics }
   from '../conversationMetrics';
 
 type Listener = (value: ConversationMetrics | null) => void;
-interface Poll {
+interface Subscription {
   listeners: Set<Listener>;
   value: ConversationMetrics | null;
-  timer?: ReturnType<typeof setInterval>;
-  pending: boolean;
+  stop?: () => void;
+  reading?: Promise<void>;
+  revision: number;
 }
 
 // The composer, settings and running list can all observe the same thread on the same host.
-const hosts = new WeakMap<ReadConversationMetrics, Map<string, Poll>>();
+const hosts = new WeakMap<ReadConversationMetrics, Map<string, Subscription>>();
 
 function observe(read: ReadConversationMetrics, id: string, listener: Listener) {
-  const polls = hosts.get(read) ?? new Map<string, Poll>();
-  hosts.set(read, polls);
-  const poll: Poll = polls.get(id) ?? { listeners: new Set(), value: null, pending: false };
-  polls.set(id, poll);
-  const refresh = async () => {
-    if (poll.pending) return;
-    poll.pending = true;
-    try { poll.value = await read(id); }
-    catch { poll.value = null; }
-    finally { poll.pending = false; }
-    if (!poll.listeners.size) { polls.delete(id); return; }
-    for (const notify of poll.listeners) notify(poll.value);
+  const subscriptions = hosts.get(read) ?? new Map<string, Subscription>();
+  hosts.set(read, subscriptions);
+  const item: Subscription = subscriptions.get(id) ?? { listeners: new Set(), value: null, revision: 0 };
+  subscriptions.set(id, item);
+  const accept = (value: ConversationMetrics | null) => {
+    if (subscriptions.get(id) !== item) return;
+    item.revision++;
+    item.value = value;
+    for (const notify of item.listeners) notify(value);
   };
-  poll.listeners.add(listener);
-  listener(poll.value);
-  if (!poll.timer) {
-    poll.timer = setInterval(() => void refresh(), CONVERSATION_METRICS_REFRESH_MS);
-    void refresh();
+  const fallback = () => {
+    if (item.reading || !item.listeners.size) return;
+    const revision = item.revision;
+    item.reading = read(id).then(value => {
+      if (item.revision === revision) accept(value);
+    }).catch(() => {
+      if (item.revision === revision) accept(null);
+    }).finally(() => {
+      item.reading = undefined;
+      if (!item.listeners.size && subscriptions.get(id) === item) subscriptions.delete(id);
+    });
+  };
+  item.listeners.add(listener);
+  listener(item.value);
+  if (!item.stop) {
+    const watch = getGuiToolWatch(read);
+    item.stop = watch?.<ConversationMetrics>({ operation: CONVERSATION_METRICS_OPERATION, threadId: id },
+      accept, fallback) ?? (() => {});
+    if (!watch) fallback();
   }
   return () => {
-    poll.listeners.delete(listener);
-    // React replaces subscriptions when list membership changes. Keep retained threads' timers and samples.
+    item.listeners.delete(listener);
+    // React replaces subscriptions when list membership changes. Retain unchanged threads' samples.
     queueMicrotask(() => {
-      if (poll.listeners.size) return;
-      clearInterval(poll.timer);
-      poll.timer = undefined;
-      poll.value = null;
-      if (!poll.pending && polls.get(id) === poll) polls.delete(id);
+      if (item.listeners.size) return;
+      item.stop?.();
+      item.stop = undefined;
+      item.value = null;
+      if (!item.reading && subscriptions.get(id) === item) subscriptions.delete(id);
     });
   };
 }
 
 function metricsSelection(read: ReadConversationMetrics | undefined, ids: string[]) {
   let values = new Map<string, ConversationMetrics>();
-  const polls = read && hosts.get(read);
+  const subscriptions = read && hosts.get(read);
   for (const id of ids) {
-    const value = polls?.get(id)?.value;
+    const value = subscriptions?.get(id)?.value;
     if (value) values.set(id, value);
   }
   return {

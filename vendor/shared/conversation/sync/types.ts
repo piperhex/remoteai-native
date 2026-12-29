@@ -23,7 +23,8 @@ export type SyncProvider = 'openai' | 'codex-switch-local' | 'codex-switch-gui';
 export type SyncRequest =
   | { action: 'nativeStart'; id: string; direction: 'send' | 'receive'; transferId: string; epoch: string;
       size: number; sha256: string; offset: number }
-  | { action: 'nativePoll' | 'nativeClose'; id: string }
+  | { action: 'nativePoll'; id: string; waitForCompletion?: boolean }
+  | { action: 'nativeClose'; id: string }
   | { action: 'homes' }
   | { action: 'list'; homeId: string; query?: string }
   | { action: 'prepare' | 'export'; homeId: string; sessionIds: string[] }

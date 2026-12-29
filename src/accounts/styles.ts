@@ -1,4 +1,5 @@
 import { createThemedStyles } from '../theme/styles';
+import { textMetrics } from '../theme/text';
 
 export const accountColors = {
   canvas: '#f5fcfa',
@@ -26,26 +27,33 @@ export const useStyles = createThemedStyles((color) => ({
   headingRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 14, paddingHorizontal: 6 },
   heading: { flex: 1, color: color('#404963', 'ink'), fontSize: 16, fontWeight: '700' },
   privacyButton: { minWidth: 36, minHeight: 32, alignItems: 'center', justifyContent: 'center' },
-  overviewRow: { flexDirection: 'row', gap: 6, alignItems: 'stretch' },
+  overviewRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'stretch' },
   stat: {
     flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     gap: 8, borderRadius: 10, backgroundColor: color('rgba(255,255,255,0.7)', 'elevated'), padding: 10,
   },
-  statNarrow: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 },
+  statContent: { flexShrink: 1, minWidth: 0 },
   statValue: { color: color(accountColors.ink, 'ink'), fontSize: 22, fontWeight: '700' },
   statLabel: { color: color(accountColors.muted, 'muted'), fontSize: 12, marginTop: 2 },
-  actions: { flex: 1.1, minWidth: 0, gap: 6 },
+  actions: { flex: 1.1, minWidth: 104, gap: 6 },
+  actionsBelow: { flexDirection: 'row', flexBasis: '100%' },
+  pairedAction: { flex: 1, minWidth: 0 },
   action: {
     minHeight: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     gap: 5, borderRadius: 9, paddingHorizontal: 5, paddingVertical: 8,
   },
   consume: { backgroundColor: color('rgba(255,255,255,0.8)', 'elevated') },
-  consumeText: { color: color(accountColors.muted, 'muted'), fontSize: 12, fontWeight: '600' },
+  consumeText: {
+    ...textMetrics(12, 17), flexShrink: 1, textAlign: 'center',
+    color: color(accountColors.muted, 'muted'), fontWeight: '600',
+  },
   refresh: {
     backgroundColor: accountColors.green,
     experimental_backgroundImage: 'linear-gradient(110deg, #00be95 0%, #00976a 100%)',
   },
-  refreshText: { color: '#fff', fontSize: 11, fontWeight: '700' },
+  refreshText: {
+    ...textMetrics(11, 16), flexShrink: 1, textAlign: 'center', color: '#fff', fontWeight: '700',
+  },
   toolbar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12 },
   updated: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 5 },
   updatedText: { flexShrink: 1, color: color(accountColors.muted, 'muted'), fontSize: 12 },

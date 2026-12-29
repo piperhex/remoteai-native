@@ -17,12 +17,13 @@ import type { DownloadConnection, DownloadSource, DownloadTask } from './types';
 import { sshDownloadClient } from '../terminal/sshDownloadClient';
 import { managedDownloadHandler, subscribeManagedDownloads } from './managedTasks';
 import { browserDownloadConnected, controlBrowserDownload } from './browserTasks';
-import { downloadBackend } from './backend';
+import { downloadBackend, type DownloadSnapshot } from './backend';
 import { reconcileDownloads } from './synchronization';
 import { browserRetrySettings } from './browserRetrySettings';
 
 const MAX_ACTIVE_DOWNLOADS = 2;
 const MAX_DOWNLOAD_RECORDS = 500;
+const LOST_LEASE = Symbol('lost download lease');
 export const downloadOwner = (session: { baseUrl: string; email: string }) =>
   JSON.stringify([session.baseUrl, session.email.toLowerCase()]);
 
@@ -44,8 +45,11 @@ export class WebDownloadManager {
   private readonly paused = new Set<string>();
   private readonly localTasks = new Set<string>();
   private refreshFlight?: Promise<void>;
+  private hostRevision = 0;
   private hostActive = new Set<string>();
-  private readonly claimedTasks = new Set<string>();
+  private readonly claimedTasks = new Map<string, number>();
+  private claimSerial = 0;
+  get claimRevision() { return this.claimSerial; }
   private readonly pendingExports = new Set<string>();
   snapshot = () => this.tasks;
   connection = () => this.current;
@@ -103,8 +107,41 @@ export class WebDownloadManager {
     await this.initialize();
     const before = new Map(this.tasks.map(task => [task.id, task]));
     const writing = new Set(this.pendingExports);
-    const claims = [...this.claimedTasks];
+    const claims = [...this.claimedTasks.keys()];
+    const revision = this.hostRevision;
     const snapshot = await backend.refresh(claims);
+    if (revision !== this.hostRevision) return;
+    await this.mergeHostSnapshot(snapshot, before, writing, claims);
+  }
+  /** A frame can predate a new local claim. Reconcile only leases held before this
+   * watch was opened, including claims lost to another executor during an outage. */
+  async receiveHostSnapshot(snapshot: DownloadSnapshot, registeredAt = 0) {
+    const revision = ++this.hostRevision;
+    await this.initialize();
+    if (revision !== this.hostRevision) return;
+    if (snapshot.ownedIds && registeredAt) {
+      const owned = new Set(snapshot.ownedIds);
+      for (const [id, serial] of this.claimedTasks) {
+        if (serial > registeredAt || owned.has(id)) continue;
+        this.claimedTasks.delete(id);
+        this.localTasks.delete(id);
+        this.clearRetry(id);
+        this.flights.get(id)?.controller.abort(LOST_LEASE);
+      }
+      // More pushes may arrive after the old claim was removed but before its
+      // transfer finished unwinding. None should protect this executor's stale row.
+      const stopping = [...this.flights.values()].filter(flight => flight.controller.signal.reason === LOST_LEASE)
+        .map(flight => flight.done);
+      if (stopping.length) await Promise.all(stopping);
+      if (revision !== this.hostRevision) return;
+    }
+    const before = new Map(this.tasks.map(task => [task.id, task]));
+    const requested = snapshot.pauseIds.filter(id => this.claimedTasks.has(id));
+    await this.mergeHostSnapshot(snapshot, before, new Set(this.pendingExports), requested);
+  }
+  private async mergeHostSnapshot(snapshot: DownloadSnapshot, before: Map<string, DownloadTask>,
+    writing: Set<string>, claims: string[]) {
+    const revision = this.hostRevision;
     const active = new Set(snapshot.activeIds);
     this.hostActive = active;
     for (const id of claims) {
@@ -114,6 +151,7 @@ export class WebDownloadManager {
       else if (snapshot.pauseIds.includes(id)) await this.pause(id);
       else { this.claimedTasks.delete(id); this.localTasks.delete(id); }
     }
+    if (revision !== this.hostRevision) return;
     // A native staging file is private until the final write succeeds, including if a refresh
     // finishes after a failed write has already removed the file.
     const tasks = snapshot.tasks.filter(task => !writing.has(task.id) && !this.pendingExports.has(task.id));
@@ -193,7 +231,7 @@ export class WebDownloadManager {
     if (!exists && this.full()) throw new Error('client.downloads.browser.limit');
     await storeDownload(task);
     if (exists) this.update(task);
-    else { this.tasks = [...this.tasks, task]; this.emit(); }
+    else { this.tasks = [...this.tasks.filter(current => current.id !== task.id), task]; this.emit(); }
   }
   async updateManaged(task: DownloadTask) {
     if (this.tasks.some(current => current.id === task.id)) await this.persist(task);
@@ -228,7 +266,7 @@ export class WebDownloadManager {
       name: source.path.split(/[\\/]/).pop() || 'download', status: 'queued',
       received: 0, size: 0, createdAt: Date.now(), message: '' };
     await this.storeQueued(task);
-    this.tasks = [...this.tasks, task];
+    this.tasks = [...this.tasks.filter(current => current.id !== task.id), task];
     this.emit(); this.schedule();
     return task.id;
   }
@@ -322,7 +360,7 @@ export class WebDownloadManager {
     const backend = downloadBackend();
     if (backend?.claim) {
       if (!await backend.claim(task.id)) return;
-      this.claimedTasks.add(task.id);
+      this.claimedTasks.set(task.id, ++this.claimSerial);
     }
     this.localTasks.add(task.id);
   }
@@ -352,7 +390,7 @@ export class WebDownloadManager {
       if (backend?.claim) {
         claimed = this.claimedTasks.has(task.id) || await backend.claim(task.id);
         if (!claimed) { this.localTasks.delete(task.id); return; }
-        this.claimedTasks.add(task.id);
+        if (!this.claimedTasks.has(task.id)) this.claimedTasks.set(task.id, ++this.claimSerial);
       }
       signal.throwIfAborted();
       task = { ...task, status: 'preparing', preparation: undefined, completedAt: undefined };
@@ -360,6 +398,7 @@ export class WebDownloadManager {
       const managed = managedDownloadHandler(task);
       if (managed) {
         const completed = await managed.run({ task, signal, update: speed.update });
+        signal.throwIfAborted();
         speed.stop(); this.clearRetry(task.id); await this.persist(completed); return;
       }
       if (!connection) throw new Error('CONVERSATION_SYNC_CLOSED');
@@ -369,20 +408,23 @@ export class WebDownloadManager {
       await transferDownload({ task, client, signal,
         mode: () => this.connectionForSource(task.source)?.mode ?? 'offline',
         update: speed.update });
+      signal.throwIfAborted();
       speed.stop();
       this.clearRetry(task.id);
       await this.persist({ ...task, status: 'ready', bytesPerSecond: undefined,
         completedAt: Date.now() });
     } catch (error) {
       speed.stop();
-      retrying = await this.recordFailure(task, error, signal);
+      // The new owner is authoritative. Do not overwrite it with a local pause checkpoint.
+      if (signal.reason !== LOST_LEASE) retrying = await this.recordFailure(task, error, signal);
     } finally {
       speed.stop();
       // A short retry timer can expire while the failure checkpoint is still being written.
       if (!retrying || signal.aborted) {
         this.localTasks.delete(task.id);
-        if (claimed) await backend?.release?.(task.id).catch(() => this.storageFailed());
-        this.claimedTasks.delete(task.id);
+        if (this.claimedTasks.delete(task.id) && claimed) {
+          await backend?.release?.(task.id).catch(() => this.storageFailed());
+        }
       }
     }
   }

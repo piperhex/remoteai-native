@@ -39,11 +39,11 @@ import {
   fetchAccountUsageSummaries,
   fetchRemoteDevices,
   fetchRemoteProviders,
-  fetchUserProfile,
   isSessionExpiredError,
   loadGlobalRefreshMinutes,
   loadSession,
   login,
+  logout,
   restartRemoteDeviceCodex,
   saveGlobalRefreshMinutes,
   setRemoteDeviceOpenAiAuthAccount,
@@ -100,7 +100,9 @@ import { MindMapPage } from './src/discovery/MindMapPage';
 import { useNativeMap } from './src/discovery/nativeMindMap';
 import { LoungePage } from './src/lounge/LoungePage';
 import { IncomingShareProvider } from './src/incoming/IncomingShareProvider';
-import { nativeLoungeRuntime, useNativeLounge } from './src/lounge/useNativeLounge';
+import { useNativeLounge } from './src/lounge/useNativeLounge';
+import { isCurrentSession, onSessionChange } from './src/api/sessionStore';
+import { recoverSubscription, useClientUpdates } from './src/realtime/useClientUpdates';
 import { useMobileMailbox } from './src/mailbox/useMobileMailbox';
 import { useNativeWebhooks } from './src/webhooks/useNativeWebhooks';
 import { WebhookPage } from './src/webhooks/WebhookPage';
@@ -700,6 +702,11 @@ function AppContent() {
   const sessionRef = useRef(session);
   const setSession = useCallback((next: AuthSession | null) => {
     setDevicesLoaded(false);
+    setLoading(Boolean(next));
+    setProfile(next?.profile ?? null);
+    setAccounts([]);
+    setDevices([]);
+    setProviders([]);
     sessionRef.current = next;
     updateSession(next);
   }, []);
@@ -753,7 +760,6 @@ function AppContent() {
   const totpBinding = useNativeAccountBinding(session, totpManager, accounts, updateManagedAccount);
   const refreshingRef = useRef(false);
   const refreshingAccountIdRef = useRef<string | null>(null);
-  const lastUsageRefreshAtRef = useRef(0);
 
   const refreshServerData = useCallback(async (activeSession = session, quiet = false) => {
     if (!activeSession || refreshingRef.current || refreshingAccountIdRef.current) return;
@@ -765,11 +771,13 @@ function AppContent() {
         fetchRemoteDevices(activeSession, true),
         fetchRemoteProviders(activeSession),
       ]);
+      if (sessionRef.current !== activeSession) return;
       setAccounts((current) => mergeServerAccounts(current, nextAccounts));
       setDevices(nextDevices);
       setDevicesLoaded(true);
       setProviders(nextProviders);
     } catch (error) {
+      if (sessionRef.current !== activeSession) return;
       if (isSessionExpiredError(error)) {
         setSession(null);
         setProfile(null);
@@ -791,9 +799,9 @@ function AppContent() {
     setRefreshingUsage(true);
     try {
       const refreshedAccounts = await fetchAccountUsageSummaries(accounts);
+      if (sessionRef.current !== session) return;
       const failedCount = refreshedAccounts.filter((account) => Boolean(account.usage.error)).length;
       setAccounts((current) => mergeRefreshedUsage(current, refreshedAccounts));
-      lastUsageRefreshAtRef.current = Date.now();
       if (!quiet && failedCount === 0) Toast.success(t("client.mobile.usageRefreshedForAllAccounts"));
       if (!quiet && failedCount > 0) Toast.fail(t("client.mobile.couldNotRefreshUsageForAccounts", { value1: failedCount }));
     } catch (error) {
@@ -813,6 +821,7 @@ function AppContent() {
     setRefreshingAccountId(accountId);
     try {
       const usage = await fetchAccountUsage(account);
+      if (sessionRef.current !== session) return;
       setAccounts((current) => current.map((candidate) => (
         candidate.id === accountId
           ? { ...candidate, plan: usage.plan ?? candidate.plan, usage }
@@ -839,12 +848,13 @@ function AppContent() {
     setConsumingQuota(true);
     try {
       const result = await consumeAccountsQuota(targets);
+      if (sessionRef.current !== session) return;
       let usageRefreshFailures = 0;
       if (result.consumedAccounts.length) {
         const refreshedAccounts = await fetchAccountUsageSummaries(result.consumedAccounts);
+        if (sessionRef.current !== session) return;
         usageRefreshFailures = refreshedAccounts.filter((account) => Boolean(account.usage.error)).length;
         setAccounts((current) => mergeRefreshedUsage(current, refreshedAccounts));
-        lastUsageRefreshAtRef.current = Date.now();
       }
       const consumedCount = result.consumedAccounts.length;
       const issues: string[] = [];
@@ -875,45 +885,6 @@ function AppContent() {
         if (!mounted) return;
         setGlobalRefreshMinutes(storedRefreshMinutes);
         setSession(stored);
-        setInitializing(false);
-        if (stored) {
-          setProfile(stored.profile ?? null);
-          setLoading(true);
-          const [accountsResult, devicesResult, providersResult, profileResult] = await Promise.allSettled([
-            fetchAccountSummary(stored),
-            fetchRemoteDevices(stored, true),
-            fetchRemoteProviders(stored),
-            fetchUserProfile(stored),
-          ]);
-          if (!mounted || sessionRef.current !== stored) return;
-
-          const sessionError = [accountsResult, devicesResult, providersResult, profileResult]
-            .find((result) => result.status === 'rejected' && isSessionExpiredError(result.reason));
-          if (sessionError) {
-            setSession(null);
-            setProfile(null);
-            setAccounts([]);
-            setDevices([]);
-            setProviders([]);
-          } else {
-            if (accountsResult.status === 'fulfilled') {
-              setAccounts(accountsResult.value);
-              lastUsageRefreshAtRef.current = Date.now();
-            }
-            if (devicesResult.status === 'fulfilled') {
-              setDevices(devicesResult.value);
-              setDevicesLoaded(true);
-            }
-            if (providersResult.status === 'fulfilled') setProviders(providersResult.value);
-            if (profileResult.status === 'fulfilled') setProfile(profileResult.value);
-            if (accountsResult.status === 'rejected'
-              || devicesResult.status === 'rejected'
-              || providersResult.status === 'rejected'
-              || profileResult.status === 'rejected') {
-              Toast.fail(t("client.mobile.couldNotSyncCloudDataYouRemainSignedIn"));
-            }
-          }
-        }
       } catch (error) {
         if (isSessionExpiredError(error)) {
           await clearSession();
@@ -922,42 +893,35 @@ function AppContent() {
           Toast.fail(t("client.mobile.couldNotReadSavedSignInDetailsReopenTheApp"));
         }
       } finally {
-        if (mounted) {
-          setLoading(false);
-          setInitializing(false);
-        }
+        if (mounted) setInitializing(false);
       }
     })();
     return () => { mounted = false; };
   }, []);
 
   useEffect(() => {
-    if (!session) return undefined;
-    const intervalMilliseconds = globalRefreshMinutes * 60_000;
-    const refreshWhenDue = () => {
-      if (Date.now() - lastUsageRefreshAtRef.current >= intervalMilliseconds) {
-        void refreshAllUsage(true);
+    if (!session) return;
+    return onSessionChange(() => {
+      if (sessionRef.current === session && !isCurrentSession(session)) {
+        setSession(null);
+        setActivePage(DEFAULT_APP_PAGE);
       }
-    };
-    const timer = setInterval(refreshWhenDue, intervalMilliseconds);
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') refreshWhenDue();
     });
-    return () => {
-      clearInterval(timer);
-      subscription.remove();
-    };
-  }, [globalRefreshMinutes, refreshAllUsage, session]);
+  }, [session, setSession]);
 
   useEffect(() => {
     if (!session) return undefined;
-    let stopped = false;
+    let token: string | undefined;
     let receiveDeviceStatus = createDeviceStatusReceiver();
     const connection = new DeviceStatusConnection({
       url: () => deviceStatusWebSocketUrl(session.baseUrl),
-      subscribe: () => deviceStatusSubscriptionMessage(session),
+      subscribe: () => {
+        token = session.accessToken;
+        return deviceStatusSubscriptionMessage(session);
+      },
       connecting: () => { receiveDeviceStatus = createDeviceStatusReceiver(); },
       message: data => {
+        if (!isCurrentSession(session)) return false;
         if (sessionRef.current !== session) return false;
         const message = parseDeviceStatusSocketMessage(data, true, webhooks?.notify);
         if (!message) return false;
@@ -968,32 +932,12 @@ function AppContent() {
         }
         return message.type === 'devices-snapshot';
       },
-      recoverAuthentication: async () => {
-        try {
-          const nextDevices = await fetchRemoteDevices(session, true);
-          if (stopped) return;
-          setDevices(nextDevices);
-          setDevicesLoaded(true);
-        } catch (error) {
-          if (isSessionExpiredError(error)) {
-            await clearSession();
-            if (!stopped) {
-              setSession(null);
-              setProfile(null);
-              setAccounts([]);
-              setDevices([]);
-              setProviders([]);
-              setActivePage(DEFAULT_APP_PAGE);
-            }
-          }
-        }
-      },
+      recoverAuthentication: () => recoverSubscription(session, token),
     });
     connection.setForeground(AppState.currentState === 'active');
     connection.start();
     const subscription = AppState.addEventListener('change', state => connection.setForeground(state === 'active'));
     return () => {
-      stopped = true;
       subscription.remove();
       connection.stop();
     };
@@ -1017,30 +961,8 @@ function AppContent() {
 
   const handleLogin = useCallback((nextSession: AuthSession) => {
     setSession(nextSession);
-    setProfile(nextSession.profile ?? null);
     setActivePage(DEFAULT_APP_PAGE);
-    setLoading(true);
-    void fetchAccountSummary(nextSession)
-      .then((nextAccounts) => {
-        setAccounts(nextAccounts);
-        lastUsageRefreshAtRef.current = Date.now();
-      })
-      .catch((error) => Toast.fail(t("client.mobile.couldNotLoadAccounts", { value1: errorMessage(error) })))
-      .finally(() => setLoading(false));
-    void fetchRemoteDevices(nextSession, true)
-      .then((nextDevices) => {
-        if (sessionRef.current !== nextSession) return;
-        setDevices(nextDevices);
-        setDevicesLoaded(true);
-      })
-      .catch((error) => Toast.fail(t("client.mobile.couldNotLoadDevices", { value1: errorMessage(error) })));
-    void fetchRemoteProviders(nextSession)
-      .then(setProviders)
-      .catch((error) => Toast.fail(t("client.mobile.couldNotLoadProviders", { value1: errorMessage(error) })));
-    void fetchUserProfile(nextSession)
-      .then(setProfile)
-      .catch((error) => Toast.fail(t("client.mobile.couldNotLoadUserDetails", { value1: errorMessage(error) })));
-  }, []);
+  }, [setSession]);
 
   const handleGlobalRefreshMinutesChange = useCallback(async (minutes: number) => {
     await saveGlobalRefreshMinutes(minutes);
@@ -1227,7 +1149,8 @@ function AppContent() {
   }, [devices, session, switchingOpenAiAuth]);
 
   const handleLogout = useCallback(() => {
-    void clearSession();
+    if (!session || !isCurrentSession(session)) return;
+    void logout(session);
     setSession(null);
     setProfile(null);
     setAccounts([]);
@@ -1238,7 +1161,7 @@ function AppContent() {
     setSwitchingOpenAiAuth(null);
     setRestartingDeviceId(null);
     setActivePage(DEFAULT_APP_PAGE);
-  }, []);
+  }, [session]);
 
   const lounge = useNativeLounge(session);
   const { notes, boards, workbooks } = useNativeLibraries(session, lounge.controller.attachments);
@@ -1248,8 +1171,10 @@ function AppContent() {
     setMailOpenCount(count => count + 1);
     setActivePage('mailbox');
   }, []);
-  const mailbox = useMobileMailbox(session, openMail);
-  const mailUnread = useInboxUnread(mailbox?.client.inboxUnread, nativeLoungeRuntime);
+  const { mailbox, alerts, linked } = useMobileMailbox(session, openMail);
+  const mailUnread = useInboxUnread(mailbox?.client.inboxUnread);
+  useClientUpdates({ session, minutes: globalRefreshMinutes, inbox: mailbox?.client.inboxUnread, alerts, linked,
+    setAccounts, setDevices, setDevicesLoaded, setProfile, setProviders, setLoading });
   const unreadBadge = useUnreadBadge(session ? JSON.stringify([session.baseUrl, session.email]) : '', lounge.state, mailUnread);
   useAppBadge(initializing ? undefined : unreadBadge.count + webhookPending);
   const directSsh = useDirectSsh(session);

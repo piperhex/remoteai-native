@@ -27,6 +27,8 @@ export interface DownloadSnapshot {
   tasks: DownloadTask[];
   activeIds: string[];
   pauseIds: string[];
+  /** Reported only for private host subscriptions, never an identifier of another client. */
+  ownedIds?: string[];
 }
 
 let backend: DownloadBackend | undefined;

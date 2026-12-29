@@ -3,6 +3,14 @@ import { MailRefreshInterval } from './refreshInterval';
 export type InboxCounts = Record<string, number | null>;
 export interface InboxStatus { counts: InboxCounts; refreshSeconds?: number; versions?: Record<string, string> }
 
+export function isInboxStatus(value: unknown): value is InboxStatus {
+  const data = value as Partial<InboxStatus> | null;
+  if (!data?.counts || typeof data.counts !== 'object' || Array.isArray(data.counts)) return false;
+  if (data.versions !== undefined && (!data.versions || typeof data.versions !== 'object'
+    || Array.isArray(data.versions) || Object.values(data.versions).some(item => typeof item !== 'string'))) return false;
+  return Object.values(data.counts).every(item => item === null || (Number.isSafeInteger(item) && item >= 0));
+}
+
 /** One instance belongs to one authenticated mailbox client. */
 export class InboxUnread {
   private counts = new Map<string, number>();
@@ -10,6 +18,8 @@ export class InboxUnread {
   private loading = false;
   private changed = false;
   private versions?: Record<string, string>;
+  private received = 0;
+  private accounts?: string;
 
   readonly interval: MailRefreshInterval;
   constructor(private load: () => Promise<InboxStatus>,
@@ -18,6 +28,7 @@ export class InboxUnread {
   }
 
   snapshot = () => Array.from(this.counts.values()).reduce((sum, count) => sum + count, 0);
+  get directory() { return this.accounts; }
   cursor(account: string) { return /^(\d+\.\d+)\./.exec(this.versions?.[account] ?? '')?.[1]; }
   version(account: string, all: boolean) {
     const versions = this.versions;
@@ -42,24 +53,37 @@ export class InboxUnread {
     void this.refresh();
   };
 
+  /** A pushed status supersedes any outstanding manual read, even if its HTTP response arrives later. */
+  receive(status: InboxStatus) {
+    if (!isInboxStatus(status)) return;
+    this.received++;
+    this.changed = false;
+    this.apply(status, this.interval.revision);
+  }
+
+  private apply({ counts, refreshSeconds, versions }: InboxStatus, revision: number) {
+    this.interval.sync(refreshSeconds, revision);
+    this.versions = versions;
+    this.accounts = JSON.stringify(Object.keys(counts).sort());
+    const next = new Map<string, number>();
+    for (const [id, count] of Object.entries(counts)) {
+      // A temporarily unavailable provider retains its last count. Unlinked accounts disappear.
+      next.set(id, typeof count === 'number' && Number.isSafeInteger(count) && count >= 0
+        ? count : this.counts.get(id) ?? 0);
+    }
+    this.counts = next;
+    this.listeners.forEach(listener => listener());
+  }
+
   refresh = async () => {
     if (this.loading || !this.listeners.size) return;
     this.loading = true;
     this.changed = false;
     try {
       const revision = this.interval.revision;
-      const { counts, refreshSeconds, versions } = await this.load();
-      if (this.changed) return;
-      this.interval.sync(refreshSeconds, revision);
-      this.versions = versions;
-      const next = new Map<string, number>();
-      for (const [id, count] of Object.entries(counts)) {
-        // A temporarily unavailable provider retains its last count. Unlinked accounts disappear.
-        next.set(id, typeof count === 'number' && Number.isSafeInteger(count) && count >= 0
-          ? count : this.counts.get(id) ?? 0);
-      }
-      this.counts = next;
-      this.listeners.forEach(listener => listener());
+      const received = this.received;
+      const status = await this.load();
+      if (!this.changed && received === this.received && isInboxStatus(status)) this.apply(status, revision);
     } catch { /* Keep the last confirmed count until the service is reachable again. */ }
     finally {
       this.loading = false;

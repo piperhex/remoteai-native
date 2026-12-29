@@ -31,13 +31,18 @@ it('starts empty and adds sources appearing during the official download', async
   socket.receive({ type: 'update-peer-unavailable', requestId: 'android-update-1' });
   const lease = await pending;
   expect(lease.configs).toEqual([]);
-  await vi.advanceTimersByTimeAsync(12_000);
-  expect(socket.messages().at(-1)).toMatchObject({ type: 'update-peer-find', refill: true, ownOnly: false });
+  await vi.advanceTimersByTimeAsync(120_000);
+  socket.receive({ type: 'update-peer-available', artifact: 'f'.repeat(64) });
+  expect(socket.messages().filter(frame => frame.type === 'update-peer-find')).toHaveLength(1);
+  socket.receive({ type: 'update-peer-available', artifact });
+  expect(socket.messages().at(-1)).toMatchObject({ type: 'update-peer-find', requestId: 'android-update-2',
+    refill: true, ownOnly: false, watch: true });
   socket.receive(offer(2, [1, 2]));
   await Promise.resolve();
   expect(onPeers).toHaveBeenCalledWith([config(1), config(2)]);
   lease.failed(config(1).sessionId);
   await vi.advanceTimersByTimeAsync(12_000);
+  socket.receive({ type: 'update-peer-available', artifact });
   socket.receive(offer(3, [3]));
   await Promise.resolve();
   expect(onPeers).toHaveBeenCalledTimes(2);
@@ -55,10 +60,12 @@ it('releases late and rejected grants without losing existing sources', async ()
   socket.onopen(); socket.receive({ type: 'devices-snapshot' });
   socket.receive(offer(1, [1]));
   const lease = await pending;
+  socket.receive({ type: 'update-peer-available', artifact });
   await vi.advanceTimersByTimeAsync(18_000);
   socket.receive(offer(2, [2]));
   expect(socket.messages().at(-1)).toEqual({ type: 'update-peer-done', sessionId: config(2).sessionId });
   await vi.advanceTimersByTimeAsync(6_000);
+  socket.receive({ type: 'update-peer-available', artifact });
   socket.receive(offer(3, [3]));
   await Promise.resolve();
   expect(socket.messages().at(-1)).toMatchObject({ type: 'update-peer-done', failed: true, sessionId: config(3).sessionId });

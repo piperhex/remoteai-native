@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { AppState } from 'react-native';
 import Storage from 'expo-sqlite/kv-store';
 import { randomUUID } from 'expo-crypto';
 import { BoardLibrary, boardsPath, type BoardBody, type BoardOptions } from '../vendor/shared/boards/library';
@@ -56,14 +55,5 @@ export function useNativeLibraries(session: AuthSession | null,
   useEffect(() => libraries.workbooks?.connect(), [libraries]);
   useEffect(() => libraries.notes?.connect(), [libraries]);
   useEffect(() => libraries.boards?.connect(), [libraries]);
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', state => {
-      if (state !== 'active') return;
-      if (libraries.notes?.loaded) void libraries.notes.refresh();
-      if (libraries.workbooks?.loaded) void libraries.workbooks.refresh();
-      if (libraries.boards?.loaded) void libraries.boards.refresh();
-    });
-    return () => subscription.remove();
-  }, [libraries]);
   return libraries;
 }

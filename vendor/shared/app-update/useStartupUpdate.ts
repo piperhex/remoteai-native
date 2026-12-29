@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { onReleaseChange, type ReleaseTopic } from './releaseEvents';
 
 export interface StartupRelease {
   version: string;
 }
 
 export interface StartupUpdateOptions<Release extends StartupRelease> {
+  releaseTopic?: ReleaseTopic;
   check: () => Promise<Release | null>;
   readIgnoredVersion: () => Promise<string | null>;
   writeIgnoredVersion: (version: string) => Promise<void>;
 }
 
-/** Check once per app mount, including React Strict Mode's effect replay. */
+/** Share the launch check across Strict Mode replays. Serialize checks when releases change. */
 export function useStartupUpdate<Release extends StartupRelease>(options: StartupUpdateOptions<Release>) {
   const [release, setRelease] = useState<Release | null>(null);
   const request = useRef<Promise<Release | null> | null>(null);
@@ -18,16 +20,21 @@ export function useStartupUpdate<Release extends StartupRelease>(options: Startu
 
   useEffect(() => {
     let active = true;
-    request.current ??= Promise.all([
+    const check = () => Promise.all([
       options.check(),
       options.readIgnoredVersion().catch(() => null),
     ]).then(([latest, ignored]) => latest?.version === ignored ? null : latest);
-    void request.current.then((latest) => {
-      if (active) setRelease(latest);
-    }).catch(() => {
-      // A startup check must remain quiet when offline; the next launch checks again.
+    const show = (pending: Promise<Release | null>) => {
+      void pending.then(latest => {
+        if (active && pending === request.current) setRelease(latest);
+      }).catch(() => { /* Offline checks stay quiet until the next launch or release. */ });
+    };
+    show(request.current ??= check());
+    const stop = options.releaseTopic && onReleaseChange(options.releaseTopic, () => {
+      const next = () => active ? check() : null;
+      show(request.current = request.current!.then(next, next));
     });
-    return () => { active = false; };
+    return () => { active = false; stop?.(); };
   }, [options]);
 
   const dismiss = useCallback(() => setRelease(null), []);

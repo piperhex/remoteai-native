@@ -76,7 +76,8 @@ export interface GitRevisionPrompt extends Omit<GitRevisionRequest, 'cwd' | 'mod
   subject: string; cwd?: string;
 }
 export interface GitClient extends Partial<import('./gitExtras/protocol').GitExtensions> {
-  checks?: Pick<import('./taskReview').ReviewClient, 'snapshot' | 'run'>;
+  watch?: import('./toolUpdates').WatchGuiTool;
+  checks?: Pick<import('./taskReview').ReviewClient, 'snapshot' | 'run' | 'watch'>;
   savedReview?: import('../conversation/savedReview').ReadSavedReview;
   commitAndPush?: (request: GitCommitRequest) => Promise<{ hash: string }>;
   conflict: (cwd: string, path: string) => Promise<GitConflict>;

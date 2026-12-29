@@ -8,7 +8,7 @@ import { chatAccountKey } from '../chat/notificationTarget';
 import type { AuthSession } from '../types';
 import { createNativeMailbox } from './transport';
 import { useMailPush } from './useMailPush';
-import { androidMailPoller, prepareMailChannel } from './androidMailAlerts';
+import { androidMailAlerts, prepareMailChannel } from './androidMailAlerts';
 import { useMailboxSession } from '../../vendor/shared/mailbox/useMailboxSession';
 import { nativeLoungeRuntime } from '../lounge/useNativeLounge';
 import { useNativeMailCache } from './useNativeMailCache';
@@ -16,8 +16,9 @@ import { useNativeMailCache } from './useNativeMailCache';
 export function useMobileMailbox(session: AuthSession | null, open: () => void) {
   useMailPush(session);
   const [linked, setLinked] = useState<AuthSession | null>(null);
-  const mailbox = useMemo(() => session ? createNativeMailbox(session, Platform.OS === 'android'
-    ? androidMailPoller(session, value => setLinked(value ? session : null)) : undefined) : undefined, [session]);
+  const alerts = useMemo(() => session && Platform.OS === 'android'
+    ? androidMailAlerts(session, value => setLinked(value ? session : null)) : undefined, [session]);
+  const mailbox = useMemo(() => session ? createNativeMailbox(session, alerts?.refresh) : undefined, [session, alerts]);
   const cache = useNativeMailCache(session);
   const inbox = useMailboxSession(mailbox, cache, nativeLoungeRuntime);
   useEffect(() => {
@@ -60,5 +61,5 @@ export function useMobileMailbox(session: AuthSession | null, open: () => void) 
       .catch(() => undefined);
     return () => { active = false; stop(); listener.remove(); };
   }, [session, mailbox, open]);
-  return inbox;
+  return { mailbox: inbox, alerts, linked: !!session && linked === session };
 }

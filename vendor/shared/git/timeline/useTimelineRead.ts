@@ -11,7 +11,7 @@ function hasKind<K extends ResponseKind>(
   return response.kind === kind;
 }
 
-/** Reject replies for old previews, including while polling changes the selected repository. */
+/** Reject replies for old previews when a workspace update changes the selected repository. */
 export function useTimelineRead<K extends ResponseKind>(client: TimelineClient | undefined, root: string,
   request: ReadRequest | undefined, kind: K) {
   const key = JSON.stringify(request);

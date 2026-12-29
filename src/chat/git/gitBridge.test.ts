@@ -20,10 +20,46 @@ function fixture() {
   const post = (raw: string) => {
     const call = parseDocumentMessage(raw);
     if (call?.type === 'request') void handle(call, active).then(reply => document.receive(reply));
+    if (call?.type === 'watch' || call?.type === 'unwatch') handle.observe(call, active, document.receive);
   };
   const document = createDocumentClient(post);
   return { client, device, handle, document };
 }
+
+it('relays only authorized read subscriptions and stops after closing a native Git view', () => {
+  const { client, handle, document } = fixture();
+  const remove = vi.fn();
+  const received = vi.fn();
+  const unavailable = vi.fn();
+  const watched: Record<string, unknown>[] = [];
+  let send!: (data: unknown) => void;
+  client.watch = (input, receive) => {
+    watched.push(input);
+    send = receive as (data: unknown) => void;
+    return remove;
+  };
+  client.checks = { snapshot: vi.fn(), run: vi.fn(), watch: client.watch };
+  const stop = document.client.watch!({ operation: 'guiGitChanges', cwd: root, unsafe: true }, received, unavailable);
+  send('first');
+  send('second');
+  stop();
+  send('late');
+  expect(received.mock.calls).toEqual([['first'], ['second']]);
+  expect(remove).toHaveBeenCalledOnce();
+  const checks = { operation: 'guiGitWorkflowV1', cwd: root, tool: 'checks', request: { action: 'snapshot' } };
+  for (const input of [
+    { operation: 'guiGitChanges', cwd: '/other' }, { operation: 'guiGitCommit', cwd: root },
+    { operation: 'guiGitSettings', autoMessage: true }, { operation: 'guiGitHistory', cwd: root, skip: 2 },
+    { ...checks, request: { action: 'run' } },
+  ]) document.client.watch!(input, received, unavailable);
+  expect(unavailable).toHaveBeenCalledTimes(5);
+  document.checks.watch!(checks, received, unavailable);
+  expect(watched).toEqual([{ operation: 'guiGitChanges', cwd: root }, checks]);
+  handle.close();
+  send('stale');
+  expect(remove).toHaveBeenCalledTimes(2);
+  expect(received).toHaveBeenCalledTimes(2);
+});
 
 it('only permits the project and roots explicitly discovered by the connected host', async () => {
   const { client, document } = fixture();

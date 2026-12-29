@@ -2,7 +2,6 @@ import { useEffect, useSyncExternalStore } from 'react';
 
 export const INBOX_CHANGED = 'remoteai:webhook-message';
 export const OPEN_INBOX = 'remoteai:open-webhook-inbox';
-const RESYNC_MS = 60_000;
 const BADGE_LIMIT = 99;
 
 export const badgeCount = (count: number) => Math.min(count, BADGE_LIMIT);
@@ -72,12 +71,10 @@ export function useWebhookPending(store?: ReturnType<typeof pendingStore>) {
     const changed = () => { void store.refresh(true); };
     const visible = () => { if (!document.hidden) void store.refresh(); };
     visible();
-    const timer = window.setInterval(visible, RESYNC_MS);
     window.addEventListener(INBOX_CHANGED, changed);
     window.addEventListener('online', changed);
     document.addEventListener('visibilitychange', visible);
     return () => {
-      window.clearInterval(timer);
       window.removeEventListener(INBOX_CHANGED, changed);
       window.removeEventListener('online', changed);
       document.removeEventListener('visibilitychange', visible);

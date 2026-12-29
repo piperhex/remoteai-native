@@ -9,7 +9,8 @@ vi.mock('react-native', () => ({ Platform: platform, NativeModules: { ChatConnec
 vi.mock('react-native-webrtc', () => ({ RTCPeerConnection: class {} }));
 vi.mock('expo-crypto', () => ({ getRandomBytes: (length: number) => new Uint8Array(length).fill(7) }));
 vi.mock('expo-secure-store', () => ({ getItemAsync: vi.fn(async () => null), setItemAsync: vi.fn(async () => {}) }));
-vi.mock('../api/client', () => ({ fetchUserProfile: vi.fn(async () => ({})) }));
+vi.mock('../api/client', () => ({ refreshSession: vi.fn() }));
+vi.mock('../api/sessionStore', () => ({ assertCurrentSession: vi.fn() }));
 
 class Socket {
   static latest: Socket | undefined;

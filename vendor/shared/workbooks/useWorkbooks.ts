@@ -55,7 +55,7 @@ export function useWorkbooks(library: WorkbookLibrary, onBack: () => void) {
   const [exported, setExported] = useState(false);
   const cancel = () => setDialog(undefined);
   const current = library.current;
-  useReplicaRefresh(library, active);
+  useReplicaRefresh(library, active, 'workbooks');
 
   const opening = library.session && !library.session.ready ? library.session.key : undefined;
   useEffect(() => {

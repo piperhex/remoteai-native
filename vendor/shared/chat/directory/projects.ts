@@ -98,19 +98,15 @@ export class DirectoryBudget {
 
 export interface ProjectPageMarker { key: '@page'; kind: 'page'; cursor: string | null; complete: boolean }
 
-/** Yield for the first paint. Retry one transient interruption at the same checkpoint. */
+/** Yield for the first paint. A failed continuation resumes from a new event or user request. */
 export function continueProjectIndex(active: () => boolean, read: () => Promise<unknown>,
   failed: (error: unknown) => void) {
-  const retryDelay = 750;
-  const run = (retry: boolean) => {
+  const timeout = setTimeout(() => {
     if (!active()) return;
     void read().catch(error => {
-      if (!active()) return;
-      if (retry) failed(error);
-      else timeout = setTimeout(() => run(true), retryDelay);
+      if (active()) failed(error);
     });
-  };
-  let timeout = setTimeout(() => run(false), 0);
+  }, 0);
   return () => clearTimeout(timeout);
 }
 

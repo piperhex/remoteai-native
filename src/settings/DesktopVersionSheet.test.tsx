@@ -16,7 +16,7 @@ vi.mock('react-native', () => ({ Pressable: 'Pressable', ScrollView: 'ScrollView
   Platform: { OS: 'android' },
   StyleSheet: { create: <T,>(value: T) => value } }));
 vi.mock('../components/BottomSheet', () => ({ BottomSheet: 'BottomSheet' }));
-vi.mock('../api/client', () => ({ fetchUserProfile: vi.fn() }));
+vi.mock('../api/sessionStore', () => ({ assertCurrentSession: vi.fn() }));
 beforeEach(() => { state.confirmation = null; vi.stubGlobal('React', React); });
 afterEach(() => { setInterfaceLanguage('zh'); vi.unstubAllGlobals(); });
 

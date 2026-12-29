@@ -21,7 +21,6 @@ import type { Item, Model } from '../conversation/types';
 export { mergeEntries } from './historyWindow';
 
 const LIVE_REFRESH_DELAY_MS = 80;
-const FALLBACK_REFRESH_DELAY_MS = 1000;
 const METADATA_REFRESH_INTERVAL_MS = 60_000;
 
 export interface CliState {
@@ -57,7 +56,8 @@ export class CliController {
   private generation = 0;
   private refreshAgain?: 'history' | 'full';
   private timer?: ReturnType<typeof setTimeout>;
-  private scheduledLive = false;
+  private pendingRuntime = false;
+  private metadataRevision = 0;
   private metadataRefreshedAt = -Infinity;
   private unsubscribe?: () => void;
   private unsubscribeAccount?: () => void;
@@ -113,6 +113,7 @@ export class CliController {
     this.metadataRefreshedAt = -Infinity;
     if (this.transport.subscribeAccountChange) {
       void Promise.resolve(this.transport.subscribeAccountChange(() => {
+        if (!this.active || generation !== this.generation) return;
         this.catalogRevision++;
         this.choices.clear();
         this.patch({ catalog: null, ...(!hubTarget(this.state) ? { model: '', effort: '', mode: '' } : {}) });
@@ -121,7 +122,9 @@ export class CliController {
         if (this.active && generation === this.generation) this.unsubscribeAccount = stop; else stop();
       }).catch(this.report);
     }
-    void Promise.resolve(this.transport.subscribe(this.changed)).then(unsubscribe => {
+    void Promise.resolve(this.transport.subscribe(change => {
+      if (this.active && generation === this.generation) this.changed(change);
+    })).then(unsubscribe => {
       if (this.active && generation === this.generation) this.unsubscribe = unsubscribe; else unsubscribe();
     }).catch(this.report);
     if (this.listVisible || this.state.engine !== 'codex' || hubRoot(this.state)) void this.refresh();
@@ -132,6 +135,7 @@ export class CliController {
       this.directory.disconnect();
       this.older = undefined;
       this.refreshAgain = undefined;
+      this.pendingRuntime = false;
       this.patch({ history: null, companion: undefined, loading: false });
       clearTimeout(this.timer); this.timer = undefined; };
   }
@@ -141,26 +145,34 @@ export class CliController {
   };
   private changed = (change?: CliChange) => {
     if (change?.changes) { change.changes.forEach(this.changed); return; }
-    if (!change || !Object.keys(change).length) { this.schedule(true); return; }
+    if (!change || !Object.keys(change).length) {
+      // Older hosts omit the change kind. An installation may have completed while we were offline.
+      this.queueChange(Object.values(this.state.runtime).some(value => value.status === 'installing'));
+      return;
+    }
     if (change.batch) this.directory.receive(change);
     if (change.linksChanged) void this.loadLinks().catch(this.report);
     if (change.history && this.state.selected?.id === change.id && this.state.selected?.engine === change.engine) {
-      this.schedule(true);
+      this.queueChange();
     }
-    if (change.runtime) { this.metadataRefreshedAt = -Infinity; void this.refresh(); }
+    if (change.runtime) this.queueChange(true);
     if (change.invalidated) void this.synchronizeLists(change.engine).catch(this.report);
   };
-  private schedule = (live = false) => {
-    const immediate = live && Boolean(this.state.selected);
-    if (!this.active || (this.timer && (!immediate || this.scheduledLive))) return;
-    clearTimeout(this.timer);
-    this.scheduledLive = immediate;
+  /** Coalesce a burst of host notifications. Finishing a read must never schedule another read. */
+  private queueChange(runtime = false) {
+    if (!this.active) return;
+    this.pendingRuntime ||= runtime;
+    if (this.timer !== undefined) return;
     this.timer = setTimeout(() => {
       this.timer = undefined;
-      const installing = Object.values(this.state.runtime).some(runtime => runtime.status === 'installing');
-      void this.refresh(!installing && this.metadataRefreshedAt !== -Infinity);
-    }, immediate ? LIVE_REFRESH_DELAY_MS : FALLBACK_REFRESH_DELAY_MS);
-  };
+      if (this.pendingRuntime) {
+        this.pendingRuntime = false;
+        this.metadataRevision++;
+        this.metadataRefreshedAt = -Infinity;
+      }
+      void this.refresh(this.metadataRefreshedAt !== -Infinity);
+    }, LIVE_REFRESH_DELAY_MS);
+  }
   showCodex = () => {
     this.choices.clear(); this.revision++;
     this.patch({ engine: 'codex', origin: undefined, codexId: undefined, companion: undefined,
@@ -272,27 +284,33 @@ export class CliController {
   };
   private async synchronize(historyOnly: boolean) {
     const revision = this.revision;
+    const generation = this.generation;
+    const metadataRevision = this.metadataRevision;
     if (historyOnly && (this.state.selected || hubLink(this.state))) {
       await this.synchronizeHistory(revision);
       return;
     }
     await this.synchronizeMetadata();
+    if (generation !== this.generation || metadataRevision !== this.metadataRevision) return;
     if (!historyOnly || !this.state.selected) await this.synchronizeHistory(revision);
   }
   private async synchronizeMetadata() {
     const generation = this.generation;
+    const revision = this.metadataRevision;
     if (Date.now() - this.metadataRefreshedAt < METADATA_REFRESH_INTERVAL_MS) {
       await this.synchronizeLists(); return;
     }
     const wasReady = this.state.engine !== 'codex' && this.state.runtime[this.state.engine]?.status === 'ready';
     const runtimes = await Promise.all((['claude', 'gemini'] as const).map(async engine =>
       [engine, await this.read<CliRuntimeStatus>({ engine, action: 'status' })] as const));
-    if (generation !== this.generation) return;
+    if (generation !== this.generation || revision !== this.metadataRevision) return;
     this.patch({ runtime: Object.fromEntries(runtimes) });
     await this.loadLinks();
-    if (runtimes.some(([, value]) => value.status === 'installing')) { this.schedule(); return; }
+    if (generation !== this.generation || revision !== this.metadataRevision) return;
+    if (runtimes.some(([, value]) => value.status === 'installing')) return;
     if (!runtimes.some(([, value]) => value.status === 'ready')) return;
     await this.synchronizeLists();
+    if (generation !== this.generation || revision !== this.metadataRevision) return;
     this.metadataRefreshedAt = Date.now();
     if (!wasReady && this.state.engine !== 'codex') void this.loadCatalog();
   }
@@ -328,6 +346,7 @@ export class CliController {
     finally { this.patch({ listLoading: false }); }
   };
   private async synchronizeHistory(revision: number) {
+    if (this.state.selected && this.state.runtime[this.state.selected.engine]?.status === 'installing') return;
     const link = hubLink(this.state);
     if (link) return this.synchronizeLinked(link, revision);
     const { selected } = this.state;
@@ -348,7 +367,6 @@ export class CliController {
       ...(this.state.origin && { origin: history.session }),
       sessions: this.state.sessions.map(session => session.engine === selected.engine && session.id === selected.id
         ? history.session : session) });
-    if (history.session.status === 'running' || history.session.permissions.length) this.schedule();
   }
   private async synchronizeLinked(link: ThreadLink, revision: number) {
     if (revision !== this.revision) return;
@@ -377,7 +395,6 @@ export class CliController {
     this.patch({ history, companion, ...this.sessionMode(history.session), selected: history.session, loading: false,
       ...(evicted && !this.state.olderView && { olderView: previous }),
       origin, ...(origin && { codexId: undefined, cwd: origin.cwd }), sessions: sessions.map(updated) });
-    if (history.session.status === 'running' || history.session.permissions.length) this.schedule();
   }
   private sessionMode(session: CliSession) {
     return session.engine === this.state.engine && session.currentMode ? { mode: session.currentMode } : {};
@@ -422,6 +439,7 @@ export class CliController {
     if (engine === 'codex') return;
     try {
       await this.read({ engine, action: 'install' });
+      this.metadataRevision++;
       this.metadataRefreshedAt = -Infinity;
       this.patch({ error: '' });
       await this.refresh();

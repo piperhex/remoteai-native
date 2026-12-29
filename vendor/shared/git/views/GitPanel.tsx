@@ -37,7 +37,7 @@ export function useGitPanelModel({ client, cwd, active, connected }: Omit<PanelP
   const log = useGitJournal(client, root);
   const workspace = useMemo(() => createGitWorkspaceClient(log.client, root), [log, root]);
   const panel = useRemoteGit({ client: workspace.client, cwd: root, active, connected,
-    grouping: 'commit', refreshInterval: 1000 });
+    grouping: 'commit' });
   const switchTree = (path: string) => setLinked(path === cwd ? undefined : { owner: cwd, host: client, path });
   return { client: workspace.client, source: log.client, panel, onRefresh: workspace.refreshRepositories,
     linked: root !== cwd, switchTree, log, cwd: root, original: cwd };

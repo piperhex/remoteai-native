@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { PetUsageSnapshot, PetUsageSource } from './usage';
-
-const REFRESH_INTERVAL_MS = 60_000;
+import { decodePetUsage, PET_USAGE_READ, type PetUsageSnapshot, type PetUsageSource } from './usage';
+import { getGuiToolWatch } from '../remote-chat/toolUpdates';
 
 interface UsageFlight {
   source: PetUsageSource;
@@ -45,19 +44,21 @@ export function usePetUsage(source: PetUsageSource | undefined, enabled: boolean
     let running = false;
     let queued = false;
     let queuedForce = false;
+    let revision = 0;
     const read = (force: boolean) => {
       if (!active || !petUsageVisible()) return;
       if (running) { queued = true; queuedForce ||= force; return; }
       running = true;
       setState(previous => ({ source, snapshot: previous?.source === source ? previous.snapshot : null,
         loading: true, error: false }));
+      const token = revision;
       const flight = usageFlight(source, force);
       const needsReplacement = flight.source !== source || (force && !flight.force);
       if (needsReplacement) { queued = true; queuedForce ||= force; }
       void flight.promise.then(snapshot => {
-        if (active && !needsReplacement) setState({ source, snapshot, loading: false, error: false });
+        if (active && !needsReplacement && token === revision) setState({ source, snapshot, loading: false, error: false });
       }).catch(() => {
-        if (active && !needsReplacement) setState(previous => ({ source, snapshot: previous?.snapshot ?? null,
+        if (active && !needsReplacement && token === revision) setState(previous => ({ source, snapshot: previous?.snapshot ?? null,
           loading: false, error: true }));
       }).finally(() => {
         running = false;
@@ -66,18 +67,29 @@ export function usePetUsage(source: PetUsageSource | undefined, enabled: boolean
     };
     reader.current = read;
     const update = () => read(false);
-    update();
-    const timer = window.setInterval(update, REFRESH_INTERVAL_MS);
+    const watch = getGuiToolWatch(source.read);
+    let stop: (() => void) | undefined;
+    const resume = () => {
+      if (!petUsageVisible()) { stop?.(); stop = undefined; return; }
+      if (!watch) { update(); return; }
+      stop ??= watch({ operation: PET_USAGE_READ }, value => {
+        if (!active) return;
+        revision++;
+        try { setState({ source, snapshot: decodePetUsage(value), loading: false, error: false }); }
+        catch { setState({ source, snapshot: null, loading: false, error: true }); }
+      }, update);
+    };
+    resume();
     const unsubscribe = source.subscribe?.(update);
-    document.addEventListener('visibilitychange', update);
-    document.addEventListener('fullscreenchange', update);
+    document.addEventListener('visibilitychange', resume);
+    document.addEventListener('fullscreenchange', resume);
     return () => {
       active = false;
       reader.current = undefined;
-      window.clearInterval(timer);
+      stop?.();
       unsubscribe?.();
-      document.removeEventListener('visibilitychange', update);
-      document.removeEventListener('fullscreenchange', update);
+      document.removeEventListener('visibilitychange', resume);
+      document.removeEventListener('fullscreenchange', resume);
     };
   }, [source, enabled]);
   const refresh = useCallback(() => reader.current?.(true), []);

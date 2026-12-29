@@ -28,8 +28,6 @@ type Props = ChatConnectionProps & { ready: boolean; active: boolean } & (
     guiTools: GuiToolsClient; running: boolean }
 );
 
-const ACCOUNT_REFRESH_INTERVAL_MS = 60_000;
-
 export function ChatProfileMenu(props: Props) {
   const pickerStyles = usePickerStyles();
   const color = useThemeColor();
@@ -40,7 +38,7 @@ export function ChatProfileMenu(props: Props) {
   const settings = props.variant === 'settings';
   const [panel, setPanel] = useState<'profile' | 'accounts' | 'update' | null>(null);
   const [query, setQuery] = useState('');
-  const accounts = useGuiAccounts(client, active && ready, panel === 'accounts' ? ACCOUNT_REFRESH_INTERVAL_MS : 0);
+  const accounts = useGuiAccounts(client, active && ready);
   const { current, initials, choices: pool, concurrent, pending, refreshUsage } =
     useChatAccount(accounts.snapshot, t('client.chat.me'), cli?.state.engine);
   const dark = useThemeMode() === 'dark';

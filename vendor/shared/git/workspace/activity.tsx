@@ -2,6 +2,7 @@ import { useMemo, useSyncExternalStore } from 'react';
 import { Button, Tag, Typography } from 'antd';
 import { displayError, getLocale } from '../../localization/browserClient';
 import type { GitClient } from '../../remote-chat/gitTypes';
+import { getGuiToolWatch, withGuiToolWatch } from '../../remote-chat/toolUpdates';
 import { gitWorkflowRead, GIT_WORKFLOW, type GitExtensions } from '../../remote-chat/gitExtras/protocol';
 import { label, type Label } from './model';
 
@@ -66,7 +67,8 @@ function journal(source: GitClient) {
     continueIntegration: (cwd, version) => record('history', cwd, '', () => source.continueIntegration(cwd, version)),
     staging: source.staging && ((cwd, req) => observe('staging', cwd, req, () => source.staging!(cwd, req))),
     timeline: source.timeline && ((cwd, req) => observe('timeline', cwd, req, () => source.timeline!(cwd, req))),
-    sync: source.sync && ((cwd, req) => observe('sync', cwd, req, () => source.sync!(cwd, req))),
+    sync: source.sync && withGuiToolWatch<GitExtensions['sync']>(
+      (cwd, req) => observe('sync', cwd, req, () => source.sync!(cwd, req)), getGuiToolWatch(source.sync) ?? source.watch),
     workspace: source.workspace && ((cwd, req) => observe('workspace', cwd, req, () => source.workspace!(cwd, req))),
   };
   return {

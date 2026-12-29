@@ -2,7 +2,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { MappingSync, type MappingExchange } from './sync';
 import type { MappingStorage } from './settings';
 import type { PortForwardingService } from './service';
-import type { MappingSyncEnvironment } from './syncPolling';
+import type { MappingSyncEnvironment } from './syncEnvironment';
 
 export function useMappingSync(service: PortForwardingService, options: {
   scope: string; storage: MappingStorage; exchange?: MappingExchange;
@@ -13,7 +13,7 @@ export function useMappingSync(service: PortForwardingService, options: {
     [service, scope, storage, exchange, environment]);
   const status = useSyncExternalStore(sync?.subscribe ?? noSubscribe, sync?.snapshot ?? noStatus);
   useEffect(() => sync?.start(), [sync]);
-  useEffect(() => { if (connected) sync?.requestRefresh(); }, [sync, connected]);
+  useEffect(() => { if (connected) sync?.retryEdits(); }, [sync, connected]);
   return status;
 }
 const noSubscribe = () => () => {};

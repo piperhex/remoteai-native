@@ -14,7 +14,7 @@ export interface DeviceActions {
   downloadPatch: (cwd: string, hash: string) => Promise<void>;
 }
 
-export type Methods = GitMethods & DeviceActions & NonNullable<GitClient['checks']>;
+export type Methods = GitMethods & DeviceActions & Pick<NonNullable<GitClient['checks']>, 'snapshot' | 'run'>;
 export type Method = keyof Methods;
 export type Call = {
   [K in Method]: { type: 'request'; id: number; method: K; args: Parameters<Methods[K]> };
@@ -35,7 +35,8 @@ export interface GitSettings {
 
 export type GitReply = { type: 'reply'; id: number; data?: unknown; error?: string };
 export type GitHostMessage = GitSettings | GitReply | { type: 'back' };
-export type GitDocumentMessage = Call | { type: 'ready' | 'mounted' | 'closed' | 'hidden' };
+export type GitWatch = { type: 'watch'; id: number; input: Record<string, unknown> } | { type: 'unwatch'; id: number };
+export type GitDocumentMessage = Call | GitWatch | { type: 'ready' | 'mounted' | 'closed' | 'hidden' };
 
 export const MAX_MESSAGE = 8 * 1024 * 1024;
 
@@ -47,7 +48,11 @@ export function parseDocumentMessage(raw: string): GitDocumentMessage | undefine
   if (value.type === 'ready' || value.type === 'mounted' || value.type === 'closed' || value.type === 'hidden') {
     return { type: value.type };
   }
-  if (value.type === 'request' && 'id' in value && Number.isSafeInteger(value.id) && Number(value.id) > 0
+  if (!('id' in value) || !Number.isSafeInteger(value.id) || Number(value.id) <= 0) return;
+  if (value.type === 'unwatch') return { type: 'unwatch', id: Number(value.id) };
+  if (value.type === 'watch' && 'input' in value && !!value.input
+    && typeof value.input === 'object' && !Array.isArray(value.input)) return value as GitWatch;
+  if (value.type === 'request'
     && 'method' in value && typeof value.method === 'string' && 'args' in value && Array.isArray(value.args)
     && value.args.length <= 4) return value as Call;
 }

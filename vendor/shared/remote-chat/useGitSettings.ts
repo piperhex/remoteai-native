@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GitClient, GitSettings } from './gitTypes';
 
-const SETTINGS_REFRESH_MS = 1000;
 const SETTINGS_ERROR = '暂时无法同步 Git 设置，请稍后重试。';
 
 /** The selected computer owns this preference; viewers only cache its acknowledged revision. */
@@ -29,9 +28,8 @@ export function useGitSettings(client: GitClient, enabled: boolean) {
         if (current.current === gate) setError(SETTINGS_ERROR);
       }).finally(() => { gate.reading = undefined; });
     };
+    if (client.watch) return client.watch<GitSettings>({ operation: 'guiGitSettings' }, accept, refresh);
     refresh();
-    const timer = setInterval(refresh, SETTINGS_REFRESH_MS);
-    return () => clearInterval(timer);
   }, [client, enabled, gate, accept]);
   const setAutoMessage = async (autoMessage: boolean) => {
     if (!enabled || !settings || gate.saving || current.current !== gate) return;

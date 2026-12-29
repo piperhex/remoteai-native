@@ -16,7 +16,7 @@ function openDocument(name) {
   const html = readFileSync(new URL(`../assets/${name}.html`, import.meta.url), 'utf8');
   const dom = new JSDOM(html, { url: 'https://webview.test', runScripts: 'dangerously',
     pretendToBeVisual: true, virtualConsole: console, beforeParse(window) {
-      if (name === 'git') {
+      if (name === 'git' || name === 'webhooks') {
         // Ant Design probes scrollbar pseudo-elements, which jsdom does not implement.
         const getStyle = window.getComputedStyle.bind(window);
         window.getComputedStyle = node => getStyle(node);
@@ -52,7 +52,15 @@ it('opens the offline Git document and keeps workflow actions and language tied 
       staging: { kind: 'options', messages: ['Previous change'], template: '', author: '', signed: false },
     };
     const panel = () => dom.window.document.querySelector('.chat-git');
+    const snapshots = { guiGitSettings: replies.settings, guiGitRepository: replies.repository,
+      guiGitChanges: replies.changes, guiGitHistory: replies.history };
     await vi.waitFor(() => {
+      for (const item of requestLog().filter(entry => entry.type === 'watch' && !sent.has(entry.id))) {
+        expect(Object.hasOwn(snapshots, item.input.operation), item.input.operation).toBe(true);
+        if (item.input.operation !== 'guiGitSettings') expect(item.input.cwd).toBe(settings.cwd);
+        sent.add(item.id);
+        receive({ type: 'reply', id: item.id, data: snapshots[item.input.operation] });
+      }
       for (const item of requestLog().filter(entry => entry.type === 'request' && !sent.has(entry.id))) {
         expect(Object.hasOwn(replies, item.method), item.method).toBe(true);
         if (item.method === 'staging') expect(item.args).toEqual(['/project', { action: 'options' }]);
@@ -71,9 +79,36 @@ it('opens the offline Git document and keeps workflow actions and language tied 
       expect(panel()?.querySelector('.git-generate-message')?.getAttribute('aria-label')).toBe('AI 生成');
     });
     expect(dom.window.document.documentElement.dataset.theme).toBe('dark');
+    expect(requestLog().filter(item => item.type === 'watch').map(item => item.input.operation))
+      .toContain('guiGitChanges');
     expect(requestLog()).toContainEqual({ type: 'mounted' });
     expect(errors).toEqual([]);
   } finally { dom.window.close(); }
+}, DOCUMENT_TEST_TIMEOUT);
+
+it('updates the packaged Webhook inbox on host changes without periodic snapshot requests', async () => {
+  vi.useFakeTimers();
+  const { dom, errors, messages } = openDocument('webhooks');
+  const requests = () => messages.map(JSON.parse).filter(message => message.type === 'request');
+  const receive = dom.window.nativeWebhookMessage;
+  const settings = { type: 'settings', language: 'en', mode: 'light', fontScale: 1, active: true };
+  const answer = async count => {
+    await vi.waitFor(() => expect(requests()).toHaveLength(count));
+    const request = requests().at(-1);
+    expect(request.method).toBe('snapshot');
+    receive({ type: 'reply', id: request.id, data: { messages: [], hooks: [], computers: [] } });
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(requests()).toHaveLength(count);
+  };
+  try {
+    expect(messages.map(JSON.parse)).toContainEqual({ type: 'ready' });
+    receive(settings);
+    await answer(1);
+    expect(messages.map(JSON.parse)).toContainEqual({ type: 'mounted' });
+    receive({ type: 'changed' });
+    await answer(2);
+    expect(errors).toEqual([]);
+  } finally { dom.window.close(); vi.useRealTimers(); }
 }, DOCUMENT_TEST_TIMEOUT);
 
 it('renders the packaged file browser, handles directory replies and acknowledges close', async () => {

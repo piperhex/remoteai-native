@@ -4,13 +4,16 @@ import { fileDownloadByteLimit, textPreviewByteLimit } from '../remote-chat/poli
 import type { ConnectionMode } from '../remote-chat/protocol';
 import type { ProjectFileTarget } from './protocol';
 import { openPreparedDownload, type DownloadOpenRequest } from '../remote-chat/archiveDownload';
+import type { WatchGuiTool } from '../remote-chat/toolUpdates';
 
 type Request = FileRequest | ({ operation: 'downloadOpen'; maxBytes: number } & DownloadOpenRequest)
   | ({ operation: 'downloadBrowse' } & DownloadBrowse);
 
-export function projectDownloads(request: <T>(body: Request) => Promise<T>, mode?: ConnectionMode): DownloadClient {
+export function projectDownloads(request: <T>(body: Request) => Promise<T>, mode?: ConnectionMode,
+  watch?: WatchGuiTool): DownloadClient {
   return {
     open: (options, controls) => openPreparedDownload({
+      watch,
       open: body => request({ operation: 'downloadOpen', ...body,
         maxBytes: body.filePreview === 'pdf' ? textPreviewByteLimit(mode) : fileDownloadByteLimit(mode) }),
       close: (threadId, id) => request({ operation: 'fileClose', threadId, id }),

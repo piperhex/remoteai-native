@@ -49,7 +49,15 @@ export class BrowserDataStore {
     const stop = this.channel?.subscribe(document => {
       // A peer's save already carries the full document. Keep our own retry schedule so
       // two devices waiting for the server clock cannot trigger uploads on each other.
-      if (document) { this.accept(document); return; }
+      if (document) {
+        const bootstrap = !this.state.hydrated;
+        this.accept(document);
+        if (bootstrap && this.state.status !== 'conflict') {
+          this.state = { ...this.state, hydrated: true };
+          this.refresh();
+        }
+        return;
+      }
       this.state = { ...this.state, hydrated: false };
       this.refresh();
     });
@@ -131,7 +139,8 @@ export class BrowserDataStore {
       this.busy = false;
       const delay = filteredVisits ? this.visitRetryMs : RETRY_MS;
       this.visitRetryMs = filteredVisits ? Math.min(delay * 2, MAX_VISIT_RETRY_MS) : RETRY_MS;
-      if (current() && (this.again || Object.keys(this.pending).length || this.state.status === 'offline')) {
+      // Retry pending writes only. A failed read resumes on channel readiness or a pushed document.
+      if (current() && (this.again || (this.state.hydrated && Object.keys(this.pending).length))) {
         this.timer = setTimeout(this.refresh, this.again ? 0 : delay);
       }
     }

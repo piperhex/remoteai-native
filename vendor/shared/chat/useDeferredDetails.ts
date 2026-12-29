@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { isItemFinished } from '../conversation/itemStatus';
 import type { Item } from '../conversation/types';
+import { getGuiToolWatch } from '../remote-chat/toolUpdates';
 
 type Target = NonNullable<Item['detailsRef']>;
 export type ToolDetailsLoader = (target: Target) => Promise<{ item: Item }> & { cancel?: () => void };
 export type ProcessDetailsLoader = (target: NonNullable<Item['processRef']>) => Promise<{ items: Item[] }>;
-
-const REFRESH_MS = 1000;
 
 export function useToolDetails(item: Item, load: ToolDetailsLoader, active: boolean, onLoad?: (item: Item) => void) {
   const target = item.detailsRef!;
@@ -20,31 +19,51 @@ export function useToolDetails(item: Item, load: ToolDetailsLoader, active: bool
   useEffect(() => {
     if (!active) return;
     let disposed = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
     let cancel: (() => void) | undefined;
-    const refresh = async () => {
-      // A completion or retry waits for the previous refresh, then reads the authoritative final result.
+    let stop: (() => void) | undefined;
+    let released = false;
+    const ids = { threadId: target.threadId, turnId: target.turnId, itemId: target.itemId };
+    const display = (detail: Item) => {
+      if (disposed) return;
+      setLoaded(detail); setError(false);
+      report.current?.(detail);
+    };
+    const readOnce = async () => {
+      // Keep chunked CLI reads and legacy completion reads single-flight across retries.
       await pending.current;
       if (disposed) return;
-      const request = load({ threadId: target.threadId, turnId: target.turnId, itemId: target.itemId });
-      cancel = request.cancel;
-      pending.current = request.catch(() => undefined);
       try {
+        const request = load(ids);
+        cancel = request.cancel;
+        pending.current = request.catch(() => undefined);
         const result = await request;
-        if (disposed) return;
-        setLoaded(result.item); setError(false);
-        report.current?.(result.item);
-        if (item.status === 'inProgress' && !isItemFinished(result.item.status)) {
-          timer = setTimeout(() => void refresh(), REFRESH_MS);
-        }
+        display(result.item);
       } catch {
         if (!disposed) setError(true);
       }
     };
     setError(false);
-    void refresh();
-    return () => { disposed = true; clearTimeout(timer); cancel?.(); };
-  }, [load, active, target.threadId, target.turnId, target.itemId, item.status, attempt]);
+    const watch = !item.deferredBody && !item.cliDetailRevision && getGuiToolWatch(load);
+    const release = () => { released = true; stop?.(); stop = undefined; };
+    const fallback = () => {
+      if (disposed || released) return;
+      release();
+      void readOnce();
+    };
+    if (watch) {
+      try {
+        stop = watch<{ item: Item }>({ operation: 'toolDetails', ...ids }, snapshot => {
+          if (disposed || released) return;
+          if (snapshot?.item?.id !== ids.itemId || snapshot.item.detailsRef) { fallback(); return; }
+          display(snapshot.item);
+          if (isItemFinished(snapshot.item.status)) release();
+        }, fallback);
+        if (released) release(); // A legacy transport can decline during registration.
+      } catch { fallback(); }
+    } else void readOnce();
+    return () => { disposed = true; release(); cancel?.(); };
+  }, [load, active, target.threadId, target.turnId, target.itemId, item.status, item.deferredBody,
+    item.cliDetailRevision, attempt]);
   return { loaded, error, retry: () => retry(value => value + 1) };
 }
 

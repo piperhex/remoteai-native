@@ -5,7 +5,6 @@ import { reviewComment, type CheckKind, type RestorePreview, type ReviewPullRequ
   type ReviewSnapshot } from './taskReview';
 import type { DiffFile, DiffLine } from '../chat/diff';
 
-const REFRESH_MS = 5_000;
 const message = (error: unknown) => typeof error === 'string' ? error
   : error instanceof Error ? error.message : '操作未完成，请稍后重试。';
 export interface CommentTarget { file: DiffFile; line: DiffLine }
@@ -57,11 +56,16 @@ export function useTaskReview(turn: Turn) {
     active.current = enabled;
     setSnapshot(null); setRestore(null); setPullRequest(null); setPrLoaded(false);
     setPrError(''); setError(''); setSnapshotError(''); setLoading(false);
-    void refresh();
-    if (!enabled) return;
-    const timer = setInterval(() => { void refresh(); }, REFRESH_MS);
-    return () => { active.current = false; generation.current += 1; clearInterval(timer); };
-  }, [refresh, enabled, turn.id]);
+    if (!enabled || !client) return;
+    let stopped = false;
+    const stop = client.watch?.<ReviewSnapshot>({ operation: 'guiTaskReview', action: 'snapshot', cwd },
+      value => {
+        if (stopped || mutation.current) return;
+        setSnapshot(value); setSnapshotError(''); setLoading(false);
+      }, () => { if (!stopped) void refresh(); });
+    if (!stop) void refresh();
+    return () => { stopped = true; active.current = false; generation.current += 1; stop?.(); };
+  }, [refresh, enabled, turn.id, client, cwd]);
 
   const act = async (action: () => Promise<void>) => {
     if (!enabled || mutation.current) return;

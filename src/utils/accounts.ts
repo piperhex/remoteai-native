@@ -1,3 +1,4 @@
+import { isUsageNewer } from '../../vendor/shared/realtime/accountUsage';
 import type { AccountSummary } from '../types';
 
 export function mergeServerAccounts(
@@ -7,7 +8,8 @@ export function mergeServerAccounts(
   const currentById = new Map(currentAccounts.map((account) => [account.id, account]));
   return serverAccounts.map((serverAccount) => {
     const current = currentById.get(serverAccount.id);
-    return current ? { ...serverAccount, usage: current.usage } : serverAccount;
+    if (!current || isUsageNewer(serverAccount.usage, current.usage)) return serverAccount;
+    return { ...serverAccount, usage: current.usage, plan: current.usage.plan ?? serverAccount.plan };
   });
 }
 
@@ -18,7 +20,7 @@ export function mergeRefreshedUsage(
   const refreshedById = new Map(refreshedAccounts.map((account) => [account.id, account]));
   return currentAccounts.map((current) => {
     const refreshed = refreshedById.get(current.id);
-    return refreshed
+    return refreshed && !isUsageNewer(current.usage, refreshed.usage)
       ? { ...current, plan: refreshed.plan, usage: refreshed.usage }
       : current;
   });

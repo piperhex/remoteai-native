@@ -2,17 +2,10 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { DesktopUpdateConnection, type UpdateConnectionOptions } from './connection';
 import { DESKTOP_UPDATE_CAPABILITY, isUpdateBusy, UPDATE_MESSAGES } from './protocol';
 
-const STATUS_POLL_MS = 2_000;
-
 export function useDesktopUpdate(options: UpdateConnectionOptions) {
   const connection = useMemo(() => new DesktopUpdateConnection(options), [options]);
   const state = useSyncExternalStore(connection.subscribe, connection.snapshot);
   useEffect(() => { connection.start(); return () => connection.stop(); }, [connection]);
-  useEffect(() => {
-    if (!isUpdateBusy(state.status)) return;
-    const timer = setInterval(() => connection.request('status'), STATUS_POLL_MS);
-    return () => clearInterval(timer);
-  }, [connection, state.status?.phase]);
   const device = state.devices.find((item) => item.deviceId === state.selectedId);
   const supported = device?.capabilities?.includes(DESKTOP_UPDATE_CAPABILITY) ?? false;
   const available = state.connected && !!device?.online && supported;

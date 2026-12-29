@@ -1,6 +1,7 @@
 import type { TerminalRead, TerminalInfo, TerminalSize, TerminalLaunchOptions, TerminalViewport } from '../terminal/types';
 import type { SshApi, SshConnect, SshEndpoint, SshFileAction, SshFileReply, SshX11 } from '../terminal/ssh';
 import type { SshProfileStore } from '../terminal/sshProfiles';
+import { withGuiToolWatch, type WatchGuiTool } from './toolUpdates';
 import { createProjectBrowserClient, type ProjectBrowserClient } from '../project-browser/protocol';
 import { projectDownloads } from '../project-browser/downloads';
 import { createGuiFilesClient } from './files';
@@ -63,17 +64,18 @@ export const GUI_TOOL_OPERATIONS = new Set([
 export function createGuiToolsClient(request: <T>(body: object) => Promise<T>,
   diagnostic?: import('./diagnostics').ConnectionDiagnostic,
   nativeMedia?: import('../remote-desktop/nativeMedia').NativeMediaFactory,
-  stream?: import('../port-mapping/socket').MappingSocketFactory) {
+  stream?: import('../port-mapping/socket').MappingSocketFactory, watch?: WatchGuiTool) {
   const files = createGuiFilesClient(request, stream);
-  const workflows: Partial<GitExtensions> = gitExtensions(call => request({ operation: GIT_WORKFLOW, ...call }));
+  const workflows: Partial<GitExtensions> = gitExtensions(call => request({ operation: GIT_WORKFLOW, ...call }), watch);
   const review = createReviewClient(request);
   // Project checks follow the selected project computer. Conversation-level review stays on its agent.
   const checks: Pick<GitClient, 'checks'> = { checks: {
+    ...(watch && { watch }),
     snapshot: cwd => request({ operation: GIT_WORKFLOW, tool: 'checks', cwd, request: { action: 'snapshot' } }),
     run: (cwd, check, revision) => request({ operation: GIT_WORKFLOW, tool: 'checks', cwd,
       request: { action: 'run', check, revision } }),
   } };
-  const projectBrowser: ProjectBrowserClient = { ...createProjectBrowserClient(request, projectDownloads(request)),
+  const projectBrowser: ProjectBrowserClient = { ...createProjectBrowserClient(request, projectDownloads(request, undefined, watch)),
     timeline: workflows.timeline };
   const terminalFiles: Pick<import('../terminal/types').TerminalApi, 'files'> = { files: {
     browser: projectBrowser,
@@ -85,7 +87,8 @@ export function createGuiToolsClient(request: <T>(body: object) => Promise<T>,
   } };
   const ssh: SshApi = {
     profiles: unavailableProfiles,
-    monitor: id => request({ operation: 'guiTerminalSshMonitor', id }),
+    monitor: withGuiToolWatch((id: string) => request<import('../terminal/ssh').ServerSample>(
+      { operation: 'guiTerminalSshMonitor', id }), watch),
     probe: (endpoint: SshEndpoint) => request<string>({ operation: 'guiTerminalSshProbe', endpoint }),
     ensureX11: (options: SshX11) => request<void>({ operation: 'guiTerminalSshEnsureX11', options }),
     open: (input: SshConnect, cwd: string) =>
@@ -96,7 +99,7 @@ export function createGuiToolsClient(request: <T>(body: object) => Promise<T>,
   return {
     settings: createGuiSettingsClient(request),
     ports: remotePortClient(request),
-    android: androidClient(input => request({ operation: ANDROID_DISPLAY, request: input })),
+    android: androidClient(input => request({ operation: ANDROID_DISPLAY, request: input }), undefined, watch),
     serviceStatus: () => request<CodexServiceStatus>({ operation: CODEX_STATUS_OPERATION }),
     browser: (input: import('../browser/automation').BrowserRequest) =>
       request<import('../browser/automation').BrowserReply>({ operation: 'guiBrowser', request: input }),
@@ -110,16 +113,19 @@ export function createGuiToolsClient(request: <T>(body: object) => Promise<T>,
           operation: PROJECT_SELECT_OPERATION, threadId, cwd, removeFromGroup: true,
         }),
     },
-    review,
-    desktop: desktopClient(request, diagnostic, nativeMedia),
+    ...(watch && { watch }),
+    review: { ...review, ...(watch && { watch }) },
+    desktop: desktopClient(request, diagnostic, nativeMedia, watch),
     status: () => request<RemoteCliStatus>({ operation: 'guiCliStatus' }),
     release: () => request<CliRelease>({ operation: 'guiCliRelease' }),
     versions: (page: number) => request<CliVersionPage>({ operation: 'guiCliVersions', page }),
     setPolicy: (policy: CliUpdatePolicy) => request<RemoteCliStatus>({ operation: 'guiCliSetPolicy', policy }),
     install: (version: string) => request<RemoteCliStatus>({ operation: 'guiCliInstall', version }),
     reconnect: () => request<void>({ operation: 'guiReconnect' }),
-    workspace: (input: GitRequest) => request<GitStatus>({ operation: 'guiGitWorkspace', request: input }),
+    workspace: withGuiToolWatch((input: GitRequest) =>
+      request<GitStatus>({ operation: 'guiGitWorkspace', request: input }), watch),
     git: {
+      ...(watch && { watch }),
       ...workflows,
       ...checks,
       savedReview: (target: import('../conversation/savedReview').SavedReviewTarget) =>
@@ -145,6 +151,7 @@ export function createGuiToolsClient(request: <T>(body: object) => Promise<T>,
       fileAction: (input: GitFileActionRequest) => request<void>({ ...input, operation: 'guiGitFileAction' }),
     },
     terminal: {
+      ...(watch && { watch }),
       ...terminalFiles,
       ssh,
       link: (id: string, input: TerminalLinkRequest) =>

@@ -1,8 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import * as SecureStore from 'expo-secure-store';
 import { credentials, deferred, json, renewed } from '../../vendor/shared/http/testing/adminClientContract';
-import { refreshSession, authorizedRequest } from './adminSession';
-import { activateSession, clearSession, loadSession, sessionEpoch } from './sessionStore';
+import { refreshSession, authorizedRequest, logout } from './adminSession';
+import { activateSession, clearSession, isCurrentSession, loadSession, sessionEpoch } from './sessionStore';
 
 const storage = vi.hoisted(() => ({ value: null as string | null }));
 vi.mock('expo-secure-store', () => ({
@@ -11,6 +11,47 @@ vi.mock('expo-secure-store', () => ({
   deleteItemAsync: vi.fn(async () => { storage.value = null; }),
 }));
 beforeEach(async () => { await clearSession(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
+
+it('invalidates the local session immediately and only revokes the captured refresh token once', async () => {
+  const old = credentials();
+  await activateSession(old, sessionEpoch());
+  const response = deferred<Response>();
+  const fetch = vi.fn((_url: string, _init: RequestInit) => response.promise);
+  vi.stubGlobal('fetch', fetch);
+  const pending = logout(old);
+  expect(isCurrentSession(old)).toBe(false);
+  expect(await loadSession()).toBeNull();
+  await logout(old);
+  const replacement = { ...credentials(), ...renewed, baseUrl: 'https://other.invalid' };
+  await activateSession(replacement, sessionEpoch());
+  await logout(old);
+  response.resolve(json({}, 401));
+  await pending;
+  expect(fetch).toHaveBeenCalledOnce();
+  const [url, request] = fetch.mock.calls[0];
+  expect(url).toBe('https://fixture.invalid/auth/logout');
+  expect(request).toMatchObject({ method: 'POST', body: JSON.stringify({ refreshToken: 'old-refresh' }) });
+  expect(new Headers(request.headers).has('Authorization')).toBe(false);
+  expect(await loadSession()).toBe(replacement);
+  expect(JSON.parse(storage.value!)).toEqual(replacement);
+});
+
+it('bounds a stalled logout and never renews or restores the session', async () => {
+  const old = credentials();
+  await activateSession(old, sessionEpoch());
+  const fetch = vi.fn((_url: string, _init: RequestInit) => new Promise<Response>(() => {}));
+  vi.stubGlobal('fetch', fetch);
+  vi.useFakeTimers();
+  try {
+    const pending = logout(old, { timeoutMs: 50 });
+    await vi.advanceTimersByTimeAsync(50);
+    await pending;
+    expect(fetch.mock.calls[0][1].signal?.aborted).toBe(true);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(storage.value).toBeNull();
+    expect(await loadSession()).toBeNull();
+  } finally { vi.useRealTimers(); }
+});
 
 it('serializes secure-store writes so an in-flight old refresh cannot overwrite a new login', async () => {
   const old = credentials();

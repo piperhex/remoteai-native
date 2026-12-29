@@ -1,4 +1,6 @@
-import type { GitClient, GitRepositoryEntry } from './gitTypes';
+import { workspaceWatch } from './gitWorkspaceWatch';
+import type { GitWorkspaceState } from './gitWorkspaceModel';
+import type { GitClient, GitHistory, GitRepository, GitRepositoryEntry } from './gitTypes';
 import { childFirst, fileOwner, localPath, readWorkspaces, selectedByRepository,
   workspaceFiles, workspacePath } from './gitWorkspaceModel';
 import { commitWorkspace } from './gitWorkspaceCommit';
@@ -17,7 +19,34 @@ export function createGitWorkspaceClient(source: GitClient, cwd: string) {
     return discovered;
   };
   const rootEntry = async () => (await entries())[0];
+  const repository = (list: GitRepositoryEntry[], repositories: GitRepository[]) => {
+    return { ...repositories[0], repositories: list,
+      ahead: source.sync && repositories[0].syncVersion === 1
+        ? repositories.reduce((total, repository) => total + repository.ahead, 0) : repositories[0].ahead,
+      behind: repositories.reduce((total, repository) => total + repository.behind, 0) };
+  };
+  const changes = (list: GitRepositoryEntry[], states: GitWorkspaceState[]) => {
+    const integration = states.find(state => state.changes.integration);
+    const files = workspaceFiles(states);
+    const pendingSelection = files.filter(file => pendingReferences.has(file.path)
+      && (!hasStaged(file) || file.indexGitlink === pendingReferences.get(file.path))
+      && states.some(state => state.entry.path === file.path
+        && state.changes.head === pendingReferences.get(file.path)))
+      .map(({ path, version }) => ({ path, version }));
+    // Carry generated references into the remaining selection once after a partial submission.
+    pendingReferences.clear();
+    return { ...states[0].changes, files, pendingSelection,
+      updateBackup: integration?.changes.updateBackup ?? null,
+      repositories: list.length > 1 ? list : undefined, workspaces: states.map(state => state.changes),
+      integration: integration ? { ...integration.changes.integration!,
+        version: JSON.stringify([integration.entry.root, integration.changes.integration!.version]) } : null };
+  };
+  const history = (entry: GitRepositoryEntry, page: GitHistory) => {
+    return { ...page, commits: page.commits.map(commit => ({ ...commit,
+      repository: entry.root, repositoryPath: entry.path })) };
+  };
   const client: GitClient = {
+    watch: source.watch && workspaceWatch(source.watch, { entries, changes, repository, history }),
     checks: source.checks,
     staging: source.staging, timeline: source.timeline, sync: source.sync,
     workspace: source.workspace && (async (root, request) => {
@@ -37,36 +66,19 @@ export function createGitWorkspaceClient(source: GitClient, cwd: string) {
         if (result.status === 'rejected') throw result.reason;
         return result.value;
       });
-      return { ...repositories[0], repositories: list,
-        ahead: source.sync && repositories[0].syncVersion === 1
-          ? repositories.reduce((total, repository) => total + repository.ahead, 0) : repositories[0].ahead,
-        behind: repositories.reduce((total, repository) => total + repository.behind, 0) };
+      return repository(list, repositories);
     },
     changes: async () => {
       const list = await entries();
       const states = await readWorkspaces(source, list);
-      const integration = states.find(state => state.changes.integration);
-      const files = workspaceFiles(states);
-      const pendingSelection = files.filter(file => pendingReferences.has(file.path)
-        && (!hasStaged(file) || file.indexGitlink === pendingReferences.get(file.path))
-        && states.some(state => state.entry.path === file.path
-          && state.changes.head === pendingReferences.get(file.path)))
-        .map(({ path, version }) => ({ path, version }));
-      // Carry generated references into the remaining selection once after a partial submission.
-      pendingReferences.clear();
-      return { ...states[0].changes, files, pendingSelection,
-        updateBackup: integration?.changes.updateBackup ?? null,
-        repositories: list.length > 1 ? list : undefined, workspaces: states.map(state => state.changes),
-        integration: integration ? { ...integration.changes.integration!,
-          version: JSON.stringify([integration.entry.root, integration.changes.integration!.version]) } : null };
+      return changes(list, states);
     },
     history: async (root, skip) => {
       const list = await entries();
       // A removed or deinitialized checkout returns to the project repository on refresh.
       const entry = list.find(entry => entry.available && entry.root === root) ?? list[0];
       const page = await source.history(entry.root, skip);
-      return { ...page, commits: page.commits.map(commit => ({ ...commit,
-        repository: entry.root, repositoryPath: entry.path })) };
+      return history(entry, page);
     },
     commitFiles: (root, commit) => source.commitFiles(root, commit),
     diff: async (root, path, commit) => {

@@ -1,22 +1,35 @@
 const IDLE_MS = 60_000;
-const CHECK_INTERVAL_MS = 30_000;
 
-/** Single-flight scheduler: activity postpones work; disposal prevents late asynchronous starts. */
+/** One idle opportunity per trigger. Waiting longer never replays a failed request. */
 export function idleDownload(options: {
   eligible(): Promise<boolean>; run(active: () => boolean): Promise<void>; now?: () => number;
 }) {
   const now = options.now ?? Date.now;
   let touched = now();
+  let revision = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   let running = false;
   let disposed = false;
-  const active = () => !disposed && now() - touched >= IDLE_MS;
+  const schedule = () => {
+    clearTimeout(timer);
+    if (running || disposed) return;
+    timer = setTimeout(() => { void tick(); }, Math.max(0, IDLE_MS - (now() - touched)));
+  };
   const tick = async () => {
-    if (running || !active()) return;
+    if (running || disposed) return;
+    const current = revision;
+    const active = () => !disposed && revision === current && now() - touched >= IDLE_MS;
     running = true;
     try { if (await options.eligible() && active()) await options.run(active); }
-    catch { /* Quietly retry after the next idle interval. */ }
-    finally { running = false; touched = now(); }
+    catch { /* Wait for a new trigger. */ }
+    finally {
+      running = false;
+      if (revision !== current) schedule();
+    }
   };
-  const timer = setInterval(() => { void tick(); }, CHECK_INTERVAL_MS);
-  return { touch: () => { touched = now(); }, dispose: () => { disposed = true; clearInterval(timer); } };
+  schedule();
+  return {
+    touch: () => { revision++; touched = now(); schedule(); },
+    dispose: () => { disposed = true; clearTimeout(timer); },
+  };
 }

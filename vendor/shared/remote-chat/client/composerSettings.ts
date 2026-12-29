@@ -19,7 +19,6 @@ interface Entry {
   readFailed: boolean;
   catalogUnavailable: boolean;
 }
-const MODEL_RETRY_MS = 3000;
 const SAVE_ERROR = '设置尚未保存，请重试。';
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : SAVE_ERROR;
 
@@ -28,7 +27,6 @@ export class RemoteComposerSettings {
   private scoped = false;
   private speedByThread?: boolean;
   private agentRoute?: string;
-  private retryTimer?: ReturnType<typeof setTimeout>;
   private generation = 0;
   private readRevision = 0;
   private entries = new Map<string | null, Entry>();
@@ -47,8 +45,6 @@ export class RemoteComposerSettings {
   reset() {
     this.generation++;
     this.speedByThread = undefined;
-    clearTimeout(this.retryTimer);
-    this.retryTimer = undefined;
     for (const entry of this.entries.values()) {
       if (entry.remote) entry.remote = { ...entry.remote, revision: -1 };
       entry.reading = undefined;
@@ -110,7 +106,6 @@ export class RemoteComposerSettings {
       if (!current()) return;
       entry.failed = errorMessage(error);
       entry.readFailed = true;
-      if (!entry.remote?.catalogTimedOut) this.scheduleReadRetry();
       throw error;
     }).finally(() => {
       if (entry.reading === reading) entry.reading = undefined;
@@ -126,8 +121,6 @@ export class RemoteComposerSettings {
     if (!this.host.ready()) return Promise.resolve();
     this.readRevision++;
     for (const entry of this.entries.values()) entry.reading = undefined;
-    clearTimeout(this.retryTimer);
-    this.retryTimer = undefined;
     return this.load(true).finally(() => {
       if (this.agentRoute) this.selectAgentRoute(this.agentRoute);
     });
@@ -157,7 +150,6 @@ export class RemoteComposerSettings {
     const entry = this.entry(this.scoped ? threadId : null);
     entry.failed = '';
     entry.readFailed = false;
-    if (entry.catalogUnavailable && !entry.remote?.catalogTimedOut) this.scheduleReadRetry();
     // Navigation can finish before the initial host-capability response arrives.
     if (!wasScoped && this.scoped && threadId !== (this.host.snapshot().selected?.id ?? null)) void this.select();
   }
@@ -269,26 +261,10 @@ export class RemoteComposerSettings {
     if (Object.keys(entry.pending).length) throw new Error(entry.failed || SAVE_ERROR);
   }
 
-  private scheduleReadRetry() {
-    if (this.retryTimer) return;
-    this.retryTimer = setTimeout(() => {
-      this.retryTimer = undefined;
-      if (!this.host.ready()) return;
-      for (const id of [this.scope(), this.agentRoute]) {
-        if (id === undefined) continue;
-        const entry = this.entry(id);
-        if (entry.remote?.catalogTimedOut || (!entry.readFailed && !entry.catalogUnavailable)) continue;
-        void this.load(false, id).catch(() => undefined);
-      }
-    }, MODEL_RETRY_MS);
-  }
-
   retry() {
+    // Reconnection already requests an authoritative catalog. Changes are subsequently pushed by the host.
     const entry = this.entry(this.scope());
-    if (entry.readFailed || entry.catalogUnavailable) {
-      this.scheduleReadRetry();
-      return;
-    }
+    if (entry.readFailed || entry.catalogUnavailable) return;
     for (const item of this.entries.values()) {
       if (!item.readFailed) item.failed = '';
     }

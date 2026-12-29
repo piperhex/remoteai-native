@@ -69,7 +69,7 @@ export function RemoteDesktop({ client, active, close, hide, keepAlive = false, 
   const fitted = useInputViewport(desktopViewport(size, source), keyboard);
   const zoom = useDesktopZoom(fitted, active && !!session.stream);
   const inputFocus = useDesktopInputFocus({ active: active && keyboard && !!session.stream,
-    read: session.inputFocus, displayId: session.settings?.displayId });
+    read: session.inputFocus, watch: session.watchInputFocus, displayId: session.settings?.displayId });
   const viewport = useMouseViewport(session.pointer, zoom.viewport,
     panelVisible ? (panel.expanded ? MOUSE_PANEL_SIZE : MOUSE_ICON_SIZE) : undefined,
     { manual: zoom.modified, inputOpen: keyboard, inputFocus });

@@ -2,11 +2,16 @@ import { invoke, isDesktopApp } from '../platform/localBackend';
 
 const viewers = new Map<object, string>();
 const fullDetails = new Set<object>();
+const listeners = new Set<() => void>();
 let revision = 0;
 let applied = -1;
 let pending: Promise<void> | undefined;
 
 export const viewedThreadIds = () => [...new Set(viewers.values())];
+export function onViewedThreadsChanged(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
 
 /** One serialized union per renderer; remote viewers must not replace the local selection. */
 export function watchConversation(owner: object, threadId: string | null, includeDetails = false): Promise<void> {
@@ -16,6 +21,7 @@ export function watchConversation(owner: object, threadId: string | null, includ
     if (includeDetails && threadId) fullDetails.add(owner);
     else fullDetails.delete(owner);
     revision++;
+    listeners.forEach(listener => listener());
   }
   if (!isDesktopApp) return Promise.resolve();
   return synchronize();

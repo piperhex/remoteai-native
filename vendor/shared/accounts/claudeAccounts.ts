@@ -10,6 +10,7 @@ export type ClaudeAccountRequest =
   | { action: 'activate' | 'refresh' | 'delete'; id: string };
 
 export interface ClaudeAccountTransport {
+  watch?: import('../remote-chat/toolUpdates').WatchGuiTool;
   request<T>(request: ClaudeAccountRequest): Promise<T>;
 }
 

@@ -4,7 +4,10 @@ import type { DesktopInput, DesktopSettings } from './protocol';
 
 export type DisplayController = Pick<DesktopDisplaySession, 'start' | 'stop' | 'settings' | 'displayId'
   | 'preferredSettings' | 'security' | 'privacy' | 'resolution' | 'clipboard' | 'input' | 'inputFocus'
-  | 'frameRendered' | 'mute' | 'setBackground'>;
+  | 'frameRendered' | 'mute' | 'setBackground'> & {
+    watchSecurity?: (unavailable: () => void) => () => void;
+    watchInputFocus?: DesktopDisplaySession['watchInputFocus'];
+  };
 
 export interface WindowCapture {
   owner: DesktopDisplaySession;
@@ -42,8 +45,10 @@ export function windowSession({ owner, entry, close, initiallyMuted }: WindowCap
     privacy: enabled => owner.privacy(enabled, entry),
     resolution: size => receiver.resolution(size),
     security: change => owner.security(change, entry),
+    watchSecurity: unavailable => owner.watchSecurity(unavailable, entry),
     input: (input: DesktopInput) => receiver.input(input),
     inputFocus: () => receiver.inputFocus(),
+    watchInputFocus: (receive, unavailable) => receiver.watchInputFocus(receive, unavailable),
     frameRendered: stream => receiver.frameRendered(stream),
     mute(value) { binding.muted = value; if (entry.external === binding) receiver.mute(value); },
   };

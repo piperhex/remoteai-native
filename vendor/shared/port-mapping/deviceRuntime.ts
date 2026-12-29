@@ -3,7 +3,7 @@ import { readPortMappings, savePortMappings, type MappingStorage, type PortMappi
 import { MappingSync, type MappingExchange } from './sync';
 import type { TunnelFactory } from './types';
 import { LocalMappingAliases } from './localAliases';
-import type { MappingSyncEnvironment } from './syncPolling';
+import type { MappingSyncEnvironment } from './syncEnvironment';
 
 export interface MappingConnection {
   files: ForwardingClient;
@@ -44,7 +44,7 @@ export class DeviceMappingRuntime {
     this.disconnect = this.connection.subscribe(() => {
       const next = this.connection.snapshot().ready;
       this.service.setConnected(next);
-      if (next && !ready) this.sync.requestRefresh();
+      if (next && !ready) this.sync.retryEdits();
       ready = next;
     });
     this.unsubscribe = this.service.subscribe(this.reconcile);

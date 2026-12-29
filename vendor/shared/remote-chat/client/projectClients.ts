@@ -1,4 +1,5 @@
 import { createGuiToolsClient } from '../guiTools';
+import type { WatchGuiTool } from '../toolUpdates';
 import { projectDeviceId, PROJECT_UNAVAILABLE, projectLocation, PROJECT_PREFIX } from '../projectComputer';
 import type { ProjectDirectoriesResponse } from '../projectDirectories';
 import type { ProjectFilesRequest, ProjectFilesResponse } from '../projectFiles';
@@ -16,7 +17,10 @@ export class ProjectClients {
       if (!this.ready() || !projectDeviceId(deviceId)) return Promise.reject(new Error(PROJECT_UNAVAILABLE));
       return this.send<T>({ operation: 'agentProjectForward', deviceId, input });
     };
-    const project = createGuiToolsClient(request);
+    const upstream = this.agent.watch;
+    const watch: WatchGuiTool | undefined = upstream && ((input, receive, unavailable, disconnected) =>
+      upstream({ operation: 'agentProjectForward', deviceId, input }, receive, unavailable, disconnected));
+    const project = createGuiToolsClient(request, undefined, undefined, undefined, watch);
     const tools: Tools = {
       ...this.agent, files: project.files, projectBrowser: project.projectBrowser, projects: project.projects,
       review: project.review,

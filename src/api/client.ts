@@ -5,7 +5,7 @@ import { authorizedRequest } from './adminSession';
 import { persistSession } from './sessionStore';
 import { ApiError, parseError } from './responseError';
 import type { DeadlineRequestInit } from '../../vendor/shared/http/requestDeadline';
-export { authorizedRequest, login, refreshSession } from './adminSession';
+export { authorizedRequest, login, logout, refreshSession } from './adminSession';
 export { clearSession, loadSession } from './sessionStore';
 export { ApiError, SessionExpiredError, isSessionExpiredError } from './responseError';
 import * as SecureStore from 'expo-secure-store';
@@ -262,7 +262,10 @@ export async function adminRequest<T>(
 export async function fetchAccountSummary(session: AuthSession): Promise<AccountSummary[]> {
   const response = await authorizedRequest(session, '/sync/accounts/summary');
   if (!response.ok) throw new ApiError(await parseError(response), response.status);
-  const payload: unknown = await response.json();
+  return parseAccountSummary(await response.json());
+}
+
+export function parseAccountSummary(payload: unknown): AccountSummary[] {
   if (!payload || typeof payload !== 'object' || !Array.isArray((payload as { accounts?: unknown }).accounts)) {
     throw new ApiError(t("client.mobile.theServerReturnedInvalidAccountData"));
   }
@@ -353,7 +356,10 @@ export async function fetchRemoteProviders(
 ): Promise<RemoteProviderSummary[]> {
   const response = await authorizedRequest(session, '/devices/providers?includeAggregates=true');
   if (!response.ok) throw new ApiError(await parseError(response), response.status);
-  const payload: unknown = await response.json();
+  return parseRemoteProviders(await response.json());
+}
+
+export function parseRemoteProviders(payload: unknown): RemoteProviderSummary[] {
   if (!payload || typeof payload !== 'object' || !Array.isArray((payload as { providers?: unknown }).providers)) {
     throw new ApiError(t("client.mobile.theServerReturnedInvalidProviderData"));
   }
@@ -463,9 +469,16 @@ export async function setRemoteDeviceOpenAiAuthAccount(
 }
 
 export async function fetchUserProfile(session: AuthSession): Promise<UserProfile> {
+  const previous = session.profile;
   const response = await authorizedRequest(session, '/auth/me');
   if (!response.ok) throw new ApiError(await parseError(response), response.status);
-  const payload: unknown = await response.json();
+  const data = await response.json();
+  // The WebSocket may have delivered a newer profile while a legacy/manual request was in flight.
+  if (session.profile && session.profile !== previous) return session.profile;
+  return saveUserProfile(session, data);
+}
+
+export async function saveUserProfile(session: AuthSession, payload: unknown): Promise<UserProfile> {
   if (!payload || typeof payload !== 'object') {
     throw new ApiError(t("client.mobile.theServerReturnedInvalidUserDetails"));
   }

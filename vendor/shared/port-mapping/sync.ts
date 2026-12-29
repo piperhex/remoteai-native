@@ -1,6 +1,7 @@
 import { MAX_PORT_MAPPINGS, mappingConfig, readMapping, type MappingStorage, type PortMapping } from './settings';
 import type { PortForwardingService } from './service';
-import { MappingSyncPolling, type MappingSyncEnvironment } from './syncPolling';
+import { browserMappingEnvironment, watchMappingRecovery, type MappingSyncEnvironment } from './syncEnvironment';
+import { subscribeClientUpdate } from '../realtime/topicStore';
 
 export interface MappingDocument {
   revision: number; mappings: PortMapping[]; accepted?: boolean; supportsLocalDomain?: boolean;
@@ -17,22 +18,25 @@ export class MappingSync {
   private pending: Pending;
   private busy = false;
   private disposed = false;
-  private readonly polling: MappingSyncPolling;
+  private readonly environment: MappingSyncEnvironment;
+  private pushed?: MappingDocument;
+  private waiting = false;
   private generation = 0;
   private refreshRequested = false;
-  private stopActivity?: () => void;
   private unsubscribe?: () => void;
   private status = '';
   private synced = false;
   private readonly listeners = new Set<() => void>();
   private readonly key: string;
+  private readonly deviceId?: string;
 
   constructor(private readonly service: PortForwardingService, private readonly options: {
     scope: string; storage: MappingStorage; exchange: MappingExchange; environment?: MappingSyncEnvironment;
   }) {
     this.key = 'codex-port-mapping-sync:' + options.scope;
+    this.deviceId = mappingSyncScope(options.scope)?.deviceId;
     this.pending = this.readPending();
-    this.polling = new MappingSyncPolling(this.requestRefresh, options.environment);
+    this.environment = options.environment ?? browserMappingEnvironment;
   }
 
   snapshot = () => this.status;
@@ -45,6 +49,9 @@ export class MappingSync {
   start = () => {
     this.disposed = false;
     const generation = ++this.generation;
+    const deviceId = this.deviceId;
+    this.waiting = !!deviceId;
+    this.pushed = undefined;
     this.service.applySaved(mergeMappings(this.service.snapshot(), this.pending));
     this.unsubscribe = this.service.subscribeChanges((id, value) => {
       this.pending[id] = value ? mappingConfig(value) : null;
@@ -52,73 +59,94 @@ export class MappingSync {
       this.persist();
       this.requestRefresh();
     });
-    const activity = () => this.polling.setActive(this.service.snapshot().some(entry =>
-      entry.enabled || entry.status === 'running' || entry.status === 'starting'));
-    activity();
-    this.stopActivity = this.service.subscribe(activity);
-    this.polling.start();
-    this.requestRefresh();
+    const stopRecovery = watchMappingRecovery(this.environment, this.retryEdits);
+    const bootstrap = () => {
+      if (!this.waiting) return;
+      this.waiting = false;
+      this.requestRefresh();
+    };
+    const stopUpdates = deviceId && subscribeClientUpdate('port-mappings', data => {
+      if (data === null) return bootstrap();
+      if (!data || typeof data !== 'object' || !('devices' in data) || !data.devices ||
+        typeof data.devices !== 'object' || Array.isArray(data.devices)) return;
+      const documents = data.devices as Record<string, MappingDocument>;
+      const value = Object.prototype.hasOwnProperty.call(documents, deviceId) ? documents[deviceId]
+        : { revision: 0, mappings: [], supportsLocalDomain: true, supportsLinkProtocol: true };
+      let remote: MappingDocument;
+      try { remote = readMappingDocument(value); } catch { this.setStatus(SYNC_ERROR); return; }
+      if (this.pushed && this.pushed.revision > remote.revision) return;
+      this.waiting = false;
+      this.pushed = remote;
+      this.requestRefresh();
+    });
+    const stopFallback = deviceId && subscribeClientUpdate('unavailable', bootstrap);
+    if (!deviceId) this.requestRefresh();
     return () => {
       if (generation !== this.generation) return;
       this.disposed = true;
       this.generation++;
-      this.polling.stop();
-      this.stopActivity?.();
+      stopRecovery();
+      if (stopUpdates) stopUpdates();
+      if (stopFallback) stopFallback();
       this.unsubscribe?.();
     };
   };
 
+  retryEdits = () => {
+    if (Object.keys(this.pending).length) this.requestRefresh();
+  };
+
   /** Coalesce edits and recovery events arriving during a request into one follow-up. */
   requestRefresh = () => {
-    if (this.disposed) return;
+    if (this.disposed || this.waiting) return;
     if (this.busy) { this.refreshRequested = true; return; }
     void this.refresh();
   };
 
   refresh = async () => {
     if (this.busy || this.disposed) return;
-    this.polling.begin();
-    if (!this.polling.environment.snapshot().online) {
+    if (!this.environment.snapshot().online) {
       this.setStatus(SYNC_ERROR);
-      this.polling.finish(true, Object.keys(this.pending).length > 0);
       return;
     }
     this.busy = true;
     this.refreshRequested = false;
     const generation = this.generation;
     const obsolete = () => this.disposed || generation !== this.generation;
-    let failed = false;
-    let retryPending = false;
     try {
-      retryPending = await this.synchronize(obsolete);
+      await this.synchronize(obsolete);
     } catch (error) {
-      failed = true;
       if (!obsolete()) this.setStatus(error instanceof Error && error.message === PROTOCOL_SYNC_ERROR
         ? PROTOCOL_SYNC_ERROR : SYNC_ERROR);
     }
     finally {
       this.busy = false;
-      if (!obsolete()) this.polling.finish(failed, retryPending);
       if (this.refreshRequested && !this.disposed) this.requestRefresh();
     }
   };
 
-  private async synchronize(obsolete: () => boolean): Promise<boolean> {
-    let remote = readMappingDocument(await this.options.exchange());
-    if (obsolete()) return false;
+  private async synchronize(obsolete: () => boolean) {
+    let remote = this.pushed ?? readMappingDocument(await this.options.exchange());
+    if (obsolete()) return;
+    // Keep the initial legacy revision for CAS writes. A newer push may have raced the read.
+    if (this.pushed && this.pushed.revision >= remote.revision) remote = this.pushed;
+    else if (this.deviceId) this.pushed = remote;
     // A failed write must not prevent valid remote changes from reaching this device.
     this.applyRemote(remote);
-    const { sent, mappings } = planMappingUpload(remote, this.pending);
-    if (Object.keys(sent).length) {
+    // A conflicting write includes the latest document, so retry once without a separate GET.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (this.pushed && this.pushed.revision > remote.revision) remote = this.pushed;
+      const { sent, mappings } = planMappingUpload(remote, this.pending);
+      if (!Object.keys(sent).length) break;
       remote = readMappingDocument(await this.options.exchange({ revision: remote.revision, mappings }));
-      if (obsolete()) return false;
-      if (remote.accepted) this.acknowledge({ sent, mappings, remote });
+      if (obsolete()) return;
+      if (remote.accepted) { this.acknowledge({ sent, mappings, remote }); break; }
     }
+    if (this.pushed && this.pushed.revision > remote.revision) remote = this.pushed;
+    if (this.pushed) this.pushed = remote;
     const persisted = this.persist();
     const visible = this.applyRemote(remote);
     if (persisted) this.updateStatus(visible, remote);
-    // Retry CAS conflicts promptly; capacity-only overflow waits for the normal discovery poll.
-    return Object.keys(planMappingUpload(remote, this.pending).sent).length > 0;
   }
 
   private applyRemote(remote: MappingDocument) {

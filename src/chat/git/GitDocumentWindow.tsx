@@ -77,6 +77,10 @@ export function GitDocumentWindow(props: Props) {
     return () => clearTimeout(timer);
   }, [active, generation, phase]);
   useEffect(() => { if (phase === 'ready') update(false); });
+  useEffect(() => {
+    if (!settings.active || !connected || phase === 'error') bridge.close();
+    return () => bridge.close();
+  }, [bridge, settings.active, connected, phase === 'error']);
   useEffect(() => () => { if (current.current === bridge) previous.current = ''; }, [bridge]);
 
   const back = () => {
@@ -92,6 +96,7 @@ export function GitDocumentWindow(props: Props) {
     if (message.type === 'closed') { onClose(); return; }
     if (message.type === 'hidden') { (onHide ?? onClose)(); return; }
     if (message.type === 'request') void bridge(message, settings).then(emit);
+    if (message.type === 'watch' || message.type === 'unwatch') bridge.observe(message, settings, emit);
   };
   const retry = () => { setHtml(''); setPhase('loading'); setGeneration(value => value + 1); };
   const fail = () => { if (current.current === bridge) setPhase('error'); };

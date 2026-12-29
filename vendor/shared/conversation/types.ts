@@ -43,6 +43,8 @@ export interface Item {
   command?: string;
   commandPreview?: string;
   detailsRef?: { threadId: string; turnId: string; itemId: string };
+  /** CLI history pushes identify the next immutable chunked result by its cursor. */
+  cliDetailRevision?: string;
   processRef?: { threadId: string; turnId: string; itemId: string; endItemId: string };
   activityCount?: number;
   processCommandMetrics?: import('../remote-chat/commandMetrics').CommandMetrics;

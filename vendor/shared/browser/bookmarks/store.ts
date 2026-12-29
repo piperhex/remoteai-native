@@ -40,8 +40,9 @@ export class BookmarkStore {
     this.running = true;
     const generation = ++this.generation;
     const stop = this.channel?.subscribe(document => {
+      // A peer's save contains the full snapshot, including the revision needed for pending edits.
+      this.hydrated = !!document;
       if (document) this.accept(document);
-      else this.hydrated = false;
       this.refresh();
     });
     this.refresh();
@@ -102,7 +103,8 @@ export class BookmarkStore {
     } catch { if (current() && this.state.status !== 'capacity') this.status('offline'); }
     finally {
       this.busy = false;
-      if (this.running && (this.again || Object.keys(this.pending).length || this.state.status === 'offline')) {
+      // Only writes can retry on a timer. A failed read waits for a push or a ready channel.
+      if (this.running && (this.again || (this.hydrated && Object.keys(this.pending).length))) {
         this.timer = setTimeout(this.refresh, this.again ? 0 : RETRY_MS);
       }
     }

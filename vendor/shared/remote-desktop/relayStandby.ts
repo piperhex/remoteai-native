@@ -1,24 +1,24 @@
 import type { IceServer } from '../remote-chat/protocol';
-import type { DesktopSignal, DesktopSignalReply } from './protocol';
+import type { DesktopSignal, DesktopSignalReply, WatchDesktopIce } from './protocol';
 import type { DirectPeer } from './directUpgrade';
-import { addIceCandidate } from '../remote-chat/iceCandidate';
+import { DesktopIceExchange } from './iceExchange';
 import { relayIceServers, STANDBY_ACTIVE, STANDBY_ACTIVATE, STANDBY_PING, STANDBY_PONG } from './standbyProtocol';
 
 const HEARTBEAT_MS = 2000;
 const HEALTH_TIMEOUT_MS = 6000;
 const PROBE_TIMEOUT_MS = 25_000;
-const SIGNAL_INTERVAL_MS = 400;
+const READY_CHECK_MS = 400;
 const RETRY_MS = 5000;
-const MAX_CANDIDATES = 128;
 interface Options {
   iceServers: IceServer[];
   createPeer: (configuration: RTCConfiguration) => RTCPeerConnection;
   signal: (signal: DesktopSignal) => Promise<DesktopSignalReply>;
+  watch?: WatchDesktopIce;
   activate: (peer: DirectPeer) => void;
   failed: () => void;
 }
 interface Probe {
-  pc: RTCPeerConnection; generation: number; started: number; candidates: RTCIceCandidateInit[];
+  pc: RTCPeerConnection; generation: number; started: number; ice?: DesktopIceExchange;
   stream?: MediaStream; channel?: RTCDataChannel; clipboard?: RTCDataChannel;
 }
 
@@ -102,7 +102,7 @@ export class DesktopRelayStandby {
     let probe: Probe | undefined;
     try {
       const pc = this.options.createPeer({ iceServers, iceTransportPolicy: 'relay' });
-      probe = { pc, generation: ++this.generation, started: Date.now(), candidates: [] };
+      probe = { pc, generation: ++this.generation, started: Date.now() };
       this.probe = probe; this.bind(probe);
       const offer = await this.signal(probe, 'start');
       if (!this.current(probe)) return;
@@ -110,18 +110,16 @@ export class DesktopRelayStandby {
       await pc.setRemoteDescription({ type: 'offer', sdp: offer.sdp });
       const answer = await pc.createAnswer();
       if (!this.current(probe)) return;
+      const current = probe;
+      probe.ice = new DesktopIceExchange({ pc, signal: this.options.signal, watch: this.options.watch,
+        target: { relayStandby: { generation: probe.generation } }, failed: () => this.discard(current) });
       await pc.setLocalDescription(answer);
-      await this.exchange(probe, answer.sdp);
+      if (await probe.ice.answer(answer.sdp)) await this.checkReady(probe);
     } catch { if (probe) this.discard(probe); }
     finally { this.busy = false; }
   }
 
   private bind(probe: Probe) {
-    probe.pc.addEventListener('icecandidate', event => {
-      if (this.current(probe) && event.candidate && probe.candidates.length < MAX_CANDIDATES) {
-        probe.candidates.push(event.candidate.toJSON());
-      }
-    });
     probe.pc.addEventListener('track', event => {
       if (!this.current(probe)) return;
       if (event.track.kind === 'audio') event.track.enabled = false;
@@ -137,18 +135,15 @@ export class DesktopRelayStandby {
   }
 
   private current(probe: Probe) { return !this.stopped && this.probe === probe; }
-  private signal(probe: Probe, action: 'start' | 'signal' | 'commit' | 'cancel', answer?: string) {
-    return this.options.signal({ relayStandby: { generation: probe.generation, action }, answer,
-      candidates: action === 'signal' ? probe.candidates.splice(0) : [] });
+  private signal(probe: Probe, action: 'start' | 'commit' | 'cancel') {
+    return this.options.signal({ relayStandby: { generation: probe.generation, action }, candidates: [] });
   }
 
-  private async exchange(probe: Probe, answer?: string) {
+  private async checkReady(probe: Probe) {
     if (!this.current(probe)) return;
     try {
-      const reply = await this.signal(probe, 'signal', answer);
-      if (!this.current(probe)) return;
-      for (const candidate of reply.candidates) await addIceCandidate(probe.pc, candidate);
       if (probe.pc.connectionState === 'connected' && probe.channel?.readyState === 'open' && probe.stream) {
+        probe.ice?.close();
         const committed = await this.signal(probe, 'commit');
         if (!this.current(probe)) return;
         if (!committed.committed) throw new Error('Relay unavailable');
@@ -159,13 +154,14 @@ export class DesktopRelayStandby {
       if (Date.now() - probe.started >= PROBE_TIMEOUT_MS || ['failed', 'closed'].includes(probe.pc.connectionState)) {
         this.discard(probe); return;
       }
-      this.timer = setTimeout(() => { this.timer = undefined; void this.exchange(probe); }, SIGNAL_INTERVAL_MS);
+      this.timer = setTimeout(() => { this.timer = undefined; void this.checkReady(probe); }, READY_CHECK_MS);
     } catch { this.discard(probe); }
   }
 
   private discard(probe: Probe) {
     if (this.probe !== probe) return;
-    this.probe = undefined; probe.pc.close(); this.retryAt = Date.now() + RETRY_MS;
+    clearTimeout(this.timer); this.timer = undefined;
+    this.probe = undefined; probe.ice?.close(); probe.pc.close(); this.retryAt = Date.now() + RETRY_MS;
     void this.signal(probe, 'cancel').catch(() => { /* Host expires abandoned relay probes. */ });
   }
   private cancelProbe() {

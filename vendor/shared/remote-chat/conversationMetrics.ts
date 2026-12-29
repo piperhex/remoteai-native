@@ -2,7 +2,6 @@ import type { CommandMetrics } from './commandMetrics';
 import { formatCost } from './usage';
 
 export const CONVERSATION_METRICS_OPERATION = 'conversationMetrics';
-export const CONVERSATION_METRICS_REFRESH_MS = 2_000;
 
 export interface ConversationMetrics extends Partial<CommandMetrics> {
   estimatedCostUsd?: number | null;

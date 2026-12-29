@@ -1,8 +1,8 @@
 import { useEffect, useReducer, useState } from 'react';
 import { screenPowerAction, screenPowerError, supportsScreenControl } from './screenControl';
 import type { ReadScreenPower, ScreenPowerDevice, ScreenPowerReading } from './screenControl';
+import { subscribeScreenPower } from './screenPowerUpdates';
 
-const REFRESH_INTERVAL_MS = 5_000;
 const REQUEST_TIMEOUT_MS = 6_000;
 
 /** Refresh only the visible device's action and never infer a state after a failed read. */
@@ -16,29 +16,31 @@ export function useScreenPowerStatus(device: ScreenPowerDevice, open: boolean, r
   useEffect(() => {
     setObserved(undefined);
     if (!enabled) return;
-    let request: AbortController;
+    const request = new AbortController();
     let stopped = false;
-    let next: ReturnType<typeof setTimeout>;
-    async function refresh() {
-      request = new AbortController();
-      const timeout = setTimeout(() => {
-        request.abort();
-        if (!stopped) setObserved({ deviceId, reading: 'client.deviceScreen.failed' });
-      }, REQUEST_TIMEOUT_MS);
-      try {
-        const reading = await read(deviceId, request.signal);
-        if (!stopped && !request.signal.aborted) setObserved({ deviceId, reading });
-      } catch (error) {
-        if (!stopped) setObserved({ deviceId, reading: screenPowerError(error) });
-      } finally {
-        clearTimeout(timeout);
-        if (!stopped) next = setTimeout(() => void refresh(), REFRESH_INTERVAL_MS);
-      }
+    let attempted = false;
+    const timeout = setTimeout(() => {
+      request.abort();
+      if (!stopped) setObserved({ deviceId, reading: 'client.deviceScreen.failed' });
+    }, REQUEST_TIMEOUT_MS);
+    function receive(reading: ScreenPowerReading) {
+      clearTimeout(timeout);
+      request.abort();
+      if (!stopped) setObserved({ deviceId, reading });
     }
-    void refresh();
+    const stop = subscribeScreenPower(deviceId, receive, () => {
+      if (attempted || stopped || request.signal.aborted) return;
+      attempted = true;
+      void read(deviceId, request.signal).then(reading => {
+        if (!request.signal.aborted) receive(reading);
+      }).catch(error => {
+        if (!request.signal.aborted) receive(screenPowerError(error));
+      });
+    });
     return () => {
       stopped = true;
-      clearTimeout(next);
+      stop();
+      clearTimeout(timeout);
       request.abort();
     };
   }, [deviceId, enabled, read, revision]);

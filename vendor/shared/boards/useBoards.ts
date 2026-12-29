@@ -39,7 +39,7 @@ export function useBoards(library: BoardLibrary, onBack: () => void) {
   const active = useViewActive();
   const language = useSyncExternalStore(subscribeInterfaceLanguage, getInterfaceLanguage);
   useSyncExternalStore(library.subscribe, library.snapshot);
-  useReplicaRefresh(library, active);
+  useReplicaRefresh(library, active, 'boards');
   const file = useReplicaDialog(library, active, 'boards');
   const [reload, setReload] = useState(0);
   const editorKey = library.editorKey + ':' + reload;

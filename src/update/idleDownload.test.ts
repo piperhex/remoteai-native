@@ -32,3 +32,24 @@ it('does not start after unmount or activity while the network check was pending
     expect(run).not.toHaveBeenCalled(); scheduler.dispose();
   }
 });
+
+it('waits for an external trigger after failed work and preserves triggers received while busy', async () => {
+  vi.useFakeTimers();
+  let finish!: () => void;
+  const eligible = vi.fn(async () => true);
+  const run = vi.fn(async () => { throw new Error('offline'); })
+    .mockImplementationOnce(() => new Promise<never>((_resolve, reject) => {
+      finish = () => reject(new Error('offline'));
+    }));
+  const scheduler = idleDownload({ eligible, run });
+  await vi.advanceTimersByTimeAsync(60_000);
+  scheduler.touch();
+  await vi.advanceTimersByTimeAsync(90_000);
+  expect(run).toHaveBeenCalledOnce();
+  finish();
+  await vi.advanceTimersByTimeAsync(12 * 60 * 60_000);
+  expect(eligible).toHaveBeenCalledTimes(2);
+  expect(run).toHaveBeenCalledTimes(2);
+  expect(vi.getTimerCount()).toBe(0);
+  scheduler.dispose();
+});

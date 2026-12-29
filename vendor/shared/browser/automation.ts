@@ -35,6 +35,7 @@ export interface BrowserReply {
       bounds?: { x: number; y: number; width: number; height: number } }[] };
 }
 export interface BrowserClient {
+  watch?: import('../remote-chat/toolUpdates').WatchGuiTool;
   native: boolean;
   browseFiles?: (directory: string, includeFiles?: boolean) =>
     Promise<import('../remote-chat/projectDirectories').ProjectDirectoriesResponse>;

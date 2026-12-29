@@ -9,19 +9,16 @@ export function remoteTerminalApi(client: Omit<GuiToolsClient['terminal'], 'link
   & { ssh?: GuiToolsClient['terminal']['ssh']; writeBinary?: TerminalApi['writeBinary'];
     binaryMode?: TerminalApi['binaryMode'] },
   resolveLink?: ResolveTerminalLink, createViewerId = randomUUID): TerminalApi {
-  const readers = new Map<string, () => void>();
+  const readers = new Map<string, ReturnType<typeof readTerminal>>();
   const leases = new Map<string, string>();
   const viewports = new Map<string, TerminalViewport>();
   const attach: NonNullable<TerminalApi['attach']> = async (info, size, onEvent) => {
     readers.get(info.id)?.();
     const viewport = info.sharedViewport ? { id: createViewerId(), size } : undefined;
     if (viewport) viewports.set(info.id, viewport);
-    const stop = readTerminal({ client: {
-      read: (id, cursor) => viewport ? client.read(id, cursor, leases.get(id), viewport)
-        : client.read(id, cursor, leases.get(id)),
-    }, id: info.id, onEvent });
+    const stop = readTerminal({ client, id: info.id, onEvent, viewport, token: () => leases.get(info.id) });
     readers.set(info.id, stop);
-    // Resizing can fail during a reconnect; output polling keeps the attachment alive.
+    // Resizing can fail during a reconnect. The output subscription retains the attachment.
     if (!viewport) void client.resize(info.id, size).catch(() => undefined);
     return { ...info, detach: () => {
       stop();
@@ -44,17 +41,31 @@ export function remoteTerminalApi(client: Omit<GuiToolsClient['terminal'], 'link
     },
     attach,
     detach,
-    write: client.write,
-    writeBinary: client.writeBinary,
+    write: async (id, data) => {
+      await client.write(id, data);
+      void readers.get(id)?.legacySnapshot();
+    },
+    writeBinary: client.writeBinary ? async (id, data) => {
+      await client.writeBinary!(id, data);
+      void readers.get(id)?.legacySnapshot();
+    } : undefined,
     binaryMode: client.binaryMode ? async (id, token, enabled) => {
+      await client.binaryMode!(id, token, enabled);
       if (enabled) leases.set(id, token);
-      try { await client.binaryMode!(id, token, enabled); }
-      finally { if (!enabled && leases.get(id) === token) leases.delete(id); }
+      else if (leases.get(id) === token) leases.delete(id);
+      readers.get(id)?.refresh();
     } : undefined,
     resize: async (id, size) => {
       const viewport = viewports.get(id);
-      if (viewport) viewport.size = size;
-      else await client.resize(id, size);
+      if (viewport) {
+        if (viewport.size.rows === size.rows && viewport.size.cols === size.cols) return;
+        viewport.size = size;
+        readers.get(id)?.refresh();
+      }
+      else {
+        await client.resize(id, size);
+        void readers.get(id)?.legacySnapshot();
+      }
     },
     close: async (id) => { await client.close(id); detach(id); },
   };

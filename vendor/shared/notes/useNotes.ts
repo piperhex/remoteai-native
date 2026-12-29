@@ -55,7 +55,7 @@ export function useNotes(library: NoteLibrary, onBack: () => void, platform: Not
   const language = useSyncExternalStore(subscribeInterfaceLanguage, getInterfaceLanguage);
   useSyncExternalStore(library.subscribe, library.snapshot);
   const noteDialog = useReplicaDialog(library, active, 'notes');
-  useReplicaRefresh(library, active);
+  useReplicaRefresh(library, active, 'notes');
   const message = library.notice;
   useEffect(() => {
     if (message !== 'copied' && message !== 'copyFailed' && message !== 'exported') return;

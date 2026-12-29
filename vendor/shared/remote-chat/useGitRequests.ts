@@ -4,14 +4,24 @@ export const gitErrorText = (error: unknown) => typeof error === 'string' ? erro
   : error instanceof Error ? error.message : '无法读取 Git 信息，请稍后重试。';
 
 /** Background reads share a gate with actions; a click waits for the read instead of being discarded. */
-export function useGitRequests({ scope, enabled, load, refreshInterval }: {
-  scope: object; enabled: boolean; load: () => Promise<void>; refreshInterval?: number;
+export function useGitRequests({ scope, enabled, load, subscribe }: {
+  scope: object; enabled: boolean; load: () => Promise<void>; subscribe?: (
+    apply: (update: () => void) => void, fallback: () => void,
+  ) => () => void;
 }) {
-  const gate = useMemo<{ background?: Promise<void>; busy: boolean }>(() => ({ busy: false }), [scope]);
+  const gate = useMemo<{ background?: Promise<void>; busy: boolean; stale?: boolean }>(
+    () => ({ busy: false }), [scope]);
   const current = useRef(gate);
   const available = useRef(enabled);
   current.current = gate; available.current = enabled;
   const [busy, setBusy] = useState(false);
+  const [revision, renew] = useState(0);
+  const settled = useCallback(() => {
+    if (!gate.stale || gate.busy || gate.background || current.current !== gate) return;
+    // An intermediate snapshot might precede the write. Re-subscribe for the settled workspace once.
+    gate.stale = false;
+    if (available.current) renew(value => value + 1);
+  }, [gate]);
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState('');
   const [notice, setNotice] = useState('');
@@ -23,16 +33,16 @@ export function useGitRequests({ scope, enabled, load, refreshInterval }: {
       if (options?.waitForBackground !== false) await gate.background;
       if (available.current && current.current === gate) await action();
     } catch (error) { if (current.current === gate) setError(gitErrorText(error)); }
-    finally { gate.busy = false; if (current.current === gate) setBusy(false); }
-  }, [gate]);
-  const poll = useCallback(() => {
+    finally { gate.busy = false; if (current.current === gate) setBusy(false); settled(); }
+  }, [gate, settled]);
+  const read = useCallback(() => {
     if (gate.busy || gate.background || !available.current || current.current !== gate) return;
     gate.background = load().then(() => {
       if (current.current === gate) setLoadError('');
     }).catch(error => {
       if (current.current === gate) setLoadError(gitErrorText(error));
-    }).finally(() => { gate.background = undefined; });
-  }, [gate, load]);
+    }).finally(() => { gate.background = undefined; settled(); });
+  }, [gate, load, settled]);
   useEffect(() => {
     current.current = gate;
     setBusy(false); setError(''); setLoadError(''); setNotice('');
@@ -40,11 +50,21 @@ export function useGitRequests({ scope, enabled, load, refreshInterval }: {
   }, [gate]);
   useEffect(() => {
     if (!enabled) return;
-    poll();
-    if (!refreshInterval) return;
-    const timer = setInterval(poll, refreshInterval);
-    return () => clearInterval(timer);
-  }, [enabled, poll, refreshInterval]);
+    if (!subscribe) { read(); return; }
+    let active = true;
+    const stop = subscribe(update => {
+      if (!active || current.current !== gate) return;
+      if (gate.busy) { gate.stale = true; return; }
+      const accept = () => {
+        if (!active || current.current !== gate) return;
+        if (gate.busy) { gate.stale = true; return; }
+        update(); setLoadError('');
+      };
+      if (gate.background) void gate.background.then(accept);
+      else accept();
+    }, () => { if (active) read(); });
+    return () => { active = false; stop(); };
+  }, [enabled, read, gate, subscribe, revision]);
   const refresh = useCallback(() => run(async () => { setLoadError(''); await load(); }), [run, load]);
   const clearActionError = useCallback(() => setError(''), []);
   return { busy, error: error || loadError, notice, setNotice, run, refresh, clearActionError };

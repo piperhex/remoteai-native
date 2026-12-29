@@ -31,10 +31,4 @@ export class MailRefreshInterval {
     if (result.refreshSeconds !== seconds) throw Error('client.mail.failed');
     if (revision === this.writes) this.sync(seconds, ++this.writes);
   }
-  schedule(tick: () => void) {
-    const start = () => setInterval(tick, this.seconds * 1000);
-    let timer = start();
-    const stop = this.subscribe(() => { clearInterval(timer); timer = start(); });
-    return () => { clearInterval(timer); stop(); };
-  }
 }

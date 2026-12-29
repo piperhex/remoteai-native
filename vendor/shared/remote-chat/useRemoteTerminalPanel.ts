@@ -22,7 +22,7 @@ interface Scope {
 
 /** Every AgentHub viewer attaches to the selected project's host-owned shells. */
 export function useRemoteTerminalPanel(options: {
-  client: Pick<GuiToolsClient['terminal'], 'list' | 'open' | 'close'>; cwd: string; connected: boolean;
+  client: Pick<GuiToolsClient['terminal'], 'list' | 'open' | 'close' | 'watch'>; cwd: string; connected: boolean;
   errorKey?: string; sshOnly?: boolean;
 }) {
   const { client, cwd, connected } = options;
@@ -72,12 +72,10 @@ export function useRemoteTerminalPanel(options: {
     return { tabs, selected: tabs.some(tab => tab.id === previous.selected) ? previous.selected : tabs.at(-1)?.id ?? '',
       ...(options.sshOnly && !tabs.length ? { open: false } : {}) };
   });
-  useTerminalListRefresh({ scope, enabled: connected && (panel.open || panel.tabs.some(tab =>
-    tab.session.npmScript && !tab.exited && !tab.session.exited)), refresh: async current => {
+  useTerminalListRefresh({ scope, watch: client.watch, cwd, enabled: connected && (panel.open || panel.tabs.some(tab =>
+    tab.session.npmScript && !tab.exited && !tab.session.exited)), receive: sessions => {
     if (scope.pending) return;
-    const version = scope.generation;
-    const sessions = await list();
-    if (current() && !scope.pending && version === scope.generation) restore(sessions);
+    restore(sessions.filter(session => (!options.sshOnly || session.ssh) && terminalBelongsToProject(session, cwd)));
   } });
   useEffect(() => {
     if (!connected) return;

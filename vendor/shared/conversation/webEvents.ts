@@ -1,103 +1,127 @@
-import { listen } from "@tauri-apps/api/event";
-import { invoke, isDesktopApp } from "../platform/localBackend";
-import { viewedThreadIds } from './viewedThreads';
+import { listen } from '@tauri-apps/api/event';
+import { openHostedEvents } from '../platform/hostedEvents';
+import { isDesktopApp } from '../platform/localBackend';
+import { onViewedThreadsChanged, viewedThreadIds } from './viewedThreads';
 
-const POLL_INTERVAL_MS = 250;
-const RETRY_INTERVAL_MS = 1500;
-const LONG_POLL_WAIT_MS = 25_000;
+export class HostedEventsUnavailable extends Error {
+  constructor(readonly retry: boolean) { super('Hosted events unavailable'); }
+}
+
+const RETRY_MS = 1_500;
+const MAX_RETRY_MS = 30_000;
 interface Cursor { streamId: string; sequence: number }
 interface WebEvent { name: string; payload: unknown }
-interface Batch { cursor: Cursor; reset: boolean; events: WebEvent[]; waitSupported?: boolean }
+interface Batch { cursor: Cursor; reset: boolean; events: WebEvent[] }
 type Subscriber = (payload: unknown) => void;
 const subscribers = new Map<string, Set<Subscriber>>();
-let cursor: Cursor | undefined;
-let timer: ReturnType<typeof setTimeout> | undefined;
-let pending: Promise<void> | undefined;
-let interrupted = false;
-let waitSupported = false;
-let generation = 0;
-let controller: AbortController | undefined;
+let session: ReturnType<typeof start> | undefined;
+let connectionId: string | undefined;
+const observers = new Set<(id?: string) => void>();
+
+function notifyConnection(id?: string) {
+  connectionId = id;
+  observers.forEach(observer => observer(id));
+}
+
+/** Scope hosted subscriptions to the GUI socket so the host can release them on disconnect. */
+export function observeHostedConnection(observer: (id?: string) => void) {
+  observers.add(observer);
+  if (connectionId) observer(connectionId);
+  return () => { observers.delete(observer); };
+}
 
 function deliver(name: string, payload: unknown) {
-  subscribers.get(name)?.forEach((callback) => callback(payload));
+  subscribers.get(name)?.forEach(callback => callback(payload));
 }
 
 function connection(method: string) {
-  deliver("codex-gui-event", { method, params: {} });
+  deliver('codex-gui-event', { method, params: {} });
 }
 
-function schedule(delay = POLL_INTERVAL_MS) {
-  clearTimeout(timer);
-  if (subscribers.size) timer = setTimeout(() => void poll(), delay);
+function receive(batch: Batch, interrupted: boolean, restarted: boolean) {
+  if (!batch.reset && !interrupted) {
+    batch.events.forEach(event => deliver(event.name, event.payload));
+    return;
+  }
+  if (!interrupted) connection('connection/closed');
+  connection('connection/restored');
+  // Re-read authoritative snapshots on a gap. Completion is an edge event, recoverable only
+  // when the server still holds a continuous replay from the last acknowledged cursor.
+  deliver('hosted-events-restored', restarted ? { restarted } : undefined);
+  if (!batch.reset) batch.events.filter(event => event.name === 'codex-gui-completion')
+    .forEach(event => deliver(event.name, event.payload));
 }
 
-async function poll() {
-  if (pending) return pending;
-  const current = generation;
-  const abort = new AbortController();
-  controller = abort;
-  let delay = POLL_INTERVAL_MS;
-  pending = (async () => {
-    try {
-      const args = { cursor, viewedThreads: viewedThreadIds() };
-      const batch = waitSupported
-        ? await invoke<Batch>("codex_gui_events", { ...args, waitMs: LONG_POLL_WAIT_MS }, { signal: abort.signal })
-        : await invoke<Batch>("codex_gui_events", args);
-      if (!subscribers.size || current !== generation) return;
-      waitSupported = batch.waitSupported === true;
-      delay = waitSupported ? 0 : POLL_INTERVAL_MS;
-      cursor = batch.cursor;
-      if (batch.reset || interrupted) {
-        // Re-read authoritative thread state before accepting more deltas after a gap.
-        connection("connection/closed");
-        connection("connection/restored");
-        // Completion has no authoritative unread snapshot. A continuous replay still owns these
-        // edge events, while a reset may contain obsolete notifications and must discard them.
-        if (!batch.reset) batch.events.filter(event => event.name === 'codex-gui-completion')
-          .forEach(event => deliver(event.name, event.payload));
-      } else {
-        batch.events.forEach((event) => deliver(event.name, event.payload));
-      }
-      interrupted = false;
-    } catch (error) {
-      if (!subscribers.size || current !== generation) return;
-      if (!cursor) throw error;
-      if (!interrupted) connection("connection/closed");
-      interrupted = true;
-      delay = RETRY_INTERVAL_MS;
-    }
-  })().finally(() => {
-    if (current !== generation) return;
-    pending = undefined;
-    controller = undefined;
-    schedule(delay);
-  });
-  return pending;
+function start() {
+  let cursor: Cursor | undefined;
+  let socket: ReturnType<typeof openHostedEvents> | undefined;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
+  let interrupted = false;
+  let delay = RETRY_MS;
+  let resolve!: () => void;
+  let reject!: (error: Error) => void;
+  const ready = new Promise<void>((done, fail) => { resolve = done; reject = fail; });
+  const connect = () => {
+    socket = openHostedEvents({
+      subscribe: () => ({ channel: 'gui', cursor, viewedThreads: viewedThreadIds() }),
+      ready: notifyConnection,
+      event: deliver,
+      batch(data) {
+        const batch = data as Batch;
+        if (!batch?.cursor || !Number.isSafeInteger(batch.cursor.sequence) ||
+          typeof batch.cursor.streamId !== 'string' || !Array.isArray(batch.events)) {
+          throw new Error('Invalid event batch');
+        }
+        if (stopped) return;
+        const restarted = !!cursor && cursor.streamId !== batch.cursor.streamId;
+        cursor = batch.cursor;
+        receive(batch, interrupted, restarted);
+        interrupted = false;
+        delay = RETRY_MS;
+        resolve();
+      },
+      disconnected(reconnect) {
+        if (stopped) return;
+        notifyConnection();
+        if (!cursor) { reject(new HostedEventsUnavailable(reconnect)); return; }
+        if (!interrupted) connection('connection/closed');
+        interrupted = true;
+        if (reconnect) retry = setTimeout(connect, delay);
+        delay = Math.min(delay * 2, MAX_RETRY_MS);
+      },
+    });
+  };
+  const unwatch = onViewedThreadsChanged(() => socket?.update());
+  connect();
+  return { ready, stop() {
+    stopped = true;
+    clearTimeout(retry);
+    unwatch();
+    socket?.close();
+    notifyConnection();
+  } };
 }
 
-export async function subscribeGuiEvent<T>(name: string, callback: (payload: T) => void) {
-  if (isDesktopApp) return listen<T>(name, ({ payload }) => callback(payload));
-  const receive: Subscriber = (payload) => callback(payload as T);
+function addListener(name: string, receive: Subscriber) {
   const listeners = subscribers.get(name) ?? new Set<Subscriber>();
   listeners.add(receive);
   subscribers.set(name, listeners);
-  const stop = () => {
-    listeners.delete(receive);
+  return () => {
+    if (!listeners.delete(receive)) return;
     if (!listeners.size && subscribers.get(name) === listeners) subscribers.delete(name);
-    if (!subscribers.size) {
-      clearTimeout(timer);
-      generation += 1;
-      controller?.abort();
-      controller = undefined;
-      pending = undefined;
-      cursor = undefined;
-      interrupted = false;
-      waitSupported = false;
-    }
+    if (!subscribers.size) { session?.stop(); session = undefined; }
   };
+}
+
+export async function subscribeGuiEvent<T>(name: string, callback: (payload: T) => void, restored?: () => void) {
+  if (isDesktopApp) return listen<T>(name, ({ payload }) => callback(payload));
+  const remove = addListener(name, payload => callback(payload as T));
+  const removeRecovery = restored && addListener('hosted-events-restored', () => restored());
+  const stop = () => { removeRecovery?.(); remove(); };
   try {
     // Establish the replay cursor before starting Codex so early notifications cannot be lost.
-    if (!cursor) await poll();
+    await (session ??= start()).ready;
   } catch (error) { stop(); throw error; }
   return stop;
 }

@@ -2,7 +2,7 @@ import { displaySettingsError } from './displayActions';
 import { DesktopReceiver, type ReceiverOptions } from './receiver';
 import type { DesktopDecoderRecovery } from './decoderRecovery';
 import type { VideoCounters } from './videoCounters';
-import type { DesktopSecurityChange } from './security';
+import type { DesktopSecurity, DesktopSecurityChange } from './security';
 import type { DesktopCapabilities, DesktopDisplays, DesktopResolution, DesktopSettings, DesktopStats } from './protocol';
 
 export const BACKGROUND_DISPLAY_FPS = 1;
@@ -37,21 +37,40 @@ export class DesktopDisplaySession {
 
   get displayId() { return this.selected?.displays.displayId; }
   get preferredSettings() { return this.selected?.settings; }
+  watchSecurity(unavailable: () => void, target = this.selected) {
+    if (this.stopped || !target || !this.sessions.has(target)) {
+      unavailable();
+      return () => {};
+    }
+    return target.receiver.watchSecurity(state => {
+      if (!this.stopped && this.sessions.has(target)) this.receiveSecurity(state);
+    }, unavailable);
+  }
   async security(change: DesktopSecurityChange, target = this.selected) {
     if (this.stopped || !target || !this.sessions.has(target) || this.switching) throw new Error('请等待桌面连接后重试。');
     const state = await target.receiver.security(change);
+    this.receiveSecurity(state);
+    return state;
+  }
+  private receiveSecurity(state: DesktopSecurity) {
     for (const entry of this.sessions) {
       entry.displays.security = state;
       entry.external?.events.displays?.(entry.displays);
     }
     if (this.selected) this.options.displays?.(this.selected.displays);
-    return state;
   }
   get clipboard() {
     if (!this.selected) throw new Error('请等待桌面连接后重试。');
     return this.selected.receiver.clipboard;
   }
   input(input: Parameters<DesktopReceiver['input']>[0]) { this.selected?.receiver.input(input); }
+  watchInputFocus(receive: (focus: import('./protocol').DesktopInputFocus | null) => void, unavailable: () => void) {
+    const selected = this.selected;
+    if (this.stopped || !selected) return;
+    return selected.receiver.watchInputFocus(focus => {
+      if (!this.stopped && this.selected === selected) receive(focus);
+    }, unavailable);
+  }
   async inputFocus() {
     const selected = this.selected;
     if (this.stopped || this.switching || !selected) return null;

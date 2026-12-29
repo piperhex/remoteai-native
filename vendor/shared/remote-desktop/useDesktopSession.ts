@@ -156,5 +156,7 @@ export function useDesktopSession({ client, active, background = false, connecte
     waitingForPermission: waitingForDesktopPermission(status),
     input: (input: Parameters<DesktopDisplaySession['input']>[0]) => receiver.current?.input(input),
     inputFocus: async () => await receiver.current?.inputFocus() ?? null,
+    watchInputFocus: (...args: Parameters<DesktopDisplaySession['watchInputFocus']>) =>
+      receiver.current?.watchInputFocus?.(...args),
     retry: () => { takeover.cancel(); retry(); } };
 }

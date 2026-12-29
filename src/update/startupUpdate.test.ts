@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { startupUpdateOptions } from './startupUpdate';
+import { onCheckedRelease, startupUpdateOptions } from './startupUpdate';
 
 const native = vi.hoisted(() => ({
   check: vi.fn(), refresh: vi.fn(), state: vi.fn(), get: vi.fn(), set: vi.fn(),
@@ -20,6 +20,21 @@ it('checks on every launch and returns the available release without downloading
   expect(await startupUpdateOptions.check()).toEqual(release);
   expect(await startupUpdateOptions.check()).toEqual(release);
   expect(native.check).toHaveBeenCalledTimes(2);
+});
+
+it('shares the resolved package with idle preparation and clears it when no update is needed', async () => {
+  const receive = vi.fn();
+  const stop = onCheckedRelease(receive);
+  try {
+    await startupUpdateOptions.check();
+    expect(receive).toHaveBeenCalledExactlyOnceWith(release);
+    expect(native.check).toHaveBeenCalledOnce();
+    native.state.mockReturnValue({ status: 'downloaded' });
+    await startupUpdateOptions.check();
+    expect(receive).toHaveBeenLastCalledWith(null);
+  } finally { stop(); }
+  await startupUpdateOptions.check();
+  expect(receive).toHaveBeenCalledTimes(2);
 });
 
 it('does not offer the current version', async () => {

@@ -81,13 +81,15 @@ export type Reply<R extends DisplayRequest> =
   R extends { action: 'read' } ? { data: string } : void;
 
 export interface AndroidClient {
+  watch?: import('../remote-chat/toolUpdates').WatchGuiTool;
   call: <R extends DisplayRequest>(request: R) => Promise<Reply<R>>;
   read: (reader: Reader) => Promise<Uint8Array>;
 }
 
-export function androidClient(call: AndroidClient['call'], raw?: AndroidClient['read']): AndroidClient {
+export function androidClient(call: AndroidClient['call'], raw?: AndroidClient['read'], watch?: AndroidClient['watch']): AndroidClient {
   return {
     call,
+    ...(watch && { watch }),
     read: raw ?? (async reader => {
       const { data } = await call({ action: 'read', reader });
       const decoded = atob(data);

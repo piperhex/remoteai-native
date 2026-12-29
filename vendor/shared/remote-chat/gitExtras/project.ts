@@ -1,4 +1,4 @@
-import type { SyncClient } from './sync';
+import type { SyncClient, SyncResponse } from './sync';
 
 export type Hosting = 'github' | 'gitlab';
 export type GitIdentity =
@@ -50,7 +50,10 @@ export const CANCELLED = 'client.gitProject.cancelled';
 
 export async function callProject(sync: SyncClient | undefined, cwd: string, input: GitProjectRequest) {
   if (!sync) throw new Error(UPDATE_HOST);
-  const response = await sync(cwd, input);
+  return projectReply(await sync(cwd, input));
+}
+
+export function projectReply(response: SyncResponse) {
   if (response.kind !== 'project') throw new Error(UPDATE_HOST);
   if (response.reply.kind === 'failed') throw new Error(response.reply.message);
   return response.reply;

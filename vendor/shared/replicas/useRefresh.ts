@@ -1,21 +1,18 @@
 import { useEffect } from 'react';
+import { subscribeDirectory } from '../realtime/topicStore';
 
 interface DirectoryState {
   signedIn: boolean;
-  syncing: boolean;
-  fetching: boolean;
   refresh(): Promise<void>;
 }
 
-const interval = 30_000;
-
-export function useReplicaRefresh(library: DirectoryState, active: boolean) {
+export function useReplicaRefresh(library: DirectoryState, active: boolean,
+  directory: 'notes' | 'boards' | 'workbooks' | 'mind-maps') {
   useEffect(() => {
     if (!active) return;
+    // Both library implementations queue exactly one follow-up if a push races an active sync.
+    const stop = subscribeDirectory(directory, () => { if (library.signedIn) void library.refresh(); });
     void library.refresh();
-    const timer = setInterval(() => {
-      if (library.signedIn && !library.syncing && !library.fetching) void library.refresh();
-    }, interval);
-    return () => clearInterval(timer);
-  }, [library, active]);
+    return stop;
+  }, [library, active, directory]);
 }

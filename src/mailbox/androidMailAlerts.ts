@@ -31,10 +31,18 @@ async function post(account: string, mailbox: string, item: Arrival) {
   });
 }
 
-async function deliverUpdate(account: string, mailbox: string, update: Update, session: AuthSession) {
-  let cursor: string | undefined;
+function before(cursor: string | undefined, other: string | undefined) {
+  if (!cursor || !other) return false;
+  const [validity, uid] = cursor.split('.');
+  const [otherValidity, otherUid] = other.split('.');
+  return validity === otherValidity && Number(uid) < Number(otherUid);
+}
+
+async function deliverUpdate(account: string, mailbox: string, update: Update, session: AuthSession, prior?: string) {
+  let cursor = prior;
   for (const item of update.messages ?? []) {
     if (!isCurrentSession(session)) return cursor;
+    if (before(item.id, cursor)) continue;
     try {
       await post(account, mailbox, item);
       const [validity, uid] = item.id.split('.');
@@ -44,31 +52,53 @@ async function deliverUpdate(account: string, mailbox: string, update: Update, s
   return update.cursor;
 }
 
-export function androidMailPoller(session: AuthSession, connected: (value: boolean) => void) {
+export function androidMailAlerts(session: AuthSession, connected: (value: boolean) => void) {
   const account = chatAccountKey(session);
   const key = 'mail-cursors.' + account;
   let cursors: Record<string, string> | undefined;
-  return async () => {
+  let pending = Promise.resolve();
+  const prepare = async () => {
     requireSecureMailServer(session.baseUrl);
-    if (!cursors) cursors = JSON.parse(await SecureStore.getItemAsync(key) || '{}') as Record<string, string>;
-    const path = '/api/mailbox/unread?after=' + encodeURIComponent(JSON.stringify(cursors));
-    const result = await adminRequest<Result>(session, path, { method: 'GET', timeoutMs: 60_000 }, fetchMailResponse);
-    if (!isCurrentSession(session)) return result;
+    if (cursors) return;
+    const raw = await SecureStore.getItemAsync(key);
+    cursors ??= JSON.parse(raw || '{}') as Record<string, string>;
+  };
+  async function process(result: Result) {
+    await prepare();
+    if (!isCurrentSession(session) || !cursors) return;
     connected(Object.keys(result.counts).length > 0);
-    const stored = JSON.stringify(cursors);
     const next = Object.fromEntries(Object.entries(cursors).filter(([id]) => id in result.counts));
-    const updates = Object.entries(result.updates ?? {});
+    const updates = Object.entries(result.updates ?? {}).filter(([id, update]) =>
+      id in result.counts && !before(update.cursor, next[id]) && update.cursor !== next[id]);
     const hasMail = updates.some(([, update]) => update.messages?.length);
     const granted = hasMail && (await Notifications.getPermissionsAsync()).granted;
     if (granted) await prepareMailChannel();
     for (const [mailbox, update] of updates) {
-      const cursor = granted ? await deliverUpdate(account, mailbox, update, session) : update.cursor;
+      const cursor = granted ? await deliverUpdate(account, mailbox, update, session, next[mailbox]) : update.cursor;
       if (cursor) next[mailbox] = cursor;
     }
-    if (JSON.stringify(next) !== stored) {
+    if (!isCurrentSession(session)) return;
+    if (JSON.stringify(next) !== JSON.stringify(cursors)) {
       await SecureStore.setItemAsync(key, JSON.stringify(next));
     }
     cursors = next;
+    return isCurrentSession(session) ? next : undefined;
+  }
+
+  // Serialize replayed batches across reconnects. Acknowledge only what reached durable storage.
+  function receive(result: Result) {
+    const task = pending.then(() => process(result));
+    pending = task.then(() => undefined, () => undefined);
+    return task;
+  }
+  async function refresh() {
+    await prepare();
+    const path = '/api/mailbox/unread?after=' + encodeURIComponent(JSON.stringify(cursors));
+    const result = await adminRequest<Result>(session, path, { method: 'GET', timeoutMs: 60_000 }, fetchMailResponse);
+    await receive(result);
     return result;
-  };
+  }
+  return { prepare, after: () => cursors, receive, refresh };
 }
+
+export type AndroidMailAlerts = ReturnType<typeof androidMailAlerts>;

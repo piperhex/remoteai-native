@@ -1,6 +1,5 @@
 import { validUpdatePeerConfig, type UpdatePeerConfig, type UpdatePeerLease, type UpdatePeerSession } from './peerLookup';
 
-const REFILL_INTERVAL_MS = 12_000;
 const LOOKUP_TIMEOUT_MS = 6_000;
 const MAX_PEERS = 3;
 interface Options {
@@ -18,7 +17,7 @@ class Discovery {
   private socket: WebSocket;
   private sessions = new Set<string>();
   private timer?: ReturnType<typeof setTimeout>;
-  private interval?: ReturnType<typeof setInterval>;
+  private available = false;
   private requestId = '';
   private sequence = 0;
   private authenticated = false;
@@ -44,7 +43,6 @@ class Discovery {
     this.socket.onerror = () => this.fail();
     this.socket.onclose = () => this.fail();
     this.socket.onmessage = event => this.receive(event.data);
-    this.interval = setInterval(() => this.find(), REFILL_INTERVAL_MS);
   }
 
   private send(message: object) {
@@ -53,9 +51,10 @@ class Discovery {
 
   private find() {
     if (this.closed || !this.authenticated || this.requestId || this.delivering || this.sessions.size >= MAX_PEERS) return;
+    this.available = false;
     this.requestId = `android-update-${++this.sequence}`;
     this.send({ type: 'update-peer-find', requestId: this.requestId, artifact: this.options.artifact,
-      maxPeers: MAX_PEERS, packageProtocol: 2, ownOnly: false, refill: true });
+      maxPeers: MAX_PEERS, packageProtocol: 2, ownOnly: false, refill: true, watch: true });
     clearTimeout(this.timer);
     this.timer = setTimeout(() => { this.requestId = ''; this.initialize([]); }, LOOKUP_TIMEOUT_MS);
   }
@@ -67,8 +66,15 @@ class Discovery {
       if (message.type === 'devices-snapshot' && !this.authenticated) {
         this.authenticated = true; this.find(); return;
       }
+      if (message.type === 'update-peer-available' && message.artifact === this.options.artifact) {
+        this.available = true;
+        this.find();
+        return;
+      }
       if (message.type === 'update-peer-cancel' && typeof message.sessionId === 'string') {
-        this.sessions.delete(message.sessionId); return;
+        this.sessions.delete(message.sessionId);
+        if (this.available) this.find();
+        return;
       }
       if (!this.requestId || message.requestId !== this.requestId) {
         this.releaseLateOffer(message); return;
@@ -98,6 +104,7 @@ class Discovery {
   }
 
   private initialize(configs: UpdatePeerConfig[]) {
+    if (this.available) this.find();
     if (this.initialized || this.closed) return;
     this.initialized = true;
     this.resolve({ configs, close: () => this.close(), failed: id => this.failed(id) });
@@ -108,7 +115,7 @@ class Discovery {
     try {
       if (!await this.options.onPeers(configs)) configs.forEach(config => this.failed(config.sessionId));
     } catch { configs.forEach(config => this.failed(config.sessionId)); }
-    finally { this.delivering = false; }
+    finally { this.delivering = false; if (this.available) this.find(); }
   }
 
   private failed(id: string) {
@@ -124,7 +131,7 @@ class Discovery {
   private close() {
     if (this.closed) return;
     this.closed = true;
-    clearTimeout(this.timer); clearInterval(this.interval);
+    clearTimeout(this.timer);
     this.sessions.forEach(sessionId => this.send({ type: 'update-peer-done', sessionId }));
     this.sessions.clear(); this.socket.close();
   }

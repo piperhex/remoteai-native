@@ -3,8 +3,6 @@ import { defaultText } from '../localization/messages';
 import type { CliUpdatePolicy } from '../cli/installerState';
 import type { CliRelease, GuiToolsClient, RemoteCliStatus } from './guiTools';
 
-const STATUS_REFRESH_MS = 15_000;
-const INSTALL_REFRESH_MS = 1000;
 const EMPTY_STATUS: RemoteCliStatus = { version: null, installing: false, progress: null, error: '' };
 
 export function useRemoteCliInstaller(client: GuiToolsClient, active: boolean) {
@@ -28,35 +26,34 @@ export function useRemoteCliInstaller(client: GuiToolsClient, active: boolean) {
   useEffect(() => {
     if (!active) return;
     let cancelled = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const refresh = async () => {
-      let delay = STATUS_REFRESH_MS;
-      // A status requested before a check or installation must not overwrite its newer result.
-      if (!scope.reading) scope.readMutation = scope.mutation;
-      const revision = scope.readMutation;
+    const mutation = scope.mutation;
+    const receive = (next: RemoteCliStatus) => {
+      if (cancelled || scope.busy || mutation !== scope.mutation) return;
+      setStatus(next); setReadError(''); setChecked(true);
+      // A completed release remains visible after the host clears its pending update.
+      if (next.policy?.mode === 'pinned') setRelease(null);
+      else if (next.release !== undefined) setRelease(previous =>
+        next.release ?? (previous?.version === next.version ? previous : null));
+    };
+    const legacy = async () => {
+      if (cancelled || mutation !== scope.mutation) return;
+      if (!scope.reading) scope.readMutation = mutation;
+      const readMutation = scope.readMutation;
       try {
         const pending = scope.reading ??= client.status();
         const next = await pending.finally(() => { if (scope.reading === pending) scope.reading = undefined; });
-        if (cancelled) return;
-        if (revision !== scope.mutation) { delay = INSTALL_REFRESH_MS; return; }
-        setStatus(next); setReadError('');
-        // Status only lists pending updates. Retain a checked release matching the installed version
-        // so a successful check (or completed installation) stays visible after status refreshes.
-        if (next.policy?.mode === 'pinned') setRelease(null);
-        else if (next.release !== undefined) setRelease(previous =>
-          next.release ?? (previous?.version === next.version ? previous : null));
-        if (next.installing) delay = INSTALL_REFRESH_MS;
+        if (readMutation === mutation) receive(next);
       } catch {
-        if (!cancelled && revision === scope.mutation) {
+        if (!cancelled && readMutation === scope.mutation) {
           setReadError('client.app.couldNotReadTheCodexVersionMakeSureRemoteAi');
         }
-      }
-      finally {
-        if (!cancelled) { setChecked(true); timer = setTimeout(() => { void refresh(); }, delay); }
+      } finally {
+        if (!cancelled) setChecked(true);
       }
     };
-    void refresh();
-    return () => { cancelled = true; clearTimeout(timer); };
+    const stop = client.watch?.<RemoteCliStatus>({ operation: 'guiCliStatus' }, receive, () => { void legacy(); });
+    if (!stop) void legacy();
+    return () => { cancelled = true; stop?.(); };
   }, [client, active, revision, scope]);
 
   const check = async () => {

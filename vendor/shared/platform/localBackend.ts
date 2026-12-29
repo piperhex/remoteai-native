@@ -79,10 +79,12 @@ export async function hostedFetch(path: string, init: RequestInit = {}): Promise
   return requestWithHostedWebApiKey(request, init.signal);
 }
 
-async function requestWithHostedWebApiKey(
-  request: (apiKey: string) => Promise<Response>,
+export class HostedAccessRejected extends Error {}
+
+export async function requestWithHostedWebApiKey<T extends { status: number; ok: boolean }>(
+  request: (apiKey: string) => Promise<T>,
   signal?: AbortSignal | null,
-): Promise<Response> {
+): Promise<T> {
   let requestedKey = readHostedWebApiKey();
   let response = await request(requestedKey);
   const replacementKey = readHostedWebApiKey();
@@ -92,7 +94,7 @@ async function requestWithHostedWebApiKey(
   }
   if (response.status === 401) {
     if (hostedWebApiKeyRejected) {
-      throw new Error("The LAN access key was rejected. Check the key in Remote AI and reload the page.");
+      throw new HostedAccessRejected("The LAN access key was rejected. Check the key in Remote AI and reload the page.");
     }
     clearRejectedHostedWebApiKey(requestedKey);
     const suppliedKey = (await waitForApiKey(signal))?.trim() || "";

@@ -45,6 +45,21 @@ it('subscribes over WS, reads the running version and rejects mismatched replies
   socket.result(); expect(connection.snapshot().status?.currentVersion).toBe('1.0.0');
 });
 
+it('watches update progress only for the currently selected computer', async () => {
+  const { connection, socket } = await setup([computer(), computer('other')]);
+  expect(socket.sent[1]).toMatchObject({ action: 'status', deviceId: 'pc', watch: true });
+  socket.result();
+  socket.receive({ type: 'app-update-progress', deviceId: 'pc', data: { ...status, phase: 'downloading', progress: 20 } });
+  expect(connection.snapshot().status?.progress).toBe(20);
+  connection.select('other');
+  expect(socket.sent.at(-1)).toMatchObject({ action: 'status', deviceId: 'other', watch: true });
+  socket.result();
+  socket.receive({ type: 'app-update-progress', deviceId: 'pc', data: { ...status, phase: 'downloading', progress: 40 } });
+  expect(connection.snapshot().status?.progress).toBeNull();
+  socket.receive({ type: 'app-update-progress', deviceId: 'other', data: { ...status, phase: 'downloading', progress: 70 } });
+  expect(connection.snapshot().status?.progress).toBe(70);
+});
+
 it('keeps requests single-flight and never sends installation to an offline or legacy desktop', async () => {
   const { connection, socket } = await setup([computer(), computer('old', false)]);
   connection.request('check'); expect(socket.sent).toHaveLength(2);

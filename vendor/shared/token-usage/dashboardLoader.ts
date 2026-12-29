@@ -1,4 +1,4 @@
-// A range change queues one fresh read; timer ticks never overlap an active read.
+// A range change or invalidation queues at most one fresh read behind the current request.
 export function createDashboardLoader() {
   let running = false;
   let pending: (() => Promise<void>) | undefined;

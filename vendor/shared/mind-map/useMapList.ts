@@ -6,6 +6,7 @@ import { useLibraryTree } from '../library/useLibraryTree';
 import { getInterfaceLanguage, subscribeInterfaceLanguage } from '../localization/interfaceLanguage';
 import { localeForLanguage } from '../localization/language';
 import { displayText as t } from '../localization/messages';
+import { useReplicaRefresh } from '../replicas/useRefresh';
 import type { MapController } from './controller';
 import { mapDocumentSource } from './documentSource';
 import type { MapFileSession, MapSidebarHost } from './fileSession';
@@ -24,13 +25,10 @@ function status(file: MapController) {
 
 function useMapNavigation(library: MapLibrary, active: boolean, hint: (key: string) => void, files?: MapFileSession) {
   const request = useRef(0);
+  useReplicaRefresh(library, active, 'mind-maps');
   useEffect(() => {
     if (!active) return;
-    void library.refresh();
-    const timer = setInterval(() => {
-      if (library.signedIn && !library.syncing) void library.refresh();
-    }, 30_000);
-    return () => { clearInterval(timer); request.current++; };
+    return () => { request.current++; };
   }, [library, active]);
   const run = async (action: () => void, id?: string) => {
     const previous = library.current();

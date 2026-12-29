@@ -21,23 +21,26 @@ beforeEach(() => {
 });
 afterEach(() => { composer.reset(); vi.useRealTimers(); });
 
-it('keeps model recovery single-flight and sending blocked until the read completes', async () => {
+it('waits for a push or an explicit single-flight read after a model failure', async () => {
   await expect(composer.load()).rejects.toThrow('Catalog unavailable');
   let finish!: (value: typeof response) => void;
   request.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
   composer.retry();
   composer.retry();
   await vi.advanceTimersByTimeAsync(30_000);
+  expect(request).toHaveBeenCalledOnce();
+  expect(state).toMatchObject({ settingsBusy: true, settingsError: 'Catalog unavailable' });
+  const reads = [composer.load(), composer.load()];
   expect(request).toHaveBeenCalledTimes(2);
   expect(state.settingsBusy).toBe(true);
   finish(response);
-  await vi.advanceTimersByTimeAsync(0);
+  await Promise.all(reads);
   expect(state).toMatchObject({ settingsBusy: false, settingsError: '', models: snapshot.models });
   await vi.advanceTimersByTimeAsync(30_000);
   expect(request).toHaveBeenCalledTimes(2);
 });
 
-it('recovers from a PC update and skips the scheduled read', async () => {
+it('recovers from a PC update without issuing another read', async () => {
   request.mockResolvedValueOnce(response);
   await composer.load();
   await expect(composer.load()).rejects.toThrow('Catalog unavailable');
@@ -63,7 +66,7 @@ it('discards a late failure after disconnect instead of starting another retry',
   expect(vi.getTimerCount()).toBe(0);
 });
 
-it('immediately supersedes a passive read and a previous click while keeping automatic retries passive', async () => {
+it('supersedes a passive read and a previous click without retrying a failed refresh on a timer', async () => {
   let finish!: (value: typeof response) => void;
   request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   const loading = composer.load();
@@ -76,8 +79,12 @@ it('immediately supersedes a passive read and a previous click while keeping aut
   expect(request).toHaveBeenCalledTimes(3);
   expect(state.settingsError).toBe('Catalog unavailable');
   request.mockResolvedValue(response);
-  await vi.advanceTimersByTimeAsync(3000);
-  expect(request).toHaveBeenLastCalledWith({ operation: 'models', threadId: null });
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(state.settingsError).toBe('Catalog unavailable');
+  await composer.refreshModels();
+  expect(request).toHaveBeenCalledTimes(4);
+  expect(request).toHaveBeenLastCalledWith({ operation: 'modelsRefresh', threadId: null });
   expect(state).toMatchObject({ settingsBusy: false, settingsError: '' });
 });
 

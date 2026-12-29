@@ -5,7 +5,8 @@ import { NativeModules, Platform } from 'react-native';
 import { nativeDownloadSocket } from './downloadSocket';
 import { registerMappingStream } from './portMapping/streamBridge';
 import { RTCPeerConnection as NativePeerConnection } from 'react-native-webrtc';
-import { fetchUserProfile, refreshSession } from '../api/client';
+import { refreshSession } from '../api/client';
+import { assertCurrentSession } from '../api/sessionStore';
 import type { AuthSession } from '../types';
 import { ChatConnection, type ConnectionEvents } from '../../vendor/shared/remote-chat/client/connection';
 import { RtcPeer } from '../../vendor/shared/remote-chat/rtcPeer';
@@ -40,7 +41,7 @@ export class MobileChatConnection extends ChatConnection {
       createPacketCompression: createMobilePacketCompression,
       clientInfo: { name: Platform.OS === 'android' ? Platform.constants.Model : 'iPhone / iPad',
         platform: Platform.OS === 'android' ? 'Android' : 'iOS' },
-      authorize: async () => { await fetchUserProfile(session); return session; },
+      authorize: async () => { assertCurrentSession(session); return session; },
       renewAuthorization: async () => { await refreshSession(session); },
       createPeer: rtc,
     });

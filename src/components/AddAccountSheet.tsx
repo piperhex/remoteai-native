@@ -1,5 +1,6 @@
 import { createThemedStyles } from '../theme/styles';
 import { useThemeColor } from '../theme/store';
+import { textMetrics } from '../theme/text';
 import { t, useLanguage } from '../i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as Clipboard from 'expo-clipboard';
@@ -23,16 +24,15 @@ import {
   startEmbeddedAccountOAuth,
 } from '../api/client';
 import type {
-  AccountOAuthPoll,
   AuthSession,
   EmbeddedAccountOAuthCallback,
   EmbeddedAccountOAuthStart,
 } from '../types';
 import { parseEmbeddedOAuthCallback } from '../utils/embeddedOAuth';
 import { Toast } from './AppToast';
-
-const COMPLETION_POLL_ATTEMPTS = 10;
-const COMPLETION_POLL_DELAY_MS = 600;
+import { isCurrentSession } from '../api/sessionStore';
+import { recoverSubscription } from '../realtime/useClientUpdates';
+import { watchAccountAuthorization, type AuthorizationCheck, type AuthorizationResult } from '../../vendor/shared/realtime/accountAuthorization';
 
 type AddMode = 'choice' | 'oauth' | 'import';
 
@@ -45,24 +45,27 @@ function messageOf(error: unknown) {
   return message || t("client.mobile.couldNotAddTheAccountTryAgainLater");
 }
 
-function delay(milliseconds: number) {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
-
-async function waitForCompletion(session: AuthSession, sessionId: string) {
-  for (let attempt = 0; attempt < COMPLETION_POLL_ATTEMPTS; attempt += 1) {
-    await delay(COMPLETION_POLL_DELAY_MS);
-    const result = await pollEmbeddedAccountOAuth(session, sessionId);
-    if (result.status !== 'pending') return result;
-  }
-  return { status: 'failed', message: t("client.mobile.authorizationTimedOutTryAgain") } as const;
-}
-
 function LoadingState({ message }: { message: string }) {
   const styles = useStyles();
   const color = useThemeColor();
   useLanguage();
   return <View style={styles.centered}><ActivityIndicator color={color("#18af8c", 'accent')} size="large" /><Text style={styles.stateText}>{message}</Text></View>;
+}
+
+function ManualAuthorization({ check }: { check: AuthorizationCheck }) {
+  const styles = useStyles();
+  useLanguage();
+  return <View style={styles.centered}>
+    <Text style={[styles.stateText, textMetrics(13, 20)]}>{t("client.app.waitingForAuthorization")}</Text>
+    <View style={styles.errorActions}>
+      <Pressable accessibilityRole="button" accessibilityLabel={t("client.accounts.refreshStatus")}
+        disabled={check.busy} onPress={() => void check.run()} style={styles.primaryButton}>
+        {check.busy ? <ActivityIndicator color="#fff" /> : <Text style={[styles.primaryButtonText, textMetrics(14, 21)]}>
+          {t("client.accounts.refreshStatus")}
+        </Text>}
+      </Pressable>
+    </View>
+  </View>;
 }
 
 function ErrorState({ message, onRetry, onClose }: { message: string; onRetry: () => void; onClose: () => void }) {
@@ -121,23 +124,30 @@ export function AddAccountSheet({ session, visible, onAdded, onClose }: {
   const [mode, setMode] = useState<AddMode>('choice');
   const [initialImport, setInitialImport] = useState('');
   const [oauth, setOauth] = useState<EmbeddedAccountOAuthStart | null>(null);
+  const [manual, setManual] = useState<AuthorizationCheck | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [pageLoading, setPageLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const completingRef = useRef(false);
+  const authorization = useRef<{ cancel?: () => void } | null>(null);
+  const cancelAuthorization = useCallback(() => {
+    authorization.current?.cancel?.();
+    authorization.current = null;
+  }, []);
+  useEffect(() => cancelAuthorization, [cancelAuthorization, visible, mode, session, attempt]);
 
   useEffect(() => {
     if (!visible) {
       completingRef.current = false;
-      setMode('choice'); setInitialImport(''); setOauth(null); setError(''); setPageLoading(false); setBusy(false);
+      setMode('choice'); setInitialImport(''); setOauth(null); setError(''); setPageLoading(false); setBusy(false); setManual(null);
     }
   }, [visible]);
 
   useEffect(() => {
     if (!visible || mode !== 'oauth') return undefined;
     let cancelled = false;
-    setOauth(null); setError(''); completingRef.current = false;
+    setOauth(null); setError(''); setBusy(false); setManual(null); completingRef.current = false;
     void startEmbeddedAccountOAuth(session).then((result) => {
       if (!cancelled) { setOauth(result); setPageLoading(true); }
     }).catch((cause) => { if (!cancelled) setError(messageOf(cause)); });
@@ -145,16 +155,38 @@ export function AddAccountSheet({ session, visible, onAdded, onClose }: {
   }, [attempt, mode, session, visible]);
 
   const close = useCallback(() => {
-    completingRef.current = false; setMode('choice'); setOauth(null); setError(''); setBusy(false); onClose();
-  }, [onClose]);
+    cancelAuthorization();
+    completingRef.current = false; setMode('choice'); setOauth(null); setError(''); setBusy(false); setManual(null); onClose();
+  }, [cancelAuthorization, onClose]);
 
   const finishAuthorization = useCallback(async (activeOauth: EmbeddedAccountOAuthStart, callback: EmbeddedAccountOAuthCallback) => {
+    const operation: { cancel?: () => void } = {};
+    authorization.current = operation;
+    const finish = (result: AuthorizationResult) => {
+      if (authorization.current !== operation || !isCurrentSession(session)) return;
+      if (result.status === 'complete') {
+        Toast.success(t("client.mobile.accountAdded"));
+        close();
+        void onAdded().catch(() => undefined);
+      } else {
+        completingRef.current = false;
+        setBusy(false);
+        setError(result.message || t("client.mobile.authorizationTimedOutTryAgain"));
+      }
+    };
     try {
-      let result: AccountOAuthPoll = await completeEmbeddedAccountOAuth(session, activeOauth.sessionId, callback);
-      if (result.status === 'pending') result = await waitForCompletion(session, activeOauth.sessionId);
-      if (result.status !== 'complete') throw new Error(result.message);
-      Toast.success(t("client.mobile.accountAdded")); close(); await onAdded();
-    } catch (cause) { completingRef.current = false; setBusy(false); setError(messageOf(cause)); }
+      const result = await completeEmbeddedAccountOAuth(session, activeOauth.sessionId, callback);
+      if (authorization.current !== operation || !isCurrentSession(session)) return;
+      if (result.status !== 'pending') { finish(result); return; }
+      operation.cancel = watchAccountAuthorization({
+        baseUrl: session.baseUrl, sessionId: activeOauth.sessionId, embedded: true, expiresIn: activeOauth.expiresIn,
+        accessToken: () => isCurrentSession(session) ? session.accessToken : undefined,
+        recoverAuthentication: token => recoverSubscription(session, token),
+        checkStatus: () => pollEmbeddedAccountOAuth(session, activeOauth.sessionId),
+        manual: setManual,
+        checkError: cause => Toast.fail(messageOf(cause)),
+      }, finish);
+    } catch (cause) { finish({ status: 'failed', message: messageOf(cause) }); }
   }, [close, onAdded, session]);
 
   const handleNavigation = useCallback((url: string) => {
@@ -192,14 +224,16 @@ export function AddAccountSheet({ session, visible, onAdded, onClose }: {
   return <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}
     supportedOrientations={['portrait', 'landscape-left', 'landscape-right']}>
     <SafeAreaView style={styles.root}>
-      <View style={styles.header}><View style={styles.heading}><Text style={styles.title}>{t("client.accounts.addAccount")}</Text><Text style={styles.subtitle}>{mode === 'import' ? t("client.mobile.importExistingAccountCredentials") : t("client.mobile.chooseASecureWayToAddAnAccount")}</Text></View><Pressable disabled={busy} onPress={close} style={styles.closeButton}><Text style={styles.closeText}>×</Text></Pressable></View>
+      <View style={styles.header}><View style={styles.heading}><Text style={styles.title}>{t("client.accounts.addAccount")}</Text><Text style={styles.subtitle}>{mode === 'import' ? t("client.mobile.importExistingAccountCredentials") : t("client.mobile.chooseASecureWayToAddAnAccount")}</Text></View><Pressable disabled={busy && mode !== 'oauth'} onPress={close} style={styles.closeButton}><Text style={styles.closeText}>×</Text></Pressable></View>
       <View style={styles.browser}>
         {mode === 'choice' ? <View style={styles.choicePanel}>
           <Pressable onPress={() => setMode('oauth')} style={styles.choice}><Text style={styles.choiceIcon}>◎</Text><View><Text style={styles.choiceTitle}>{t("client.app.chatgptAuthorization")}</Text><Text style={styles.choiceHint}>{t("client.mobile.signInUsingTheSecureWindow")}</Text></View></Pressable>
           <Pressable onPress={() => void chooseFile()} style={styles.choice}><Text style={styles.choiceIcon}>⌘</Text><View><Text style={styles.choiceTitle}>{t("client.app.importJsonFile")}</Text><Text style={styles.choiceHint}>{t("client.app.supportsAuthJsonAndCompatibleExports")}</Text></View></Pressable>
           <Pressable onPress={() => void readClipboard()} style={styles.choice}><Text style={styles.choiceIcon}>▣</Text><View><Text style={styles.choiceTitle}>{t("client.app.importFromClipboard")}</Text><Text style={styles.choiceHint}>{t("client.mobile.pasteAccountJsonDirectly")}</Text></View></Pressable>
         </View> : mode === 'import' ? <ImportPanel busy={busy} initialContent={initialImport} onBack={() => setMode('choice')} onSubmit={(content) => void submitImport(content)} onFile={() => void chooseFile()} onClipboard={() => void readClipboard()} />
-          : error ? <ErrorState message={error} onRetry={() => setAttempt((value) => value + 1)} onClose={close} /> : oauth ? <><WebView source={{ uri: oauth.authorizationUrl }} incognito cacheEnabled={false} sharedCookiesEnabled={false} thirdPartyCookiesEnabled saveFormDataDisabled setSupportMultipleWindows={false} javaScriptEnabled domStorageEnabled onLoadStart={() => setPageLoading(true)} onLoadEnd={() => setPageLoading(false)} onShouldStartLoadWithRequest={(request) => handleNavigation(request.url)} onNavigationStateChange={(navigation) => { handleNavigation(navigation.url); }} onError={() => { if (!completingRef.current) setError(t("client.mobile.couldNotLoadSignInCheckYourNetworkAndTry")); }} style={styles.webView} />{pageLoading && !busy ? <View style={styles.loadingOverlay}><ActivityIndicator color={color("#18af8c", 'accent')} /></View> : null}{busy ? <View style={styles.completingOverlay}><LoadingState message={t("client.mobile.savingAccountSecurely")} /></View> : null}</> : <LoadingState message={t("client.mobile.openingSecureChatgptSignIn")} />}
+          : error ? <ErrorState message={error} onRetry={() => setAttempt((value) => value + 1)} onClose={close} />
+          : manual ? <ManualAuthorization check={manual} />
+          : oauth ? <><WebView source={{ uri: oauth.authorizationUrl }} incognito cacheEnabled={false} sharedCookiesEnabled={false} thirdPartyCookiesEnabled saveFormDataDisabled setSupportMultipleWindows={false} javaScriptEnabled domStorageEnabled onLoadStart={() => setPageLoading(true)} onLoadEnd={() => setPageLoading(false)} onShouldStartLoadWithRequest={(request) => handleNavigation(request.url)} onNavigationStateChange={(navigation) => { handleNavigation(navigation.url); }} onError={() => { if (!completingRef.current) setError(t("client.mobile.couldNotLoadSignInCheckYourNetworkAndTry")); }} style={styles.webView} />{pageLoading && !busy ? <View style={styles.loadingOverlay}><ActivityIndicator color={color("#18af8c", 'accent')} /></View> : null}{busy ? <View style={styles.completingOverlay}><LoadingState message={t("client.mobile.savingAccountSecurely")} /></View> : null}</> : <LoadingState message={t("client.mobile.openingSecureChatgptSignIn")} />}
       </View>
     </SafeAreaView>
   </Modal>;

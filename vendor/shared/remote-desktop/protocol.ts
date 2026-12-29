@@ -2,6 +2,7 @@ import type { IceServer } from '../remote-chat/protocol';
 import { getInterfaceLanguage } from "../localization/interfaceLanguage";
 import { translateMessage } from "../localization/messages";
 import type { DesktopSecurity, DesktopSecurityChange } from './security';
+import { withGuiToolWatch } from '../remote-chat/toolUpdates';
 
 export const DESKTOP_OPERATION = 'remoteDesktop';
 export const MAX_FPS = 144;
@@ -57,6 +58,9 @@ export interface DesktopSignal {
 export interface DesktopSignalReply {
   candidates: RTCIceCandidateInit[]; sdp?: string; generation?: number; committed?: boolean;
 }
+export type IceTarget = { directUpgrade?: { generation: number }; relayStandby?: { generation: number } };
+export type WatchDesktopIce = (target: IceTarget, receive: (reply: DesktopSignalReply) => void,
+  unavailable: () => void) => () => void;
 export interface DesktopStats {
   videoCodec?: DesktopVideoCodec; captureMethod?: 'DXGI' | 'WGC' | 'GDI';
   hardwareEncoding?: boolean; hardwareDecoding?: boolean;
@@ -83,6 +87,9 @@ export type DesktopInput =
   | { kind: 'keyboard'; code: string; down: boolean }
   | { kind: 'key'; key: 'enter' | 'backspace' | 'escape' | 'tab' | 'desktop' | 'windows' };
 export interface DesktopClient {
+  watchIce?(id: string, ...args: Parameters<WatchDesktopIce>): () => void;
+  watchInputFocus?(id: string, receive: (focus: DesktopInputFocus | null) => void, unavailable: () => void): () => void;
+  watchSecurity?(id: string, receive: (state: DesktopSecurity) => void, unavailable: () => void): () => void;
   security?(id: string, change: DesktopSecurityChange): Promise<DesktopSecurity>;
   inputFocus?(id: string): Promise<DesktopInputFocus | null>;
   permissionStatus?(): Promise<DesktopPermissionStatus>;
@@ -98,14 +105,21 @@ export interface DesktopClient {
 
 export function desktopClient(request: <T>(body: object) => Promise<T>,
   diagnostic?: import('../remote-chat/diagnostics').ConnectionDiagnostic,
-  nativeMedia?: import('./nativeMedia').NativeMediaFactory): DesktopClient {
+  nativeMedia?: import('./nativeMedia').NativeMediaFactory,
+  watch?: import('../remote-chat/toolUpdates').WatchGuiTool): DesktopClient {
   const call = <T>(action: string, body: object) => request<T>({ operation: DESKTOP_OPERATION, action, ...body });
   return {
     diagnostic,
     nativeMedia,
+    watchIce: watch && ((id, target, receive, unavailable) =>
+      watch({ operation: DESKTOP_OPERATION, action: 'iceCandidates', id, ...target }, receive, unavailable)),
+    watchSecurity: watch && ((id, receive, unavailable) =>
+      watch({ operation: DESKTOP_OPERATION, action: 'security', id, change: {} }, receive, unavailable)),
+    watchInputFocus: watch && ((id, receive, unavailable) =>
+      watch({ operation: DESKTOP_OPERATION, action: 'inputFocus', id }, receive, unavailable)),
     security: (id, change) => call('security', { id, change }),
     inputFocus: id => call('inputFocus', { id }),
-    permissionStatus: () => call('permissions', {}),
+    permissionStatus: withGuiToolWatch(() => call<DesktopPermissionStatus>('permissions', {}), watch),
     open: (id, settings, takeover) => call('open', {
       id, settings, takeoverSupported: true, ...(takeover ? { takeover } : {}),
     }),

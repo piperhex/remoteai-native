@@ -4,7 +4,7 @@ import { Pressable, Text, View } from 'react-native';
 import { BottomSheet } from '../components/BottomSheet';
 import { IndicatorScrollView } from '../components/IndicatorScrollView';
 import { SheetInset } from '../components/SheetScrollView';
-import { fetchUserProfile } from '../api/client';
+import { assertCurrentSession } from '../api/sessionStore';
 import type { AuthSession } from '../types';
 import { useDesktopUpdate } from '../../vendor/shared/desktop-update/useDesktopUpdate';
 import { useStyles } from './styles';
@@ -12,7 +12,7 @@ import { useStyles } from './styles';
 export function DesktopVersionSheet({ session, onClose }: { session: AuthSession; onClose: () => void }) {
   useLanguage();
   const options = useMemo(() => ({ authorize: async () => {
-    await fetchUserProfile(session); return session;
+    assertCurrentSession(session); return session;
   } }), [session]);
   const update = useDesktopUpdate(options);
   return <DesktopVersionContent update={update} onClose={onClose} />;

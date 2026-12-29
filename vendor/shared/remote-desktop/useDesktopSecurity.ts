@@ -8,7 +8,7 @@ export function useDesktopSecurity(receiver: { current?: DisplayController }, ac
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const pending = useRef(false);
-  const polling = useRef<Promise<void>>();
+  const initialRead = useRef<Promise<void>>();
   const [legacyClipboardSync, setLegacyClipboardSync] = useState(true);
   useEffect(() => { if (!active) setError(''); }, [active]);
   const update = async (change: DesktopSecurityChange) => {
@@ -16,7 +16,7 @@ export function useDesktopSecurity(receiver: { current?: DisplayController }, ac
     if (!current || pending.current) return false;
     pending.current = true; setSaving(true); setError(''); setSaved(false);
     try {
-      await polling.current;
+      await initialRead.current;
       if (receiver.current !== current) return false;
       const state = await current.security(change);
       if (receiver.current !== current) return false;
@@ -32,19 +32,22 @@ export function useDesktopSecurity(receiver: { current?: DisplayController }, ac
     } finally { pending.current = false; setSaving(false); }
   };
   useEffect(() => {
-    if (!active || value.autoUnlock?.status !== 'unlocking') return;
+    if (!active || saving || value.autoUnlock?.status !== 'unlocking') return;
+    const current = receiver.current;
+    if (!current) return;
     let disposed = false;
-    const timer = setInterval(() => {
-      const current = receiver.current;
-      if (!current || pending.current || polling.current) return;
-      polling.current = current.security({}).then(state => {
-        if (!disposed && receiver.current === current) setValue(state);
+    const unavailable = () => {
+      if (disposed || pending.current || initialRead.current) return;
+      initialRead.current = current.security({}).then(state => {
+        if (!disposed && receiver.current === current && !pending.current) setValue(state);
       }).catch(() => {
         if (!disposed && receiver.current === current) setError('自动解锁状态未能更新，请重新连接后查看。');
-      }).finally(() => { polling.current = undefined; });
-    }, 1500);
-    return () => { disposed = true; clearInterval(timer); };
-  }, [active, value.autoUnlock?.status, receiver]);
+      }).finally(() => { initialRead.current = undefined; });
+    };
+    const stop = current.watchSecurity?.(unavailable);
+    if (!stop) unavailable();
+    return () => { disposed = true; stop?.(); };
+  }, [active, saving, value.autoUnlock?.status, receiver, receiver.current?.displayId]);
   const receive = (state?: DesktopSecurity) => {
     setValue(state ?? DEFAULT_DESKTOP_SECURITY);
     if (!state) { setSaved(false); setError(''); setLegacyClipboardSync(true); }

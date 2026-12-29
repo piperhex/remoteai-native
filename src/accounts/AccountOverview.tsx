@@ -25,11 +25,9 @@ function OverviewStat({ value, label, icon }: {
   const resolveThemeColor = useThemeColor();
   const styles = useStyles();
   useLanguage();
-  const { width, fontScale } = useWindowDimensions();
-  const narrow = width / fontScale < 380;
-  return <View style={[styles.stat, narrow && styles.statNarrow]}>
+  return <View style={styles.stat}>
     <Ionicons name={icon} size={24} color={icon === 'people' ? resolveThemeColor(colors.green, 'accent') : resolveThemeColor(colors.muted, 'muted')} />
-    <View>
+    <View style={styles.statContent}>
       <Text style={styles.statValue}>{value}</Text>
       <Text style={styles.statLabel}>{label}</Text>
     </View>
@@ -40,12 +38,15 @@ function OverviewActions(props: AccountOverviewProps) {
   const styles = useStyles();
   const color = useThemeColor();
   useLanguage();
+  const { width, fontScale } = useWindowDimensions();
+  const belowStats = width < 380 * Math.max(1, fontScale);
+  const actionStyle = [styles.action, belowStats && styles.pairedAction];
   const refreshDisabled = props.refreshBusy || props.accountCount === 0;
   const consumeDisabled = props.refreshBusy || !props.canConsumeQuota;
-  return <View style={styles.actions}>
+  return <View style={[styles.actions, belowStats && styles.actionsBelow]}>
     <Pressable accessibilityRole="button" accessibilityLabel={t("client.mobile.consumeQuota")} disabled={consumeDisabled}
       onPress={props.onConsumeQuota}
-      style={({ pressed }) => [styles.action, styles.consume,
+      style={({ pressed }) => [actionStyle, styles.consume,
         pressed && styles.pressed, consumeDisabled && styles.disabled]}>
       {props.consumingQuota ? <ActivityIndicator color={color(colors.green, 'accent')} size="small" /> : <>
         <Ionicons name="flash" size={24} color={color("#ffc400", 'warning')} />
@@ -54,7 +55,7 @@ function OverviewActions(props: AccountOverviewProps) {
     </Pressable>
     <Pressable accessibilityRole="button" accessibilityLabel={t("client.accounts.refreshAllUsage")} disabled={refreshDisabled}
       onPress={props.onRefreshUsage}
-      style={({ pressed }) => [styles.action, styles.refresh,
+      style={({ pressed }) => [actionStyle, styles.refresh,
         pressed && styles.pressed, refreshDisabled && styles.disabled]}>
       {props.refreshingUsage ? <ActivityIndicator color="#fff" size="small" /> : <>
         <Ionicons name="sync-outline" size={18} color="#fff" />

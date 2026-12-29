@@ -91,7 +91,7 @@ export class DesktopUpdateConnection {
     if (action === 'install' && version) this.expected.set(device.deviceId, version);
     this.patch({ busy: true, error: '', ...(action !== 'status' ? { updated: false } : {}) });
     try {
-      this.socket?.send(JSON.stringify({ type: 'app-update', requestId: id,
+      this.socket?.send(JSON.stringify({ type: 'app-update', requestId: id, watch: true,
         deviceId: device.deviceId, action, version }));
     } catch { this.disconnected(); }
   };
@@ -141,6 +141,12 @@ export class DesktopUpdateConnection {
     try { message = JSON.parse(raw) as Record<string, unknown>; } catch { return; }
     if (!message || typeof message !== 'object') return;
     if (message.type === 'app-update-result') { this.result(message); return; }
+    if (message.type === 'app-update-progress') {
+      if (message.deviceId !== this.state.selectedId || !this.state.connected) return;
+      const status = parseUpdateStatus(message.data);
+      if (status) this.patch({ status, error: '' });
+      return;
+    }
     let devices = deviceMessage(this.state.devices, message);
     if (!devices) return;
     if (message.type === 'devices-snapshot') {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Popconfirm, Spin } from 'antd';
 import { GitIcon } from '../views/GitIcon';
 import { displayError, t } from '../../localization/browserClient';
+import { GIT_WORKFLOW } from '../../remote-chat/gitExtras/protocol';
 import type { GitClient } from '../../remote-chat/gitTypes';
 import { checkStatus, type CheckKind, type ReviewSnapshot } from '../../remote-chat/taskReview';
 
@@ -10,7 +11,6 @@ const labels = {
   passed: 'client.taskReview.passed', failed: 'client.taskReview.failed',
   stale: 'client.taskReview.resultIsOutOfDate', interrupted: 'client.taskReview.checkInterrupted',
 } as const;
-const CHECK_INTERVAL = 4_000;
 
 type Props = {
   root: string;
@@ -52,14 +52,14 @@ function useProjectChecks({ client, root, enabled, onBusy }: Props) {
     }
   }, [client, root]);
   useEffect(() => () => { generation.current++; }, [client, root]);
-  useEffect(() => { if (requested && enabled) void perform(); }, [requested, enabled, perform]);
   useEffect(() => {
-    if (!enabled || !running) return;
-    const timer = setInterval(() => {
-      if (document.visibilityState !== 'hidden') void perform();
-    }, CHECK_INTERVAL);
-    return () => clearInterval(timer);
-  }, [enabled, running, perform]);
+    if (!requested || !enabled) return;
+    if (!client.watch) { void perform(); return; }
+    return client.watch<ReviewSnapshot>({ operation: GIT_WORKFLOW, tool: 'checks', cwd: root,
+      request: { action: 'snapshot' } }, next => {
+      if (!pending.current) { setSnapshot(next); setError(''); }
+    }, () => void perform());
+  }, [client, root, enabled, requested, perform]);
   useEffect(() => {
     onBusy(root, busy || running);
     return () => onBusy(root, false);

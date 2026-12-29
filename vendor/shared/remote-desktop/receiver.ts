@@ -7,7 +7,8 @@ import { monitorDesktopStats } from './statsMonitor';
 import { VideoReceiverDiagnostics } from './videoDiagnostics';
 import { desktopPresentationStats } from './presentation';
 import type { VideoCounters } from './videoCounters';
-import { addIceCandidate } from '../remote-chat/iceCandidate';
+import { DesktopIceExchange } from './iceExchange';
+import type { WatchDesktopIce } from './protocol';
 import { desktopFailure } from './diagnostics';
 import { RtcObserver } from '../remote-chat/rtcObserver';
 import { connectionDiagnostic, type ConnectionDiagnostic, type DiagnosticFields } from '../remote-chat/diagnostics';
@@ -32,7 +33,6 @@ export interface ReceiverOptions {
   failed?: (message: string) => void;
   directRetry?: DesktopDirectRetry;
 }
-const SIGNAL_INTERVAL = 400;
 const HEARTBEAT_INTERVAL = 2000;
 const CONNECT_TIMEOUT = 25_000;
 const RECOVERY_GRACE_MS = 8000;
@@ -44,6 +44,18 @@ export class DesktopReceiver {
   private readonly id = `desktop-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   get sessionId() { return this.id; }
   get closed() { return this.stopped; }
+  watchInputFocus(receive: (focus: import('./protocol').DesktopInputFocus | null) => void, unavailable: () => void) {
+    if (this.stopped || this.capabilities.control === false || !this.capabilities.inputFocus
+      || !this.options.client.watchInputFocus) return;
+    return this.options.client.watchInputFocus(this.id, receive, unavailable);
+  }
+  watchSecurity(receive: (value: import('./security').DesktopSecurity) => void, unavailable: () => void) {
+    if (this.stopped || !this.capabilities.security || !this.options.client.watchSecurity) {
+      unavailable();
+      return () => {};
+    }
+    return this.options.client.watchSecurity(this.id, receive, unavailable);
+  }
   async security(change: DesktopSecurityChange) {
     if (this.stopped || !this.capabilities.security || !this.options.client.security) {
       throw new Error('这台电脑暂不支持此安全选项。');
@@ -53,10 +65,9 @@ export class DesktopReceiver {
   private pc?: RTCPeerConnection;
   private channel?: RTCDataChannel;
   private clipboardChannel?: RTCDataChannel;
-  private candidates: RTCIceCandidateInit[] = [];
+  private ice?: DesktopIceExchange;
   private stopped = false;
   private closing?: Promise<void>;
-  private poll?: ReturnType<typeof setTimeout>;
   private heartbeat?: ReturnType<typeof setInterval>;
   private timeout?: ReturnType<typeof setTimeout>;
   private recoveryTimeout?: ReturnType<typeof setTimeout>;
@@ -112,20 +123,33 @@ export class DesktopReceiver {
       if (!offer.nativeMedia) { await closeNativeMedia(this.nativeMedia); this.nativeMedia = undefined; }
       if (this.stopped) return;
       const iceServers = nativeMediaIceServers(offer.iceServers, this.nativeMedia?.endpoint);
+      const watchIce = this.options.client.watchIce;
+      const watch: WatchDesktopIce | undefined = watchIce && ((...args) => watchIce(this.id, ...args));
       if (offer.relayStandby) this.standby = new DesktopRelayStandby({
-        createPeer: this.options.createPeer, iceServers,
+        createPeer: this.options.createPeer, iceServers, watch,
         signal: signal => this.options.client.signal(this.id, signal), activate: peer => this.activate(peer),
         failed: () => this.fail('桌面连接已断开，请重新连接。'),
       });
       const pc = this.options.createPeer({ iceServers });
       this.pc = pc;
       if (offer.directUpgrade) this.upgrade = new DesktopDirectUpgrade({
-        retry: this.directRetry,
+        retry: this.directRetry, watch,
         createPeer: this.options.createPeer, iceServers, nativeMedia: this.nativeMedia, diagnostic: this.diagnostic,
         signal: signal => this.options.client.signal(this.id, signal), activate: peer => this.activate(peer),
       });
       this.observer = new RtcObserver(pc, this.diagnostic);
       this.bindPeer(pc);
+      this.ice = new DesktopIceExchange({
+        pc, watch, diagnostic: this.diagnostic, signal: signal => this.options.client.signal(this.id, signal),
+        candidate: candidate => this.observer?.candidate(candidate, 'remote'),
+        failed: error => {
+          if (this.stopped || this.pc !== pc) return;
+          const failure = desktopFailure(error);
+          const message = typeof error === 'string' ? error : error instanceof Error ? error.message : undefined;
+          this.fail(failure.desktopError !== 'unknown' && message ? message : '桌面连接未能建立，请检查网络后重试。',
+            failure.reason, { ...failure, stage: 'signal' });
+        },
+      });
       await pc.setRemoteDescription({ type: 'offer', sdp: offer.sdp });
       this.diagnostic('sdp-state', { stage: 'offer', direction: 'remote' });
       if (this.stopped) return;
@@ -134,7 +158,7 @@ export class DesktopReceiver {
       if (this.stopped) return;
       await pc.setLocalDescription(answer);
       this.diagnostic('sdp-state', { stage: 'answer', direction: 'local' });
-      if (!this.stopped) await this.signal(answer.sdp);
+      if (!this.stopped) await this.ice.answer(answer.sdp);
     } catch (error) {
       const failure = desktopFailure(error);
       const message = typeof error === 'string' ? error : error instanceof Error ? error.message : undefined;
@@ -146,9 +170,6 @@ export class DesktopReceiver {
   private bindPeer(pc: RTCPeerConnection) {
     if (this.boundPeers.has(pc)) return;
     this.boundPeers.add(pc);
-    pc.addEventListener('icecandidate', event => {
-      if (event.candidate && !this.stopped && this.pc === pc) this.candidates.push(event.candidate.toJSON());
-    });
     pc.addEventListener('track', event => {
       if (this.stopped || this.pc !== pc) return;
       if (event.track.kind === 'audio') {
@@ -221,10 +242,10 @@ export class DesktopReceiver {
     const previous = this.pc;
     const backup = previous && this.media && this.channel && this.measured.connection === 'relay'
       ? { pc: previous, stream: this.media, channel: this.channel, clipboard: this.clipboardChannel } : undefined;
-    clearTimeout(this.poll); clearTimeout(this.recoveryTimeout); clearInterval(this.heartbeat);
+    this.ice?.close(); clearTimeout(this.recoveryTimeout); clearInterval(this.heartbeat);
     this.recoveryTimeout = undefined;
     this.observer?.close(); this.stopStats?.(); this.stopStats = undefined;
-    this.clipboard.cancel(); this.audioTracks.clear(); this.candidates.length = 0;
+    this.clipboard.cancel(); this.audioTracks.clear();
     this.pc = peer.pc; this.media = peer.stream; this.clipboardChannel = undefined;
     for (const track of peer.stream.getAudioTracks()) {
       track.enabled = !this.muted; this.audioTracks.add(track);
@@ -311,31 +332,6 @@ export class DesktopReceiver {
     this.heartbeat = setInterval(ping, HEARTBEAT_INTERVAL); ping();
   }
 
-  private async signal(answer?: string) {
-    const pc = this.pc;
-    if (this.stopped || !pc) return;
-    try {
-      const reply = await this.options.client.signal(this.id, { answer, candidates: this.candidates.splice(0) });
-      if (this.stopped || this.pc !== pc) return;
-      for (const candidate of reply.candidates) {
-        if (this.stopped || this.pc !== pc) return;
-        this.observer?.candidate(candidate, 'remote');
-        await addIceCandidate(pc, candidate, this.diagnostic);
-      }
-      if (this.stopped || this.pc !== pc) return;
-      // Single flight. Keep gathering late ICE candidates until connected, then stop polling.
-      if (pc.connectionState !== 'connected' || this.candidates.length || pc.iceGatheringState !== 'complete') {
-        this.poll = setTimeout(() => { void this.signal(); }, SIGNAL_INTERVAL);
-      }
-    } catch (error) {
-      if (this.stopped || this.pc !== pc) return;
-      const failure = desktopFailure(error);
-      const message = typeof error === 'string' ? error : error instanceof Error ? error.message : undefined;
-      this.fail(failure.desktopError !== 'unknown' && message ? message : '桌面连接未能建立，请检查网络后重试。',
-        failure.reason, { ...failure, stage: 'signal' });
-    }
-  }
-
   async privacy(enabled: boolean) {
     if (this.stopped || this.capabilities.control === false || !this.capabilities.privacyScreen
       || !this.options.client.privacy) throw new Error('这台电脑暂不支持隐私屏。');
@@ -400,13 +396,12 @@ export class DesktopReceiver {
     this.upgrade?.close();
     this.standby?.close();
     this.clipboard.stop();
-    clearTimeout(this.poll); clearTimeout(this.timeout); clearInterval(this.heartbeat);
+    this.ice?.close(); clearTimeout(this.timeout); clearInterval(this.heartbeat);
     clearTimeout(this.recoveryTimeout);
     this.stopStats?.();
     for (const track of this.audioTracks) { track.enabled = false; track.stop(); }
     this.audioTracks.clear(); this.media = undefined;
     this.options.audio?.(false);
-    this.candidates.length = 0;
     this.clipboardChannel?.close(); this.channel?.close(); this.pc?.close();
     this.options.stream(undefined);
     this.closing = this.closeRemote();

@@ -30,8 +30,8 @@ export function parentGitDetail(detail: GitDetail | null): GitDetail | null {
 
 export type GitTab = 'changes' | 'history' | 'shelf' | 'stash';
 
-export function useRemoteGit({ client, cwd, active, connected, refreshInterval, grouping }: {
-  client: GitClient; cwd: string; active: boolean; connected: boolean; refreshInterval?: number;
+export function useRemoteGit({ client, cwd, active, connected, grouping }: {
+  client: GitClient; cwd: string; active: boolean; connected: boolean;
   grouping?: 'status' | 'commit';
 }) {
   const scope = useMemo(() => ({}), [client, cwd]);
@@ -55,6 +55,12 @@ export function useRemoteGit({ client, cwd, active, connected, refreshInterval, 
     const page = refreshGitHistory(historyTarget.pages.get(root) ?? { commits: [], hasMore: false }, next);
     historyTarget.pages.set(root, page); setHistory(page);
   }, [historyTarget]);
+  const applyChanges = useCallback((next: GitChanges) => {
+    setChanges(next);
+    setSelected(previous => Object.fromEntries(next.files.filter(file =>
+      !file.conflict && (previous[file.path] === file.version
+        || next.pendingSelection?.some(pending => pending.path === file.path && pending.version === file.version))).map(file => [file.path, file.version])));
+  }, []);
   const load = useCallback(async () => {
     const { root, revision } = historyTarget;
     const { changes: next, history, repository } = await readGitSnapshot(client, cwd, root);
@@ -65,14 +71,30 @@ export function useRemoteGit({ client, cwd, active, connected, refreshInterval, 
         ?? entries?.[0]?.root ?? cwd;
       setHistoryRepository(historyTarget.root); updateHistory(historyTarget.root, history);
     }
-    setChanges(next);
+    applyChanges(next);
     setRepository(repository);
-    setSelected(previous => Object.fromEntries(next.files.filter(file =>
-      !file.conflict && (previous[file.path] === file.version
-        || next.pendingSelection?.some(pending => pending.path === file.path && pending.version === file.version))).map(file => [file.path, file.version])));
-  }, [client, cwd, scope, historyTarget, updateHistory]);
+  }, [client, cwd, scope, historyTarget, updateHistory, applyChanges]);
+  const subscribe = useCallback((apply: (update: () => void) => void, fallback: () => void) => {
+    const watch = client.watch!;
+    const watchedRoot = historyTarget.root;
+    const stops = [
+      watch<GitChanges>({ operation: 'guiGitChanges', cwd }, next => apply(() => applyChanges(next)), fallback),
+      watch<GitRepository>({ operation: 'guiGitRepository', cwd }, next => apply(() => {
+        setRepository(next);
+        const entries = next.repositories;
+        if (entries?.length && !entries.some(item => item.available && item.root === historyTarget.root)) {
+          historyTarget.root = entries[0].root;
+          setHistoryRepository(historyTarget.root);
+        }
+      }), fallback),
+      watch<GitHistory>({ operation: 'guiGitHistory', cwd: watchedRoot, skip: 0 }, page => apply(() => {
+        if (historyTarget.root === watchedRoot) updateHistory(watchedRoot, page);
+      }), fallback),
+    ];
+    return () => stops.forEach(stop => stop());
+  }, [client, cwd, historyRepository, historyTarget, updateHistory, applyChanges]);
   const { busy, error, notice, setNotice, run, refresh, clearActionError } = useGitRequests({
-    scope, enabled: active && connected && !!cwd, load, refreshInterval,
+    scope, enabled: active && connected && !!cwd, load, subscribe: client.watch && subscribe,
   });
   const submission = useGitCommit({ client, cwd, scope, changes, repository, selected,
     enabled: active && connected, busy, run, load, setNotice, isCurrent: () => current.current === scope,

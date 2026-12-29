@@ -1,4 +1,5 @@
 import type { LibraryFolders } from '../library/folders';
+import { subscribeDirectory } from '../realtime/topicStore';
 import { parseDirectory, parseReply, uuid, type ReplicaDirectory, type ReplicaEntry } from '../replicas/model';
 import { matchesEntry } from '../replicas/reconcile';
 import type { WorkbookData, WorkbookInfo } from './model';
@@ -8,7 +9,6 @@ import { receiveWorkbook, workbookKey, workbookSource, type WorkbookPeers } from
 
 export const workbooksPath = '/api/v1/workbooks';
 const publishDelay = 950;
-const retryDelay = 30_000;
 
 export class WorkbookCacheError extends Error {}
 
@@ -29,6 +29,7 @@ export class WorkbookSync {
   private scheduled?: ReturnType<typeof setTimeout>;
   private flight?: Promise<void>;
   private queued = false;
+  private notified = false;
   offline = false;
 
   constructor(private account: WorkbookAccount, private folders: LibraryFolders, private events: Events) {}
@@ -39,29 +40,37 @@ export class WorkbookSync {
     if (this.lifetime.signal.aborted) this.lifetime = new AbortController();
     const { peers, db } = this.account;
     const detach = peers.bindWorkbookSource(workbookSource(db, this.lifetime.signal));
-    void this.resumePending(this.lifetime.signal, publishDelay);
+    const signal = this.lifetime.signal;
+    const stop = subscribeDirectory('workbooks', () => {
+      // An inactive list still owns its queued edits. Reconnects include a directory snapshot.
+      if (this.flight) this.notified = true;
+      else if (this.offline) void this.resumePending(signal);
+    });
+    void this.resumePending(signal);
     return () => {
+      stop();
       this.lifetime.abort();
       clearTimeout(this.scheduled);
       this.scheduled = undefined;
       this.queued = false;
+      this.notified = false;
       detach();
     };
   }
 
   // Changes must survive restarting offline and reconnecting without reopening the page.
-  private async resumePending(signal: AbortSignal, delay: number) {
+  private async resumePending(signal: AbortSignal) {
     try {
       const rows = await this.account.db.list();
       const dirty = this.folders.dirty || rows.some(pending);
-      if (dirty && !signal.aborted && !this.flight && !this.scheduled) this.schedule(delay);
+      if (dirty && !signal.aborted && !this.flight && !this.scheduled) this.schedule();
     } catch { /* The list reports local storage failures when opened. */ }
   }
 
-  schedule(delay = publishDelay) {
+  schedule() {
     if (this.lifetime.signal.aborted) return;
     clearTimeout(this.scheduled);
-    this.scheduled = setTimeout(() => void this.refresh(), delay);
+    this.scheduled = setTimeout(() => void this.refresh(), publishDelay);
   }
 
   refresh(): Promise<void> {
@@ -70,13 +79,14 @@ export class WorkbookSync {
     const { signal } = this.lifetime;
     if (signal.aborted) return Promise.resolve();
     if (this.flight) { this.queued = true; return this.flight; }
+    this.notified = false;
     this.flight = this.sync(signal).catch(() => {
       if (!signal.aborted) this.offline = true;
     }).finally(() => {
       this.flight = undefined;
       if (!signal.aborted) this.events.changed();
       if (this.queued) { this.queued = false; void this.refresh(); }
-      else if (this.offline && !signal.aborted) void this.resumePending(signal, retryDelay);
+      else if (this.offline && this.notified && !signal.aborted) void this.resumePending(signal);
     });
     this.events.changed();
     return this.flight;

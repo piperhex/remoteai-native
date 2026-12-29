@@ -19,7 +19,6 @@ export interface UsageSummary {
 }
 
 export type ReadUsage = (threadId?: string) => Promise<unknown>;
-export const USAGE_REFRESH_INTERVAL_MS = 5_000;
 const MILLION = 1_000_000;
 const THOUSAND = 1_000;
 const LOW_QUOTA_PERCENT = 20;

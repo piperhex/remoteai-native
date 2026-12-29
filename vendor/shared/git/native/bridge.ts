@@ -1,5 +1,7 @@
 import type { GitClient } from '../../remote-chat/gitTypes';
-import type { Call, DeviceActions, GitReply } from './protocol';
+import type { Call, DeviceActions, GitReply, GitWatch } from './protocol';
+import { GIT_WORKFLOW, projectStatusWatch } from '../../remote-chat/gitExtras/protocol';
+import { getGuiToolWatch } from '../../remote-chat/toolUpdates';
 
 const unavailable = 'client.gitStaging.unavailable';
 const invalid = 'client.git.invalidFileInformationRefreshAndTryAgain';
@@ -11,10 +13,57 @@ export function createGitBridge(client: GitClient, cwd: string, device: DeviceAc
   const worktrees = new Map<string, string[]>();
   let discovery = 0;
   let last = 0;
+  const subscriptions = new Map<number, { root?: string; stop: () => void }>();
   const checkRoot = (root: unknown) => {
     if (typeof root !== 'string' || !root) throw new Error(invalid);
     if (!roots.has(root) && ![...worktrees.values()].some(entries => entries.includes(root))) throw new Error(invalid);
   };
+  const remove = (id: number) => {
+    const item = subscriptions.get(id);
+    subscriptions.delete(id);
+    item?.stop();
+  };
+  const prune = () => {
+    for (const [id, item] of subscriptions) {
+      if (!item.root) continue;
+      try { checkRoot(item.root); } catch { remove(id); }
+    }
+  };
+  function observe(message: GitWatch, state: { connected: boolean; active: boolean }, emit: (reply: GitReply) => void) {
+    const { id } = message;
+    if (message.type === 'unwatch') { remove(id); return; }
+    if (id <= last) return;
+    last = id;
+    const reject = () => {
+      remove(id);
+      emit({ type: 'reply', id, error: unavailable });
+    };
+    if (!state.connected || !state.active || subscriptions.size >= 16) { reject(); return; }
+    try {
+      const { operation, cwd: root, tool, request, skip, autoMessage } = message.input;
+      const project = projectStatusWatch(message.input);
+      const watch = project ? client.sync && (getGuiToolWatch(client.sync) ?? client.watch)
+        : operation === GIT_WORKFLOW ? client.checks?.watch : client.watch;
+      if (!watch) throw new Error(unavailable);
+      let input: Record<string, unknown>;
+      if (operation === 'guiGitSettings' && autoMessage === undefined) input = { operation };
+      else {
+        checkRoot(root);
+        if (operation === 'guiGitChanges' || operation === 'guiGitRepository') input = { operation, cwd: root };
+        else if (operation === 'guiGitHistory' && (skip === undefined || skip === 0)) input = { operation, cwd: root, skip: 0 };
+        else if (project) input = project;
+        else if (operation === GIT_WORKFLOW && tool === 'checks' && (request as { action?: string })?.action === 'snapshot') {
+          input = { operation, cwd: root, tool, request: { action: 'snapshot' } };
+        } else throw new Error(invalid);
+      }
+      const item = { root: input.cwd as string | undefined, stop: () => {} };
+      subscriptions.set(id, item);
+      item.stop = watch(input, data => {
+        if (subscriptions.get(id) === item) emit({ type: 'reply', id, data });
+      }, () => { if (subscriptions.get(id) === item) reject(); });
+      if (!subscriptions.has(id)) item.stop();
+    } catch { reject(); }
+  }
 
   async function dispatch(call: Call) {
     if (call.method === 'settings') {
@@ -39,6 +88,7 @@ export function createGitBridge(client: GitClient, cwd: string, device: DeviceAc
         if (ticket && ticket === discovery) {
           const entries = (value.repositories ?? []).filter(item => item.available);
           roots = new Set([cwd, root, ...entries.map(item => item.root)]);
+          prune();
         }
         return value;
       }
@@ -63,6 +113,7 @@ export function createGitBridge(client: GitClient, cwd: string, device: DeviceAc
         const value = await client.workspace(root, request);
         if (value.kind === 'trees' && request.action === 'trees') {
           worktrees.set(root, value.trees.filter(tree => !tree.prunable).map(tree => tree.path));
+          prune();
         }
         return value;
       }
@@ -92,7 +143,7 @@ export function createGitBridge(client: GitClient, cwd: string, device: DeviceAc
     return dispatch(call);
   }
 
-  return async (call: Call, state: { connected: boolean; active: boolean }): Promise<GitReply> => {
+  const handle = async (call: Call, state: { connected: boolean; active: boolean }): Promise<GitReply> => {
     try {
       if (!state.active || call.id <= last) throw new Error(unavailable);
       // Ignore replayed packets, including those whose original mutation hasn't returned yet.
@@ -103,4 +154,7 @@ export function createGitBridge(client: GitClient, cwd: string, device: DeviceAc
       return { type: 'reply', id: call.id, error: message || unavailable };
     }
   };
+  return Object.assign(handle, { observe, close: () => {
+    for (const id of subscriptions.keys()) remove(id);
+  } });
 }

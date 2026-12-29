@@ -8,6 +8,7 @@ interface Options {
   subscribe: () => string;
   connecting?: () => void;
   disconnected?: () => void;
+  failed?: (code?: number) => void;
   /** Returns true only for an authenticated snapshot or a device registration acknowledgement. */
   message: (data: unknown) => boolean;
   recoverAuthentication?: () => Promise<void>;
@@ -32,6 +33,8 @@ export class DeviceStatusConnection {
 
   start() { if (!this.active) { this.active = true; this.connect(); } }
   stop() { this.active = false; this.disconnect(); }
+  /** Let protocol-level liveness checks use the same backoff as transport failures. */
+  reconnect() { if (this.socket) this.failed(); }
   /** Never buffer device replies across reconnects. A request belongs to one authenticated socket. */
   send(data: string) {
     if (!this.socket) return false;
@@ -77,6 +80,7 @@ export class DeviceStatusConnection {
   private failed(code?: number) {
     this.disconnect();
     if (!this.active || !this.foreground) return;
+    this.options.failed?.(code);
     if (code === 4001 && this.options.recoverAuthentication) {
       this.recovering = true;
       void this.options.recoverAuthentication().catch(() => {

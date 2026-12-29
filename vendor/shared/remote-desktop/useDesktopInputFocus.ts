@@ -2,34 +2,27 @@ import { useEffect, useRef, useState } from 'react';
 import type { DesktopInputFocus } from './protocol';
 import { desktopInputFocus } from './inputFocus';
 
-const FOCUS_INTERVAL_MS = 250;
-
-/** Read only while typing; slow accessibility providers never produce overlapping requests. */
+/** The active display owns its focus subscription. Older hosts offer a single initial reading. */
 export function useDesktopInputFocus(options: {
+  watch?: import('./displaySession').DesktopDisplaySession['watchInputFocus'];
   active: boolean; read: () => Promise<DesktopInputFocus | null>; displayId?: string;
 }) {
   const { active, displayId } = options;
-  const read = useRef(options.read); read.current = options.read;
-  const pending = useRef(false);
+  const latest = useRef(options); latest.current = options;
   const [focus, setFocus] = useState<{ displayId?: string; value: DesktopInputFocus | null }>();
   useEffect(() => {
     setFocus(undefined);
     if (!active) return;
     let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const update = async () => {
-      if (!pending.current) {
-        pending.current = true;
-        let value: DesktopInputFocus | null = null;
-        try { value = desktopInputFocus(await read.current()); }
-        catch { /* Unsupported apps and disconnected hosts fall back to the virtual mouse. */ }
-        finally { pending.current = false; }
-        if (!stopped) setFocus({ displayId, value });
-      }
-      if (!stopped) timer = setTimeout(() => { void update(); }, FOCUS_INTERVAL_MS);
+    const receive = (value: DesktopInputFocus | null) => {
+      if (!stopped) setFocus({ displayId, value: desktopInputFocus(value) });
     };
-    void update();
-    return () => { stopped = true; clearTimeout(timer); };
+    const fallback = () => {
+      if (!stopped) void latest.current.read().then(receive, () => receive(null));
+    };
+    const stop = latest.current.watch?.(receive, fallback);
+    if (!stop) fallback();
+    return () => { stopped = true; stop?.(); };
   }, [active, displayId]);
   return active && focus?.displayId === displayId ? focus?.value ?? null : null;
 }

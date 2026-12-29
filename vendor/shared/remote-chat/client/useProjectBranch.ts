@@ -3,7 +3,7 @@ import type { GitStatus } from '../gitWorkspace';
 import { useGitRequests } from '../useGitRequests';
 import type { ChatController } from './controller';
 
-const CHECKOUT_REFRESH_MS = 60_000;
+import { getGuiToolWatch } from '../toolUpdates';
 
 export interface ProjectBranchProps { cwd: string; controller: ChatController; disabled: boolean }
 
@@ -17,7 +17,11 @@ export function useProjectBranch({ cwd, controller, disabled }: ProjectBranchPro
     try { setStatus(await controller.guiTools.workspace({ operation: 'status', cwd })); }
     catch (error) { setStatus(undefined); throw error; }
   }, [controller, cwd]);
-  const requests = useGitRequests({ scope: controller, enabled: true, load, refreshInterval: CHECKOUT_REFRESH_MS });
+  const watch = getGuiToolWatch(controller.guiTools.workspace);
+  const subscribe = useCallback((apply: (update: () => void) => void, fallback: () => void) =>
+    watch!<GitStatus>({ operation: 'guiGitWorkspace', request: { operation: 'status', cwd } },
+      status => apply(() => setStatus(status)), fallback), [cwd, watch]);
+  const requests = useGitRequests({ scope: controller, enabled: true, load, subscribe: watch && subscribe });
   const show = () => {
     if (disabled || requests.busy) return;
     setOpen(true);

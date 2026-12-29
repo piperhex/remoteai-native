@@ -5,7 +5,7 @@ import {
   type DeadlineRequestInit,
 } from '../../vendor/shared/http/requestDeadline';
 import {
-  activateSession, assertCurrentSession, assertSessionEpoch, beginLogin, clearSession, persistSession, sessionEpoch,
+  activateSession, assertCurrentSession, assertSessionEpoch, beginLogin, clearSession, isCurrentSession, persistSession, sessionEpoch,
 } from './sessionStore';
 import { ApiError, isSessionExpiredError, NetworkApiError, parseError, SessionExpiredError } from './responseError';
 
@@ -59,6 +59,21 @@ export async function login(
   };
   await activateSession(session, epoch);
   return session;
+}
+
+/** Revoke only the session the user left, without refreshing an expired login. */
+export async function logout(session: AuthSession, options: Pick<DeadlineRequestInit, 'signal' | 'timeoutMs'> = {}) {
+  if (!isCurrentSession(session)) return;
+  const { baseUrl, refreshToken } = session;
+  const cleared = clearSession();
+  if (refreshToken) {
+    await withRequestDeadline(deadlineOptions(options), signal => fetchBufferedResponse(`${baseUrl}/auth/logout`, {
+      method: 'POST', signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    })).catch(() => undefined);
+  }
+  await cleared;
 }
 
 const refreshRequests = new WeakMap<AuthSession, Promise<AuthSession>>();

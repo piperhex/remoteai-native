@@ -32,6 +32,7 @@ function renderedEntry(entry: CliEntry, threadId: string, turnId: string) {
   const item = cliItem(entry);
   if (entry.detailCursor) {
     item.detailsRef = { threadId, turnId, itemId: entry.id };
+    item.cliDetailRevision = JSON.stringify([entry.detailCursor.epoch, entry.detailCursor.seq]);
     item.deferredBody = entry.role !== 'tool';
   }
   rendered.set(entry, item);

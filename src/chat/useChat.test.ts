@@ -218,8 +218,8 @@ it('keeps the connection and chat state when another device is selected', async 
   expect(client.stop).not.toHaveBeenCalled();
   expect(client.render().state.draftProject?.cwd).toBe('/project');
   expect(refresh).toHaveBeenCalledOnce();
-  await vi.advanceTimersByTimeAsync(15_000);
-  expect(refresh).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(90_000);
+  expect(refresh).toHaveBeenCalledOnce();
   expect(client.attempts()).toBe(1);
   expect(client.request.mock.calls.filter(([method]) => method === 'connect')).toHaveLength(1);
 });

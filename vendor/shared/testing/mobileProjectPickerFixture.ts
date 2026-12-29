@@ -2,6 +2,7 @@ import { ChatController } from '../remote-chat/client/controller';
 import { GIT_WORKFLOW } from '../remote-chat/gitExtras/protocol';
 import type { SyncRequest } from '../remote-chat/gitExtras/sync';
 import { gitProjectFixture } from './gitProjectFixture';
+import { getGuiToolWatch, withGuiToolWatch } from '../remote-chat/toolUpdates';
 import type { ProjectDirectory } from '../remote-chat/projectDirectories';
 import type { GitRequest, GitStatus } from '../remote-chat/gitWorkspace';
 
@@ -76,6 +77,7 @@ export function createMobileProjectPickerFixture(extraProjects = 0) {
       entries: children, truncated: false, ...(directory ? {} : { shortcuts }) } as T;
   };
   const controller = new ChatController(() => ({ start() {}, stop() {}, request }));
+  if (controller.guiTools.git.sync) withGuiToolWatch(controller.guiTools.git.sync, getGuiToolWatch(sync));
   Object.assign(controller.snapshot(), { ready: true, draftProject: projects[0],
     threads: [{ id: 'existing', cwd, preview: '', updatedAt: 1 }] });
   return { controller, fixture };

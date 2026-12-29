@@ -3,10 +3,11 @@ import { DeviceMappingRuntime, type MappingConnection } from '../../vendor/share
 import { DeviceMappingRegistry } from '../../vendor/shared/port-mapping/deviceRegistry';
 import type { MappingDocument } from '../../vendor/shared/port-mapping/sync';
 import type { MappingStorage } from '../../vendor/shared/port-mapping/settings';
+import { clearClientUpdates, publishClientUpdate } from '../../vendor/shared/realtime/topicStore';
 
 const flush = async () => { for (let index = 0; index < 40; index++) await Promise.resolve(); };
 const cleanup: Array<() => void> = [];
-afterEach(() => { cleanup.splice(0).forEach(stop => stop()); vi.useRealTimers(); });
+afterEach(() => { cleanup.splice(0).forEach(stop => stop()); clearClientUpdates(); vi.useRealTimers(); });
 
 it('only saves new mappings until their switch is enabled, including after restart', async () => {
   const fixture = setup();
@@ -42,29 +43,34 @@ it('persists aliases separately without changing or uploading mapping configurat
   expect((await setup(fixture.saved, fixture.documents).start('one')).aliases.get(id)).toBe('');
 });
 
-it('discovers idle remote edits without opening a tunnel and refreshes immediately on reconnection', async () => {
+it('applies pushed mappings without opening a tunnel or polling during idle and reconnect', async () => {
   vi.useFakeTimers();
-  const fixture = setup(); const runtime = await fixture.start('one');
+  const fixture = setup(undefined, undefined, true); const runtime = await fixture.start('one');
   const mapping = { id: 'cloud', remotePort: 80, localPort: 8080 };
   fixture.documents.set('one', { revision: 1, mappings: [mapping] });
-  await vi.advanceTimersByTimeAsync(59_999);
+  await vi.advanceTimersByTimeAsync(600_000);
   expect(runtime.service.snapshot()).toEqual([]);
-  await vi.advanceTimersByTimeAsync(1);
+  publishClientUpdate('port-mappings', { devices: Object.fromEntries(fixture.documents) });
+  await flush();
   expect(runtime.service.snapshot()[0]).toMatchObject({ id: 'cloud', enabled: false });
   expect(fixture.connections.get('one')!.start).not.toHaveBeenCalled();
   fixture.documents.set('one', { revision: 2, mappings: [] });
   fixture.connections.get('one')!.setReady(true); await flush();
+  expect(runtime.service.snapshot()[0]?.id).toBe('cloud');
+  publishClientUpdate('port-mappings', { devices: Object.fromEntries(fixture.documents) });
+  await flush();
   expect(runtime.service.snapshot()).toEqual([]);
 });
 
-function setup(saved = new Map<string, string>(), documents = new Map<string, MappingDocument>()) {
+function setup(saved = new Map<string, string>(), documents = new Map<string, MappingDocument>(), pushed = false) {
   const storage: MappingStorage = { getItem: key => saved.get(key) ?? null,
     setItem: (key, value) => { saved.set(key, value); } };
   const connections = new Map<string, ReturnType<typeof fakeConnection>>();
   let nextId = 0;
   const registry = new DeviceMappingRegistry((deviceId, owner) => {
     const connection = fakeConnection(); connections.set(deviceId, connection);
-    return new DeviceMappingRuntime(connection, { storage, scope: deviceId, createId: () => `id-${++nextId}`,
+    const scope = pushed ? JSON.stringify(['server', 'user', deviceId]) : deviceId;
+    return new DeviceMappingRuntime(connection, { storage, scope, createId: () => `id-${++nextId}`,
       createTunnel: () => ({ resolve: vi.fn(async () => 'local'), close: vi.fn(async () => {}) }),
       validateTarget: (target, id) => owner.validateTarget(deviceId, target, id),
       exchange: async value => {

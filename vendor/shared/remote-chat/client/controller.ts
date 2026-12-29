@@ -63,6 +63,7 @@ import { createRemoteDictationClient } from '../dictation';
 import { GUI_ACCOUNT_SELECTION_EVENT } from '../guiAccounts';
 import { createContextSettingsClient } from './contextSettings';
 import { createGuiToolsClient } from '../guiTools';
+import { GuiToolUpdates, TOOL_EVENT, withGuiToolWatch } from '../toolUpdates';
 import { ProjectClients } from './projectClients';
 import { projectLocation, projectMessage, PROJECT_PREFIX, PROJECT_UNAVAILABLE } from '../projectComputer';
 import type { SshProfileStore } from '../../terminal/sshProfiles';
@@ -179,12 +180,14 @@ export class ChatController {
       if (event.method === GUI_ACCOUNT_SELECTION_EVENT) changed();
     }),
   });
+  private readonly toolUpdates = new GuiToolUpdates(body => this.connection.request('request', body));
+  readonly watchGuiTool = this.toolUpdates.watch;
   readonly guiTools = createGuiToolsClient(<T>(body: object) => this.connection.request<T>('request', body),
     (event, fields) => this.connection.reportDiagnostic?.(event, fields),
     viewId => this.connection.openNativeMedia?.(viewId) ?? Promise.resolve(undefined),
     (resource, url, options): Promise<MappingSocket> => this.connection.mappingStreams
       ? this.connection.mappingStreams.open(resource, url, options)
-      : Promise.reject(new Error(MAPPING_UPDATE_REQUIRED)));
+      : Promise.reject(new Error(MAPPING_UPDATE_REQUIRED)), this.watchGuiTool);
   readonly projectClients = new ProjectClients(this.guiTools, body => this.connection.request('request', body),
     () => this.state.ready && !!this.state.agentProjectsSupported && !this.target);
   private readonly listRequests = new ThreadListRequests(async () => {
@@ -245,6 +248,12 @@ export class ChatController {
     private readonly offline?: OfflineHistoryStore, versions?: HistoryVersionSource,
     { sshProfiles, drafts }: { sshProfiles?: SshProfileStore; drafts?: DraftScopes } = {}) {
     this.draftScopes = drafts ?? new DraftScopes();
+    withGuiToolWatch(this.readUsage, this.watchGuiTool);
+    withGuiToolWatch(this.toolDetails, this.watchGuiTool);
+    withGuiToolWatch(this.readTokenSummary, this.watchGuiTool);
+    withGuiToolWatch(this.readRunningAgents, this.watchGuiTool);
+    withGuiToolWatch(this.readConversationMetrics, this.watchGuiTool);
+    withGuiToolWatch(this.readPetUsage, this.watchGuiTool);
     this.state.draftScope = this.draftScopes.project();
     if (sshProfiles) this.guiTools.terminal.ssh.profiles = sshProfiles;
     this.historyReader = new HistoryReader((body) => this.connection.request('request', {
@@ -334,6 +343,7 @@ export class ChatController {
     }),
   };
   readonly claudeAccounts: import('../../accounts/claudeAccounts').ClaudeAccountTransport = {
+    watch: this.watchGuiTool,
     request: request => this.connection.request('request', { operation: 'claudeAccounts', request }),
   };
   readonly antigravityAccounts: import('../../accounts/antigravityAccounts').AntigravityTransport = {
@@ -380,6 +390,7 @@ export class ChatController {
       patch = { ...patch, draftScope: this.draftScopes.project(patch.draftProject?.cwd) };
     }
     this.state = syncChatProcessing({ ...this.state, ...patch }, this.state);
+    this.toolUpdates.setConnected(this.state.ready);
     if (previous.selected?.id !== this.state.selected?.id) {
       void this.syncConversationView().catch(error => this.failure(error));
     }
@@ -481,6 +492,7 @@ export class ChatController {
 
   private receive(event: GuiEvent) {
     if (this.stopped || !event?.params || typeof event.method !== 'string') return;
+    if (event.method === TOOL_EVENT) { this.toolUpdates.receive(event.params); return; }
     // A legacy host can broadcast its ordinary sidebar before answering the handshake.
     if (this.target && !this.directory.enabled) return;
     if (event.method === SIDE_CHAT_EVENT) {
@@ -665,6 +677,8 @@ export class ChatController {
       const response = await this.connection.request<unknown>('connect', chatHandshake);
       if (!this.active || generation !== this.synchronization) return;
       const approvals = chatApprovals(response);
+      this.toolUpdates.supported = !!response && typeof response === 'object'
+        && 'guiToolWatchV1' in response && response.guiToolWatchV1 === true;
       this.directory.enabled = !!response && typeof response === 'object'
         && 'directorySyncV1' in response && response.directorySyncV1 === true;
       if (this.target && (!this.directory.enabled || !response || typeof response !== 'object'
@@ -904,12 +918,16 @@ export class ChatController {
   });
 
   /** Search without replacing the sidebar list or its pagination. */
-  searchThreads = async (options: { search: string; archived: boolean; cursor?: string }) => {
+  searchThreads = Object.assign(async (options: { search: string; archived: boolean; cursor?: string }) => {
     if (this.target && !this.directory.enabled) return { data: [], nextCursor: null };
     if (!this.directory.enabled) return this.threadList.read(options);
     const result = await this.directory.read(options, !!options.cursor);
     return { data: result.threads, nextCursor: result.cursor };
-  };
+  }, { subscribe: (notify: () => void) => this.subscribeEvents(({ method }) => {
+    if (method === DIRECTORY_EVENT || method === HISTORY_CHANGED || method === 'thread/started'
+      || method === 'thread/name/updated' || method === 'thread/deleted' || method === 'thread/archived'
+      || method === 'thread/unarchived') notify();
+  }) });
 
   list(options: { search?: string; archived?: boolean; more?: boolean; background?: boolean; force?: boolean } = {}) {
     if (this.documentChat && options.background) return Promise.resolve();
@@ -1443,6 +1461,7 @@ export class ChatController {
       ? this.connection.request('request', { operation: 'previewOpen', transferId: options.transferId,
         threadId: options.threadId, path: options.path, preview: options.preview })
       : openPreparedDownload({
+        watch: this.watchGuiTool,
         open: body => this.connection.request('request', { operation: 'downloadOpen', ...body }),
         close: (threadId, id) => this.files.close(threadId, id),
       }, options, controls),

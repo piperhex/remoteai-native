@@ -3,7 +3,8 @@ import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ChatUsage as NativeChatUsage } from './ChatUsage';
-import { USAGE_REFRESH_INTERVAL_MS, type ReadUsage } from '../../vendor/shared/remote-chat/usage';
+import type { ReadUsage } from '../../vendor/shared/remote-chat/usage';
+import { withGuiToolWatch } from '../../vendor/shared/remote-chat/toolUpdates';
 
 vi.mock('../../node_modules/react-native/index.js', () => ({
   View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
@@ -28,6 +29,16 @@ vi.mock('./ConversationPerformance', () => ({ ConversationPerformanceValues: () 
 
 const usage = { totalTokens: 1_520, estimatedCostUsd: 2.5, primaryRemainingPercent: null,
   primaryRemainingAggregated: false, providerEstimatedCost: null };
+function pushed(initial: object) {
+  let push!: (value: unknown) => void;
+  const read = withGuiToolWatch(vi.fn(), (input, receive) => {
+    expect(input).toEqual({ operation: 'usageSummary' });
+    push = receive as (value: unknown) => void;
+    push(initial);
+    return () => {};
+  });
+  return { read, emit: (value: unknown) => act(async () => push(value)) };
+}
 const views = [
   { name: 'native settings', remainingLabel: '剩余',
     render: (read: ReadUsage) => <NativeChatUsage read={read} active ready threadId={null}
@@ -44,17 +55,18 @@ afterEach(async () => {
   vi.useRealTimers(); vi.unstubAllGlobals();
 });
 
-it.each(views)('$name survives missing totals and recovers on the next refresh', async ({ render }) => {
-  const read = vi.fn().mockResolvedValueOnce({}).mockResolvedValue(usage);
+it.each(views)('$name survives missing totals and recovers on the next push', async ({ render }) => {
+  const { read, emit } = pushed({});
   await act(async () => root.render(render(read)));
   expect(container.textContent).not.toContain('NaN');
   expect(container.textContent).not.toContain('0 USD');
   expect(container.textContent).not.toContain('1.5K');
   expect(container.childElementCount).toBeGreaterThan(0);
-  await act(async () => vi.advanceTimersByTimeAsync(USAGE_REFRESH_INTERVAL_MS));
+  await act(async () => vi.advanceTimersByTimeAsync(60_000));
+  await emit(usage);
   expect(container.textContent).toContain('1.5K');
   expect(container.textContent).toContain('2.5 USD');
-  expect(read).toHaveBeenCalledTimes(2);
+  expect(read).not.toHaveBeenCalled();
 });
 
 it.each(views)('$name ignores malformed optional API estimates', async ({ render }) => {
@@ -72,7 +84,7 @@ it('preserves the native accessibility summary for valid usage', async () => {
 });
 
 it.each(views)('$name displays quota in its intended location', async ({ render }) => {
-  const read = vi.fn().mockResolvedValue({ ...usage, primaryRemainingPercent: 20,
+  const { read, emit } = pushed({ ...usage, primaryRemainingPercent: 20,
     estimatedQuota: { remainingUsd: 25, capacityUsd: 125 } });
   await act(async () => root.render(render(read)));
   expect(container.textContent).toContain('20%');
@@ -87,13 +99,11 @@ it.each(views)('$name displays quota in its intended location', async ({ render 
   await act(async () => help.click());
   expect(container.textContent).not.toContain(explanation);
   expect(container.textContent).toContain('2.5 USD');
-  read.mockResolvedValue({ ...usage, primaryRemainingPercent: 20 });
-  await act(async () => vi.advanceTimersByTimeAsync(USAGE_REFRESH_INTERVAL_MS));
+  await emit({ ...usage, primaryRemainingPercent: 20 });
   expect(container.textContent).toContain('20%');
   expect(container.textContent).toContain('— / — USD');
   expect(container.textContent).not.toContain('25 / 125 USD');
-  read.mockResolvedValue({ ...usage, providerEstimatedCost: { amountUsd: 3, aggregated: false } });
-  await act(async () => vi.advanceTimersByTimeAsync(USAGE_REFRESH_INTERVAL_MS));
+  await emit({ ...usage, providerEstimatedCost: { amountUsd: 3, aggregated: false } });
   expect(container.textContent).toContain('API 3USD');
   expect(container.querySelector('[aria-label="预估额度说明"]')).toBeNull();
 });

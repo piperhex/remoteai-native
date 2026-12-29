@@ -20,6 +20,7 @@ export interface ReviewPullRequest {
 export interface RestorePreview { files: string[]; conflict: boolean; version: string }
 export interface RestoreResult { undone: boolean; preview?: RestorePreview }
 export interface ReviewClient {
+  watch?: import('./toolUpdates').WatchGuiTool;
   snapshot: (cwd: string) => Promise<ReviewSnapshot>;
   run: (cwd: string, check: CheckKind, revision: string) => Promise<ReviewCheck>;
   pullRequest: (cwd: string) => Promise<ReviewPullRequest | null>;
