@@ -1,48 +1,61 @@
-import { Button, Checkbox, Input, InputNumber, Popconfirm } from 'antd';
+import { Button, Input, Popconfirm } from 'antd';
+import { useGitProject } from '../../remote-chat/gitExtras/useGitProject';
+import { GitFeedback, useProjectTheme } from '../project/GitLogin';
+import { CloneOptions, UrlFields } from '../project/GitUrlFields';
+import styles from '../project/GitProject.module.less';
 import { GitIcon } from '../views/GitIcon';
+import { RepositoryLogin } from '../project/RepositoryLogin';
 import { useState } from 'react';
 import { displayError, t } from '../../localization/browserClient';
 import { snapshotOf, validRemoteUrl, type SyncRemote, type SyncRepository } from '../../remote-chat/gitExtras/sync';
 import { Feedback, SyncFrame, type SyncProps, type Writer, useSyncWrite } from './common';
 
 export function Setup(props: SyncProps) {
-  const [clone, setClone] = useState(false);
-  const [branch, setBranch] = useState('main');
-  const [url, setUrl] = useState('');
-  const [shallow, setShallow] = useState(false);
-  const [depth, setDepth] = useState<number | null>(50);
-  const [recursive, setRecursive] = useState(false);
+  const { panel, sync } = props;
   const writer = useSyncWrite(props);
-  const { panel } = props;
-  const valid = clone ? validRemoteUrl(url) && (!shallow || depth) : branch.trim();
-  const submit = () => writer.run(panel.cwd, clone
-    ? { action: 'clone', url: url.trim(), recursive, ...(depth && shallow && { depth }) }
-    : { action: 'init', branch: branch.trim() }, panel.closeSync);
-  return <SyncFrame host={props} title={t('client.gitSync.setup')} footer={
-    <Button type="primary" loading={panel.busy} disabled={!valid || writer.disabled} onClick={submit}>
+  const style = useProjectTheme();
+  const model = useGitProject({ cwd: panel.cwd, sync, choose: () => {
+    panel.closeSync();
+    void panel.refresh();
+    props.onRefresh?.();
+  } });
+  const { clone, form, job, change, created } = model;
+  const { url, recursive, shallow, depth, branch } = form;
+  const submit = () => {
+    if (clone && (form.method !== 'system' || model.verified)) { model.submit(); return; }
+    // Keep the original unauthenticated path available for older project computers.
+    writer.run(panel.cwd, clone
+      ? { action: 'clone', url: url.trim(), recursive, ...(shallow && { depth: Number(depth) }) }
+      : { action: 'init', branch: branch.trim() }, panel.closeSync);
+  };
+  const disabled = !model.ready || writer.disabled;
+  const select = (mode: 'init' | 'clone') => { change({ mode }); writer.clear(); };
+  const footer = job.busy
+    ? <Button disabled={job.running?.cancelling} onClick={job.cancel}>{t('client.accounts.cancel')}</Button>
+    : <Button type="primary" loading={panel.busy} disabled={disabled} onClick={submit}>
       {t(clone ? 'client.gitSync.clone' : 'client.gitSync.init')}
-    </Button>}>
-    <div className="git-tools-row git-sync-tabs">
-      <Button aria-pressed={!clone} icon={<GitIcon name="newFolder" />} type={!clone ? 'primary' : 'default'}
-        onClick={() => { setClone(false); writer.clear(); }}>{t('client.gitSync.init')}</Button>
-      <Button aria-pressed={clone} icon={<GitIcon name="fork" />} type={clone ? 'primary' : 'default'}
-        onClick={() => { setClone(true); writer.clear(); }}>{t('client.gitSync.clone')}</Button>
-    </div>
-    <p className="git-sync-path">{panel.cwd}</p>
-    <p className="git-tools-message">{t('client.gitSync.setupHint')}</p>
-    {clone ? <>
-      <Address value={url} setValue={setUrl} />
-      <div className="git-tools-row">
-        <Checkbox checked={shallow} onChange={e => setShallow(e.target.checked)}>
-          {t('client.gitSync.shallow')}</Checkbox>
-        {shallow && <label>{t('client.gitSync.depth')} <InputNumber value={depth} onChange={setDepth}
-          min={1} max={1_000_000} precision={0} /></label>}
-      </div>
-      <Checkbox checked={recursive} onChange={e => setRecursive(e.target.checked)}>
-        {t('client.gitSync.recursive')}</Checkbox>
-    </> : <label className="git-sync-field"><span>{t('client.gitSync.initialBranch')}</span>
-      <Input maxLength={200} value={branch} onChange={e => setBranch(e.target.value)} /></label>}
-    <Feedback error={writer.error} />
+    </Button>;
+  return <SyncFrame host={props} title={t('client.gitSync.setup')} footer={created
+    ? <Button type="primary" onClick={model.open}>{t('client.gitProject.open')}</Button> : footer}>
+    <section style={style} className={styles.manage}>
+      <fieldset disabled={job.busy || !!job.trust || !!created}>
+        <div className="git-tools-row git-sync-tabs">
+          <Button aria-pressed={!clone} icon={<GitIcon name="newFolder" />} type={!clone ? 'primary' : 'default'}
+            onClick={() => select('init')}>{t('client.gitSync.init')}</Button>
+          <Button aria-pressed={clone} icon={<GitIcon name="fork" />} type={clone ? 'primary' : 'default'}
+            onClick={() => select('clone')}>{t('client.gitSync.clone')}</Button>
+        </div>
+        <p className="git-sync-path">{panel.cwd}</p>
+        <p className="git-tools-message">{t('client.gitSync.setupHint')}</p>
+        {clone ? <><UrlFields model={model} /><CloneOptions model={model} /></> :
+          <label className="git-sync-field"><span>{t('client.gitSync.initialBranch')}</span>
+            <Input maxLength={200} value={branch} onChange={e => change({ branch: e.target.value })} /></label>}
+      </fieldset>
+      <GitFeedback job={job} url={url} verified={clone && model.verified} />
+      {created?.partial && <div role="alert">{t('client.gitProject.partial')}</div>}
+      {created?.saveFailed && <div role="alert">{t('client.gitProject.saveFailed')}</div>}
+      <Feedback error={writer.error} />
+    </section>
   </SyncFrame>;
 }
 
@@ -93,9 +106,12 @@ function RemoteEditor({ props, remote, cancel }: {
 export function Remotes(props: SettingsProps) {
   const { repo, writer, refresh } = props;
   const [editing, setEditing] = useState<SyncRemote | 'add' | null>(repo.remotes.length ? null : 'add');
+  const [login, setLogin] = useState<SyncRemote>();
   const remove = (remote: SyncRemote) => writer.run(repo.root, {
     action: 'removeRemote', remote: remote.name, version: remote.version, snapshot: snapshotOf(repo),
   }, refresh);
+  if (login) return <RepositoryLogin root={repo.root} remote={login} sync={props.host.sync}
+    close={() => setLogin(undefined)} />;
   if (editing) return <RemoteEditor props={props} remote={editing === 'add' ? undefined : editing}
     cancel={() => { setEditing(null); writer.clear(); }} />;
   return <div className="git-tools-stack">
@@ -109,6 +125,9 @@ export function Remotes(props: SettingsProps) {
         {t('client.gitSync.pushUrl')} · {item.pushUrl || t('client.gitSync.addressHidden')}</p>}
       {item.multiple && <p className="git-tools-message">{t('client.gitSync.multipleUrls')}</p>}
       <div className="git-tools-row">
+        {!item.multiple && !item.redacted && validRemoteUrl(item.url) &&
+          <Button disabled={writer.disabled} onClick={() => setLogin(item)}>
+            {t('client.gitProject.manage')}</Button>}
         <Button disabled={writer.disabled || item.multiple} onClick={() => setEditing(item)}>
           {t('client.gitSync.editRemote')}</Button>
         <Popconfirm title={t('client.gitSync.removeWarning')} overlayStyle={{ maxWidth: 400 }}

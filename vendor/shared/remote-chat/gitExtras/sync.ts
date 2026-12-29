@@ -1,4 +1,5 @@
 import type { GitCommitFile, GitDiff, GitStrategy } from '../gitTypes';
+import type { GitProjectReply, GitProjectRequest } from './project';
 
 /** A preview pins both endpoints. An empty tracking ref means this is a first publication. */
 export interface SyncSnapshot { head: string | null; branch: string | null }
@@ -53,6 +54,7 @@ type SyncWrite =
   | { action: 'mapRepository'; path: string; include: boolean };
 
 export type SyncRequest =
+  | GitProjectRequest
   | { action: 'inspect' }
   | { action: 'scan' }
   | { action: 'init'; branch: string }
@@ -63,6 +65,7 @@ export type SyncRequest =
   | (Guarded & SyncWrite);
 
 export type SyncResponse =
+  | { kind: 'project'; reply: GitProjectReply }
   | { kind: 'repository'; repository: SyncRepository }
   | { kind: 'candidates'; paths: string[]; limited: boolean }
   | { kind: 'preview'; commits: SyncCommit[]; hasMore: boolean; total: number; diverged: boolean }

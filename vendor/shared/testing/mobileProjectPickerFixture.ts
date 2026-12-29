@@ -1,4 +1,7 @@
 import { ChatController } from '../remote-chat/client/controller';
+import { GIT_WORKFLOW } from '../remote-chat/gitExtras/protocol';
+import type { SyncRequest } from '../remote-chat/gitExtras/sync';
+import { gitProjectFixture } from './gitProjectFixture';
 import type { ProjectDirectory } from '../remote-chat/projectDirectories';
 import type { GitRequest, GitStatus } from '../remote-chat/gitWorkspace';
 
@@ -22,11 +25,15 @@ function fixtureGit(cwd: string) {
 }
 
 /** Deterministic host responses shared by Native and mobile Web UI checks. */
-export function createMobileProjectPickerFixture() {
+export function createMobileProjectPickerFixture(extraProjects = 0) {
   const cwd = 'E:/Workspace';
   const projects = [{ cwd, label: 'Workspace' }, { cwd: `${cwd}/Projects`, label: 'Projects' }];
   projects.push({ cwd: `${cwd}/${longProject}`, label: longProject });
   const git = fixtureGit(cwd);
+  const sync = gitProjectFixture();
+  for (let index = 1; index <= extraProjects; index++) {
+    projects.push({ cwd: `${cwd}/studio-${index}`, label: `studio-${index}` });
+  }
   const shortcuts = { home: 'C:/Users/RemoteUser', desktop: 'D:/Cloud/Desktop', downloads: 'D:/Downloads',
     documents: 'D:/Cloud/Documents' };
   const entries = new Map<string, ProjectDirectory[]>([
@@ -40,6 +47,10 @@ export function createMobileProjectPickerFixture() {
   const request = async <T,>(_method: string, body?: unknown): Promise<T> => {
     const input = body as { operation: string; directory: string; path: string; name: string; cwd: string;
       request: GitRequest };
+    if (input.operation === GIT_WORKFLOW) {
+      const { cwd, request } = body as { cwd: string; request: SyncRequest };
+      return await sync(cwd, request) as T;
+    }
     fixture.calls.push(input);
     if (input.operation === 'guiGitWorkspace') {
       if (input.request.operation === 'switch' && fixture.failCheckout) {

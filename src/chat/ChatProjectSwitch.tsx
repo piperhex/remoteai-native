@@ -10,6 +10,7 @@ import { BottomSheet } from '../components/BottomSheet';
 import { SheetFlatList, SheetInset, SHEET_READABLE_WIDTH } from '../components/SheetScrollView';
 import { useProjectSwitch, type ProjectSwitchProps } from '../../vendor/shared/remote-chat/client/useProjectSwitch';
 import { ChatProjectPicker } from './ChatProjectPicker';
+import { GitProjectSheet } from './git/GitProjectSheet';
 import { ChatProjectBranch } from './ChatProjectBranch';
 
 const BAR_GAP = 4;
@@ -47,7 +48,10 @@ export function ChatProjectSwitch(props: ProjectSwitchProps) {
     {picker.branchPicker && <ChatProjectBranch key={picker.cwd} {...picker.branchPicker} maxWidth={branchWidth} />}
     {picker.screen === 'projects' && !picker.disabled && <BottomSheet visible fullWidthContent
       title={t("client.chat.chooseProject")} onClose={picker.close}
-      actions={[{ label: t("client.conversation.newProject"), tone: 'primary', onPress: picker.create }]}>
+      stackActions actions={[
+        { label: t("client.conversation.newProject"), tone: 'primary', onPress: picker.create },
+        { label: t('client.gitProject.new'), onPress: picker.git },
+      ]}>
       <SheetInset style={styles.readable}>
         {picker.loading && <ActivityIndicator accessibilityLabel={t("client.projectBrowser.loading")} />}
         {!!picker.error && <View>
@@ -77,6 +81,10 @@ export function ChatProjectSwitch(props: ProjectSwitchProps) {
           {item.cwd === picker.cwd && <Feather name="check" size={18} color={color('#14806f', 'accent')} />}
         </Pressable>} />
     </BottomSheet>}
+    {picker.screen === 'git' && !picker.disabled && <GitProjectSheet cwd={picker.cwd}
+      projects={picker.projects} sync={props.controller.guiTools.git.sync}
+      mutate={props.controller.guiTools.projectBrowser.mutate} load={props.controller.loadProjectDirectories}
+      close={picker.close} choose={picker.choose} />}
     {picker.screen === 'create' && !picker.disabled && <ChatProjectPicker cwd={picker.cwd}
       title={t("client.conversation.newProject")} load={props.controller.loadProjectDirectories}
       projects={picker.projects} mutate={props.controller.guiTools.projectBrowser.mutate}

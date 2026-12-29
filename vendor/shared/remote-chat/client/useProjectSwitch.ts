@@ -19,7 +19,7 @@ export interface ProjectSwitchProps {
 /** Share project choices and selection guards across the mobile and web composers. */
 export function useProjectSwitch(props: ProjectSwitchProps) {
   const { state, controller, active, pickerActive = active, workspace, cli } = props;
-  const [screen, setScreen] = useState<'projects' | 'create' | null>(null);
+  const [screen, setScreen] = useState<'projects' | 'create' | 'git' | null>(null);
   const [saved, setSaved] = useState<ChatProject[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -29,6 +29,8 @@ export function useProjectSwitch(props: ProjectSwitchProps) {
   const disabled = !pickerActive || !!state.workspaceBusy || (workspace ? workspace.disabled : !canSelectProject(state));
   const branchDisabled = workspace?.branchDisabled ?? (disabled || state.selected?.status?.type === 'active');
   useEffect(() => { if (disabled) setScreen(null); }, [disabled]);
+  // A form (and any credentials entered in it) belongs to the connected computer.
+  useEffect(() => { setScreen(null); setSaved([]); }, [controller]);
   useEffect(() => {
     if (screen !== 'projects' || disabled) return;
     let cancelled = false;
@@ -68,5 +70,6 @@ export function useProjectSwitch(props: ProjectSwitchProps) {
     label: projects.find(project => project.cwd === cwd)?.label ?? '',
     open: () => { if (!disabled) { setSelectionError(''); setScreen('projects'); } },
     create: () => { if (!disabled) setScreen('create'); },
+    git: () => { if (!disabled) setScreen('git'); },
     close: () => setScreen(null), retry: () => { setSelectionError(''); setRevision(value => value + 1); } };
 }

@@ -49,6 +49,7 @@ interface BottomSheetProps {
   /** Covers the entire modal window, including the sheet header. */
   overlay?: ReactNode;
   actions?: BottomSheetAction[];
+  stackActions?: boolean;
   dismissible?: boolean;
   tall?: boolean;
   fillHeight?: boolean;
@@ -76,6 +77,7 @@ export function BottomSheet({
   children,
   overlay,
   actions = [],
+  stackActions = false,
   dismissible = true,
   tall = false,
   fillHeight = false,
@@ -177,7 +179,8 @@ export function BottomSheet({
           (fillHeight || fullscreen) && styles.fill,
           hideHeader && styles.headerlessContent,
           !fullWidthContent && insetStyle]}>{children}</View> : null}
-        {actions.length ? <View {...sheetAccessibility} style={[styles.actions, insetStyle]}>
+        {actions.length ? <View {...sheetAccessibility} style={[styles.actions, insetStyle,
+          stackActions && styles.stackedActions]}>
           {actions.map((action) => {
             const tone = action.tone ?? 'neutral';
             return <Pressable
@@ -187,6 +190,7 @@ export function BottomSheet({
               onPress={() => void action.onPress()}
               style={({ pressed }) => [
                 styles.action,
+                stackActions && styles.stackedAction,
                 tone === 'primary' && styles.actionPrimary,
                 tone === 'danger' && styles.actionDanger,
                 pressed && styles.pressed,
@@ -255,6 +259,8 @@ const useStyles = createThemedStyles((color) => ({
   headerlessContent: { marginTop: 0 },
   headerlessHandle: { minHeight: 24, paddingBottom: 10 },
   actions: { flexDirection: 'row', gap: 10, paddingTop: 16, paddingBottom: 10 },
+  stackedActions: { flexDirection: 'column', gap: 8, paddingTop: 12 },
+  stackedAction: { flex: 0, alignSelf: 'stretch' },
   action: {
     flex: 1, minHeight: 48, borderRadius: 14, backgroundColor: color('#eef3f0', 'canvas'),
     alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 10,

@@ -2,6 +2,7 @@ import React, { Children, isValidElement, type ReactElement, type ReactNode } fr
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ChatProjectSwitch } from './ChatProjectSwitch';
 import { ChatProjectPicker } from './ChatProjectPicker';
+import { GitProjectSheet } from './git/GitProjectSheet';
 import { ChatProjectBranch } from './ChatProjectBranch';
 import { SheetFlatList } from '../components/SheetScrollView';
 import { ChatController } from '../../vendor/shared/remote-chat/client/controller';
@@ -39,6 +40,7 @@ vi.mock('../components/SheetScrollView', () => ({
   SheetFlatList: 'List', SheetInset: 'Inset', SHEET_READABLE_WIDTH: 440,
 }));
 vi.mock('./ChatProjectPicker', () => ({ ChatProjectPicker: 'DirectoryPicker' }));
+vi.mock('./git/GitProjectSheet', () => ({ GitProjectSheet: 'GitProjectSheet' }));
 
 interface Props {
   children?: ReactNode; accessibilityLabel?: string; disabled?: boolean; onPress?: () => void;
@@ -116,6 +118,19 @@ it('keeps folder selection across backgrounding, pauses branch polling and respe
   props.close();
   expect(render().some(node => node.type === ChatProjectPicker)).toBe(false);
   expect(controller.snapshot().draftProject).toEqual(saved);
+});
+
+it('offers a Git project after a folder and selects the checked out directory on the same computer', async () => {
+  const sheet = (await open()).find(node => node.props.actions)!;
+  expect(sheet.props.actions!.map(action => action.label)).toEqual(['新建项目', '新建 Git 项目']);
+  sheet.props.actions![1].onPress();
+  const git = render().find(node => node.type === GitProjectSheet)!;
+  const props = git.props as React.ComponentProps<typeof GitProjectSheet>;
+  expect(props.sync).toBe(controller.guiTools.git.sync);
+  expect(props.load).toBe(controller.loadProjectDirectories);
+  props.choose({ cwd: '/work/project', label: 'project' });
+  expect(request).toHaveBeenCalledWith('request', { operation: 'guiProjectSelect', cwd: '/work/project' });
+  expect(render().some(node => node.type === GitProjectSheet)).toBe(false);
 });
 
 it('prevents switching while a conversation is running', () => {

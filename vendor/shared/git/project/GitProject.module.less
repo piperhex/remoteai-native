@@ -1,0 +1,225 @@
+@import (reference) '../../chat/threadScrollbar.less';
+
+// The form owns scrolling up to the dialog edge, including in the Web host.
+.dialog:global(.ant-modal) :global(.ant-modal-body) {
+  max-height: none;
+  overflow: visible;
+  padding-block: 8px 4px;
+}
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  max-height: max(140px, calc(100dvh - 174px));
+  margin-inline: -24px;
+  padding: 2px 24px 4px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  .thread-scrollbar(var(--git-muted));
+}
+.body fieldset, .manage fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.body, .manage {
+  color: var(--git-ink);
+  overflow-wrap: anywhere;
+  small { color: var(--git-muted); font-size: inherit; line-height: 1.5; }
+  code { user-select: text; overflow-wrap: anywhere; }
+  svg { flex: none; }
+  :global(.ant-btn) { height: auto; min-height: 2.25em; white-space: normal; line-height: 1.4; }
+  :global(.ant-btn-link) { padding-inline: 0; }
+  :global(.ant-input-suffix .ant-btn) { min-height: 0; }
+  :global(.ant-checkbox-wrapper) { align-items: baseline; }
+}
+.mode, .sources, .repos {
+  display: flex;
+  gap: 2px;
+  > button:not(:global(.ant-btn)) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    min-width: 0;
+    background: transparent;
+    font: inherit;
+    color: inherit;
+    text-align: start;
+    border: 0;
+    border-radius: 7px;
+    cursor: pointer;
+    &:enabled:hover { background: var(--git-hover); }
+    &:focus-visible { outline: 2px solid var(--git-primary); outline-offset: -2px; }
+    &[aria-pressed=true] { color: var(--git-primary); background: var(--git-select); font-weight: 600; }
+  }
+}
+.mode {
+  align-self: center;
+  padding: 3px;
+  background: var(--git-fill);
+  border: 1px solid var(--git-line);
+  border-radius: 10px;
+  > button:not(:global(.ant-btn)) {
+    justify-content: center;
+    padding: 6px 18px;
+    &[aria-pressed=true] { color: var(--git-ink); background: var(--git-surface); box-shadow: 0 1px 3px #0002; }
+  }
+}
+.clone { display: grid; grid-template-columns: minmax(132px, 24%) minmax(0, 1fr); gap: 20px; }
+.init { width: 100%; max-width: 520px; margin-inline: auto; }
+.sources { flex-direction: column; padding-inline-end: 12px; border-inline-end: 1px solid var(--git-line); }
+.stack, .login, .field, .device, .manage { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.field { gap: 5px; }
+.credentials { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 10px; }
+.login, .device {
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--git-line);
+  border-radius: 10px;
+  background: var(--git-fill);
+}
+.row, .inline, .options, .between, .actions, .success { display: flex; align-items: center; gap: 8px; }
+.options, .between, .actions { flex-wrap: wrap; }
+.row > input { min-width: 0; flex: 1; }
+.body .row > :global(.ant-btn) { flex: none; white-space: nowrap; }
+.between { justify-content: space-between; }
+.inline { min-width: 0; }
+.options { gap: 8px 16px; }
+.options .depth { width: 7em; margin-inline-start: -8px; }
+.actions { justify-content: flex-end; padding-top: 8px; }
+.actions :global(.ant-btn) { margin: 0 !important; min-width: 6em; }
+.muted { color: var(--git-muted); }
+.error { color: var(--git-error); }
+.success { color: var(--git-success); }
+.repos {
+  flex-direction: column;
+  max-height: min(28dvh, 240px);
+  border: 1px solid var(--git-line);
+  border-radius: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  .thread-scrollbar(var(--git-muted));
+  p { margin: 12px; text-align: center; color: var(--git-muted); }
+  > button { flex: none; }
+  > button span { flex: 1; }
+}
+.device { text-align: center; align-items: center; }
+.device code { font-weight: 700; font-size: 1.25em; letter-spacing: .1em; }
+.mobile {
+  :global(.adaptive-sheet-content) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    margin-inline: -18px;
+    padding: 0;
+    overflow: hidden;
+  }
+  :global(.sheet-header h2) { font-weight: 700; }
+  :global(.sheet-close) { border-radius: 50%; }
+  .body {
+    --git-primary: var(--app-accent, #14806f);
+    --git-select: var(--app-accentSoft, #e6f8f1);
+    --git-fill: var(--app-canvas, #f4f7f5);
+    --git-line: var(--app-border, #dce6e0);
+    --git-ink: var(--app-ink, inherit);
+    margin: 0;
+    max-height: max(110px, calc(92dvh - 170px));
+    padding: 14px 18px;
+    .mode, .sources {
+      width: 100%;
+      border: 0;
+      > button:not(:global(.ant-btn)) {
+        flex: 1 1 0;
+        min-height: 38px;
+        padding: 5px;
+        text-align: center;
+        svg { display: none; }
+        &[aria-pressed=true] {
+          color: var(--git-primary);
+          background: var(--git-select);
+          font-weight: inherit;
+          box-shadow: none;
+        }
+      }
+    }
+    .sources { padding: 0; gap: 8px; }
+    .login .inline svg, .success svg, :global(.ant-input-prefix) { display: none; }
+    .login { padding: 12px; }
+    .between { min-height: 38px; }
+    .provider {
+      .between { display: contents; }
+      :global(.ant-btn) {
+        min-height: 38px;
+        color: var(--git-primary);
+        background: none;
+        box-shadow: none;
+        border: 0;
+        order: 1;
+        svg { display: none; }
+      }
+      > :global(.ant-btn) { order: 0; }
+      small { order: 2; }
+    }
+    .options { flex-direction: column; align-items: stretch; }
+    .options .depth { margin: 0; width: 100%; }
+    .success { color: var(--git-primary); justify-content: center; }
+    .row {
+      gap: 0;
+      border: 1px solid var(--git-line);
+      border-radius: 8px;
+      background: var(--git-surface);
+      &:focus-within { outline: 2px solid var(--git-primary); }
+      > :global(.ant-input), > :global(.ant-btn) { border: none; box-shadow: none; background: transparent; }
+      > :global(.ant-btn) { padding-inline: 8px; min-height: 42px; max-width: 50%; white-space: normal; }
+      > :global(.ant-btn:enabled) { color: var(--git-primary); }
+    }
+    :global(.ant-btn-link:enabled) { color: var(--git-primary); }
+    :global(.ant-checkbox-wrapper) { min-height: 32px; align-items: center; }
+    :global(.ant-input), :global(.ant-input-affix-wrapper) { border-radius: 8px; }
+    small { font-size: .93em; }
+  }
+  .actions {
+    flex: none;
+    gap: 10px;
+    padding: 16px 18px 10px;
+    :global(.ant-btn) {
+      min-height: 48px;
+      flex: 1;
+      height: auto;
+      font-weight: 700;
+      border-radius: 14px;
+      white-space: normal;
+      border: 0;
+      box-shadow: none;
+    }
+    :global(.ant-btn-default) { background: #eef3f0; color: var(--app-ink); }
+    :global([data-theme="dark"]) & :global(.ant-btn-default) { background: var(--app-canvas, #121614); }
+    :global(.ant-btn-primary:disabled) { background: #0b8065; color: #fff; opacity: .45; }
+  }
+}
+@media (max-width: 640px) {
+  .clone { display: flex; flex-direction: column; gap: 12px; }
+  .credentials { grid-template-columns: minmax(0, 1fr); }
+  .sources {
+    flex-direction: row;
+    padding: 0 0 8px;
+    border: 0;
+    border-bottom: 1px solid var(--git-line);
+    > button:not(:global(.ant-btn)) { flex: 1 1 auto; padding: 7px 4px; justify-content: center; gap: 5px; }
+  }
+  .mode {
+    width: 100%;
+    > button:not(:global(.ant-btn)) { flex: 1 1 auto; padding: 8px; }
+  }
+  .body fieldset { gap: 12px; }
+  .login { padding: 10px 12px; }
+  .body :global(.ant-input:not(.ant-input-affix-wrapper > input)),
+  .body :global(.ant-input-affix-wrapper) { min-height: 40px; }
+  .repos > button { min-height: 42px; }
+}
