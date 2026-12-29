@@ -20,6 +20,7 @@ export interface Target {
   full: boolean;
   allRemotes: boolean;
   editing?: boolean;
+  fetched?: { remote: string; error?: string };
   previewKey: string;
   state: 'idle' | 'working' | 'failed' | 'done' | 'skipped';
   error?: string;
@@ -28,6 +29,7 @@ export type Ready = Target & { repo: SyncRepository };
 export const ready = (target: Target): target is Ready => !!target.repo;
 export const isPush = (mode: TransferMode) => mode === 'push' || mode === 'commitPush';
 export const isPull = (mode: TransferMode) => mode === 'pull' || mode === 'update';
+export const autoFetch = (mode: TransferMode) => isPull(mode) || mode === 'push';
 
 interface PlanInput {
   sync: SyncClient;
@@ -104,6 +106,7 @@ export function validTarget(row: Ready, mode: TransferMode) {
   const remote = row.repo.remotes.find(item => item.name === row.remote);
   if (row.editing || !remote || remote.multiple) return false;
   if (mode === 'fetch') return !row.allRemotes || !row.repo.remotes.some(item => item.multiple);
+  if (autoFetch(mode) && (row.fetched?.remote !== row.remote || row.fetched.error)) return false;
   if (!row.source || !row.target.trim()) return false;
   if (row.source !== row.repo.branch && !destination(row).source) return false;
   if (mode === 'push' && !row.repo.head && !destination(row).source) return false;

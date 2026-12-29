@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "7a7846993b7dee6b4b61df24254c91d5d0d1bd2b",
+  "revision": "ea8b776b7127aa18403caf27b6916965dddcf4f4",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "f1a52241114ff2ed131717db8b78c65c88e5bf2a"
+    "revision": "2bb1041516b31f9ed85948ada483741221805bc0"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.190/remoteai-i18n-0.1.190.tgz",
   "workbookEditor": {
@@ -812,7 +812,7 @@
     "shared/terminal/pathFiles.ts": "5eef3d2152c5dc49ec1fb53766e8ad579e6f7efce914ac0bd0611ff42f297974",
     "shared/remote-chat/gitExtras/workspace.ts": "da4193649d8b3a9d0a3206543f5b2f9493aa242bcbb86c65f947f7c56a708b24",
     "apps/desktop/e2e/git-folding-fixture.ts": "40fbafa81c4a4aabf6f56ff45b3873b8ec20db24dfffe5c484e0566234d61ae5",
-    "apps/desktop/e2e/git-sync-fixture.ts": "0bb6c1a2d80a8e7ba3fca1da6f4786f3d1c222d7b73fd5a87888afdb580159bb",
+    "apps/desktop/e2e/git-sync-fixture.ts": "5eda809bf2a52c5e3d110dedbfe805e49d3b81b64159c7968101407cafcc7181",
     "apps/desktop/e2e/git-timeline-fixture.ts": "1fe5bf5b7e4d0772c0f25364e8fe4611df57728236bd4d1f0183efe868e8230d",
     "apps/desktop/e2e/git-fixture-environment.ts": "2ece0cdee638a6ff6f1c06c9a38c324b6e599e965475928afd7b95c10d6940fd",
     "shared/remote-chat/gitExtras/staging.ts": "84b658d934dfb1e843ab3b883ff8cc0178651eaeef29f4eaf18758c24205aead",
@@ -1311,7 +1311,7 @@
     "shared/git/sync/common.tsx": "964719123d94c0811e8fa6a452e7813afb15df3bff898d6ee6d10bfd8add59a7",
     "shared/git/sync/RepositoryManager.tsx": "905ff64adc55655f9847b85e405ac33b3ac784b97a6f0d2a211f7eb16178c7d5",
     "shared/git/sync/Settings.tsx": "05d7f673a1835ffbce1c90912228f5bf1b9f049b220ae9f1c54e0e7dd90086eb",
-    "shared/git/sync/TransferDialog.tsx": "3d18568d94845210d5109a679b2ec9aea2d420a9570c627c71dab6830ee1cf28",
+    "shared/git/sync/TransferDialog.tsx": "961782a8f2dfba13411242bf37a3f1d2539a379eed35ef8e254d02658929bc33",
     "shared/git/sync/sync.less": "dd1550429343aadc30b3d1992782a0e0ade691711867b1c4fdf0a919aa27be8a",
     "shared/git/diff/dialog.less": "2e58c11b866af398427fd586fd3464a270b550623c3d41cde7dc4219a700d2a5",
     "shared/chat/useDiffAutoLoad.ts": "c0fbd74a2bc4df364405365d5ca517e2c96da6ceb77c5a929c3cceb87c1ff747",
@@ -1347,8 +1347,8 @@
     "shared/conversation/CodeHighlight.tsx": "21e825e834c003b7db8bd4b336f25e55c2b5ceeb1f1384ca8097bf935a853ad2",
     "shared/conversation/DiffView.module.less": "da6e5e5d9d246648ce01195615c4dcaf2b8ae66be710d4b915aa1263fc13bea5",
     "shared/git/sync/ReferenceManager.tsx": "ca1781a772a15421b588e40319179aebb907df2c19a95ca53ed09438d7f425c7",
-    "shared/git/sync/transfer.ts": "53ab551d92e9fa1028defa62b3e83c52b8ebeefe50a488c02d490544fb8d7a5e",
-    "shared/git/sync/TransferRow.tsx": "efbc3bda7e6914e08e16bc2c570b04978a6783ea879a23b35d03ce2e62a03200",
+    "shared/git/sync/transfer.ts": "f7bdabfe5bf38e9f8c6340049d74b2c719060b16a3b081e138d57588b802700d",
+    "shared/git/sync/TransferRow.tsx": "fa10b6e8edb4980b8c7faac5308845f8366df4a9093965e6ffc6382bff031061",
     "shared/project-browser/editorExtensions.ts": "650f55da9c751fe1201e9e70173521246a4f7a8be0867b5add6a24b37110c07f",
     "shared/project-browser/useEditorSelectionMenu.ts": "841f9c945e4d4fcb3cb77688f5ff1e91391f58478392538e75c548a0f652db52",
     "shared/project-browser/EditorSelectionMenu.tsx": "87a6f8d56eb25db5d8fc9e1de2b7e066c7714db05ae1bea67bdad0ff0221e482",
@@ -1363,6 +1363,7 @@
     "shared/conversation/CodeBlock.module.less": "a67df8ffe10f2c69d9e19855483220eef11911836c43b869fcbd385f763c0bae",
     "shared/git/sync/Comparison.tsx": "6c9d09c4f071c102ebb0b49b5efc253e88c1184e8ba6e6d0ebedbb76333ce1e5",
     "shared/git/sync/CommitPreview.tsx": "3e8818331279b43208de3cfc39bc097f15aef3c34f21598d9ab276ba27b57567",
+    "shared/git/sync/usePreviewFetch.ts": "5b31356373705ed4fc275d3b30ef2d494a83ca5e50bcebe4e54f2d86668fcc36",
     "shared/clipboardPaste.ts": "a350410c8ab0e4ce9e9b0190596e1ade9d610ce95de006e3b775c419d3c57de9",
     "shared/project-browser/editorSelection.css": "1f25c86866bc4d674cf8bca875b160c2fb4c6941bba11d0c25a179176c010457",
     "shared/project-browser/editorSearchControls.ts": "48bb33272431e197dc1063c70b4518e0445cb6ccd0b28f1e9906821929c5022d",
@@ -1370,7 +1371,7 @@
     "shared/project-browser/npmScriptButtons.ts": "97d69296fa5b67f244b6ccb474348b49d05ba1268306cbde3fd0718e9b845b77",
     "shared/project-browser/npmScripts.ts": "5c6f5bcc8affe0cee126d03e17d6a9055772cb11cafeeb6ecf563a0da1a2a5ac",
     "shared/project-browser/lineChanges.ts": "468972cf564203dd4fb452a77b5530dad37d2f6f3152b5e832370f7fa64af543",
-    "shared/git/sync/previewQueue.ts": "471258aaf38bcd2f88be23879cf504be2cb2f0148cf137e11030f9fc66480343",
+    "shared/git/sync/previewQueue.ts": "6aa63d0c2b99a3e420e8dda075a642edfc735c23f9261658c189fa405a6b4835",
     "shared/clipboardPasteDialog.ts": "2a5ae205d5092240a95c24f229cbb5666f2dc1892565c701837d857ce8788c92",
     "shared/project-browser/npmScriptButtons.css": "bf63072d76510b5c92e1c626ad45f71210b64391886e5c97af3d2120f38023cd",
     "shared/chat/clipboard.ts": "0eae88f87a9dc843de4882f73b1ff03cea0387d29894bcef8558f92f46d3572f",

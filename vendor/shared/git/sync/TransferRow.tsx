@@ -6,7 +6,8 @@ import { snapshotOf } from '../../remote-chat/gitExtras/sync';
 import { CommitPreview } from './CommitPreview';
 import { Feedback, Progress, repoName, type SyncProps, useSyncWrite } from './common';
 import { Remotes } from './Settings';
-import { destination, isPull, isPush, previewKey, ready, validTarget,
+import { usePreviewFetch } from './usePreviewFetch';
+import { autoFetch, destination, isPull, isPush, previewKey, ready, validTarget,
   type Ready, type Target, type TransferMode } from './transfer';
 
 interface Props {
@@ -66,14 +67,14 @@ function TransferSettings(props: LiveProps) {
   const edit = (editing: boolean) => update({ editing, previewKey: '' });
   const writer = useSyncWrite(host);
   const { repo } = row;
-  const remote = repo.remotes.find(item => item.name === row.remote);
+  const { remote, pending, error, refresh: refetch } = usePreviewFetch(props);
   const pushing = isPush(mode);
   const address = row.allRemotes ? repo.remotes.map(item => item.name).join(' · ')
     : pushing ? remote?.pushUrl : remote?.url;
   const key = previewKey(row, mode);
   const dest = destination(row);
   const disabled = writer.disabled || finished;
-  const fetch = () => writer.run(repo.root, {
+  const fetch = autoFetch(mode) ? refetch : () => writer.run(repo.root, {
     action: 'fetch', remote: dest.remote, version: dest.version, snapshot: snapshotOf(repo),
   }, refresh);
   if (finished) return <span className="git-sync-path">{row.source} {pushing ? '→' : '←'} {row.allRemotes
@@ -101,7 +102,9 @@ function TransferSettings(props: LiveProps) {
       <span className="git-sync-path">{address || t('client.gitSync.addressHidden')}</span>
       <Button type="link" size="small" disabled={disabled} onClick={() => edit(true)}>
         {t('client.gitSync.remotes')}</Button>
-      {mode !== 'fetch' && <Button type="link" size="small" disabled={disabled || remote.multiple}
+      {mode !== 'fetch' && <Button type="link" size="small" loading={pending} aria-busy={pending}
+        aria-label={t('client.gitSync.fetchLatest')}
+        disabled={disabled || remote.multiple || pending}
         icon={<GitIcon name="refresh" size={13} />} onClick={fetch}>{t('client.gitSync.fetchLatest')}</Button>}
     </div>
     {(remote.multiple || (row.allRemotes && repo.remotes.some(item => item.multiple)))
@@ -113,14 +116,14 @@ function TransferSettings(props: LiveProps) {
     {row.source && row.source !== repo.branch && !dest.source && <Feedback error="client.gitSync.invalidSource" />}
     {mode === 'push' && !row.repo.head && !dest.source && <Feedback error="client.gitSync.noCommits" />}
     {pushing && <>
-      {!dest.expected && <small>{t('client.gitSync.publishHint')}</small>}
+      {!pending && !error && !dest.expected && <small>{t('client.gitSync.publishHint')}</small>}
       <Checkbox checked={row.setUpstream} disabled={disabled}
         onChange={e => update({ setUpstream: e.target.checked })}>{t('client.gitSync.setUpstream')}</Checkbox>
     </>}
-    {isPull(mode) && !dest.expected && <small>{t('client.gitSync.newTarget')}</small>}
+    {isPull(mode) && !pending && !error && !dest.expected && <small>{t('client.gitSync.noRefs')}</small>}
     {pushing && !row.target.trim() && <small>{t('client.gitSync.chooseTarget')}</small>}
     {isPull(mode) && repo.dirty && <p className="git-tools-message">{t('client.gitUpdate.autoSave')}</p>}
-    <Feedback error={writer.error} />
+    <Feedback error={error || writer.error} />
     {row.plan && <div>
       <strong>{t('client.gitSync.newCommit')}</strong>
       <ul className="git-sync-add-files">

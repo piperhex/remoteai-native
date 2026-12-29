@@ -140,7 +140,7 @@ export function TransferDialog(host: Props) {
         <span className="git-tools-muted git-tools-message">
           {t(mode === 'commitPush' ? 'client.gitSync.commitScope' : 'client.gitSync.syncScope')}</span>
       </div>
-      {!finished && mode !== 'fetch' && <small>{t('client.gitSync.previewHint')}</small>}
+      {!finished && mode === 'commitPush' && <small>{t('client.gitSync.previewHint')}</small>}
       {!finished && mode === 'update' && <small>{t('client.gitSync.updateHint')}</small>}
       {!finished && isPull(mode) && <MethodPicker method={model.method} setMethod={model.setMethod} />}
       {rows.map(row => <TransferRow key={row.entry.root} row={row} host={host} mode={mode}
