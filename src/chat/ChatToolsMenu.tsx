@@ -43,7 +43,13 @@ export function ChatToolsMenu(props: Props) {
     <Pressable ref={anchor} collapsable={false} accessibilityRole="button" accessibilityLabel={t('client.git.openTools')}
       accessibilityState={{ expanded: props.visible }} style={styles.back}
       onPress={() => { Keyboard.dismiss(); props.changeMenu(!props.visible); }}>
-      <Ionicons name="construct-outline" size={24} color={color(palette.ink, 'ink')} /></Pressable>
+      <View style={menuStyles.grid} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <View style={menuStyles.tile} />
+        <View style={[menuStyles.tile, menuStyles.diamond]} />
+        <View style={menuStyles.tile} />
+        <View style={menuStyles.tile} />
+      </View>
+    </Pressable>
     {props.visible && <ChatToolsPopover anchor={anchor} close={() => props.changeMenu(false)}>
       {items.map(item => {
         const opened = item.id !== 'mappings' && item.id !== 'sideChat' && props.opened[item.id];
@@ -65,6 +71,9 @@ export function ChatToolsMenu(props: Props) {
 }
 
 const useMenuStyles = createThemedStyles(color => ({
+  grid: { width: 24, height: 24, padding: 1, gap: 2, flexDirection: 'row', flexWrap: 'wrap', direction: 'ltr' },
+  tile: { width: 10, height: 10, borderRadius: 3.5, borderWidth: 2, borderColor: color(palette.ink, 'ink') },
+  diamond: { transform: [{ rotate: '45deg' }] },
   icon: { width: 20, height: 20 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, borderRadius: 8, padding: 12 },
   pressed: { backgroundColor: color('#eef4f1', 'canvas') },
