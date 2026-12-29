@@ -1,9 +1,6 @@
 package com.codexswitch.desktop
 
 import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -34,13 +31,7 @@ class TabletSurface(private val react: ThemedReactContext) : FrameLayout(react),
   private val video = SurfaceView(context)
   private val window = TabletWindow(this)
   private val touch = TabletTouch(this, ::input)
-  private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-  private val cursor = Path().apply {
-    moveTo(0f, 0f); lineTo(1f, 18f); lineTo(5f, 14f); lineTo(9f, 21f)
-    lineTo(12f, 19f); lineTo(8f, 12f); lineTo(14f, 12f); close()
-  }
-  private var px = -1
-  private var py = -1
+  private val pointer = TabletPointer(this, video)
   private var active = false
   private var disposed = false
   private var generation = 0
@@ -96,8 +87,7 @@ class TabletSurface(private val react: ThemedReactContext) : FrameLayout(react),
     ++generation
     receiver = null
     current.stop(pause)
-    px = -1
-    invalidate()
+    pointer.clear()
     keepScreenOn = false
     window.reset()
     if (pause) state("paused", null, null)
@@ -123,20 +113,7 @@ class TabletSurface(private val react: ThemedReactContext) : FrameLayout(react),
 
   override fun dispatchDraw(canvas: Canvas) {
     super.dispatchDraw(canvas)
-    val selected = mode ?: return
-    if (px < 0 || py < 0) return
-    canvas.save()
-    canvas.translate(width.toFloat() * px / selected.width, height.toFloat() * py / selected.height)
-    val density = resources.displayMetrics.density
-    canvas.scale(density, density)
-    paint.style = Paint.Style.STROKE
-    paint.strokeWidth = 2f
-    paint.color = Color.WHITE
-    canvas.drawPath(cursor, paint)
-    paint.style = Paint.Style.FILL
-    paint.color = Color.BLACK
-    canvas.drawPath(cursor, paint)
-    canvas.restore()
+    pointer.draw(canvas)
   }
 
   private fun update(block: WritableMap.() -> Unit) {
@@ -159,16 +136,18 @@ class TabletSurface(private val react: ThemedReactContext) : FrameLayout(react),
   private inner class Listener(private val stamp: Int, private val selected: TabletMode) :
     TabletReceiver.Listener {
     override fun status(state: String, route: String?, error: String?) {
-      post { if (generation == stamp) state(state, route, error) }
+      post {
+        if (generation != stamp) return@post
+        if (state != "connected") pointer.clear()
+        state(state, route, error)
+      }
     }
 
-    override fun cursor(x: Int, y: Int) {
+    override fun cursor(x: Int, y: Int, image: TabletCursor?) {
       post {
         if (generation == stamp) {
-          px = x
-          py = y
+          pointer.update(x, y, image, selected)
           touch.cursor(x, y, selected)
-          invalidate()
         }
       }
     }

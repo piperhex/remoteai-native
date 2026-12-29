@@ -49,6 +49,7 @@ export class TabletInvitations {
     const stream = body.stream as TabletStream | undefined;
     const offer = stream?.offer;
     if (!stream || !offer || offer.version !== 1 || typeof stream.id !== 'string'
+      || (offer.cursorShape !== undefined && typeof offer.cursorShape !== 'boolean')
       || !/^[a-z0-9-]{1,64}$/i.test(stream.id) || !Number.isSafeInteger(offer.expiresAt)
       || offer.expiresAt <= Date.now() || offer.expiresAt > Math.min(until(), Date.now() + 150_000)
       || ![offer.token, offer.certSha256].every(value => typeof value === 'string' && /^[\w-]{43}$/.test(value))

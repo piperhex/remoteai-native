@@ -37,10 +37,12 @@ public final class TabletOffer {
     private final int usbPort;
     private final ArrayList<InetSocketAddress> lan = new ArrayList<>();
     final long expiresAt;
+    final boolean cursorShape;
 
     public TabletOffer(String value) throws JSONException, GeneralSecurityException, IOException {
         if (value == null || value.length() > 4096) throw new IOException("invalid");
         JSONObject offer = new JSONObject(value);
+        cursorShape = Boolean.TRUE.equals(offer.opt("cursorShape"));
         String policy = offer.getString("policy");
         expiresAt = offer.getLong("expiresAt");
         if (offer.getInt("version") != 1 || expiresAt < System.currentTimeMillis() - 5000
@@ -94,8 +96,11 @@ public final class TabletOffer {
 
     JSONObject hello(int width, int height, int fps, boolean hevc, boolean avc) throws JSONException {
         JSONObject mode = new JSONObject().put("width", width).put("height", height).put("fps", fps);
-        return new JSONObject().put("version", 1).put("token", token).put("clientId", clientId)
+        JSONObject hello = new JSONObject().put("version", 1).put("token", token).put("clientId", clientId)
                 .put("mode", mode).put("hevc", hevc).put("avc", avc);
+        // Older Windows hosts reject unknown hello fields, even when set to false.
+        if (cursorShape) hello.put("cursorShape", true);
+        return hello;
     }
 
     ServerSocket listen() throws IOException {

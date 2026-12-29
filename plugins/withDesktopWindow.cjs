@@ -19,6 +19,7 @@ module.exports = function withDesktopWindow(config) {
     for (const name of [
       'DesktopWindowModule.kt', 'DesktopWindowPackage.kt', 'TabletSurface.kt', 'TabletModes.kt',
       'TabletTouch.kt', 'TabletOffer.java', 'TabletReceiver.java', 'TabletDecoder.java',
+      'TabletCursor.java', 'TabletPointer.kt',
     ]) {
       await fs.copyFile(path.join(__dirname, 'desktopWindow', name), path.join(target, name));
     }

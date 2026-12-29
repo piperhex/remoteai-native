@@ -52,6 +52,8 @@ export interface TabletStream {
   offer: {
     version: 1; policy: TabletPolicy; token: string; certSha256: string;
     usbPort?: number | null; lan: string[]; expiresAt: number;
+    /** A receiver may request cursor images only when the Windows host offers them. */
+    cursorShape?: boolean;
   };
 }
 

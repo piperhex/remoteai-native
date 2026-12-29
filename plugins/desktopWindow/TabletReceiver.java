@@ -27,7 +27,7 @@ import javax.net.ssl.SSLSocket;
 public final class TabletReceiver implements AutoCloseable {
     public interface Listener {
         void status(String state, String route, String error);
-        void cursor(int x, int y);
+        void cursor(int x, int y, TabletCursor image);
         void sample(String route, String codec, double received, double decoded, double rendered,
                     double mbps, double decodeMs, long pending);
     }
@@ -195,10 +195,17 @@ public final class TabletReceiver implements AutoCloseable {
             writer.start();
             try {
                 byte[] data = new byte[256 * 1024];
+                TabletCursor cursor = null;
                 while (running && current == tcp) {
                     int size = input.readInt();
                     if (size == 0) continue;
-                    if (size == -1) { listener.cursor(input.readInt(), input.readInt()); continue; }
+                    if (size == TabletCursor.POSITION || (size == TabletCursor.SHAPE && offer.cursorShape)) {
+                        int x = input.readInt(), y = input.readInt();
+                        if (size == TabletCursor.SHAPE) cursor = TabletCursor.read(input);
+                        if (x < 0 || x >= width || y < 0 || y >= height) listener.cursor(-1, -1, null);
+                        else listener.cursor(x, y, cursor);
+                        continue;
+                    }
                     if (size < 0 || size > 8 * 1024 * 1024) throw new IOException("frame");
                     if (data.length < size) data = new byte[size];
                     input.readFully(data, 0, size);

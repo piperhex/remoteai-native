@@ -46,13 +46,21 @@ it('only lets the probing PC open a supported mode with a short-lived private of
   await expect(request(display, 'other')).rejects.toThrow('invalid');
   await expect(request({ ...display, mode: { ...mode, fps: 120 } })).rejects.toThrow('modeError');
   for (const invalid of [{ version: 2 }, { policy: 'relay' }, { expiresAt: deadline + 1 }, { expiresAt: 0 },
-    { certSha256: 'invalid' }, { token: '' }]) {
+    { certSha256: 'invalid' }, { token: '' }, { cursorShape: 'true' }]) {
     await expect(request({ ...display, stream: { ...stream, offer: { ...offer, ...invalid } } }))
       .rejects.toThrow('invalid');
   }
   expect(view).not.toHaveBeenCalled();
   await expect(request(display)).resolves.toEqual({ id: 'session' });
   expect(view).toHaveBeenCalledWith({ mode, stream });
+});
+
+it('passes the optional Windows cursor capability through to the native receiver', async () => {
+  const { request, view } = setup();
+  const current = { ...stream, offer: { ...offer, cursorShape: true } };
+  await request(inspect);
+  await expect(request({ ...display, stream: current })).resolves.toEqual({ id: stream.id });
+  expect(view).toHaveBeenCalledWith({ mode, stream: current });
 });
 
 it('keeps a single owner through backgrounding, shutdown and stale peer callbacks', async () => {
