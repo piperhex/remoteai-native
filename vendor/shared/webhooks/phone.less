@@ -1,0 +1,70 @@
+// The mobile host stays single-pane on tablets and in landscape, independent of container-query support.
+.page[data-mobile=true] {
+  .header {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    padding: 3px 8px;
+    min-height: 50px;
+    gap: 4px;
+    text-align: center;
+    h1 { font-size: 1.2857em; font-weight: 600; }
+    button { width: 44px; height: 44px; padding: 0; }
+    .refresh { color: var(--app-accent); }
+  }
+  .split { grid-template-columns: minmax(0, 1fr); }
+  .split[data-detail=true] .sidebar { display: none; }
+  .sidebar { border: 0; min-width: 0; }
+  .nav {
+    padding: 3px 12px 3px 16px;
+    gap: 10px;
+    flex-wrap: nowrap;
+    > button { flex: none; padding: 0; width: 40px; gap: 0; }
+  }
+  .tabs {
+    max-width: none;
+    gap: clamp(12px, 5vw, 24px);
+    svg { display: none; }
+    button { min-width: 0; white-space: normal; overflow-wrap: anywhere; padding-block: 8px; }
+    button span { flex: none; padding-inline: .5em; }
+  }
+  .createLabel { display: none; }
+  .filters {
+    background: var(--app-surface);
+    padding: 12px 16px;
+    gap: 10px;
+    :global(.ant-segmented-item-label) { padding-block: .55em; }
+  }
+  .row { gap: 5px; padding: 15px 16px; }
+  .rowTitle, .meta { min-width: 0; max-width: 100%; }
+  .rowMeta { flex-wrap: wrap; row-gap: 3px; }
+  .rowMeta time { flex-shrink: 1; }
+  .row:active, .conversation:active { background: var(--chat-menu-selected); }
+  .rowTitle strong { min-width: 0; }
+  .preview { line-height: 1.6; }
+  .message { padding-block: 12px; }
+  .actions, .options { row-gap: 10px; }
+  .detail { padding-bottom: 24px; }
+  .exampleHeader { justify-content: space-between; }
+  .exampleHeader > button { margin-inline-start: 0; }
+  .script pre { padding: 12px; }
+  .actions button, .options button, .project button, .example button, .center button {
+    height: auto; min-height: 40px; max-width: 100%; padding: 7px 12px; white-space: normal;
+    > span { overflow-wrap: anywhere; }
+  }
+}
+
+.phoneDialog:global(.ant-modal) {
+  max-width: calc(100vw - 24px);
+  :global(.ant-modal-content) { padding: 18px 16px 16px; }
+  :global(.ant-modal-header) { padding-inline-end: 26px; }
+  :global(.ant-modal-title) { overflow-wrap: anywhere; }
+  :global(.ant-modal-footer) {
+    display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px;
+    > button { margin-inline: 0; max-width: 100%; white-space: normal; height: auto; min-height: 40px; }
+  }
+  .dialog { max-height: max(96px, calc(var(--chat-height, 100dvh) - 180px)); }
+  .conversation { min-height: 44px; }
+  .project > div { flex-basis: 11em; }
+  .warning { box-sizing: border-box; }
+  .field { overflow-wrap: anywhere; }
+}

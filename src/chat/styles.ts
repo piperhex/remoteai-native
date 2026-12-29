@@ -45,7 +45,7 @@ export const useStyles = createThemedStyles((color) => ({
   welcomeMeasure: { position: 'absolute', opacity: 0, pointerEvents: 'none' },
   welcomeTitle: { ...textMetrics(16, 24), color: color(palette.ink, 'ink'), fontWeight: '700', textAlign: 'center' },
   welcomeHint: { ...textMetrics(13, 20), color: color(palette.muted, 'muted'), textAlign: 'center' },
-  error: { color: color(palette.danger, 'danger'), fontSize: 12, lineHeight: 18, padding: 12, maxWidth: 400 },
+  error: { ...textMetrics(12, 18), color: color(palette.danger, 'danger'), padding: 12, maxWidth: 400 },
   conversationError: { ...textMetrics(12, 18), color: color(palette.danger, 'danger'),
     marginHorizontal: MESSAGE_PADDING, marginVertical: 4 },
   // Separators keep spacing inside FlatList's measured cells; container gaps can leave a blank render window.

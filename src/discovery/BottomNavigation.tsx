@@ -8,6 +8,7 @@ import { t, useLanguage } from '../i18n';
 import { useThemeColor } from '../theme/store';
 import { createThemedStyles } from '../theme/styles';
 import { LoungeUnread } from '../lounge/LoungeMessage';
+import { badgeAccessibility } from './badgeAccessibility';
 
 const NAVIGATION_ICON_SIZE = 25;
 
@@ -16,16 +17,18 @@ export interface BottomNavigationProps {
   owner?: string;
   loungeUnread?: number;
   mailUnread?: number;
+  webhookPending?: number;
   onChange: (page: MobileTab) => void;
 }
 
-export function BottomNavigation({ activePage, owner, loungeUnread = 0, mailUnread = 0, onChange }: BottomNavigationProps) {
+export function BottomNavigation({ activePage, owner, loungeUnread = 0, mailUnread = 0, webhookPending = 0,
+  onChange }: BottomNavigationProps) {
   const resolveThemeColor = useThemeColor();
   const styles = useStyles();
   useLanguage();
   const settingsActive = ['admin', 'about', 'settings'].includes(activePage);
   const discoveryActive = activePage !== 'browser' && primaryNavigationPage(activePage) === 'discover';
-  const unread = loungeUnread + mailUnread;
+  const unread = loungeUnread + mailUnread + webhookPending;
   // Keep the home-indicator area inside the navigation background.
   return <SafeAreaView edges={['bottom']} style={styles.bottomNavigation} accessibilityRole="tablist">
     <Pressable accessibilityRole="tab" accessibilityLabel={t('client.app.chat')}
@@ -47,9 +50,9 @@ export function BottomNavigation({ activePage, owner, loungeUnread = 0, mailUnre
         size={NAVIGATION_ICON_SIZE} color={activePage === 'accounts'
           ? resolveThemeColor('#00c98b', 'accent') : resolveThemeColor('#858991', 'muted')} />
     </Pressable>
-    <Pressable accessibilityRole="tab" accessibilityLabel={t('client.discovery.title')}
+    <Pressable accessibilityRole="tab"
+      {...badgeAccessibility(t('client.discovery.title'), unread ? String(unread) : undefined)}
       accessibilityState={{ selected: discoveryActive }}
-      accessibilityValue={unread ? { text: String(unread) } : undefined}
       onPress={() => onChange('discover')} style={styles.navItem}>
       <LoungeUnread count={unread}><DownloadCountIcon owner={unread ? undefined : owner}>
         <Ionicons name={discoveryActive ? 'compass' : 'compass-outline'} size={NAVIGATION_ICON_SIZE}

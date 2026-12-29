@@ -48,7 +48,16 @@ describe('mobile device status WebSocket protocol', () => {
     expect(JSON.parse(deviceStatusSubscriptionMessage(session))).toEqual({
       type: 'subscribe-devices',
       accessToken: 'access-token',
+      capabilities: ['webhooks-account-v1'],
     });
+  });
+
+  it('routes inbox updates separately from device changes', () => {
+    const events: string[] = [];
+    for (const type of ['webhook-message', 'webhook-changed', 'webhook-unknown']) {
+      expect(parseDeviceStatusSocketMessage(JSON.stringify({ type }), true, event => events.push(event))).toBeNull();
+    }
+    expect(events).toEqual(['webhook-message', 'webhook-changed']);
   });
 
   it('defaults model-control fields from older desktop status payloads', () => {

@@ -4,7 +4,7 @@ import { Toast } from '../components/AppToast';
 import type { AuthSession } from '../types';
 import type { ChatController } from './controller';
 import { notifyChatActivity } from './chatNotifications';
-import { chatAccountKey, completedChatTarget, notificationId, type ChatNotificationTarget } from './notificationTarget';
+import { chatAccountKey, completedChatTarget, notificationId, type ChatNavigationTarget } from './notificationTarget';
 import { attentionChatTarget } from './notificationTarget';
 
 export function useChatCompletionNotifications(controller: ChatController, session: AuthSession, deviceId: string) {
@@ -23,7 +23,7 @@ export function useChatCompletionNotifications(controller: ChatController, sessi
 }
 
 export function useOpenChatNotification({ controller, target, ready, sending, handled }: {
-  controller: ChatController; target: ChatNotificationTarget | null; ready: boolean; sending: boolean;
+  controller: ChatController; target: ChatNavigationTarget | null; ready: boolean; sending: boolean;
   handled: (id: string) => void;
 }) {
   const opening = useRef<string | null>(null);

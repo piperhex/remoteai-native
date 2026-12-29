@@ -2,6 +2,7 @@ import { remoteControlCapabilities } from '../../vendor/shared/realtime/remoteCo
 import { isAndroidDevice } from '../../vendor/shared/remote-chat/devices';
 import { t } from '../i18n';
 import type { AuthSession, RemoteDevice } from '../types';
+import type { WebhookEvent } from '../../vendor/shared/webhooks/useWebhookNotice';
 
 export type DeviceStatusSocketMessage =
   | { type: 'devices-snapshot'; devices: RemoteDevice[] }
@@ -24,11 +25,12 @@ export function deviceStatusSubscriptionMessage(session: AuthSession) {
   return JSON.stringify({
     type: 'subscribe-devices',
     accessToken: session.accessToken,
+    capabilities: ['webhooks-account-v1'],
   });
 }
 
-export function parseDeviceStatusSocketMessage(value: unknown,
-  includePhones = false): DeviceStatusSocketMessage | null {
+export function parseDeviceStatusSocketMessage(value: unknown, includePhones = false,
+  onWebhook?: (event: WebhookEvent) => void): DeviceStatusSocketMessage | null {
   if (typeof value !== 'string') return null;
   let parsed: unknown;
   try {
@@ -38,6 +40,10 @@ export function parseDeviceStatusSocketMessage(value: unknown,
   }
   if (!parsed || typeof parsed !== 'object') return null;
   const message = parsed as Record<string, unknown>;
+  if (message.type === 'webhook-message' || message.type === 'webhook-changed') {
+    onWebhook?.(message.type);
+    return null;
+  }
   if (message.type === 'devices-snapshot' && Array.isArray(message.devices)) {
     const devices = message.devices.map(item => remoteDevice(item, includePhones)).filter((device) => device !== null);
     return { type: 'devices-snapshot', devices };

@@ -36,7 +36,7 @@ import { useOfflineDevices } from './offline/devices';
 import { useChatDrawerSwipe } from './useChatDrawerSwipe';
 import { useChatBackground } from './useChatBackground';
 import { useChatCompletionNotifications, useOpenChatNotification } from './useChatNotifications';
-import { notificationId, type ChatNotificationTarget } from './notificationTarget';
+import { notificationId, type ChatNavigationTarget } from './notificationTarget';
 import { useStyles } from './styles';
 import type { ChatProject, Thread } from './types';
 import { randomUUID } from 'expo-crypto';
@@ -54,7 +54,7 @@ interface Props {
   phones?: ChatComputer[]; phone?: ChatComputer;
   reportChatUnread?: ReportChatUnread;
   session: AuthSession; devices: RemoteDevice[]; devicesLoaded: boolean; active: boolean;
-  notification: ChatNotificationTarget | null; notificationError: string;
+  notification: ChatNavigationTarget | null; notificationError: string;
   notificationHandled: (id: string) => void;
   filesBack?: () => void;
   portsBack?: () => void;
@@ -97,7 +97,8 @@ export function ChatPage(props: Props) {
   };
   return <View style={[styles.page, !active && !preview && styles.hidden]}>
     {notification && devices.length > 0 && !device && <Text style={styles.error}>
-      {t("client.mobile.theComputerForThisNotificationIsUnavailableChooseAnother")}</Text>}
+      {t(notification.kind === 'webhook' ? 'client.webhooks.forwardOffline'
+        : 'client.mobile.theComputerForThisNotificationIsUnavailableChooseAnother')}</Text>}
     {!!backgroundError && <Text accessibilityRole="alert" style={styles.error}>{backgroundError}</Text>}
     {!!notificationError && <Pressable accessibilityRole="button" accessibilityLabel={t("client.mobile.openNotificationSettings")}
       onPress={() => { void Linking.openSettings(); }}><Text style={styles.error}>{notificationError}</Text></Pressable>}

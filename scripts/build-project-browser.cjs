@@ -39,6 +39,9 @@ async function build() {
     plugins: [await gitDocumentStyle(path.join(root, 'vendor/shared'))],
     loader: { '.png': 'dataurl' },
   });
+  await buildDocument('../vendor/shared/webhooks/native/entry.tsx', 'webhooks', {
+    plugins: [await gitDocumentStyle(path.join(root, 'vendor/shared'))],
+  });
 }
 
 async function buildDocument(entry, name, options = {}) {
@@ -60,7 +63,10 @@ async function buildDocument(entry, name, options = {}) {
   const css = result.outputFiles.find(file => file.path.endsWith('.css')).text;
   // A srcdoc editor inherits the host policy as well as the restrictions of its own sandbox.
   const media = name === 'presentation' || name === 'project-browser' ? 'media-src blob:; ' : '';
-  const policy = "default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; "
+  const policy = name === 'webhooks'
+    ? "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+    + "img-src data:; base-uri 'none'; form-action 'none'"
+    : "default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; "
     + "style-src 'unsafe-inline'; img-src data: blob:; " + media + 'frame-src about:';
   const html = `<!doctype html><!-- Bundled licenses:\n${licenseNotices(result.metafile.inputs)}\n-->
 <html><head><meta charset="utf-8">

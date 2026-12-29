@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { Pressable, Text, View } from 'react-native';
 import { deviceLabelParts, discoveryEntriesFor } from '../../vendor/shared/navigation/discovery';
 import { t, useLanguage } from '../i18n';
@@ -9,9 +9,12 @@ import { DownloadCountBadge, useDownloadCount } from '../downloads/DownloadCount
 import { IndicatorScrollView } from '../components/IndicatorScrollView';
 import { LoungeUnreadBadge } from '../lounge/LoungeMessage';
 import { SshIcon } from '../ssh/SshIcon';
+import { badgeCount } from '../../vendor/shared/webhooks/pending';
+import { badgeAccessibility } from './badgeAccessibility';
 
 const entryIcons = {
   mailbox: 'mail-outline',
+  webhooks: 'webhook',
   boards: 'easel-outline',
   notes: 'document-text-outline',
   workbooks: 'grid-outline',
@@ -41,24 +44,27 @@ function EntryIcon({ page, count }: { page: DiscoveryDestination; count: number 
   const color = useThemeColor();
   const tint = page === 'devices' ? color('#198edb', 'info') : color('#0acb78', 'accent');
   if (page === 'ssh') return <SshIcon size={entryIconSize} color={tint} />;
-  const icon = <Ionicons name={entryIcons[page]} size={entryIconSize} color={tint} accessible={false} />;
+  const icon = page === 'webhooks'
+    ? <MaterialIcons name="webhook" size={entryIconSize} color={tint} accessible={false} />
+    : <Ionicons name={entryIcons[page]} size={entryIconSize} color={tint} accessible={false} />;
   if (!count) return icon;
   return <View>{icon}<View style={styles.badge}>
     {page === 'downloads' ? <DownloadCountBadge count={count} /> : <LoungeUnreadBadge count={count} />}
   </View></View>;
 }
 
-export function DiscoveryPage({ owner, loungeUnread = 0, mailUnread = 0, onOpen }: {
+export function DiscoveryPage({ owner, loungeUnread = 0, mailUnread = 0, webhookPending = 0, onOpen }: {
   owner?: string;
   loungeUnread?: number;
   mailUnread?: number;
+  webhookPending?: number;
   onOpen: (page: DiscoveryDestination) => void;
 }) {
   useLanguage();
   const styles = useStyles();
   const color = useThemeColor();
   const counts: Partial<Record<DiscoveryDestination, number>> = {
-    lounge: loungeUnread, mailbox: mailUnread, downloads: useDownloadCount(owner),
+    lounge: loungeUnread, mailbox: mailUnread, downloads: useDownloadCount(owner), webhooks: badgeCount(webhookPending),
   };
   return <View style={styles.page}>
     <View style={styles.header}>
@@ -71,8 +77,8 @@ export function DiscoveryPage({ owner, loungeUnread = 0, mailUnread = 0, onOpen 
             const name = t(label);
             const count = counts[page] ?? 0;
             const value = page === 'downloads' ? t('client.downloads.activeCount', { count }) : String(count);
-            return <Pressable key={page} accessibilityRole="button" accessibilityLabel={name}
-              accessibilityValue={count ? { text: value } : undefined} onPress={() => onOpen(page)}
+            return <Pressable key={page} accessibilityRole="button"
+              {...badgeAccessibility(name, count ? value : undefined)} onPress={() => onOpen(page)}
               style={({ pressed }) => [styles.cell, styles.card, pressed && styles.pressed]}>
               <EntryIcon page={page} count={count} />
               <View style={[styles.label, page === 'devices' && styles.deviceLabel]}>

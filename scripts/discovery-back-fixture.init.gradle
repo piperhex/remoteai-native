@@ -14,7 +14,7 @@ gradle.afterProject { project ->
             }
         }
         def product = ['notes', 'boards', 'library', 'references', 'workbookSync',
-                       'totp', 'discoveryTabs', 'discoveryClicks'].find {
+                       'totp', 'discoveryTabs', 'discoveryClicks', 'webhooks'].find {
             project.hasProperty(it + 'Test')
         }
         if (product) {
@@ -33,6 +33,14 @@ gradle.afterProject { project ->
                     inputs.file(new File(root, 'src/api/client.ts'))
                 }
                 inputs.files(project.fileTree(new File(root, 'src/discovery')))
+                if (product == 'webhooks') {
+                    inputs.files(project.fileTree(new File(root, 'src/webhooks')))
+                    inputs.files(project.fileTree(new File(root, 'vendor/shared/webhooks')))
+                    inputs.files(project.fileTree(new File(root, 'src/chat')))
+                    inputs.file(new File(root, 'src/realtime/deviceStatus.ts'))
+                    inputs.file(new File(root, 'assets/webhooks.html'))
+                    inputs.file(new File(root, 'e2e/DiscoveryBackFixture.tsx'))
+                }
                 if (product == 'references') {
                     inputs.file(new File(root, 'e2e/DiscoveryBackFixture.tsx'))
                     inputs.files(project.fileTree(new File(root, 'src/chat')))

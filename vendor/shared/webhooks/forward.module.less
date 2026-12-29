@@ -1,0 +1,30 @@
+.targets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(13em, 100%), 1fr));
+  gap: 12px;
+}
+
+.destination {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  code { color: var(--wh-muted); user-select: text; }
+}
+
+.option {
+  overflow-wrap: anywhere;
+  small {
+    display: block;
+    color: var(--wh-muted);
+    font-weight: 400;
+    font-size: .88em;
+  }
+}
+
+.status {
+  padding: 8px 12px;
+  color: var(--wh-muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

@@ -10,6 +10,8 @@ export interface ChatNotificationTarget {
   threadId: string;
   turnId: string;
 }
+export type ChatNavigationTarget = ChatNotificationTarget
+  | { kind: 'webhook'; account: string; deviceId: string; threadId: string };
 export function chatAccountKey(session: Pick<AuthSession, 'baseUrl' | 'email'>) {
   const server = new URL(session.baseUrl.trim()).toString().replace(/\/+$/, '');
   return bytesToHex(sha256(utf8ToBytes(JSON.stringify([server, session.email.trim().toLowerCase()]))));
@@ -25,7 +27,7 @@ export function parseChatNotification(value: unknown): ChatNotificationTarget | 
   return { kind: 'chat-completed', account: entry.account, deviceId: entry.deviceId as string,
     threadId: entry.threadId as string, turnId: entry.turnId as string };
 }
-export function notificationId(target: ChatNotificationTarget) {
+export function notificationId(target: ChatNavigationTarget) {
   return 'chat-' + bytesToHex(sha256(utf8ToBytes(JSON.stringify(target))));
 }
 export function completedChatTarget(event: GuiEvent, context: { account: string; deviceId: string }) {

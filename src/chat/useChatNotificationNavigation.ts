@@ -6,11 +6,11 @@ import type { AuthSession } from '../types';
 import { prepareChatNotifications } from './chatNotifications';
 import { refreshAppBadge } from '../notifications/appBadge';
 import { useChatPush } from './useChatPush';
-import { chatAccountKey, notificationId, parseChatNotification, type ChatNotificationTarget } from './notificationTarget';
+import { chatAccountKey, notificationId, parseChatNotification, type ChatNavigationTarget } from './notificationTarget';
 
 export function useChatNotificationNavigation(session: AuthSession | null, openChat: () => void) {
   useChatPush(session);
-  const [target, setTarget] = useState<ChatNotificationTarget | null>(null);
+  const [target, setTarget] = useState<ChatNavigationTarget | null>(null);
   const [error, setError] = useState('');
   const opened = useRef<string | null>(null);
   const account = session ? chatAccountKey(session) : null;
@@ -52,6 +52,7 @@ export function useChatNotificationNavigation(session: AuthSession | null, openC
   useEffect(() => {
     if (!target || !account) return;
     if (target.account !== account) { setTarget(null); return; }
+    if (target.kind === 'webhook') return;
     const id = notificationId(target);
     if (opened.current === id) return;
     opened.current = id;
@@ -64,5 +65,10 @@ export function useChatNotificationNavigation(session: AuthSession | null, openC
       if (last && notificationId(last) === id) return Notifications.clearLastNotificationResponseAsync();
     }).catch(() => console.warn('Could not clear handled chat notification.'));
   }, []);
-  return { target: target?.account === account ? target : null, error, handled };
+  const openInboxThread = useCallback((deviceId: string, threadId: string) => {
+    if (!account) return;
+    setTarget({ kind: 'webhook', account, deviceId, threadId });
+    openChat();
+  }, [account, openChat]);
+  return { target: target?.account === account ? target : null, error, handled, openInboxThread };
 }

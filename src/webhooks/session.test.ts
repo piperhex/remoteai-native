@@ -1,0 +1,117 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+import { createWebhookBridge, parseMessage } from '../../vendor/shared/webhooks/native/bridge';
+import { createDocumentClient } from '../../vendor/shared/webhooks/native/client';
+import type { DocumentMessage } from '../../vendor/shared/webhooks/native/protocol';
+import { createWebhookSession } from './session';
+
+const request = vi.hoisted(() => vi.fn());
+vi.mock('../api/adminSession', () => ({ authorizedRequest: request }));
+const session = { baseUrl: 'https://inbox.example.org', email: 'device@example.org',
+  accessToken: 'private-access', refreshToken: 'private-refresh' };
+const deviceId = '00000000-0000-4000-8000-000000000001';
+const id = '00000000-0000-4000-8000-000000000002';
+const hookId = '00000000-0000-4000-8000-000000000003';
+const entry = { id, hookId, deviceId, title: 'Review', message: 'Check the diff', source: 'Dot',
+  createdAt: '2026-12-29T00:00:00Z', handled: false };
+const response = (data: unknown) => new Response(JSON.stringify(data));
+
+function connect(baseUrl = session.baseUrl) {
+  const inbox = createWebhookSession({ ...session, baseUrl });
+  const copy = vi.fn(async () => {});
+  const handle = createWebhookBridge(inbox.client, copy);
+  const packets: unknown[] = [];
+  function send(message: DocumentMessage) {
+    packets.push(message);
+    const incoming = parseMessage(JSON.stringify(message));
+    if (incoming?.type !== 'request') throw new Error('Invalid test message');
+    void handle(incoming, true).then(reply => {
+      packets.push(reply);
+      document.receive(JSON.parse(JSON.stringify(reply)));
+    });
+  }
+  const document = createDocumentClient(send);
+  return { inbox, copy, handle, document, packets };
+}
+
+beforeEach(() => { request.mockReset(); });
+
+it('shares pending counts with the host and excludes credentials and extra fields from snapshots', async () => {
+  const { inbox, document, packets } = connect();
+  request.mockResolvedValueOnce(response({ computers: [], hooks: [], messages: [entry], key: 'private-key' }));
+  expect((await document.client.snapshot()).messages).toEqual([entry]);
+  expect(inbox.client.pending.snapshot()).toBe(1);
+  expect(JSON.stringify(packets)).not.toMatch(/private-|accessToken|refreshToken/);
+  expect(request).toHaveBeenCalledWith(session, '/api/v1/account/webhooks', expect.objectContaining({
+    method: 'GET', cache: 'no-store', redirect: 'error', timeoutMs: 35_000,
+  }));
+  const changed = vi.fn();
+  const stop = inbox.subscribe(changed);
+  request.mockResolvedValueOnce(response({ pending: 4 }));
+  inbox.notify('webhook-message');
+  expect(changed).toHaveBeenCalledWith('webhook-message');
+  await vi.waitFor(() => expect(inbox.client.pending.snapshot()).toBe(4));
+  stop();
+  request.mockResolvedValueOnce(response({ pending: 0 }));
+  inbox.notify('webhook-changed');
+  expect(changed).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => expect(inbox.client.pending.snapshot()).toBe(0));
+});
+
+it('uses the account API for creation, project search, copying and explicit forwarding', async () => {
+  const { document, copy } = connect();
+  const key = 'whk_' + 'x'.repeat(43);
+  request.mockResolvedValueOnce(response({ id: hookId, key }));
+  const issued = await document.client.create({ name: 'Review', deviceId: null });
+  expect(issued.address).toBe(session.baseUrl + '/api/v1/webhooks/' + hookId);
+  await document.copy(issued.key);
+  expect(copy).toHaveBeenCalledWith(key);
+  request.mockResolvedValueOnce(response({ projects: [{ name: 'App', cwd: '/app' }] }));
+  await document.client.projects(deviceId, 'App');
+  const target = { deviceId, cwd: '/app' };
+  request.mockResolvedValueOnce(response({ ...target, conversations: [] }));
+  await document.client.conversations(id, '', undefined, target);
+  request.mockResolvedValueOnce(response({ deviceId, threadId: 'thread-1', status: 'sent' }));
+  await document.client.forward({ ...target, id, message: 'Review the diff', threadId: 'thread-1' });
+  expect(request.mock.calls.map(([, , init]) => JSON.parse(init.body))).toEqual([
+    { action: 'createUnbound', name: 'Review' },
+    { action: 'projects', deviceId, search: 'App' },
+    { action: 'targetConversations', id, search: '', ...target },
+    { action: 'forwardTo', id, message: 'Review the diff', threadId: 'thread-1', ...target },
+  ]);
+});
+
+it('does not submit from a hidden WebView, execute arbitrary methods or repeat a mutation', async () => {
+  const { handle } = connect();
+  const action = { type: 'request', method: 'edit', id: 1, args: ['resolve', id] } as const;
+  expect((await handle({ ...action, args: ['resolve', id] }, false)).error).toBeTruthy();
+  request.mockResolvedValueOnce(response({ id }));
+  const next = { ...action, id: 2, args: ['resolve', id] as ['resolve', string] };
+  expect((await handle(next, true)).error).toBeUndefined();
+  expect((await handle(next, true)).error).toBeTruthy();
+  for (const [i, payload] of [{ method: 'fetch', args: ['https://bad.invalid'] },
+    { method: 'edit', args: ['rotate', id] }, { method: 'open', args: ['../devices'] },
+    { method: 'setProject', args: [hookId, null] }, { method: 'setTarget', args: [hookId, { deviceId, cwd: {} }] },
+    { method: 'create', args: [{ name: 'Test', deviceId, cwd: [] }] },
+    { method: 'projects', args: [deviceId, 1] }, { method: 'conversations', args: [id, '', {}] },
+    { method: 'forward', args: [{ id, message: 'Test', threadId: 1 }] }].entries()) {
+    const call = parseMessage(JSON.stringify({ type: 'request', id: 3 + i, ...payload }));
+    if (call?.type === 'request') expect((await handle(call, true)).error).toBeTruthy();
+  }
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+it('rejects invalid links and thread identifiers, insecure servers and unconfirmed sends', async () => {
+  for (const url of ['javascript:alert(1)', 'file:///etc/config', 'https://user:pass@example.org']) {
+    expect(parseMessage(JSON.stringify({ type: 'visit', url }))).toBeUndefined();
+  }
+  expect(parseMessage(JSON.stringify({ type: 'thread', deviceId, threadId: '../test' }))).toBeUndefined();
+  expect(parseMessage(JSON.stringify({ type: 'thread', deviceId, threadId: 'thread-1' })))
+    .toMatchObject({ deviceId, threadId: 'thread-1' });
+  await expect(connect('http://inbox.example.org').document.client.snapshot())
+    .rejects.toMatchObject({ key: 'client.webhooks.secure' });
+  expect(request).not.toHaveBeenCalled();
+  request.mockRejectedValueOnce(new Error('Connection lost'));
+  await expect(connect().document.client.forward({ id, message: 'Review' }))
+    .rejects.toMatchObject({ key: 'client.webhooks.unknown' });
+  expect(request).toHaveBeenCalledTimes(1);
+});

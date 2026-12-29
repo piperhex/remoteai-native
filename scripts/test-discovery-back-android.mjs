@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import zh from '@remoteai/i18n/catalogs/client/zh';
 import { hierarchy, prepareHierarchy } from '../vendor/apps/desktop/e2e/android-hierarchy.mjs';
+import { createWebhookFixture, verifyWebhooks } from './webhooks-android.mjs';
+import { createDiscoveryServer, sampleMap, sampleTopic } from './discovery-android-server.mjs';
 
 // Build with scripts/discovery-back-fixture.init.gradle, install its isolated APK, then run on a free device.
 const serial = process.env.ANDROID_SERIAL;
@@ -20,15 +21,15 @@ const tabsOnly = process.env.DISCOVERY_BACK_TABS === '1';
 // Use -PdiscoveryClicksTest=true for click reporting or checking every card without changing system navigation.
 const gridOnly = process.env.DISCOVERY_BACK_GRID === '1';
 const clicksOnly = gridOnly || process.env.DISCOVERY_BACK_CLICKS === '1';
-const exerciseGestures = !tabsOnly && !clicksOnly;
-const fixture = clicksOnly ? 'discoveryclicks' : tabsOnly ? 'discoverytabs' : 'discoveryback';
+// Build the isolated app with -PwebhooksTest=true before running DISCOVERY_BACK_WEBHOOKS=1.
+const webhooks = process.env.DISCOVERY_BACK_WEBHOOKS === '1' ? createWebhookFixture(port) : undefined;
+const exerciseGestures = !tabsOnly && !clicksOnly && !webhooks;
+const fixture = webhooks ? 'webhooks' : clicksOnly ? 'discoveryclicks' : tabsOnly ? 'discoverytabs' : 'discoveryback';
 const app = `com.codexswitch.mobile.${fixture}test`;
-const sampleMap = { id: 'main', name: '项目规划', revision: 1, modified: 1 };
-const sampleTopic = '周五评审';
 const MIUI_BACK_BUTTON_WIDTH_FRACTION = 0.78;
 const AOSP_BACK_BUTTON_WIDTH_FRACTION = 0.22;
 const AOSP_NAVIGATION_OVERLAY = 'com.android.internal.systemui.navbar.';
-const suite = gridOnly ? 'discovery-grid' : clicksOnly ? 'discovery-clicks' : 'discovery-back';
+const suite = webhooks ? 'webhooks' : gridOnly ? 'discovery-grid' : clicksOnly ? 'discovery-clicks' : 'discovery-back';
 const output = fileURLToPath(new URL(`../.codex-tmp/${suite}/${serial}/`, import.meta.url));
 const run = promisify(execFile);
 const adb = async (...args) => (await run('adb', ['-s', serial, ...args], {
@@ -41,7 +42,7 @@ const entries = [
   ['mind-map', 'client.mindMap.title'], ['boards', 'client.boards.title'],
   ['port-mappings', 'client.portForwarding.portMapping'], ['ports', 'client.portManager.title'],
   ['devices', 'client.discovery.devicesAndRemoteDesktop'], ['files', 'client.projectBrowser.browseFiles'],
-  ['presentations', 'client.discovery.ppt'], ['ssh', 'client.discovery.ssh'],
+  ['webhooks', 'client.webhooks.title'], ['presentations', 'client.discovery.ppt'], ['ssh', 'client.discovery.ssh'],
   ['token-summary', 'client.chat.tokenSummary'],
 ].map(([id, key]) => ({ id, label: zh[key] }));
 const matches = (node, label) => node.text === label || node['content-desc'] === label;
@@ -266,6 +267,7 @@ async function verifyEntry(entry, methods, mode) {
     assert.ok(!visible.some(node => matches(node, zh['client.discovery.twoFactor']))
       || entry.id === 'totp', `${entry.id} must open its page`);
     if (entry.id === 'mailbox') await find(zh['client.mail.emptyTitle']);
+    if (entry.id === 'webhooks') await find(zh['client.webhooks.intro']);
     if (entry.id === 'presentations') await find(zh['client.presentations.import']);
     if (method === methods[0]) await screenshot(`${mode}-${entry.id}-open`);
     await systemBack(method);
@@ -384,38 +386,7 @@ async function verifyDiscoveryClicks(mode) {
 
 let theme = 'light';
 let unread = 0;
-const server = createServer((request, response) => {
-  const url = new URL(request.url, `http://127.0.0.1:${port}`);
-  if (clicksOnly && url.pathname === '/api/v1/discovery/clicks') {
-    let body = '';
-    request.setEncoding('utf8');
-    request.on('data', chunk => { body += chunk; });
-    request.on('end', () => {
-      const authenticated = request.headers.authorization === 'Bearer fixture-access';
-      clicks.push({ method: request.method, authenticated, body: JSON.parse(body) });
-      response.writeHead(clicks.length === 1 ? 204 : 404);
-      response.end();
-    });
-    return;
-  }
-  const routes = {
-    '/fixture/config': { theme }, '/sync/accounts/summary': { accounts: [] },
-    '/api/v1/notes': { entries: [] },
-    '/api/v1/boards': { entries: [] },
-    '/api/v1/workbooks': { entries: [] },
-    '/api/v1/mind-maps': { files: tabsOnly ? [sampleMap] : [] },
-    '/api/v1/mind-maps/main': { ...sampleMap, document: { id: 'root', topic: sampleTopic },
-      conflict: false, replicas: {} },
-    '/devices': { devices: [] }, '/devices/providers': { providers: [] },
-    '/auth/me': { id: 'discovery', email: 'discovery@example.test', role: 'user' },
-    '/sync/ssh-profiles': [], '/sync/totp': { entries: [], tombstones: [], modifiedAt: '2026-01-01T00:00:00Z' },
-    '/api/mailbox/providers': { providers: ['qq'] },
-    '/api/mailbox/accounts': { accounts: unread ? [{ id: 'team', provider: 'qq', email: 'team@example.test' }] : [] },
-    '/api/mailbox/unread': { counts: unread ? { team: unread } : {} },
-  };
-  response.writeHead(url.pathname in routes ? 200 : 503, { 'Content-Type': 'application/json' });
-  response.end(JSON.stringify(routes[url.pathname] ?? { message: 'Fixture service unavailable' }));
-});
+const server = createDiscoveryServer({ webhooks, clicksOnly, clicks, tabsOnly, settings: () => ({ theme, unread }) });
 await mkdir(output, { recursive: true });
 await prepareHierarchy({ adb, output });
 // Keep the fixture's device port fixed while allowing separate phones to use independent local servers.
@@ -429,8 +400,10 @@ const originalOverlay = miui ? undefined : (await adb('shell', 'cmd', 'overlay',
   .find(line => line.startsWith('[x] ' + AOSP_NAVIGATION_OVERLAY + 'gestural'))?.slice(4);
 const setOverlay = name => adb('shell', 'cmd', 'overlay', 'enable-exclusive', '--category', name);
 async function launch() {
+  webhooks?.reset();
   await adb('shell', 'am', 'force-stop', app);
   await adb('shell', 'am', 'start', '-W', '-n', `${app}/com.codexswitch.mobile.MainActivity`);
+  if (webhooks) return;
   if (unread) {
     await tap(`${zh['client.discovery.title']}, ${unread}`);
     await find(`${zh['client.mail.title']}, ${unread}`);
@@ -444,15 +417,23 @@ try {
   await adb('shell', 'pm', 'grant', app, 'android.permission.POST_NOTIFICATIONS');
   if (exerciseGestures) assert.ok(miui ? originalGestures === '1' : originalOverlay, 'Enable system gesture navigation.');
   const modes = extrasOnly || buttonsOnly ? [] : [{ theme: 'light', scale: '1.0' }, { theme: 'dark', scale: '1.3' }];
-  if (clicksOnly && !gridOnly) modes.push({ theme: 'light', scale: '1.3' }, { theme: 'dark', scale: '1.0' });
+  if (webhooks || (clicksOnly && !gridOnly)) {
+    modes.push({ theme: 'light', scale: '1.3' }, { theme: 'dark', scale: '1.0' });
+  }
   for (const mode of modes) {
     theme = mode.theme;
     await adb('shell', 'settings', 'put', 'system', 'font_scale', mode.scale);
     await launch();
+    if (webhooks) {
+      const modeName = `${theme}-${mode.scale}`;
+      await verifyWebhooks(webhooks, modeName, { nodes, foreground, adb, tapNode, screenshot, systemBack, openEntry });
+      passed.push({ mode: modeName, webhooks: true });
+      continue;
+    }
     if (gridOnly) {
       for (const entry of entries) await verifyEntry(entry, ['key'], `${theme}-${mode.scale}`);
       assert.deepEqual(clicks.splice(0).map(event => event.body.card),
-        entries.filter(entry => entry.id !== 'presentations').map(entry => entry.id));
+        entries.filter(entry => !['presentations', 'webhooks'].includes(entry.id)).map(entry => entry.id));
       continue;
     }
     if (clicksOnly) {
@@ -488,7 +469,7 @@ try {
   const result = variant + 'result.json';
   await writeFile(path.join(output, result), JSON.stringify({ serial, passed }, null, 2));
 } catch (error) {
-  await screenshot('failure');
+  await foreground().then(() => screenshot('failure')).catch(() => {});
   throw error;
 } finally {
   await adb('shell', 'settings', 'put', 'system', 'font_scale', originalScale);
@@ -496,5 +477,6 @@ try {
   else if (exerciseGestures && originalOverlay) await setOverlay(originalOverlay);
   await adb('shell', 'am', 'force-stop', app);
   if ((await adb('reverse', '--list')).includes(reverseTarget)) await adb('reverse', '--remove', `tcp:${port}`);
+  webhooks?.close();
   server.close();
 }

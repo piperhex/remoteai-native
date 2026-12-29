@@ -102,6 +102,9 @@ import { LoungePage } from './src/lounge/LoungePage';
 import { IncomingShareProvider } from './src/incoming/IncomingShareProvider';
 import { nativeLoungeRuntime, useNativeLounge } from './src/lounge/useNativeLounge';
 import { useMobileMailbox } from './src/mailbox/useMobileMailbox';
+import { useNativeWebhooks } from './src/webhooks/useNativeWebhooks';
+import { WebhookPage } from './src/webhooks/WebhookPage';
+import { WebhookNotice } from './src/webhooks/WebhookNotice';
 import { useInboxUnread } from './vendor/shared/mailbox/useInboxUnread';
 import { isDiscoveryPage } from './vendor/shared/navigation/discovery';
 import { useMobileTabNavigation } from './vendor/shared/navigation/useMobileTabNavigation';
@@ -616,7 +619,7 @@ function DeviceManagementPage({
 }
 
 type AppPage = 'port-mappings' | 'accounts' | 'devices' | 'chat' | 'discover' | 'totp' | 'admin' | 'settings' | 'about'
-  | 'token-summary' | 'downloads' | 'lounge' | 'mailbox' | 'ssh' | 'browser' | 'files' | 'ports'
+  | 'token-summary' | 'downloads' | 'lounge' | 'mailbox' | 'webhooks' | 'ssh' | 'browser' | 'files' | 'ports'
   | 'mind-map' | 'notes' | 'boards' | 'workbooks' | 'presentations';
 const DEFAULT_APP_PAGE: AppPage = 'chat';
 
@@ -707,7 +710,7 @@ function AppContent() {
   );
   const [editingWorkbook, setEditingWorkbook] = useState(false);
   const [editingPresentation, setEditingPresentation] = useState(false);
-  const [browserReturnPage, setBrowserReturnPage] = useState<'mailbox' | 'lounge' | DocumentModule>();
+  const [browserReturnPage, setBrowserReturnPage] = useState<'mailbox' | 'lounge' | 'webhooks' | DocumentModule>();
   useEffect(() => { if (activePage !== 'browser') setBrowserReturnPage(undefined); }, [activePage]);
   const [desktopDeviceId, setDesktopDeviceId] = useState<string>();
   useEffect(() => { setDesktopDeviceId(undefined); }, [activePage, session?.baseUrl, session?.email]);
@@ -715,6 +718,7 @@ function AppContent() {
   const openAccounts = useCallback(() => { Keyboard.dismiss(); setActivePage('accounts'); }, []);
   const openChat = useCallback(() => setActivePage('chat'), []);
   const chatNotification = useChatNotificationNavigation(session, openChat);
+  const { inbox: webhooks, count: webhookPending } = useNativeWebhooks(session);
   const [initializing, setInitializing] = useState(true);
   useMobileTelemetry(initializing ? null : session?.baseUrl ?? DEFAULT_CLOUD_BASE_URL);
   const [loading, setLoading] = useState(false);
@@ -954,10 +958,14 @@ function AppContent() {
       subscribe: () => deviceStatusSubscriptionMessage(session),
       connecting: () => { receiveDeviceStatus = createDeviceStatusReceiver(); },
       message: data => {
-        const message = parseDeviceStatusSocketMessage(data, true);
+        if (sessionRef.current !== session) return false;
+        const message = parseDeviceStatusSocketMessage(data, true, webhooks?.notify);
         if (!message) return false;
         setDevices(receiveDeviceStatus(message));
-        if (message.type === 'devices-snapshot') setDevicesLoaded(true);
+        if (message.type === 'devices-snapshot') {
+          setDevicesLoaded(true);
+          webhooks?.notify('webhook-changed');
+        }
         return message.type === 'devices-snapshot';
       },
       recoverAuthentication: async () => {
@@ -989,13 +997,13 @@ function AppContent() {
       subscription.remove();
       connection.stop();
     };
-  }, [session]);
+  }, [session, webhooks]);
 
   useEffect(() => {
     // Android's system Back action also covers the edge-swipe gesture. Keep
     // top-level tabs in the app before allowing the Activity to finish.
     const ownBack = [DEFAULT_APP_PAGE, 'admin', 'downloads', 'browser', 'files', 'ports',
-      'mailbox', 'mind-map', 'notes', 'boards', 'workbooks', 'presentations'];
+      'mailbox', 'webhooks', 'mind-map', 'notes', 'boards', 'workbooks', 'presentations'];
     if (!session || ownBack.includes(activePage)) {
       return undefined;
     }
@@ -1243,7 +1251,7 @@ function AppContent() {
   const mailbox = useMobileMailbox(session, openMail);
   const mailUnread = useInboxUnread(mailbox?.client.inboxUnread, nativeLoungeRuntime);
   const unreadBadge = useUnreadBadge(session ? JSON.stringify([session.baseUrl, session.email]) : '', lounge.state, mailUnread);
-  useAppBadge(initializing ? undefined : unreadBadge.count);
+  useAppBadge(initializing ? undefined : unreadBadge.count + webhookPending);
   const directSsh = useDirectSsh(session);
   const sshComputers = useSshComputers(session, devices, next => {
     setDevices(next);
@@ -1251,7 +1259,8 @@ function AppContent() {
   });
   const handleBrowserActiveChange = useCallback((active: boolean) => {
     if (active) {
-      if (activePage === 'mailbox' || activePage === 'lounge' || isDocumentModule(activePage)) {
+      if (activePage === 'mailbox' || activePage === 'webhooks' || activePage === 'lounge'
+        || isDocumentModule(activePage)) {
         setBrowserReturnPage(activePage);
       }
       if (showsBottomNavigation(activePage)) selectTab('browser');
@@ -1276,7 +1285,8 @@ function AppContent() {
       active={activePage === 'browser'} onActiveChange={handleBrowserActiveChange} returnAtStart={!!browserReturnPage}
       openDownloads={() => { setDownloadsBack('browser'); setActivePage('downloads'); }}
       footer={!editorFullscreen && <BrowserBottomNavigation activePage={activePage} owner={downloadOwner(session)}
-        loungeUnread={lounge.state.unread} mailUnread={mailUnread} onChange={selectTab} />}>
+        loungeUnread={lounge.state.unread} mailUnread={mailUnread} webhookPending={webhookPending}
+        onChange={selectTab} />}>
     <SafeAreaView edges={showBottomNavigation ? ['left', 'right'] : ['left', 'right', 'bottom']}
     style={[styles.app, activePage === 'totp' && totpPageStyles.page,
     activePage === 'accounts' && accountStyles.page,
@@ -1287,6 +1297,11 @@ function AppContent() {
     <IncomingShareProvider lounge={lounge} openAgent={() => setActivePage('chat')}>
     <NativeAgentProvider session={session}>
     <PrimaryPagePager page={activePage} onChange={selectTab} retained={<>
+      {webhooks && (activePage === 'webhooks' || suspended === 'webhooks' || browserReturnPage === 'webhooks') &&
+        <View style={activePage === 'webhooks' ? styles.flex : styles.hidden}>
+          <WebhookPage key={downloadOwner(session)} inbox={webhooks} active={activePage === 'webhooks'}
+            onOpenThread={chatNotification.openInboxThread} onBack={() => setActivePage('discover')} />
+        </View>}
       {mindMap && (activePage === 'mind-map' || suspended === 'mind-map' || browserReturnPage === 'mind-map') &&
         <View style={activePage === 'mind-map' ? styles.flex : styles.hidden}>
           <MindMapPage key={mindMap.options.scope} library={mindMap} active={activePage === 'mind-map'}
@@ -1335,9 +1350,10 @@ function AppContent() {
       notification={chatNotification.target} notificationError={chatNotification.error}
       notificationHandled={chatNotification.handled} />,
     discover: <DiscoveryPage owner={session ? downloadOwner(session) : undefined}
-      loungeUnread={lounge.state.unread} mailUnread={mailUnread} onOpen={card => {
+      loungeUnread={lounge.state.unread} mailUnread={mailUnread} webhookPending={webhookPending} onOpen={card => {
         setDownloadsBack('discover'); setActivePage(card);
-        if (card === 'presentations') return; // Not registered in the discovery analytics contract.
+        // These cards are not registered in the discovery analytics contract.
+        if (card === 'presentations' || card === 'webhooks') return;
         // The list is available offline and on servers predating click reports.
         void adminRequest<void>(session, '/api/v1/discovery/clicks', {
           method: 'POST', body: JSON.stringify({ card, platform: Platform.OS }),
@@ -1363,7 +1379,7 @@ function AppContent() {
     {activePage === 'ssh' && directSsh && <SshPage key={sshComputers.scope} client={directSsh}
       directory={sshComputers} onBack={() => setActivePage('discover')} />}
     {isDiscoveryPage(activePage)
-      && !['files', 'ports', 'downloads', 'token-summary', 'lounge', 'mailbox', 'mind-map', 'notes',
+      && !['files', 'ports', 'downloads', 'token-summary', 'lounge', 'mailbox', 'webhooks', 'mind-map', 'notes',
         'boards', 'workbooks', 'presentations', 'port-mappings', 'totp', 'devices', 'ssh', 'browser']
         .includes(activePage)
       && <DiscoveryBackButton onBack={() => setActivePage('discover')} />}
@@ -1391,6 +1407,8 @@ function AppContent() {
               : null}
     </PrimaryPagePager>
     </NativeAgentProvider>
+    {webhooks && activePage !== 'webhooks' && suspended !== 'webhooks' && browserReturnPage !== 'webhooks' &&
+      <WebhookNotice inbox={webhooks} open={() => setActivePage('webhooks')} />}
     {totpBinding.prompt && !totpManager.syncing && !syncingServer &&
       <AccountBindingSheet key={totpBinding.prompt.key} prompt={totpBinding.prompt} />}
     </IncomingShareProvider>
