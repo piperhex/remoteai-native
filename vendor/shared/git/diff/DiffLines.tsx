@@ -3,6 +3,7 @@ import { memo, useMemo } from 'react';
 import { fileLanguage, HighlightedCode } from '../../conversation/CodeHighlight';
 import { t } from '../../localization/browserClient';
 import { GitIcon } from '../views/GitIcon';
+import { foldRange } from './folding';
 import { wordRanges, type Block, type CodeLine, type Side } from './model';
 
 export interface LineSelection {
@@ -82,7 +83,9 @@ function CodeBlock({ block, count, active, ...props }: Props & { block: Block; c
   return <div data-change={block.change} data-tone={block.tone} className="git-diff-block"
     data-current={active === block.change}>
     {lines.slice(0, count).map((entry, index) =>
-      <div key={index} className="git-diff-line" data-kind={entry.line.kind}>
+      <div key={index} className="git-diff-line" data-kind={entry.line.kind}
+        data-unpaired={block.tone === 'modified' && !entry.peer || undefined}
+        data-line={side === 'left' ? entry.line.oldLine : entry.line.newLine}>
         <Gutter {...props} entry={entry} block={block} />
         <SourceText entry={entry} language={language} words={words} />
       </div>)}
@@ -90,17 +93,21 @@ function CodeBlock({ block, count, active, ...props }: Props & { block: Block; c
 }
 
 export function DiffLines({ blocks, active, limit, expand, ...props }: Props & {
-  blocks: Block[]; active: number; limit: number; expand?: () => void;
+  blocks: Block[]; active: number; limit: number; expand?: (id: number, fully: boolean) => void;
 }) {
   const label = t('client.gitStaging.expandUnchanged');
   return <div className="git-diff-source">
     {blocks.map(block => {
       if (block.start >= limit) return null;
-      if (!block.gap) return <CodeBlock key={block.start} {...props} block={block}
+      const { fold } = block;
+      if (!fold) return <CodeBlock key={block.start} {...props} block={block}
         active={active} count={limit - block.start} />;
-      return <div className="git-diff-gap" key={block.start}>
-        {expand ? <button type="button" title={label} aria-label={label} onClick={expand}>⋯ {block.gap} ⋯</button>
-          : <span>⋯ {block.gap} ⋯</span>}
+      const range = foldRange(fold, props.side === 'left');
+      const title = label + ' (' + range + ')';
+      return <div className="git-diff-gap" key={'fold-' + fold.id} data-fold={fold.id} data-range={range}>
+        {expand ? <button type="button" title={title} aria-label={title}
+          onClick={event => expand(fold.id, event.shiftKey || event.ctrlKey || event.metaKey)} />
+          : <span title={range} aria-label={range} />}
       </div>;
     })}
   </div>;

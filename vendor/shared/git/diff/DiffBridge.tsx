@@ -1,12 +1,14 @@
 import { useLayoutEffect, useState, type RefObject } from 'react';
 import type { Block, Tone } from './model';
+import { isFoldScroll } from './position';
 import { ChangeCheck, type LineSelection } from './DiffLines';
 
 type ElementRef = RefObject<HTMLDivElement>;
 interface Span { top: number; bottom: number }
 interface Connector { index: number; left: Span; right: Span; tone: Tone }
-interface Drawing { height: number; visible: Connector[] }
-interface Pane { element: HTMLElement; spans: Span[] }
+interface FoldLink { id: number; left: number; right: number }
+interface Drawing { height: number; visible: Connector[]; folds: FoldLink[] }
+interface Pane { element: HTMLElement; spans: Span[]; folds: { id: number; top: number }[] }
 interface Props {
   left: ElementRef;
   right: ElementRef;
@@ -15,6 +17,7 @@ interface Props {
   synced: boolean;
   active: number;
   limit: number;
+  expand?: (id: number, fully: boolean) => void;
 }
 
 function measure(element: HTMLElement) {
@@ -23,6 +26,25 @@ function measure(element: HTMLElement) {
     const top = node.offsetTop;
     return { top, bottom: top + node.offsetHeight };
   });
+}
+
+function measureGaps(element: HTMLElement) {
+  return Array.from(element.querySelectorAll<HTMLElement>('[data-fold]'), row => ({
+    id: Number(row.dataset.fold), top: row.offsetTop + row.offsetHeight / 2,
+  }));
+}
+
+function foldLinks(a: Pane, b: Pane, height: number) {
+  const folds: FoldLink[] = [];
+  for (let index = 0; index < Math.min(a.folds.length, b.folds.length); index++) {
+    const { id, top } = a.folds[index];
+    const left = top - a.element.scrollTop;
+    const right = b.folds[index].top - b.element.scrollTop;
+    if (Math.max(left, right) < 0) continue;
+    if (Math.min(left, right) > height) break;
+    folds.push({ id, left, right });
+  }
+  return folds;
 }
 
 function shift(area: Span, offset: number) {
@@ -69,23 +91,29 @@ function connectors(first: Pane, second: Pane, changes: Block[]): Drawing {
     const tone = changes[index]?.tone;
     if (tone) visible.push({ index, left, right, tone });
   }
-  return { height, visible };
+  return { height, visible, folds: foldLinks(first, second, height) };
 }
 
 function linkPanes(a: HTMLElement, b: HTMLElement, props: Pick<Props, 'synced' | 'changes'>,
   render: (value: Drawing) => void) {
-  const first: Pane = { element: a, spans: [] };
-  const second: Pane = { element: b, spans: [] };
+  const first: Pane = { element: a, spans: [], folds: [] };
+  const second: Pane = { element: b, spans: [], folds: [] };
   let frame = 0;
   const expected = new Map<HTMLElement, [number, number]>();
   const draw = () => render(connectors(first, second, props.changes));
-  const resize = () => { first.spans = measure(a); second.spans = measure(b); draw(); };
+  const resize = () => {
+    first.spans = measure(a);
+    second.spans = measure(b);
+    first.folds = measureGaps(a);
+    second.folds = measureGaps(b);
+    draw();
+  };
   const scroll = (event: Event) => {
     const source = event.currentTarget as HTMLElement;
     const target = source === a ? b : a;
     const last = expected.get(source);
     const { scrollTop, scrollLeft } = source;
-    if (props.synced && (last?.[0] !== scrollTop || last[1] !== scrollLeft)) {
+    if (!isFoldScroll(source) && props.synced && (last?.[0] !== scrollTop || last[1] !== scrollLeft)) {
       target.scrollTop = source === a ? counterpart(first, second) : counterpart(second, first);
       target.scrollLeft = scrollLeft;
       expected.set(target, [target.scrollTop, target.scrollLeft]);
@@ -111,7 +139,7 @@ function linkPanes(a: HTMLElement, b: HTMLElement, props: Pick<Props, 'synced' |
 
 export function DiffBridge(props: Props) {
   const { left, right, changes, synced, limit, selection, active } = props;
-  const [{ height, visible }, setDrawing] = useState<Drawing>({ height: 1, visible: [] });
+  const [{ height, visible, folds }, setDrawing] = useState<Drawing>({ height: 1, visible: [], folds: [] });
   useLayoutEffect(() => {
     if (left.current && right.current) return linkPanes(left.current, right.current, { changes, synced }, setDrawing);
   }, [left, right, changes, synced, limit]);
@@ -120,6 +148,14 @@ export function DiffBridge(props: Props) {
       preserveAspectRatio="none">
       {visible.map(item => <path key={item.index} data-tone={item.tone} data-current={active === item.index}
         d={curve(item)} />)}
+      {folds.map(({ id, left, right }) => {
+        const d = 'M0 ' + left + ' C50 ' + left + ' 50 ' + right + ' 100 ' + right;
+        return <g key={id}>
+          {props.expand && <path className="git-diff-fold-target" data-link={id} vectorEffect="non-scaling-stroke"
+            d={d} onClick={event => props.expand?.(id, event.shiftKey || event.ctrlKey || event.metaKey)} />}
+          <path className="git-diff-fold-link" vectorEffect="non-scaling-stroke" d={d} />
+        </g>;
+      })}
     </svg>
     {selection && visible.map(item => <span key={item.index}
       style={{ top: selectionTop(item) }}>

@@ -6,6 +6,7 @@ import type { GitChange, GitReviewScope } from '../../remote-chat/gitTypes';
 import type { RemoteGit } from '../../remote-chat/useRemoteGit';
 import { DiffDialog } from '../diff/DiffDialog';
 import { DiffViewer } from '../diff/DiffViewer';
+import { contextReader } from '../diff/context';
 import { useViewOptions } from '../diff/DiffToolbar';
 import { GitIcon } from '../views/GitIcon';
 import { openingScope, stagingRequest, targetFile } from './model';
@@ -113,21 +114,18 @@ function SelectedDiff(props: DiffProps) {
   if (!patch) return connected ? <div className="git-diff-loading"><Spin /></div> : null;
   const { picked, toggle } = props.getDraft(props, patch);
   const edit = (line: number) => jump({ root, snapshot, path: file.path, line });
-  const readSource = async () => {
-    const result = await stagingRequest(panel, root, { action: 'source', ...snapshot });
-    if (result.kind !== 'source') throw new Error('client.gitStaging.sourceUnavailable');
-    return result.text;
-  };
   const staged = scope === 'staged';
-  const working = !staged || !hasUnstaged(file);
+  const working = patch.canEdit && (!staged || !hasUnstaged(file));
+  const readSource = contextReader(panel.client, root,
+    { kind: 'staging', ...snapshot, scope, digest: patch.digest, ignoreWhitespace: view.ignore }, working);
   const interactive = patch.canSplit && !view.ignore && connected && !panel.busy;
   const base = !staged && hasStaged(file) ? t('client.git.staged')
     : snapshot.head?.slice(0, 8) ?? t('client.chat.before');
   const right = t(staged ? 'client.git.staged' : 'client.gitTimeline.workspace');
   return <>
-    <DiffViewer {...props} path={file.path} value={patch} canIgnore labels={[base, right]}
+    <DiffViewer key={patch.digest} {...props} path={file.path} value={patch} canIgnore labels={[base, right]}
       selection={interactive ? { picked, toggle } : undefined} jump={patch.canEdit && !panel.busy ? edit : undefined}
-      readSource={patch.canEdit && working && !view.ignore ? readSource : undefined} />
+      readSource={readSource} showShortFiles />
     {interactive ? <LineActions {...props} patch={patch} picked={picked} interactive={interactive} />
       : <div className="git-diff-note">{t(view.ignore ? 'client.gitStaging.hiddenWhitespace'
         : 'client.gitStaging.cannotSplit')}</div>}

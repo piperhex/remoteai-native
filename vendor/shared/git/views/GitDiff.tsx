@@ -4,6 +4,7 @@ import type { GitClient } from '../../remote-chat/gitTypes';
 import { useGitDiff, type GitDetail } from '../../remote-chat/useRemoteGit';
 import { DiffDialog, type FileChoice } from '../diff/DiffDialog';
 import { DiffViewer } from '../diff/DiffViewer';
+import { contextReader } from '../diff/context';
 import { useViewOptions } from '../diff/DiffToolbar';
 
 type DiffDetail = Extract<GitDetail, { kind: 'diff' }>;
@@ -22,7 +23,11 @@ function RevisionDiff({ client, cwd, detail, enabled, version, ...view }: Props 
   if (!enabled) return <p role="alert" className="git-diff-note">{t('client.git.connectToYourComputerToUseGit')}</p>;
   if (diff.error) return <p role="alert" className="git-diff-note">{displayError(diff.error)}</p>;
   if (!diff.value) return <div className="git-diff-loading"><Spin /></div>;
-  return <DiffViewer {...view} value={diff.value} path={detail.path} labels={[before, after]} />;
+  const path = detail.path;
+  const target = revision ? { kind: 'revision' as const, path, commit: revision.hash }
+    : version ? { kind: 'working' as const, path, version } : undefined;
+  return <DiffViewer {...view} value={diff.value} path={path} labels={[before, after]}
+    readSource={target && contextReader(client, cwd, target)} />;
 }
 
 /** Keep the originating tree mounted, including when an older host only supplies a read-only patch. */
@@ -32,6 +37,6 @@ export function GitDiff(props: Props) {
   const hash = (detail.commit ?? detail.amend)?.hash;
   return <DiffDialog path={detail.path} title={t('client.chat.fileChangeDetails')} revision={hash?.slice(0, 8)}
     files={files ?? []} choose={files?.length && props.enabled ? choose : undefined} close={onBack}>
-    <RevisionDiff key={JSON.stringify([cwd, detail.path, hash])} {...props} {...options} />
+    <RevisionDiff key={JSON.stringify([cwd, detail.path, hash, props.version])} {...props} {...options} />
   </DiffDialog>;
 }

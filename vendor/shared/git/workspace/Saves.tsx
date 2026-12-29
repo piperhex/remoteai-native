@@ -90,7 +90,9 @@ function SavedDiff({ save, active, choose, files, read, inline }: Pick<SaveProps
     {feedback}
     {diff.data && <>
       <DiffViewer key={active} {...options} value={diff.data} path={active}
-        labels={[t('client.chat.before'), save.name]} />
+        labels={[t('client.chat.before'), save.name]}
+        readSource={preview => read({ action: 'diffContext', target: { kind: 'saved', id, path: active }, preview },
+          'diffContext')} />
       <div className="git-diff-actions"><PatchActions text={diff.data.text} downloadOnly /></div>
     </>}
   </DiffDialog>;

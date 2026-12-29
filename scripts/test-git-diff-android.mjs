@@ -8,6 +8,9 @@ import { promisify } from 'node:util';
 import { chromium, expect } from '@playwright/test';
 
 const serial = process.env.ANDROID_SERIAL;
+const requestedFont = process.env.GIT_DIFF_FONT_SCALE;
+const fonts = ['1.0', '1.3'].filter(font => !requestedFont || requestedFont === font);
+assert.ok(fonts.length, 'GIT_DIFF_FONT_SCALE must be 1.0 or 1.3');
 assert.ok(serial, 'Select the physical test device with ANDROID_SERIAL');
 const app = 'com.codexswitch.mobile.gitworkflows';
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -21,13 +24,16 @@ const adb = async (...args) => (await execute(...args)).toString('utf8').trim();
 const shell = (...args) => adb('shell', ...args);
 
 async function foreground() {
-  const focus = (await shell('dumpsys', 'window')).split('\n').find(line => line.includes('mCurrentFocus='));
+  // A virtual display can have its own foreground app. Match the same display as the input commands.
+  const screens = (await shell('dumpsys', 'window', 'displays')).split(/Display: mDisplayId=/);
+  const primary = screens.find(screen => /^0\b/.test(screen));
+  const focus = primary?.split('\n').find(line => line.includes('mCurrentFocus='));
   assert.ok(focus?.includes(app + '/'), 'The isolated Git fixture must be in the foreground');
 }
 
 async function input(...args) {
   await foreground();
-  await shell('input', ...args.map(value => typeof value === 'number' ? Math.round(value) : value));
+  await shell('input', '-d', '0', ...args.map(value => typeof value === 'number' ? Math.round(value) : value));
   await delay(280);
 }
 
@@ -79,6 +85,36 @@ async function controls(page, prefix) {
   return { tap, shot, swipe, diff };
 }
 
+async function verifyFolds(page, { tap, shot, diff }) {
+  await tap(page.getByRole('tab', { name: '日志', exact: true }));
+  await tap(page.locator('.git-history-row').first());
+  await tap(page.locator('.git-commit-file').first());
+  const pane = diff.locator('[data-side="unified"]');
+  const gap = range => pane.locator('[data-range="' + range + '"] button');
+  await expect(gap('32 … 74')).toBeVisible();
+  await shot('folded');
+  await tap(gap('32 … 74'));
+  await expect(gap('36 … 70')).toBeInViewport();
+  await expect(gap('36 … 70')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await shot('first');
+  await tap(gap('36 … 70'));
+  await expect(gap('44 … 62')).toBeInViewport();
+  await shot('second');
+  await tap(diff.getByRole('button', { name: '统一', exact: true }));
+  await tap(page.getByRole('menuitem', { name: '并排', exact: true }));
+  const left = diff.locator('[data-side="left"]');
+  await tap(left.locator('[data-range="43 … 61"] button'));
+  await expect(left.locator('[data-fold]')).toHaveCount(5);
+  await expect(left.locator('[data-range="83 … 125"]')).toHaveCount(1);
+  await expect(diff.locator('[data-side="right"] [data-line="52"]')).toHaveCount(1);
+  await shot('opened');
+  await input('keyevent', 'KEYCODE_BACK');
+  await expect(diff).toBeHidden();
+  await expect(page.locator('.git-commit-file').first()).toContainText('pricing.ts');
+  await input('keyevent', 'KEYCODE_BACK');
+  await expect(page.locator('.git-history-row').first()).toBeVisible();
+}
+
 async function verify(page, prefix) {
   const { tap, shot, swipe, diff } = await controls(page, prefix);
   const button = name => page.getByRole('button', { name, exact: true });
@@ -120,6 +156,7 @@ async function verify(page, prefix) {
   await expect(draft).toHaveValue('feat: 更新 ' + file);
   await expect(check('选择 ' + file)).toBeChecked();
   await shot('returned');
+  await verifyFolds(page, { tap, shot, diff });
   await tap(page.getByRole('tab', { name: '贮藏', exact: true }));
   await tap(button('查看 src/app.ts'));
   await expect(diff.locator('.git-diff-headings')).toContainText('navigation draft');
@@ -178,7 +215,8 @@ async function exercise(font, mode, label, check) {
 async function scenario(font, mode) {
   await shell('am', 'force-stop', app);
   await shell('settings', 'put', 'system', 'font_scale', font);
-  await shell('am', 'start', '-W', '-n', app + '/com.codexswitch.mobile.MainActivity');
+  await shell('am', 'start', '--display', '0', '-W', '-n', app + '/com.codexswitch.mobile.MainActivity');
+  await expect(foreground).toPass({ timeout: 5_000 });
   await find('Git · ' + font);
   await press(mode);
   await exercise(font, mode, 'Diff', verify);
@@ -191,7 +229,7 @@ const installed = (await shell('pm', 'list', 'packages', app)).split('\n').inclu
 assert.ok(!installed, 'A Git fixture is already installed. Use a device without an existing fixture.');
 assert.match(await adb('install', apk), /Success/);
 try {
-  for (const font of ['1.0', '1.3']) for (const mode of ['Light', 'Dark']) await scenario(font, mode);
+  for (const font of fonts) for (const mode of ['Light', 'Dark']) await scenario(font, mode);
 } finally {
   if (original === 'null') await shell('settings', 'delete', 'system', 'font_scale');
   else await shell('settings', 'put', 'system', 'font_scale', original);

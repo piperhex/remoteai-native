@@ -43,6 +43,7 @@
 .git-diff-content {
   --gd-line: max(22px, 1.72em);
   --gd-numbers: 4ch;
+  --gd-fold: color-mix(in srgb, var(--git-ink) 32%, var(--gd-code));
   position: relative;
   display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr);
   flex: 1 0 0;
@@ -66,6 +67,7 @@
   position: relative;
   min-width: 0; min-height: 0;
   overscroll-behavior: contain;
+  overflow-anchor: none;
   direction: ltr;
   .thread-scrollbar(var(--git-muted));
 }
@@ -89,6 +91,8 @@
   min-height: var(--gd-line);
   line-height: var(--gd-line);
   tab-size: 4;
+  &[data-unpaired][data-kind="add"] { background: var(--gd-inserted); }
+  &[data-unpaired][data-kind="remove"] { background: var(--gd-deleted); }
   > code {
     display: block; min-width: 0; flex: 1;
     padding-inline: .6em;
@@ -154,20 +158,43 @@
     height: var(--gd-line);
   }
 }
+.git-diff-bridge > svg path.git-diff-fold-target {
+  fill: none; stroke: transparent; stroke-width: 16;
+  pointer-events: stroke; cursor: pointer; touch-action: manipulation;
+  @media (hover: hover) { &:hover + path { stroke: var(--git-blue-text); } }
+  &:active + path { stroke: var(--git-blue-text); }
+}
+.git-diff-bridge > svg path.git-diff-fold-link {
+  fill: none; pointer-events: none;
+  stroke: var(--gd-fold);
+  stroke-width: 1.1;
+}
 .git-diff-gap {
-  color: var(--git-muted);
-  background: var(--gd-bar);
-  border-block: 1px dashed var(--gd-rule);
-  text-align: center;
+  height: var(--gd-line);
   user-select: none;
-  font-size: .93em;
-  > * { line-height: 1.65; }
+  > * {
+    display: grid; align-items: center;
+    padding: 0; border: none;
+    width: 100%; height: 100%;
+    color: var(--gd-fold); background: transparent;
+    &::after {
+      content: "";
+      height: 8px;
+      background-color: currentColor;
+      @svg: "%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 8'%3E";
+      @wave: "%3Cpath d='M-4 1.4Q-2 1.4 0 4T4 6.6T8 4T12 1.4T16 4T20 6.6'";
+      @stroke: " fill='none' stroke='black' stroke-width='1.1'/%3E%3C/svg%3E";
+      mask: url("data:image/svg+xml,@{svg}@{wave}@{stroke}") left center / 16px 8px repeat-x;
+    }
+  }
   button {
-    display: block; width: 100%; color: inherit; font: inherit; line-height: 1.65;
-    background: transparent; border: 0;
-    &:hover { background: var(--git-hover); color: var(--git-blue-text); }
+    cursor: pointer; touch-action: manipulation;
+    @media (hover: hover) { &:hover { color: var(--git-blue-text); background: var(--git-hover); } }
+    &:active, &:focus-visible { color: var(--git-blue-text); background: var(--git-hover); }
+    &:focus-visible { outline: 1px solid var(--git-blue-text); outline-offset: -1px; }
   }
 }
+.git-diff-context-loading { position: absolute; inset-block-start: var(--gd-title); left: 50%; z-index: 2; }
 :root[data-theme='dark'] .git-diff-content .git-diff-line > code {
   .hljs-keyword, .hljs-literal, .hljs-selector-tag { color: #e18c5b; }
   .hljs-string, .hljs-regexp { color: #87b379; }

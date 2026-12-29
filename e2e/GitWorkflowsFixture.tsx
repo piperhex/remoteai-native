@@ -53,7 +53,9 @@ function GitWorkflowsFixture() {
       : scenario === 'gitReference' || scenario === 'longPicker' ? gitReferenceFiles(scenario === 'longPicker')
         : undefined;
     const host = scenario === 'multi' ? createGitRepositoriesFixture(cwd) : createAsyncGitFixture(files);
-    return workflowFixture(host, new Set<string>([scenario]));
+    const flags = new Set<string>([scenario]);
+    if (scenario === 'gitReference') flags.add('gitFolding');
+    return workflowFixture(host, flags);
   }, [scenario]);
   return <ChatFileReferencesProvider><SafeAreaProvider><ProjectBrowserWindowHost>
     <ThemeStatusBar />

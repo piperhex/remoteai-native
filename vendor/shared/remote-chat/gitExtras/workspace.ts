@@ -1,4 +1,4 @@
-import type { GitCommitFile } from '../gitTypes';
+import type { GitCommitFile, GitReviewScope } from '../gitTypes';
 
 export interface GitSave { id: string; name: string; date: string; pinned: boolean }
 export interface GitWorktree {
@@ -33,7 +33,15 @@ export interface GitPrCreation {
 }
 export interface GitPrLine { path: string; line: number; side: 'LEFT' | 'RIGHT' }
 export interface PatchContent { patch: string; version: string }
+export type DiffContextTarget =
+  | { kind: 'revision'; path: string; commit: string }
+  | { kind: 'staging'; file: GitSaveInput['files'][number]; head: string | null; scope: GitReviewScope;
+      digest: string; ignoreWhitespace?: boolean }
+  | { kind: 'working'; path: string; version: string }
+  | { kind: 'saved'; path: string; id: string };
+export interface DiffContext { lines: number; text?: string }
 export type WorkspaceRequest =
+  | { action: 'diffContext'; target: DiffContextTarget; preview: boolean }
   | { action: 'saves' }
   | { action: 'save'; input: GitSaveInput; shelve: boolean }
   | { action: 'savedFiles'; id: string }
@@ -63,6 +71,7 @@ export type WorkspaceRequest =
   | { action: 'prMerge'; pr: GitPrTarget; method: MergeStyle };
 
 export type WorkspaceResponse =
+  | ({ kind: 'diffContext' } & DiffContext)
   | { kind: 'saves'; saves: GitSave[] }
   | { kind: 'files'; files: GitCommitFile[] }
   | { kind: 'diff'; text: string; truncated: boolean }

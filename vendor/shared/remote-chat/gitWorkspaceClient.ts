@@ -19,7 +19,15 @@ export function createGitWorkspaceClient(source: GitClient, cwd: string) {
   const rootEntry = async () => (await entries())[0];
   const client: GitClient = {
     checks: source.checks,
-    staging: source.staging, timeline: source.timeline, sync: source.sync, workspace: source.workspace,
+    staging: source.staging, timeline: source.timeline, sync: source.sync,
+    workspace: source.workspace && (async (root, request) => {
+      if (request.action === 'diffContext' && request.target.kind === 'working') {
+        const entry = fileOwner(await entries(), request.target.path);
+        const path = localPath(entry, request.target.path);
+        return source.workspace!(entry.root, { ...request, target: { ...request.target, path } });
+      }
+      return source.workspace!(root, request);
+    }),
     settings: source.settings,
     repository: async () => {
       const list = await entries();
