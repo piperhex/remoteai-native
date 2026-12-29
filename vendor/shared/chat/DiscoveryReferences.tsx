@@ -30,6 +30,7 @@ type Source = AttachmentReference | DocumentCopy | { name: string; bytes: string
 type Read = (signal: AbortSignal) => Source | Promise<Source>;
 const Context = createContext<{ page: Page; busy: boolean; run(read: Read): void } | undefined>(undefined);
 const Sources = createContext<DiscoverySources | undefined>(undefined);
+export const useDiscoverySources = () => useContext(Sources);
 const labels = { notes: 'client.notes.title', boards: 'client.boards.title', workbooks: 'client.workbooks.title',
   'mind-map': 'client.mindMap.title', presentations: 'client.presentations.title',
   lounge: 'client.lounge.title' } as const;

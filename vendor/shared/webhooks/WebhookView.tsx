@@ -10,6 +10,7 @@ import { Inbox } from './Inbox';
 import { Integrations } from './Integrations';
 import { PreviewLink } from './MessageBody';
 import { type WebhookApi } from './protocol';
+import type { Compose, OpenInboxThread } from './reference';
 import { useWebhooks, type Manager } from './useWebhooks';
 import styles from './webhooks.module.less';
 
@@ -17,11 +18,12 @@ export interface WebhookProps {
   client?: WebhookApi;
   preferredHost?: string;
   login?: () => void;
-  onOpenThread: (deviceId: string, threadId: string) => void;
+  onOpenThread: OpenInboxThread;
   onBack: () => void;
 }
 
 interface Props extends WebhookProps {
+  compose: Compose;
   active?: boolean;
   mobile?: boolean;
   preview: { open: (url: string) => void; visible?: boolean; window?: ReactNode };
@@ -82,11 +84,15 @@ function Content({ manager }: { manager: Manager }) {
   </>;
 }
 
-function Connected({ client, preview, mobile, active = true, onOpenThread, onBack, preferredHost, palette }:
+function Connected({ client, preview, mobile, active = true, onOpenThread, compose, onBack, preferredHost, palette }:
   Props & { client: WebhookApi; palette: CSSProperties }) {
-  const manager = useWebhooks(client, onOpenThread, mobile, active);
+  const manager = useWebhooks(client, { openThread: onOpenThread, compose }, mobile, active);
   const { dialog, selected, select, changeTab, busy, open } = manager;
-  const goBack = () => selected ? select(undefined) : onBack();
+  const goBack = () => {
+    if (manager.batch) manager.setBatch(undefined);
+    else if (selected) select(undefined);
+    else onBack();
+  };
   useEffect(() => {
     if (dialog || !active) return;
     const showInbox = () => changeTab('inbox');
@@ -110,7 +116,8 @@ function Connected({ client, preview, mobile, active = true, onOpenThread, onBac
   useEffect(() => {
     if (dialog || preview.visible || !active) return;
     const back = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || (event.target as Element)?.closest?.('input')) return;
+      if (event.key !== 'Escape' || event.defaultPrevented
+        || (event.target as Element)?.closest?.('input:not([type=checkbox]):not([type=radio])')) return;
       goBack();
     };
     document.addEventListener('keydown', back);

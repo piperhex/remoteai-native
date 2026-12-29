@@ -4,6 +4,7 @@ import { useComposerSuggestion } from '../../vendor/shared/chat/useComposerSugge
 import { useComposerFileReferences } from '../../vendor/shared/chat/ChatFileReferences';
 import { useComposerImageAnnotations } from '../../vendor/shared/chat/ImageAnnotations';
 import { useDownloadedFileReceiver } from '../../vendor/shared/chat/DownloadedFileContext';
+import { useReceiveWebhookDraft } from '../../vendor/shared/webhooks/useWebhookDraft';
 import type { ConnectionMode } from '../../vendor/shared/remote-chat/protocol';
 import { ComposerSuggestion } from './ComposerSuggestion';
 import type { PromptSuggestionSource } from '../../vendor/shared/chat/nextPromptSuggestion';
@@ -185,6 +186,12 @@ export function ChatComposer({ agentPrompt, loadComputers, sshProfiles, dictatio
   const action = composerAction({ running: running && (!hasDraft || external && !queue),
     interrupted: interrupted && !goalMode.enabled, hasDraft });
   const attachmentBusy = sending || photos.busy || attachments.busy || queueEditor.loading;
+  useReceiveWebhookDraft({
+    active: active && !disabled && !attachmentBusy && !dictationBusy && !external, threadId, cwd,
+    add: file => attachments.addDownloadedFile(file, browserAnnotationMode ?? 'relay'),
+    failed: () => setAttachmentError(t('client.webhooks.draftFailed')),
+    focus: () => { goalMode.exit(); menu.input.current?.focus(); },
+  });
   useAgentShareReceiver(JSON.stringify([draftScope, cwd]),
     !attachmentBusy && !dictationBusy && !goalMode.enabled ? incomingMode : undefined, prepared => {
       const nextPhotos = [...photos.photos, ...prepared.photos];

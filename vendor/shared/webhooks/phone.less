@@ -24,7 +24,16 @@
     max-width: none;
     gap: clamp(12px, 5vw, 24px);
     svg { display: none; }
-    button { min-width: 0; white-space: normal; overflow-wrap: anywhere; padding-block: 8px; }
+    button { min-width: 0; white-space: normal; overflow-wrap: anywhere; text-wrap: balance; padding-block: 8px; }
+    // Wrap the count before breaking the inbox label in narrow layouts.
+    button:first-child {
+      flex-shrink: 0;
+      max-width: 46%;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-content: center;
+      row-gap: 0;
+    }
     button span { flex: none; padding-inline: .5em; }
   }
   .createLabel { display: none; }
@@ -32,9 +41,12 @@
     background: var(--app-surface);
     padding: 12px 16px;
     gap: 10px;
-    :global(.ant-segmented-item-label) { padding-block: .55em; }
+    :global(.ant-segmented-item-label) { padding-block: .55em; text-wrap: balance; }
+    @container (max-width: 23em) {
+      :global(.ant-segmented-item) { flex-basis: auto; min-width: 3em; }
+    }
   }
-  .row { gap: 5px; padding: 15px 16px; }
+  .row { gap: 5px; padding: 15px 16px; padding-inline-start: var(--wh-row-start, 16px); }
   .rowTitle, .meta { min-width: 0; max-width: 100%; }
   .rowMeta { flex-wrap: wrap; row-gap: 3px; }
   .rowMeta time { flex-shrink: 1; }

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import type { AuthSession } from '../types';
+import type { OpenInboxThread } from '../../vendor/shared/webhooks/reference';
 import { prepareChatNotifications } from './chatNotifications';
 import { refreshAppBadge } from '../notifications/appBadge';
 import { useChatPush } from './useChatPush';
@@ -65,9 +66,9 @@ export function useChatNotificationNavigation(session: AuthSession | null, openC
       if (last && notificationId(last) === id) return Notifications.clearLastNotificationResponseAsync();
     }).catch(() => console.warn('Could not clear handled chat notification.'));
   }, []);
-  const openInboxThread = useCallback((deviceId: string, threadId: string) => {
+  const openInboxThread = useCallback<OpenInboxThread>((deviceId, threadId, draft) => {
     if (!account) return;
-    setTarget({ kind: 'webhook', account, deviceId, threadId });
+    setTarget({ kind: 'webhook', account, deviceId, threadId, draft });
     openChat();
   }, [account, openChat]);
   return { target: target?.account === account ? target : null, error, handled, openInboxThread };

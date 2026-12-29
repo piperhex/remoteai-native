@@ -12,6 +12,15 @@
   code { color: var(--wh-muted); user-select: text; }
 }
 
+.selection {
+  background: var(--app-accentSoft);
+  border-radius: var(--wh-radius);
+  padding: 9px 12px;
+  summary { cursor: pointer; color: var(--app-accent); font-weight: 600; }
+  ol { margin: 8px 0 0; padding-inline-start: 2em; }
+  li + li { margin-top: 4px; }
+}
+
 .option {
   overflow-wrap: anywhere;
   small {

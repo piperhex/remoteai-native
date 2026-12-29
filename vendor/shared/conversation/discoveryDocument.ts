@@ -3,6 +3,7 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
 import { fromByteArray, toByteArray } from 'base64-js';
 import { randomUUID } from '../crypto/randomUUID';
 import type { LoungeResult, LoungeSource } from '../lounge/agentReference';
+import type { StatusChange, StatusResult, WebhookSource } from '../webhooks/reference';
 import { checkFileUploadSize } from '../remote-chat/policy';
 import type { ConnectionMode } from '../remote-chat/protocol';
 
@@ -14,7 +15,8 @@ export type DiscoveryReference = {
   id?: string;
   /** Random per selection. Only the originating client and the host transport need this value. */
   binding?: string;
-} | { module: 'lounge'; id: string; binding: string; allowSend: boolean };
+} | { module: 'lounge'; id: string; binding: string; allowSend: boolean }
+  | { module: 'webhooks'; id: string; binding: string };
 
 const extensions = {
   notes: '.md', boards: '.excalidraw', workbooks: '.xlsx', 'mind-map': '.json', presentations: '.pptx',
@@ -32,6 +34,11 @@ const lifetime = REFERENCE_HOURS * 60 * 60_000;
 export function discoveryReference(value: unknown, name: string): DiscoveryReference | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return;
   const { module, id, binding } = value as Partial<DiscoveryReference>;
+  if (module === 'webhooks') {
+    if (!name.toLowerCase().endsWith('.json') || typeof id !== 'string' || !uuid.test(id)
+      || typeof binding !== 'string' || !uuid.test(binding) || 'allowSend' in value) return;
+    return { module, id, binding };
+  }
   if (module === 'lounge') {
     const { allowSend } = value as { allowSend?: unknown };
     if (!name.toLowerCase().endsWith('.json') || typeof allowSend !== 'boolean'
@@ -57,20 +64,22 @@ export interface DocumentSource {
   read(signal: AbortSignal): Promise<DocumentSnapshot | undefined>;
 }
 export type SaveStatus = 'saved' | 'changed' | 'invalid' | 'unavailable';
-type Reply = { status: 'read'; data: string } | { status: SaveStatus | 'tooLarge' } | LoungeResult;
+type Reply = { status: 'read'; data: string } | { status: SaveStatus | 'tooLarge' } | LoungeResult | StatusResult;
 interface Target { requestId: string; binding: string }
 export type DiscoveryRequest = { operation: 'discoveryDocument' } & Target & (
   { action: 'claim' } | { action: 'finish'; result: Reply });
 type DocumentOperation = { module: DocumentModule; id: string; limit: number } & (
   { action: 'read' } | { action: 'save'; revision: string; data: string });
-type Operation = DocumentOperation | ({ module: 'lounge'; id: string } & Parameters<LoungeSource['perform']>[0]);
+type Operation = DocumentOperation | ({ module: 'lounge'; id: string } & Parameters<LoungeSource['perform']>[0])
+  | ({ module: 'webhooks'; id: string } & StatusChange);
 export interface DiscoveryTransport {
   request<T>(body: DiscoveryRequest): Promise<T>;
   subscribe(listener: (event: { method: string; params: object }) => void): (() => void) | Promise<() => void>;
 }
 
 type Entry = { expires: number } & ({ module: DocumentModule; source: DocumentSource; mode: ConnectionMode }
-  | { module: 'lounge'; source: LoungeSource });
+  | { module: 'lounge'; source: LoungeSource }
+  | { module: 'webhooks'; source: WebhookSource & { id: string } });
 const digest = (bytes: Uint8Array) => bytesToHex(sha256(bytes));
 export const documentBytes = (value: string | Uint8Array) => typeof value === 'string' ? utf8ToBytes(value) : value;
 
@@ -88,7 +97,10 @@ async function perform(entry: Entry, operation: Operation, signal: AbortSignal):
   if (entry.module === 'lounge') {
     return operation.module === 'lounge' ? entry.source.perform(operation, signal) : { status: 'unavailable' };
   }
-  if (operation.module === 'lounge') return { status: 'unavailable' };
+  if (entry.module === 'webhooks') {
+    return operation.module === 'webhooks' ? entry.source.perform(operation, signal) : { status: 'unavailable' };
+  }
+  if (operation.module === 'lounge' || operation.module === 'webhooks') return { status: 'unavailable' };
   const current = await entry.source.read(signal);
   if (!current || signal.aborted) return { status: 'unavailable' };
   const bytes = documentBytes(current.bytes);
@@ -121,6 +133,14 @@ export class DiscoverySources {
     const binding = this.newId();
     this.entries.set(binding, { module: 'lounge', source, expires: Date.now() + lifetime });
     return { module: 'lounge', id: source.id, binding, allowSend: source.allowSend };
+  }
+
+  bindWebhooks(source: WebhookSource) {
+    this.prune();
+    const binding = this.newId();
+    const id = this.newId();
+    this.entries.set(binding, { module: 'webhooks', source: { ...source, id }, expires: Date.now() + lifetime });
+    return { module: 'webhooks' as const, id, binding };
   }
 
   private prune() {

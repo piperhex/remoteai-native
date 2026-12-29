@@ -78,7 +78,7 @@ export function Dialogs(props: Props) {
   const close = () => manager.open();
   if (dialog.kind === 'create') return <SettingsDialog {...props} />;
   if (dialog.kind === 'project') return <SettingsDialog {...props} hook={dialog.hook} />;
-  if (dialog.kind === 'forward') return <ForwardDialog {...props} entry={dialog.entry} append={dialog.append} />;
+  if (dialog.kind === 'forward') return <ForwardDialog {...props} entries={dialog.entries} append={dialog.append} />;
   if (dialog.kind === 'issued') return <Modal open centered width={440} keyboard={false}
     title={t(dialog.rotated ? 'client.webhooks.rotated' : 'client.webhooks.created')}
     closable={false} maskClosable={false} footer={<Button type="primary" onClick={close}>

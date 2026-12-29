@@ -1,8 +1,9 @@
 import { WebhookError, type WebhookApi } from '../protocol';
-import type { Actions, DocumentMessage, Reply } from './protocol';
+import type { Actions, DocumentMessage, Progress, Reply } from './protocol';
 
 interface Waiting {
   accept: (reply: Reply) => void;
+  expire: () => void;
   timer: ReturnType<typeof setTimeout>;
 }
 
@@ -16,11 +17,12 @@ export function createDocumentClient(post: (message: DocumentMessage) => void) {
     type Result = Awaited<ReturnType<Actions[K]>>;
     return new Promise<Result>((resolve, reject) => {
       const id = ++sequence;
-      const timer = setTimeout(() => {
+      const expire = () => {
         waiting.delete(id);
         reject(new WebhookError(method === 'forward' ? 'client.webhooks.unknown' : 'client.webhooks.failed'));
-      }, REPLY_MS);
-      waiting.set(id, { timer, accept: reply => {
+      };
+      const timer = setTimeout(expire, REPLY_MS);
+      waiting.set(id, { timer, expire, accept: reply => {
         if (reply.error) reject(new WebhookError(reply.error));
         else resolve(reply.data as Result);
       } });
@@ -29,11 +31,16 @@ export function createDocumentClient(post: (message: DocumentMessage) => void) {
     });
   }
 
-  function receive(reply: Reply) {
+  function receive(reply: Reply | Progress) {
     const entry = waiting.get(reply.id);
     if (!entry) return;
-    waiting.delete(reply.id);
     clearTimeout(entry.timer);
+    // A large selection can take more than one HTTP deadline. Keep waiting only while reads make progress.
+    if (reply.type === 'progress') {
+      entry.timer = setTimeout(entry.expire, REPLY_MS);
+      return;
+    }
+    waiting.delete(reply.id);
     entry.accept(reply);
   }
 
@@ -49,5 +56,6 @@ export function createDocumentClient(post: (message: DocumentMessage) => void) {
     conversations: (id, search, cursor, target) => call('conversations', id, search, cursor, target),
     forward: draft => call('forward', draft),
   };
-  return { client, receive, copy: (value: string) => call('copy', value) };
+  const compose: Actions['compose'] = request => call('compose', request);
+  return { client, receive, compose, copy: (value: string) => call('copy', value) };
 }

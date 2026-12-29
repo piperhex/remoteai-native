@@ -6,6 +6,8 @@ import { Asset } from 'expo-asset';
 import { setStringAsync } from 'expo-clipboard';
 import { readAsStringAsync } from 'expo-file-system';
 import { createWebhookBridge, parseMessage } from '../../vendor/shared/webhooks/native/bridge';
+import type { OpenInboxThread } from '../../vendor/shared/webhooks/reference';
+import { useWebhookComposer } from '../../vendor/shared/webhooks/useWebhookDraft';
 import type { HostMessage, Settings } from '../../vendor/shared/webhooks/native/protocol';
 import { useNativeBrowser } from '../browser/context';
 import { DiscoveryBackButton } from '../discovery/DiscoveryPage';
@@ -20,7 +22,7 @@ interface Props {
   inbox: WebhookSession;
   active: boolean;
   onBack: () => void;
-  onOpenThread: (deviceId: string, threadId: string) => void;
+  onOpenThread: OpenInboxThread;
 }
 
 const READY_TIMEOUT = 30_000;
@@ -43,7 +45,8 @@ function useDocument({ inbox, active, onBack, onOpenThread }: Props) {
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [html, setHtml] = useState('');
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
-  const bridge = useMemo(() => createWebhookBridge(inbox.client, copy), [inbox, generation]);
+  const compose = useWebhookComposer(inbox.client, onOpenThread, active && foreground);
+  const bridge = useMemo(() => createWebhookBridge(inbox.client, copy, compose), [inbox, generation, compose]);
   const live = useRef(bridge);
   live.current = bridge;
   const mode = useThemeMode();
@@ -97,7 +100,10 @@ function useDocument({ inbox, active, onBack, onOpenThread }: Props) {
     if (!message) return;
     if (message.type === 'ready') emit(settings);
     if (message.type === 'mounted') setPhase('ready');
-    if (message.type === 'request') void bridge(message, settings.active).then(emit);
+    if (message.type === 'request') {
+      const progress = () => emit({ type: 'progress', id: message.id });
+      void bridge(message, settings.active, progress).then(emit);
+    }
     if (!settings.active) return;
     if (message.type === 'close') onBack();
     if (message.type === 'visit') browser.openTab(message.url);

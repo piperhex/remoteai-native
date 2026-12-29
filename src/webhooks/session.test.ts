@@ -18,7 +18,8 @@ const response = (data: unknown) => new Response(JSON.stringify(data));
 function connect(baseUrl = session.baseUrl) {
   const inbox = createWebhookSession({ ...session, baseUrl });
   const copy = vi.fn(async () => {});
-  const handle = createWebhookBridge(inbox.client, copy);
+  const compose = vi.fn(async () => {});
+  const handle = createWebhookBridge(inbox.client, copy, compose);
   const packets: unknown[] = [];
   function send(message: DocumentMessage) {
     packets.push(message);
@@ -30,10 +31,43 @@ function connect(baseUrl = session.baseUrl) {
     });
   }
   const document = createDocumentClient(send);
-  return { inbox, copy, handle, document, packets };
+  return { inbox, copy, compose, handle, document, packets };
 }
 
 beforeEach(() => { request.mockReset(); });
+
+it('hands selected IDs to the native draft only, without forwarding content or changing inbox status', async () => {
+  const { document, compose } = connect();
+  const draft = { deviceId, cwd: '/project', threadId: 't1', entries: [{ id, handled: false }] };
+  await document.compose(draft);
+  expect(compose).toHaveBeenCalledWith(draft, undefined);
+  await expect(document.compose({ ...draft, deviceId: '../device' })).rejects.toThrow();
+  await expect(document.compose({ ...draft, entries: [] })).rejects.toThrow();
+  await expect(document.compose({ ...draft, threadId: '../other' })).rejects.toThrow();
+  expect(compose).toHaveBeenCalledTimes(1);
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('waits for large selections while full messages are still arriving and times out a stalled bridge', async () => {
+  vi.useFakeTimers();
+  try {
+    const bridge = createDocumentClient(() => {});
+    const draft = { deviceId, cwd: '', entries: [{ id, handled: false }] };
+    const complete = bridge.compose(draft);
+    vi.advanceTimersByTime(60_000);
+    bridge.receive({ type: 'progress', id: 1 });
+    vi.advanceTimersByTime(60_000);
+    bridge.receive({ type: 'reply', id: 1 });
+    await expect(complete).resolves.toBeUndefined();
+    const lost = bridge.compose(draft);
+    bridge.receive({ type: 'progress', id: 2 });
+    vi.advanceTimersByTime(91_000);
+    await expect(lost).rejects.toThrow('client.webhooks.failed');
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 it('shares pending counts with the host and excludes credentials and extra fields from snapshots', async () => {
   const { inbox, document, packets } = connect();

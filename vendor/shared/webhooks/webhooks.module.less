@@ -81,7 +81,7 @@
 
 // Keep the chat track above the desktop dark theme's global scrollbar colors.
 :global(:root) .page :is(.center, .loading, .rows, .detail, .table),
-:global(:root) :global(.ant-modal) :is(.dialog, .conversations, .editor) {
+:global(:root) :global(.ant-modal) :is(.dialog, .conversations) {
   .thread-scrollbar(var(--wh-muted));
 }
 .center, .loading {
@@ -189,7 +189,7 @@
     line-height: 1.45; min-height: 0; padding: .4em .35em; white-space: normal; overflow-wrap: anywhere;
   }
 }
-.rows, .detail, .dialog, .conversations, .editor {
+.rows, .detail, .dialog, .conversations {
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -216,6 +216,7 @@
   align-items: flex-start;
   gap: 6px;
   padding: 15px 18px;
+  padding-inline-start: var(--wh-row-start, 18px);
   > strong, .preview, .rowTitle strong, .rowMeta span:not(.dot) {
     max-width: 100%; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;
   }
@@ -421,7 +422,7 @@
 }
 @container (max-width: 740px) {
   .split { grid-template-columns: minmax(0, 1fr); }
-  .page:has(.previewDock) .rows { padding-bottom: calc(3em + 40px); }
+  .page:has(.previewDock) .sidebar { padding-bottom: calc(3em + 40px); }
   .split[data-detail=true] .sidebar, .split[data-detail=false] .detail { display: none; }
   .detail .backList { display: inline-flex; margin-inline-start: -10px; }
   .sidebar {

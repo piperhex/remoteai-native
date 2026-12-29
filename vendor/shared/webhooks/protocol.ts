@@ -221,6 +221,8 @@ export function webhookClient(base: string, transport: Transport) {
         cursors.add(id);
         page = await call({ action: 'older', id });
       }
+      // Selection and status changes are keyed by ID. Never present two rows for the same message.
+      if (new Set(messages.map(item => item.id)).size !== messages.length) return invalid();
       updateCount(messages.filter(item => !item.handled).length);
       return { computers, messages, hooks, deviceRouting, requestTargets, forwardTargets };
     },
@@ -250,8 +252,11 @@ export function webhookClient(base: string, transport: Transport) {
       if (data.id !== id || data.defaultCwd !== cwd) return invalid();
     },
     rotate: async (id: string) => oneTimeKey(await call({ action: 'rotate', id }), base),
-    edit: async (action: Edit, id: string) => { await call({ action, id }); },
-    async open(id: string) {
+    async edit(action: Edit, id: string) {
+      const result = await call({ action, id });
+      if ((action === 'resolve' || action === 'reopen') && result.id !== id) return invalid();
+    },
+    async open(id: string): Promise<InboxEntry> {
       const data = await call({ action: 'open', id });
       return entry(data) && data.id === id ? data : invalid();
     },

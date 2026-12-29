@@ -1,5 +1,6 @@
 import { pageUrl } from '../../provider-market/pageLink';
 import { failure, WebhookError, type Edit, type WebhookApi } from '../protocol';
+import type { PrepareDraft, ReferenceRequest } from '../reference';
 import type { Actions, DocumentMessage, Reply, Request } from './protocol';
 
 const MAX_PACKET = 512 * 1024;
@@ -36,8 +37,17 @@ function forward(client: WebhookApi, [draft]: Parameters<WebhookApi['forward']>)
   return client.forward({ id, deviceId, cwd, threadId, message });
 }
 
+function composeDraft(compose: PrepareDraft, request: ReferenceRequest, progress?: () => void) {
+  const { deviceId, cwd, threadId, entries } = request;
+  if (!identifier(deviceId) || typeof cwd !== 'string' || cwd.length > 16384 || /[\x00-\x1f]/.test(cwd)
+    || (threadId !== undefined && (typeof threadId !== 'string' || !/^[\w-]{1,128}$/.test(threadId)))
+    || !Array.isArray(entries) || !entries.length
+    || entries.some(item => !identifier(item.id) || typeof item.handled !== 'boolean')) return invalid();
+  return compose({ deviceId, cwd, threadId, entries: entries.map(({ id, handled }) => ({ id, handled })) }, progress);
+}
+
 /** Only named Webhook operations can reach the account client. No URLs, tokens or raw HTTP options cross the bridge. */
-async function dispatch(client: WebhookApi, copy: Actions['copy'], call: Request) {
+async function dispatch(client: WebhookApi, copy: Actions['copy'], call: Exclude<Request, { method: 'compose' }>) {
   if (call.method === 'snapshot') return client.snapshot();
   if (call.method === 'copy') {
     const [text] = call.args;
@@ -73,15 +83,17 @@ async function dispatch(client: WebhookApi, copy: Actions['copy'], call: Request
   }
 }
 
-export function createWebhookBridge(client: WebhookApi, copy: Actions['copy']) {
+export function createWebhookBridge(client: WebhookApi, copy: Actions['copy'], compose: PrepareDraft) {
   let lastId = 0;
-  return async (call: Request, active: boolean): Promise<Reply> => {
+  return async (call: Request, active: boolean, progress?: () => void): Promise<Reply> => {
     const { id } = call;
     try {
       if (id <= lastId) return invalid();
       lastId = id;
       if (!active) return invalid();
-      return { type: 'reply', id, data: await dispatch(client, copy, call) };
+      const data = call.method === 'compose' ? await composeDraft(compose, call.args[0], progress)
+        : await dispatch(client, copy, call);
+      return { type: 'reply', id, data };
     } catch (error) {
       return { type: 'reply', id, error: failure(error) };
     }

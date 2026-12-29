@@ -1,14 +1,21 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { createConnection } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import { WebSocketServer } from 'ws';
 import zh from '@remoteai/i18n/catalogs/client/zh';
 
 const hookText = key => zh['client.webhooks.' + key];
 const computer = { deviceId: randomUUID(), name: 'Office PC', connected: true, projects: true };
+// Optional desktop e2e/mobile-fixture.mjs with CHAT_TEST_DISCOVERY=1 for the real chat composer.
+const chatPort = Number(process.env.CHAT_TEST_API_PORT);
+const peer = chatPort ? 'http://127.0.0.1:' + chatPort : undefined;
+const conversation = { threadId: 'demo-chat', name: '移动端聊天体验', cwd: 'F:/projects/demo' };
+const devices = peer ? [{ deviceId: computer.deviceId, name: computer.name, platform: 'Windows', online: true,
+  capabilities: ['webhooks-account-v1'], localProxyRunning: false, lastSeenAt: new Date().toISOString() }] : [];
 const createdAt = '2026-12-27T01:30:00Z';
 const hook = { id: randomUUID(), deviceId: computer.deviceId, name: 'Dot', enabled: true, lastUsedAt: null,
-  createdAt, defaultCwd: 'D:\\Projects\\reviews' };
+  createdAt, defaultCwd: conversation.cwd };
 const publicBaseUrl = 'https://map.test';
 const sample = '评审完成，发现两处需要确认的问题。\n\n1. 保存前需要检查名称是否为空。\n2. 网络超时后，重新提交可能产生重复记录。';
 
@@ -33,14 +40,27 @@ export function createWebhookFixture(port) {
   }
   function listen(server) {
     server.on('upgrade', (request, stream, head) => {
+      if (peer && request.url === '/device-chat') {
+        const upstream = createConnection(chatPort, '127.0.0.1');
+        upstream.on('error', () => stream.destroy());
+        stream.on('error', () => upstream.destroy());
+        stream.on('close', () => upstream.destroy());
+        upstream.on('close', () => stream.destroy());
+        upstream.write('GET /device-chat HTTP/1.1\r\n');
+        for (const [key, value] of Object.entries(request.headers)) upstream.write(key + ': ' + value + '\r\n');
+        upstream.write('\r\n');
+        upstream.write(head);
+        stream.pipe(upstream).pipe(stream);
+        return;
+      }
       if (request.url !== '/device-switch') return stream.destroy();
       sockets.handleUpgrade(request, stream, head, client => {
         client.on('message', packet => {
           const event = JSON.parse(packet.toString());
-          if (event.type !== 'subscribe-devices' || !event.capabilities?.includes('webhooks-account-v1')) return;
+          if (event.type !== 'subscribe-devices') return;
           assert.equal(event.accessToken, 'fixture-access');
-          socket = client;
-          socket.send(JSON.stringify({ type: 'devices-snapshot', devices: [] }));
+          if (event.capabilities?.includes('webhooks-account-v1')) socket = client;
+          client.send(JSON.stringify({ type: 'devices-snapshot', devices }));
         });
       });
     });
@@ -64,14 +84,9 @@ export function createWebhookFixture(port) {
       current.handled = action === 'resolve';
       return { id };
     }
-    if (action === 'projects') return { projects: [{ name: '代码评审', cwd: hook.defaultCwd }] };
+    if (action === 'projects') return { projects: [{ name: '演示项目', cwd: hook.defaultCwd }] };
     if (action === 'targetConversations') return { deviceId: input.deviceId, cwd: input.cwd,
-      conversations: [{ threadId: 'local-1', name: '更新使用指南', cwd: hook.defaultCwd }] };
-    if (action === 'forwardTo') {
-      current.handled = true;
-      current.threadId = input.threadId;
-      return { status: 'sent', threadId: input.threadId, deviceId: input.deviceId };
-    }
+      conversations: [conversation] };
     if (action === 'createUnbound' || action === 'rotate') {
       const issued = id ?? randomUUID();
       if (!id) hooks.push({ ...hook, name: input.name, id: issued, deviceId: null, defaultCwd: undefined });
@@ -108,7 +123,7 @@ export function createWebhookFixture(port) {
     sockets.clients.forEach(client => client.terminate());
     sockets.close();
   }
-  return { reset, listen, deliver, respond, actions, close, setUnsupported(value) { unsupported = value; } };
+  return { reset, listen, deliver, respond, actions, close, devices, setUnsupported(value) { unsupported = value; } };
 }
 
 function controls({ nodes, foreground, tapNode, screenshot, adb }, mode) {
@@ -168,6 +183,14 @@ export async function verifyWebhooks(fixture, mode, ui) {
   const { find, tap, shot, swipe } = controls(ui, mode);
   const back = () => ui.systemBack('key');
   await enterInbox(fixture, mode, ui, { find, tap, shot, back });
+  await tap(hookText('batch'));
+  await tap(/PR #42/);
+  await find(hookText('selectedCount').replace('{count}', '1'));
+  await shot('batch-fit');
+  await tap(hookText('selectPending'));
+  await find(hookText('selectedCount').replace('{count}', '2'));
+  await back();
+  await find(hookText('batch'));
   await tap(/PR #42/);
   await find(hookText('resolve'));
   await shot('message');
@@ -184,18 +207,35 @@ export async function verifyWebhooks(fixture, mode, ui) {
   await find(hookText('reopen'));
   await back();
   await find(/PR #43/);
-  if (mode === 'light-1.0') await verifySending(fixture, { find, tap, shot, back });
   await verifyManagement(fixture, mode, ui, { find, tap, shot, back });
   await tap(/收件箱/);
   fixture.deliver(17, 'webhook-changed');
   await find(/PR #42/);
   await shot('overflow');
+  await tap(hookText('batch'));
+  await tap(hookText('selectPending'));
+  await find(hookText('selectedCount').replace('{count}', '16'));
+  await shot('batch-pending');
   for (let i = 0; i < 4; i++) await swipe();
   await find(/PR #58/);
-  await shot('end');
+  await shot('batch-end');
+  await tap(hookText('append'));
+  await tap(new RegExp(conversation.name));
+  await find(hookText('addToDraft'));
+  await shot('batch-append');
+  await back();
+  await tap(hookText('createChat'));
+  await find(hookText('addToDraft'));
+  await shot('batch-new');
+  await back();
+  await back();
+  await find(hookText('batch'));
   await back();
   await find('Webhook, 16');
   await shot('returned');
+  assert.deepEqual(fixture.actions.filter(a => ['resolve', 'reopen', 'forward', 'forwardTo'].includes(a.action))
+    .map(a => a.action), ['resolve']);
+  if (peer) await verifyDraft(fixture, mode, ui, { find, tap, shot, back });
   console.log('PASS ' + mode + ' Webhook entry, pending count, detail, management, scrolling and Back');
 }
 
@@ -228,7 +268,7 @@ async function verifyCreation(fixture, ui, { tap, find, shot, back }) {
   await shot('typing');
   if ((await ui.adb('shell', 'dumpsys', 'input_method')).includes('mInputShown=true')) await back();
   await tap(zh['client.app.accounts']);
-  await tap(zh['client.discovery.title']);
+  await tap(zh['client.discovery.title'] + ', 1');
   await find(name);
   await shot('draft');
   await tap(hookText('create'));
@@ -250,19 +290,98 @@ async function verifyCreation(fixture, ui, { tap, find, shot, back }) {
   assert.deepEqual(changes, ['createUnbound', 'rotate', 'delete']);
 }
 
-async function verifySending(fixture, { find, tap, shot, back }) {
-  await tap(/PR #43/);
+const state = () => fetch(peer + '/test/state').then(response => response.json());
+const sends = snapshot => snapshot.operations.filter(({ operation }) =>
+  ['start', 'send', 'steer', 'queueEnqueue', 'sendBatch'].includes(operation));
+
+async function waitForAgent(read) {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const result = read((await state()).discoveryAgent);
+    if (result) return result;
+    await delay(250);
+  }
+  throw new Error('Timed out waiting for the Webhook reference response');
+}
+
+async function updateStatus(source, messageIds, handled) {
+  const requestId = randomUUID();
+  const challenge = createHash('sha256').update(requestId + ':' + source.binding).digest('hex');
+  const response = await fetch(peer + '/test/chat-event', { method: 'POST', body: JSON.stringify({
+    method: 'discovery/document', params: { requestId, challenge },
+    command: { module: source.module, id: source.id, action: 'setStatus', messageIds, handled },
+  }) });
+  assert.ok(response.ok);
+  return waitForAgent(agent => agent.requestId === requestId && agent.result);
+}
+
+async function verifyStatus(fixture, previous) {
+  const files = await waitForAgent(agent => agent.attachments?.[0]?.discovery?.binding !== previous
+    && agent.attachments);
+  assert.equal(files.length, 1);
+  const { discovery, data } = files[0];
+  assert.equal(discovery.module, 'webhooks');
+  const { messages } = JSON.parse(Buffer.from(data, 'base64').toString('utf8'));
+  assert.equal(messages.length, 16);
+  assert.ok(messages.every(row => row.message === sample && !row.handled));
+  const changed = () => fixture.actions.filter(a => ['resolve', 'reopen', 'forward', 'forwardTo'].includes(a.action));
+  assert.equal(changed().length, 1, 'Sending a reference does not handle any messages');
+  const id = messages[0].id;
+  assert.deepEqual(await updateStatus(discovery, [id, randomUUID()], true), { status: 'invalid' });
+  assert.equal(changed().length, 1);
+  for (const handled of [true, false]) {
+    assert.deepEqual(await updateStatus(discovery, [id], handled), { status: 'updated', messageIds: [id] });
+  }
+  assert.deepEqual(changed().slice(1), [{ action: 'resolve', id }, { action: 'reopen', id }]);
+}
+
+async function verifyDraft(fixture, mode, ui, { find, tap, shot, back }) {
+  const initial = await state();
+  assert.ok(initial.discoveryAgent, 'Start mobile-fixture.mjs with CHAT_TEST_DISCOVERY=1');
+  const append = mode.startsWith('dark');
+  await ui.openEntry('Webhook, 16');
+  await tap(hookText('batch'));
+  await tap(hookText('selectPending'));
+  await find(hookText('selectedCount').replace('{count}', '16'));
+  await tap(hookText(append ? 'append' : 'createChat'));
+  if (append) await tap(new RegExp(conversation.name));
+  await tap(hookText('addToDraft'));
+  const filename = '[Webhook] ' + hookText('referenceName').replace('{count}', '16') + '.json';
+  const remove = zh['client.nativeChat.removeAttachment'].replace('{value1}', filename);
+  await find(remove);
+  const input = zh['client.chat.chatMessage'];
+  await tap(input);
+  const text = '20261230';
+  await ui.foreground();
+  await ui.adb('shell', 'input', 'text', text);
+  assert.ok((await find(input)).text.includes(text));
+  if ((await ui.adb('shell', 'dumpsys', 'input_method')).includes('mInputShown=true')) await back();
+  await shot(append ? 'batch-append-draft' : 'batch-new-draft');
+  assert.deepEqual(sends(await state()), sends(initial));
+  assert.equal(fixture.actions.filter(a => ['resolve', 'reopen', 'forward', 'forwardTo'].includes(a.action)).length, 1);
+  if (mode === 'light-1.0') {
+    await tap(zh['client.shared.sendMessage']);
+    await verifyStatus(fixture, initial.discoveryAgent.attachments?.[0]?.discovery?.binding);
+  } else {
+    if (mode === 'dark-1.0') await appendSingle({ tap, find, shot, openEntry: ui.openEntry }, remove, text);
+    await tap(remove);
+    assert.ok((await find(input)).text.includes(text));
+    assert.ok(!(await ui.nodes()).some(node => node['content-desc'] === remove));
+    assert.deepEqual(sends(await state()), sends(initial));
+  }
+}
+
+async function appendSingle({ tap, find, shot, openEntry }, remove, text) {
+  await tap(zh['client.discovery.title'] + ', 16');
+  await openEntry('Webhook, 16');
+  await tap(/PR #44/);
   await tap(hookText('append'));
-  await tap(/更新使用指南/);
-  await find(hookText('send'));
-  await shot('forward');
-  const sends = () => fixture.actions.filter(input => input.action === 'forwardTo');
-  assert.equal(sends().length, 0);
-  await tap(hookText('send'));
-  await find(hookText('read'));
-  assert.equal(sends().length, 1);
-  assert.equal(sends()[0].threadId, 'local-1');
-  assert.equal(sends()[0].deviceId, computer.deviceId);
-  await shot('sent');
-  await back();
+  await tap(new RegExp(conversation.name));
+  await tap(hookText('addToDraft'));
+  const single = zh['client.nativeChat.removeAttachment'].replace('{value1}', '[Webhook] 代码评审 · PR #44.json');
+  await find(single);
+  await find(remove);
+  assert.ok((await find(zh['client.chat.chatMessage'])).text.includes(text));
+  await shot('batch-keeps-attachments');
+  await tap(single);
+  await find(remove);
 }

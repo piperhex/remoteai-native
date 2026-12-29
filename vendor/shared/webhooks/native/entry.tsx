@@ -38,7 +38,7 @@ function App({ language, mode, fontScale, active }: Settings) {
       fontFamily: "Inter, 'PingFang SC', 'Microsoft YaHei', sans-serif" },
   }}>
     <WebhookClipboard.Provider value={bridge.copy}>
-      <WebhookView client={bridge.client} active={active} mobile preview={preview}
+      <WebhookView client={bridge.client} active={active} mobile preview={preview} compose={bridge.compose}
         onBack={() => post({ type: 'close' })}
         onOpenThread={(deviceId, threadId) => post({ type: 'thread', deviceId, threadId })} />
     </WebhookClipboard.Provider>
@@ -46,7 +46,7 @@ function App({ language, mode, fontScale, active }: Settings) {
 }
 
 window.nativeWebhookMessage = message => {
-  if (message.type === 'reply') return bridge.receive(message);
+  if (message.type === 'reply' || message.type === 'progress') return bridge.receive(message);
   if (message.type !== 'settings') {
     window.dispatchEvent(new Event(message.type === 'back' ? MOBILE_BACK : INBOX_CHANGED));
     return;

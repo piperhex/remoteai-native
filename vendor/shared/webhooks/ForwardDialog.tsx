@@ -80,24 +80,37 @@ function ConversationPicker({ client, entryId, deviceId, cwd, onSelect, value, d
   </div>;
 }
 
-function useForwardTarget(manager: Manager, entry: InboxEntry) {
-  const { busy, error, snapshot } = manager;
-  // Keep the request contract stable across background refreshes. A chosen PC
-  // must never be silently dropped if a server loses support while editing.
+function groupDefaults(manager: Manager, entries: InboxEntry[]) {
+  const first = entries[0];
+  const pending = entries.find(item => item.forwardDeviceId && !item.threadId)?.forwardDeviceId;
+  const pinned = entries.length === 1 && !!pending;
+  const commonDevice = entries.every(item => item.deviceId === first.deviceId);
+  const deviceId = pinned ? pending : (commonDevice ? first.deviceId : '');
+  const cwd = manager.project(first) ?? '';
+  const sameProject = deviceId === first.deviceId && entries.every(item => (manager.project(item) ?? '') === cwd);
+  return { deviceId, cwd: sameProject ? cwd : '', sameProject, pending, pinned };
+}
+
+function useForwardTarget(manager: Manager, entries: InboxEntry[]) {
+  const { busy, snapshot } = manager;
+  // Keep explicit choices on refresh. Follow a changed default project only until the user picks one.
   const [explicit] = useState(!!snapshot?.forwardTargets);
-  const current = snapshot?.messages.find(item => item.id === entry.id);
-  const pending = current?.forwardDeviceId;
-  const [choice, setChoice] = useState<{ deviceId: string; cwd?: string }>({
-    deviceId: pending ?? entry.deviceId,
-  });
-  const deviceId = pending ?? choice.deviceId;
+  const initial = groupDefaults(manager, entries);
+  const { sameProject, pending, pinned } = initial;
+  const [choice, setChoice] = useState<{ deviceId: string; cwd?: string }>({ deviceId: initial.deviceId });
+  const { deviceId } = choice;
+  const defaultCwd = deviceId === initial.deviceId ? initial.cwd : '';
+  const cwd = choice.cwd ?? defaultCwd;
   const host = manager.host(deviceId);
-  const defaultCwd = deviceId === entry.deviceId ? manager.project(entry) : undefined;
-  const cwd = (choice.deviceId === deviceId ? choice.cwd : undefined) ?? defaultCwd ?? '';
   const available = !!host?.connected && (!cwd || host.projects);
-  const sent = current?.threadId;
-  const uncertain = error === 'client.webhooks.unknown';
-  const locked = busy || !current || !!sent || uncertain || deviceId !== choice.deviceId;
+  const current = new Map(snapshot?.messages.map(item => [item.id, item]));
+  const changed = manager.error === 'client.webhooks.batchChanged' || entries.some(item => {
+    const latest = current.get(item.id);
+    return latest?.handled !== item.handled || latest.threadId !== item.threadId
+      || latest.forwardDeviceId !== item.forwardDeviceId;
+  });
+  const incompatible = !explicit && !sameProject;
+  const locked = busy || changed || incompatible;
   const selectComputer = (target: Destination) => {
     if (!target.deviceId || target.deviceId === deviceId) return;
     manager.clearError();
@@ -107,69 +120,83 @@ function useForwardTarget(manager: Manager, entry: InboxEntry) {
     manager.clearError();
     setChoice({ deviceId, cwd: value });
   };
-  return { explicit, current, pending, deviceId, host, defaultCwd, cwd, available, sent, uncertain, locked,
-    selectComputer, selectProject };
+  return { explicit, incompatible, changed, deviceId, host, cwd, available, locked, pending, pinned,
+    allowEmpty: explicit || !defaultCwd, selectComputer, selectProject };
 }
 
-interface ForwardProps { manager: Manager; entry: InboxEntry; append: boolean; palette: CSSProperties }
+interface ForwardProps { manager: Manager; entries: InboxEntry[]; append: boolean; palette: CSSProperties }
 
 function DestinationFields({ manager, append, target }: Pick<ForwardProps, 'manager' | 'append'> & {
   target: ReturnType<typeof useForwardTarget>;
 }) {
-  const { explicit, deviceId, cwd, host, defaultCwd, locked, pending, sent, uncertain } = target;
-  const lockDevice = locked || !explicit || !!pending;
+  const { explicit, deviceId, cwd, host, locked, incompatible } = target;
   const projectDevice = host?.projects && (explicit || !append) ? deviceId : undefined;
+  if (incompatible) return <Problem issue="client.webhooks.batchLegacy" />;
   return <div className={form.destination}>
     <div className={form.targets}>
       <TargetPicker computers={manager.snapshot?.computers ?? []} value={{ deviceId }} forwarding
-        disabled={lockDevice} onSelect={target.selectComputer} />
+        disabled={locked || !explicit || target.pinned} onSelect={target.selectComputer} />
       <ForwardProject key={projectDevice ?? 'unavailable'} client={manager.client} deviceId={projectDevice}
-        cwd={cwd} append={append} disabled={locked} allowEmpty={explicit || !defaultCwd}
+        cwd={cwd} append={append} disabled={locked} allowEmpty={target.allowEmpty}
         onChange={target.selectProject} />
     </div>
     {cwd && <code>{cwd}</code>}
-    <p className={styles.hint}>{t(explicit ? 'client.webhooks.forwardScope' : 'client.webhooks.forwardLegacy')}</p>
-    {!host?.connected && !sent &&
-      <Problem issue={lockDevice ? 'client.webhooks.offline' : 'client.webhooks.forwardOffline'} />}
+    {!explicit && <p className={styles.hint}>{t('client.webhooks.forwardLegacy')}</p>}
+    {!!deviceId && !host?.connected &&
+      <Problem issue={explicit ? 'client.webhooks.forwardOffline' : 'client.webhooks.offline'} />}
     {host?.connected && !host.projects && explicit &&
       <p className={styles.hint}>{t('client.webhooks.projectsOffline')}</p>}
-    {pending && !sent && !manager.busy && !uncertain && <Problem issue="client.webhooks.forwardPending" />}
+    {target.pending && <Problem issue="client.webhooks.forwardPending" />}
   </div>;
 }
 
-export function ForwardDialog({ manager, entry, append, palette }: ForwardProps) {
-  const [message, setMessage] = useState(entry.message);
+function SelectedMessages({ entries }: { entries: InboxEntry[] }) {
+  const label = (item: InboxEntry) => item.title || item.message;
+  if (entries.length === 1) return <strong>{label(entries[0])}</strong>;
+  return <details className={form.selection}>
+    <summary>{t('client.webhooks.selectedCount', { count: entries.length })}</summary>
+    <ol>{entries.map(item => <li key={item.id}>{label(item)}</li>)}</ol>
+  </details>;
+}
+
+export function ForwardDialog({ manager, entries, append, palette }: ForwardProps) {
   const { busy, error, client } = manager;
-  const target = useForwardTarget(manager, entry);
-  const { explicit, deviceId, cwd, available, current, sent, locked } = target;
+  const target = useForwardTarget(manager, entries);
+  const { explicit, deviceId, cwd, available, locked, changed } = target;
+  const issue = changed ? 'client.webhooks.batchChanged' : error;
+  const problem = useRef<HTMLDivElement>(null);
   const [threadId, selectThread] = useState('');
   useLayoutEffect(() => { selectThread(''); }, [deviceId, cwd, available]);
   useLayoutEffect(() => {
     if (error === 'client.webhooks.projectMismatch') selectThread('');
   }, [error]);
-  const valid = !!message.trim() && (!append || !!threadId) && available && !locked;
-  const send = () => {
+  // Disabling the submit button can leave keyboard focus outside the dialog after a failed read.
+  useLayoutEffect(() => {
+    if (issue && !busy) problem.current?.focus();
+  }, [issue, busy]);
+  const valid = (!append || !!threadId) && available && !locked;
+  const compose = () => {
     if (!valid) return;
-    const draft = { id: entry.id, message, ...(append ? { threadId } : {}) };
-    void manager.forward(explicit ? { ...draft, deviceId, cwd } : { ...draft, cwd: append ? undefined : cwd });
+    void manager.compose({ deviceId, cwd, threadId: append ? threadId : undefined,
+      entries: entries.map(({ id, handled }) => ({ id, handled })) });
   };
+  const action = t('client.webhooks.addToDraft');
   return <Modal open centered width={580} title={t(append ? 'client.webhooks.append' : 'client.webhooks.createChat')}
-    onCancel={() => manager.open()} okText={t('client.webhooks.send')} cancelText={t('client.webhooks.cancel')}
-    confirmLoading={busy} okButtonProps={{ disabled: !valid, 'aria-label': t('client.webhooks.send') }}
-    onOk={send} closable={!busy} maskClosable={false}
+    onCancel={() => manager.open()} okText={action} cancelText={t('client.webhooks.cancel')}
+    confirmLoading={busy} okButtonProps={{ disabled: !valid, 'aria-label': action }}
+    onOk={compose} closable={!busy} maskClosable={false}
     cancelButtonProps={{ disabled: busy }} keyboard={!busy}>
     <div style={palette} className={styles.dialog}>
+      <SelectedMessages entries={entries} />
       <DestinationFields manager={manager} append={append} target={target} />
-      {sent && <p role="status">{t('client.webhooks.sent')}</p>}
-      {!sent && append && available && <ConversationPicker key={deviceId + cwd} client={client} entryId={entry.id}
+      {append && available && <ConversationPicker key={deviceId + cwd} client={client} entryId={entries[0].id}
         deviceId={explicit ? deviceId : undefined} cwd={cwd} value={threadId}
         onSelect={id => { manager.clearError(); selectThread(id); }} disabled={locked} />}
-      <label className={styles.field}><strong>{t('client.webhooks.message')}</strong>
-        <Input.TextArea rows={append ? 4 : 6} className={styles.editor} value={message} disabled={busy}
-          onChange={event => setMessage(event.target.value)} />
-      </label>
-      <p className={styles.hint}>{t('client.webhooks.review')}</p>
-      {!sent && <Problem issue={current ? error : 'client.webhooks.failed'} />}
+      <div className={styles.hint}>
+        <p>{t('client.webhooks.draftHint')}</p>
+        <p>{t('client.webhooks.draftAccess')}</p>
+      </div>
+      {issue && <div ref={problem} tabIndex={-1}><Problem issue={issue} /></div>}
     </div>
   </Modal>;
 }

@@ -2,6 +2,7 @@ import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
 import type { AuthSession } from '../types';
 import type { GuiEvent } from './types';
+import type { WebhookDraft } from '../../vendor/shared/webhooks/reference';
 
 export interface ChatNotificationTarget {
   kind: 'chat-completed';
@@ -11,7 +12,7 @@ export interface ChatNotificationTarget {
   turnId: string;
 }
 export type ChatNavigationTarget = ChatNotificationTarget
-  | { kind: 'webhook'; account: string; deviceId: string; threadId: string };
+  | { kind: 'webhook'; account: string; deviceId: string; threadId: string; draft?: WebhookDraft };
 export function chatAccountKey(session: Pick<AuthSession, 'baseUrl' | 'email'>) {
   const server = new URL(session.baseUrl.trim()).toString().replace(/\/+$/, '');
   return bytesToHex(sha256(utf8ToBytes(JSON.stringify([server, session.email.trim().toLowerCase()]))));

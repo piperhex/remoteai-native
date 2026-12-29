@@ -1,5 +1,6 @@
 import { t } from '../i18n';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { draftProject, type WebhookDraft } from '../../vendor/shared/webhooks/reference';
 import { Toast } from '../components/AppToast';
 import type { AuthSession } from '../types';
 import type { ChatController } from './controller';
@@ -27,11 +28,20 @@ export function useOpenChatNotification({ controller, target, ready, sending, ha
   handled: (id: string) => void;
 }) {
   const opening = useRef<string | null>(null);
+  const [draft, setDraft] = useState<WebhookDraft>();
   useEffect(() => {
     if (!target || !ready || sending) return;
     const id = notificationId(target);
     if (opening.current === id) return;
     opening.current = id;
+    const incoming = target.kind === 'webhook' ? target.draft : undefined;
+    setDraft(incoming);
+    if (incoming && !target.threadId) {
+      controller.back(draftProject(incoming.cwd));
+      handled(id);
+      opening.current = null;
+      return;
+    }
     let cancelled = false;
     const known = controller.snapshot().threads.find((thread) => thread.id === target.threadId);
     // A notification can reference a chat outside the first page of the sidebar.
@@ -41,4 +51,5 @@ export function useOpenChatNotification({ controller, target, ready, sending, ha
     }).finally(() => { if (opening.current === id) opening.current = null; });
     return () => { cancelled = true; opening.current = null; };
   }, [controller, target, ready, sending, handled]);
+  return draft;
 }

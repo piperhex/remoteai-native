@@ -11,6 +11,7 @@ import { ChatOverlay } from './ChatOverlay';
 import { useRemoteAgentHub } from '../../vendor/shared/cli-gui/useRemoteAgentHub';
 import { ChatQuotesProvider } from './ChatQuotes';
 import { ChatFileReferencesProvider } from '../../vendor/shared/chat/ChatFileReferences';
+import { WebhookDraftContext } from '../../vendor/shared/webhooks/useWebhookDraft';
 import { ChatThreads } from './ChatThreads';
 import { ChatProfileMenu } from './ChatProfileMenu';
 import { ChatUsageContext } from '../../vendor/shared/remote-chat/ChatUsageContext';
@@ -166,8 +167,9 @@ function ConnectedChatContent({ session, device, devices, phones, phone, selecte
   useDownloadConnection({ session, deviceId: device?.deviceId ?? '', deviceName: device?.name ?? '', controller,
     enabled: selected });
   useChatCompletionNotifications(controller, session, device?.deviceId ?? '');
-  useOpenChatNotification({ controller, target: notification?.deviceId === device?.deviceId ? notification : null,
-    ready: state.ready, sending: state.sending, handled: notificationHandled });
+  const target = selected && !phone && notification?.deviceId === device?.deviceId ? notification : null;
+  const draft = useOpenChatNotification({ controller, target,
+    ready: state.ready, sending: state.sending || cli.state.busy, handled: notificationHandled });
   const [drawer, setDrawer] = useState(false);
   const [drawerMoving, setDrawerMoving] = useState(false);
   const drawerRef = useRef<ChatDrawerMethods>(null);
@@ -180,11 +182,14 @@ function ConnectedChatContent({ session, device, devices, phones, phone, selecte
     drawerRef.current?.closeDrawer(); setSearching(false);
   }, [incoming, active, selected]);
   useEffect(() => {
-    if (!notification) return;
+    if (!target) return;
     cli.controller.showCodex();
+    if (target.kind === 'webhook' && target.draft && !target.threadId) {
+      cli.controller.newConversation(target.draft.cwd);
+    }
     afterClose.current = undefined;
     drawerRef.current?.closeDrawer(); setPickingDevice(false); setSearching(false);
-  }, [notification, cli.controller]);
+  }, [target, cli.controller]);
   const ready = state.ready;
   const error = state.error === HOST_KEYRING_REQUIRED && device?.name
     ? t('client.keyring.remoteNamed', { name: device.name }) : visibleChatError(state.error, state);
@@ -245,6 +250,7 @@ function ConnectedChatContent({ session, device, devices, phones, phone, selecte
     foreground={foreground} deviceName={device?.name} onBack={closeTokenSummary} />}
   <View style={[styles.fill, (tokenSummary || !!filesBack || !!portsBack) && styles.hidden]}>
   <ChatUsageContext.Provider value={{ ...usage, visible: foreground, concurrent: hub.external ? undefined : usage.concurrent }}>
+  <WebhookDraftContext.Provider value={phone ? undefined : draft}>
   <ChatFileReferencesProvider enabled={active && !hub.archived}>
   <ChatQuotesProvider active={active} scope={hub.draftScope ?? hub.id}
     enabled={(active || !!acceptBrowserAnnotation && selected) && !hub.archived}>
@@ -284,5 +290,6 @@ function ConnectedChatContent({ session, device, devices, phones, phone, selecte
       select={(thread) => { setSearching(false); closeDrawer(() => selectThread(thread)); }} />}
     </ChatOverlay>
   </KeyboardAvoidingView></ChatDrawer></ChatQuotesProvider></ChatFileReferencesProvider>
+  </WebhookDraftContext.Provider>
   </ChatUsageContext.Provider></View></>;
 }

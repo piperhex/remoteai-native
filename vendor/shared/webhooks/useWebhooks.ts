@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MessageKey } from '../localization/messages';
-import { failure, type Destination, type Draft, type Edit, type InboxEntry, type IssuedKey, type NewHook, type Snapshot,
+import { failure, type Destination, type Edit, type InboxEntry, type IssuedKey, type NewHook, type Snapshot,
   type Webhook, type WebhookApi } from './protocol';
+import type { Compose, OpenInboxThread, ReferenceRequest } from './reference';
 import { INBOX_CHANGED } from './pending';
 
 export type Dialog =
@@ -9,7 +10,7 @@ export type Dialog =
   | { kind: 'project'; hook: Webhook }
   | { kind: 'rotate' | 'delete'; hook: Webhook }
   | { kind: 'remove'; entry: InboxEntry }
-  | { kind: 'forward'; entry: InboxEntry; append: boolean }
+  | { kind: 'forward'; entries: InboxEntry[]; append: boolean }
   | { kind: 'issued'; credentials: IssuedKey; rotated: boolean };
 
 function useDashboard(client: WebhookApi, active: boolean) {
@@ -61,11 +62,12 @@ function useDashboard(client: WebhookApi, active: boolean) {
   return { snapshot, problem, loading, refresh };
 }
 
-export function useWebhooks(client: WebhookApi, openThread: (deviceId: string, id: string) => void,
+export function useWebhooks(client: WebhookApi, actions: { openThread: OpenInboxThread; compose: Compose },
   mobile = false, active = true) {
   const dashboard = useDashboard(client, active);
   const [tab, setTab] = useState<'inbox' | 'hooks'>('inbox');
   const [selected, setSelected] = useState<string>();
+  const [batch, setBatch] = useState<Map<string, boolean>>();
   const [dialog, setDialog] = useState<Dialog>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey>();
@@ -77,9 +79,10 @@ export function useWebhooks(client: WebhookApi, openThread: (deviceId: string, i
   const changeTab = useCallback((next: typeof tab, id?: string) => {
     setTab(next);
     setSelected(id);
+    setBatch(undefined);
     setError(undefined);
   }, []);
-  const submit = async (operation: () => Promise<Dialog | void>) => {
+  const submit = async (operation: () => Promise<Dialog | void>, refresh = true) => {
     if (submitting.current) return;
     submitting.current = true;
     setBusy(true);
@@ -87,9 +90,11 @@ export function useWebhooks(client: WebhookApi, openThread: (deviceId: string, i
     try {
       const next = await operation();
       open(next || undefined);
-      void dashboard.refresh();
+      if (refresh) void dashboard.refresh();
     } catch (cause) {
-      setError(failure(cause));
+      const issue = failure(cause);
+      setError(issue);
+      if (issue === 'client.webhooks.batchChanged') void dashboard.refresh();
     } finally {
       setBusy(false);
       submitting.current = false;
@@ -105,15 +110,10 @@ export function useWebhooks(client: WebhookApi, openThread: (deviceId: string, i
     await client.edit(action, id);
     if (action === 'delete' || action === 'remove') setSelected(undefined);
   });
-  const forward = (draft: Draft) => submit(async () => {
-    try {
-      await client.forward(draft);
-    } catch (cause) {
-      // Reconcile an uncertain receipt without replaying the command.
-      if (failure(cause) === 'client.webhooks.unknown') void dashboard.refresh();
-      throw cause;
-    }
-  });
+  const compose = (request: ReferenceRequest) => submit(async () => {
+    await actions.compose(request);
+    setBatch(undefined);
+  }, false);
   const saveTarget = (hook: Webhook, target: Destination) => submit(() => hook.deviceId === target.deviceId
     ? client.setProject(hook.id, target.cwd ?? '') : client.setTarget(hook.id, target));
   const host = (deviceId: string | null) => dashboard.snapshot?.computers.find(item => item.deviceId === deviceId);
@@ -130,7 +130,7 @@ export function useWebhooks(client: WebhookApi, openThread: (deviceId: string, i
   const items = tab === 'inbox' ? dashboard.snapshot?.messages : dashboard.snapshot?.hooks;
   const selection = mobile && !items?.some(item => item.id === selected) ? undefined : selected;
   return { ...dashboard, client, mobile, tab, changeTab, selected: selection, select: setSelected, dialog, open,
-    busy, error, clearError: () => setError(undefined), issue, edit, forward, openThread, saveTarget, host, project,
-    available };
+    busy, error, clearError: () => setError(undefined), issue, edit, compose, openThread: actions.openThread,
+    saveTarget, host, project, available, batch, setBatch };
 }
 export type Manager = ReturnType<typeof useWebhooks>;
