@@ -1,11 +1,11 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "42beef0972efece6c66ae6d434bbabf09fbb783e",
+  "revision": "8fe0d1022ac8a72e0d95ac70e7786c7754c9c3f2",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "12f0b15005558ac527d3f22197981997572fa9e3"
+    "revision": "90fdcf4d70d9a98064caf3ed6596a5ff88f5a61d"
   },
-  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.204/remoteai-i18n-0.1.204.tgz",
+  "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.205/remoteai-i18n-0.1.205.tgz",
   "workbookEditor": {
     "repository": "https://github.com/ChristopherVR/ooxml",
     "revision": "5c3f4679af5e9db3f513748c191b3885b686f2c5",
@@ -446,7 +446,7 @@
     "shared/remote-desktop/useDesktopInputFocus.ts": "19316eb05429ad479daf6fe40869fa64ff81ebd4b9774ac63103235878bfd875",
     "shared/remote-desktop/securitySettings.ts": "83edf69e216b41069bb7177647c59a5735df4189dfe4c6d15d0bc9076e065cf5",
     "shared/remote-desktop/keyboard.ts": "0175340fc2730972b5d4ceb9df1997a0591f9f80ad8a1f75b848ae060beca794",
-    "shared/remote-desktop/tablet.ts": "c82195de92e0214efa5e3e7f4f597aa1bce9452e5c842ffdb0ad8a494ec892c9",
+    "shared/remote-desktop/tablet.ts": "f95481709f1cee7b3b30f2a75f447fa4d19e4883ff2db76114555830e1a2ff43",
     "shared/remote-chat/link.ts": "b5f97f704c2b094a97c19b0c96ddb18eb4baf4e4c286e7e3b773618f3aefdd1a",
     "shared/remote-chat/client/sessionRenewal.ts": "0dc909a4b7e111291e16d9e69d29de12149ab60fc00e9aaa33b59b531e5d8800",
     "shared/remote-desktop/zoom.ts": "b31284afe854752d1ec45e21758bfea2dbb0436f8ea4923a883e390734856650",

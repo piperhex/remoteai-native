@@ -55,6 +55,16 @@ it('only lets the probing PC open a supported mode with a short-lived private of
   expect(view).toHaveBeenCalledWith({ mode, stream });
 });
 
+it('accepts a Mac keyboard layout and rejects unrecognized platform identifiers', async () => {
+  const { request, view } = setup();
+  const withPlatform = (platform: unknown) => ({ ...stream, offer: { ...offer, platform } });
+  await request(inspect);
+  await expect(request({ ...display, stream: withPlatform('other') })).rejects.toThrow('invalid');
+  const mac = withPlatform('macos');
+  await expect(request({ ...display, stream: mac })).resolves.toEqual({ id: stream.id, toolsVisible: true });
+  expect(view).toHaveBeenCalledWith({ mode, stream: mac });
+});
+
 it('passes the optional Windows cursor capability through to the native receiver', async () => {
   const { request, view } = setup();
   const current = { ...stream, offer: { ...offer, cursorShape: true } };

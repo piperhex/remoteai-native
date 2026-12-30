@@ -14,7 +14,7 @@ type Receiver = {
 };
 
 /** Only a coordinator-authorized channel for this installation can deliver an invitation.
- * Inspect is side effect free. The receiver cannot choose a Windows host or create a lease. */
+ * Inspect is side effect free. The receiver cannot choose a host or create a lease. */
 export class TabletInvitations {
   private current?: Current;
   private readonly probes = new Map<string, TabletCapabilities>();
@@ -57,6 +57,7 @@ export class TabletInvitations {
     const stream = body.stream as TabletStream | undefined;
     const offer = stream?.offer;
     if (!stream || !offer || offer.version !== 1 || typeof stream.id !== 'string'
+      || (offer.platform !== undefined && offer.platform !== 'windows' && offer.platform !== 'macos')
       || (offer.cursorShape !== undefined && typeof offer.cursorShape !== 'boolean')
       || !/^[a-z0-9-]{1,64}$/i.test(stream.id) || !Number.isSafeInteger(offer.expiresAt)
       || offer.expiresAt <= Date.now() || offer.expiresAt > Math.min(until(), Date.now() + 150_000)

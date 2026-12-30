@@ -1,8 +1,16 @@
 import { chatPhones, type ChatComputer } from '../remote-chat/devices';
 import { object } from '../remote-chat/protocol';
 
+export function tabletHostPlatform(value: string) {
+  switch (value.trim().toLowerCase()) {
+    case 'windows': case 'win32': return 'windows';
+    case 'macos': case 'darwin': case 'macintel': return 'macos';
+    default: return undefined;
+  }
+}
+
 export function tabletHosts(devices: readonly ChatComputer[]) {
-  return devices.filter(device => device.online && ['windows', 'win32'].includes(device.platform.trim().toLowerCase()));
+  return devices.filter(device => device.online && tabletHostPlatform(device.platform));
 }
 
 export type TabletPolicy = 'auto' | 'usb' | 'lan';
@@ -58,7 +66,9 @@ export interface TabletStream {
   offer: {
     version: 1; policy: TabletPolicy; token: string; certSha256: string;
     usbPort?: number | null; lan: string[]; expiresAt: number;
-    /** A receiver may request cursor images only when the Windows host offers them. */
+    /** Older offers without a platform came from Windows. */
+    platform?: 'windows' | 'macos';
+    /** A receiver may request cursor images only when the host offers them. */
     cursorShape?: boolean;
   };
 }
@@ -122,6 +132,7 @@ export function tabletCapabilities(value: unknown): TabletCapabilities {
 }
 
 const errors = ['unsupported', 'modeError', 'driver', 'lost', 'invalid', 'denied', 'noUsb', 'noLan',
+  'macPermissions', 'macVersion', 'macDisplay', 'service', 'adbMissing',
   'busy', 'ended', 'checkUsb', 'notReady', 'noTablet', 'refreshFailed'] as const;
 export function tabletErrorKey(error: unknown) {
   const value = error instanceof Error ? error.message : String(error ?? '');

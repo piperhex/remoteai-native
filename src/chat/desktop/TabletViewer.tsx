@@ -89,7 +89,10 @@ export function TabletViewer(props: Props) {
     <StatusBar style="light" hidden />
     <KeyboardAvoidingView style={s.root} behavior="padding" enabled={keyboard}>
       <View ref={window.stage} style={s.root} collapsable={false} onLayout={({ nativeEvent }) => {
-        resize(nativeEvent.layout);
+        // The IME can briefly collapse the stage when switching keyboard tabs. Unmounting
+        // the surface here would discard the authenticated receiver and its client ID.
+        const { width, height } = nativeEvent.layout;
+        if (width > 0 && height > 0) resize({ width, height });
         window.update();
       }}>
         {Surface && content.width > 0 && <Surface ref={surface} direct={!mouseEnabled}
@@ -115,7 +118,7 @@ export function TabletViewer(props: Props) {
         </TabletTools>
       </View>
       {keyboard && <DesktopKeyboard input={input} close={() => setKeyboard(false)}
-        supported platform="windows" compact={landscape.current} />}
+        supported platform={props.stream.offer.platform ?? 'windows'} compact={landscape.current} />}
     </KeyboardAvoidingView>
   </Modal>;
 }
