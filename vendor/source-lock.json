@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "8fe0d1022ac8a72e0d95ac70e7786c7754c9c3f2",
+  "revision": "ba962ac8562f1ff6998f2c870f8d9580025f1662",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "90fdcf4d70d9a98064caf3ed6596a5ff88f5a61d"
+    "revision": "60df21ee08f1d1262812d483f2c32006d6548ea7"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.205/remoteai-i18n-0.1.205.tgz",
   "workbookEditor": {
@@ -491,8 +491,8 @@
     "shared/chat/lineBreakFixture.json": "390828eac12b27093426ac3766b54991995c5e23f0852e5a0aa37fbed15fb174",
     "shared/chat/presentationReferences.ts": "3eb4af92a337840361b9aa287df7f4e76c61e19cc0b1d4c28a38caef39816af8",
     "shared/chat/mathMarkdown.ts": "4cc9032b1855cdd616afb593a77a250b8bd5888d604413766c13d0020e912778",
-    "shared/remote-chat/rpc.ts": "4784268b856af545a89eb562cb2de1146c7559cd9c1c0dcabec95d54239b4a8a",
-    "shared/remote-chat/client/guiAccounts.ts": "a0afa60089342bbff794d3b0fda9e1763604bf908b4ff4864a6772d493fff748",
+    "shared/remote-chat/rpc.ts": "e8267d65ba9f5574dbca6fa6158ad6642d499adb3465272305bbec720f9b56aa",
+    "shared/remote-chat/client/guiAccounts.ts": "e6aefb897ef643f36eadced2bec693b178db3114475e2702e826fdbecddef0b3",
     "shared/remote-chat/client/useModelRefresh.ts": "5e877b79dd9182f4a5140acb21e7764b461c24e9eb98d569154043c4221b31fe",
     "shared/project-browser/nativeBridge.ts": "e87809769a96cc9ef5ef15ca99753e384d78e979fd59094255d562ceb3f9c855",
     "shared/project-browser/nativeScripts.ts": "14ec5e0e646e62d3085cd87ac6eb78c46a71c8ef8a0d8997d1f7d610f7e80e73",
@@ -1010,6 +1010,7 @@
     "shared/file-preview/htmlPlaceholder.ts": "af1cf4960758fce158277932a921f40e66a64e91a73c1ba2a9c92573168e2027",
     "shared/chat/fileCitation.ts": "091219def487aeaef4e39977272f2b8021870df97a2e4d7557542d20473544ea",
     "shared/remote-chat/downloadMetrics.ts": "d1ee62329723b3821a98e4a0f72a9eddbf2d296fd32051ede1b5221061628129",
+    "shared/accounts/fingerprint/protocol.ts": "9c2153c9339f24ae1d87eb105bd3d75b6f4aedd981efe652944ac45d13461e82",
     "shared/project-browser/fileHistoryBridge.ts": "c43091da72cfc2e30db7997a6fa3bf9e1cb5659ace20aefbf4510575718a5ea5",
     "shared/project-browser/windowRequest.ts": "d3a2be1f4f8d1fb6eb1f2a723fbe287cdedd9cd6f439751bb257f58a9d6bc0b3",
     "shared/remote-chat/uploadMode.ts": "e618425cd56af276e730a99a783a7a00645e014b585394644e3066311a1ee475",

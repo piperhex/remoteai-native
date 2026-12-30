@@ -1,6 +1,7 @@
 import { GUI_ACCOUNTS_EVENT, type GuiAccountsClient } from '../guiAccounts';
 import type { AntigravityTransport } from '../../accounts/antigravityAccounts';
 import type { ClaudeAccountTransport } from '../../accounts/claudeAccounts';
+import type { FingerprintTransport } from '../../accounts/fingerprint/protocol';
 import type { WatchGuiTool } from '../toolUpdates';
 import type { GuiEvent } from './types';
 
@@ -12,7 +13,10 @@ export function createAccountTransports(send: <T>(body: unknown) => Promise<T>, 
     watch,
     request: request => send({ operation: 'claudeAccounts', request }),
   };
-  return { antigravityAccounts, claudeAccounts };
+  const modelFingerprint: FingerprintTransport = {
+    request: request => send({ operation: 'modelFingerprint', request }),
+  };
+  return { antigravityAccounts, claudeAccounts, modelFingerprint };
 }
 
 export function createGuiAccountsClient(options: {

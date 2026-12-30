@@ -9,6 +9,7 @@ import { DICTATION_OPERATION, DICTATION_TIMEOUT_MS } from './dictation';
 import { GIT_WORKFLOW } from './gitExtras/protocol';
 import { ANDROID_DISPLAY, type Binding, type DisplayRequest, type Reader } from '../android-display/protocol';
 
+const MAX_PENDING_REQUESTS = 128;
 const TRANSFER_CHARS_PER_SECOND = 128 * 1024;
 const SMALL_REQUEST_CHARS = 1024 * 1024;
 const MAX_TIMER_MS = 2_147_483_647;
@@ -87,7 +88,7 @@ export class ChatRpc {
 
   request<T>(method: RpcRequest['method'], body?: unknown, progress?: TransferProgress): Promise<T> {
     if (this.closed) return Promise.reject(new Error(CONNECTION_ERRORS.interrupted));
-    if (this.pending.size >= 32) return Promise.reject(new Error('请求较多，请稍后重试。'));
+    if (this.pending.size >= MAX_PENDING_REQUESTS) return Promise.reject(new Error('请求较多，请稍后重试。'));
     const id = `${this.options.prefix}:${++this.sequence}`;
     const request: RpcRequest = { kind: 'request', id, method, body };
     const action = androidAction(request);
