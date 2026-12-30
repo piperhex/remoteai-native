@@ -2,9 +2,9 @@ import type { GitCommit } from '../../remote-chat/gitTypes';
 import type { RemoteGit } from '../../remote-chat/useRemoteGit';
 import type { TimelineMode } from '../../remote-chat/gitExtras/timeline';
 
-export type HistoryCommand = TimelineMode | 'details' | 'compareLocal' | 'compareBase';
+export type HistoryCommand = HistoryTarget['command'] | 'details';
 export interface HistoryTarget {
-  command: HistoryCommand;
+  command: TimelineMode | 'compareLocal' | 'compareBase';
   root: string;
   commit: GitCommit;
   head: string | null;
@@ -20,7 +20,7 @@ export function commitRepository(panel: RemoteGit, commit: GitCommit) {
   return state.workspaces?.find(item => item.root === commit.repository);
 }
 
-export function historyTarget(panel: RemoteGit, commit: GitCommit, command: HistoryCommand): HistoryTarget {
+export function historyTarget(panel: RemoteGit, commit: GitCommit, command: HistoryTarget['command']): HistoryTarget {
   const state = commitRepository(panel, commit);
   return {
     command, root: commit.repository ?? panel.historyRepository, commit,
@@ -29,7 +29,6 @@ export function historyTarget(panel: RemoteGit, commit: GitCommit, command: Hist
 }
 
 export const actionLabels = {
-  details: 'client.gitTimeline.details',
   compareLocal: 'client.gitTimeline.compareLocal',
   compareBase: 'client.gitTimeline.compare',
   cherryPick: 'client.gitTimeline.cherryPick',

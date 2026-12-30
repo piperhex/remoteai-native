@@ -92,7 +92,7 @@ function EditDialog({ target, panel, close, completed, mode }: Props & { mode: T
 export function HistoryDialog(props: Props) {
   const { command } = props.target;
   if (!props.panel.timeline.enabled) return null;
-  if (command === 'details' || command === 'compareLocal' || command === 'compareBase') {
+  if (command === 'compareLocal' || command === 'compareBase') {
     return <CommitPreview target={props.target} close={props.close} client={props.panel.client.timeline} />;
   }
   return <EditDialog {...props} mode={command} />;

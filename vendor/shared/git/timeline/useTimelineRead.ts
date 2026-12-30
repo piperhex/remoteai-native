@@ -26,11 +26,16 @@ export function useTimelineRead<K extends ResponseKind>(client: TimelineClient |
     const input = latest.current;
     if (!client || !input) return;
     let cancelled = false;
-    void client(root, input).then(data => {
-      if (!hasKind(data, kind)) throw new Error('client.gitTimeline.unavailable');
-      if (!cancelled) setResult({ scope, data });
-    }).catch(error => {
-      if (!cancelled) setResult({ scope, error: gitErrorText(error) });
+    // Skip selections discarded in the same turn, including Strict Mode's first mount.
+    queueMicrotask(async () => {
+      if (cancelled) return;
+      try {
+        const data = await client(root, input);
+        if (!hasKind(data, kind)) throw new Error('client.gitTimeline.unavailable');
+        if (!cancelled) setResult({ scope, data });
+      } catch (error) {
+        if (!cancelled) setResult({ scope, error: gitErrorText(error) });
+      }
     });
     return () => { cancelled = true; };
   }, [scope, root, client, kind]);

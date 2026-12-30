@@ -122,7 +122,7 @@
 }
 .git-log-details {
   border-top: 1px solid var(--git-line);
-  flex: 0 1 clamp(42%, 16em, 58%);
+  flex: 0 1 clamp(44%, 26em, 58%);
   overflow: auto;
   .thread-scrollbar(var(--git-muted));
   .git-commit-files { min-height: 5em; }
@@ -138,13 +138,6 @@
     span { font-size: inherit; }
     &:is(button):hover { background: var(--git-hover); }
   }
-  .git-commit-heading {
-    gap: .2em; padding: .2em var(--git-gutter) .4em;
-    border-bottom: 1px solid var(--git-line);
-    font-size: inherit;
-    small { font-size: .92em; }
-    .gt-tool { padding: .25em .45em; border-radius: 4px; }
-  }
   .git-commit-status { font-size: .88em; line-height: 1.4; margin-inline-start: auto; flex: none; }
   .git-history-file-tools {
     flex: none; display: flex; align-items: center; gap: .3em;
@@ -156,10 +149,11 @@
     .git-detail-title span { display: none; }
     .git-commit-heading {
       border-top: 1px solid var(--git-line); border-bottom: 0; order: 1;
-      flex: none; padding: .65em var(--git-gutter);
+      max-height: 68%;
     }
   }
-  .git-history-file-tools + .git-commit-heading { margin-bottom: .45em; }
+  > .git-commit-heading { margin-bottom: .45em; }
+  > .git-commit-files { min-height: min(24vh, 6em); }
 }
 .git-saved-tab {
   min-height: min(48vh, 22em);

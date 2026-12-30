@@ -22,6 +22,8 @@ export interface DisplayConfig extends Size {
 }
 export interface Session {
   id: string; serial: string; app: AndroidApp; displayId: number; config: DisplayConfig; connected: boolean;
+  /** The host saw a new phone connection between two snapshots of a lost session. */
+  deviceReconnected?: boolean;
   /** Absent on hosts that reject two-finger input. */
   supportsPinch?: boolean;
 }

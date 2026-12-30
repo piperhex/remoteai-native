@@ -51,9 +51,28 @@
   color: var(--git-muted);
   overflow-wrap: anywhere;
 }
-.git-commit-heading .gt-tool {
-  color: var(--git-accent);
-  background: var(--git-subtle);
+.git-panel .git-commit-heading {
+  display: grid; grid-template-columns: minmax(0, 1fr); align-content: start;
+  gap: .24em; overflow-wrap: anywhere; user-select: text;
+  box-sizing: border-box; flex: 0 1 auto; min-height: min(5em, 25%); max-height: 52%;
+  padding: .45em var(--git-gutter) .6em; border-bottom: 1px solid var(--git-line);
+  &:focus-visible { outline: 1px solid var(--git-focus); outline-offset: -1px; }
+  .gt-subject { display: flex; align-items: flex-start; gap: .5em; justify-content: space-between; }
+  .gt-subject strong { padding-block: .2em; white-space: pre-wrap; }
+  .gt-message { white-space: pre-wrap; margin-bottom: .25em; }
+  .gt-metadata, small { font-size: .92em; color: var(--git-muted); }
+  .gt-metadata, .gt-relations > div { display: flex; align-items: center; gap: .15em .65em; flex-wrap: wrap; }
+  .gt-relations { column-gap: 1.4em; }
+  .gt-relations:empty, .gt-footer:empty { display: none; }
+  .gt-metadata svg, .gt-compare svg { width: 1.15em; height: 1.15em; flex: none; }
+  .gt-relations > div > code { color: var(--git-ink); }
+  .gt-revision code { min-width: 0; text-align: start; overflow-wrap: anywhere; }
+  .gt-tool {
+    gap: .35em; padding: .18em .35em; border-radius: 4px;
+    color: var(--git-blue-text); max-width: 100%; margin-inline-start: -.35em;
+  }
+  .gt-footer { gap: .2em 1.2em; }
+  .gt-compare { text-align: start; }
 }
 .gt-filter-label {
   display: grid;
@@ -73,14 +92,13 @@
   --green-dark: var(--git-accent);
   --gui-font-size: calc(1em + 2px);
 }
-.gt-commit-body, .gt-ref {
+.gt-commit-body {
   border-radius: 6px;
   background: var(--git-subtle);
   padding: 8px 10px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.gt-ref { padding: 3px 6px; }
 .gt-plan {
   max-height: min(46vh, 460px);
   container-type: inline-size;

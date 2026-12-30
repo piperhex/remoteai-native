@@ -13,7 +13,7 @@ import { HistoryViewMenu } from '../timeline/HistoryViewMenu';
 import { HistoryRow } from '../timeline/HistoryRow';
 import { useLogOptions, useUnpickedCommits } from '../timeline/useLogOptions';
 import { useHistoryNavigation } from '../timeline/useHistoryNavigation';
-import { historyTarget, type HistoryTarget } from '../timeline/historyActions';
+import { historyTarget, type HistoryCommand, type HistoryTarget } from '../timeline/historyActions';
 import './gitHistory.css';
 
 const HISTORY_STYLE = { '--git-history-compact-width': `${GIT_HISTORY_CONTENT_WIDTH}px`,
@@ -47,6 +47,14 @@ export function GitHistory({ panel, connected, onPatch }: {
     filteredBranch={filteredBranch} metadata={metadata} />;
   const navigation = useHistoryNavigation(visible, pagination, connected);
   const { jump } = navigation;
+  const onAction = (commit: GitCommit, command: HistoryCommand) => {
+    if (command === 'details') {
+      navigation.clear();
+      panel.setDetail({ kind: 'files', commit });
+      return;
+    }
+    setTarget(historyTarget(panel, commit, command));
+  };
   const keyDown = (event: KeyboardEvent<HTMLButtonElement>, commit: GitCommit) => {
     if (event.nativeEvent.isComposing || !connected || panel.busy) return;
     if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
@@ -66,7 +74,7 @@ export function GitHistory({ panel, connected, onPatch }: {
       const prompt = historyTarget(panel, commit, 'reword');
       if (prompt.branch) { event.preventDefault(); setTarget(prompt); }
     } else if (event.altKey && event.key === 'Enter') {
-      event.preventDefault(); setTarget(historyTarget(panel, commit, 'details'));
+      event.preventDefault(); onAction(commit, 'details');
     }
   };
   return <><GitHistoryRepository panel={panel} connected={connected} />
@@ -91,7 +99,7 @@ export function GitHistory({ panel, connected, onPatch }: {
       {graph.rows.map(row => <HistoryRow key={`${row.commit.repository ?? ''}:${row.commit.hash}`} row={row}
         panel={panel} connected={connected} options={options} dateFormat={dateFormat} unpicked={comparison?.hashes}
         navigation={navigation} onPatch={onPatch} onKeyDown={event => keyDown(event, row.commit)}
-        onAction={command => setTarget(historyTarget(panel, row.commit, command))} />)}
+        onAction={command => onAction(row.commit, command)} />)}
       <div ref={pagination.end} className="git-history-end">
         {hasMore && pagination.loadingMore && <span role="status">{t("client.projectBrowser.loading")}</span>}
         {hasMore && pagination.failed && <button type="button" className="git-more"

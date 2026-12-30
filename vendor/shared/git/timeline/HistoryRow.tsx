@@ -48,10 +48,7 @@ export function HistoryRow(props: RowProps) {
         data-jump={navigation.selectedHash === commit.hash} data-hash={commit.hash}
         data-head={hasHead(commit)} data-current={options.currentBranch && row.current}
         data-muted={muted} data-mine={options.myCommits && !!commit.isMine} onKeyDown={onKeyDown}
-        disabled={!connected || panel.busy} onClick={() => {
-          navigation.clear();
-          panel.setDetail({ kind: 'files', commit });
-        }}>
+        disabled={!connected || panel.busy} onClick={() => onAction('details')}>
         <Graph row={row} />
         <CommitText {...props} />
       </button>
