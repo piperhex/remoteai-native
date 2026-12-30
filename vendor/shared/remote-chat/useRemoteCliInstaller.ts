@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { defaultText } from '../localization/messages';
 import type { CliUpdatePolicy } from '../cli/installerState';
 import type { CliRelease, GuiToolsClient, RemoteCliStatus } from './guiTools';
+import { sameToolSnapshot } from './sameToolSnapshot';
 
 const EMPTY_STATUS: RemoteCliStatus = { version: null, installing: false, progress: null, error: '' };
 
@@ -27,8 +28,12 @@ export function useRemoteCliInstaller(client: GuiToolsClient, active: boolean) {
     if (!active) return;
     let cancelled = false;
     const mutation = scope.mutation;
+    let latest: RemoteCliStatus | undefined;
+    let pushes = 0;
     const receive = (next: RemoteCliStatus) => {
       if (cancelled || scope.busy || mutation !== scope.mutation) return;
+      if (sameToolSnapshot(latest, next)) return;
+      latest = next;
       setStatus(next); setReadError(''); setChecked(true);
       // A completed release remains visible after the host clears its pending update.
       if (next.policy?.mode === 'pinned') setRelease(null);
@@ -39,19 +44,24 @@ export function useRemoteCliInstaller(client: GuiToolsClient, active: boolean) {
       if (cancelled || mutation !== scope.mutation) return;
       if (!scope.reading) scope.readMutation = mutation;
       const readMutation = scope.readMutation;
+      const started = pushes;
       try {
         const pending = scope.reading ??= client.status();
         const next = await pending.finally(() => { if (scope.reading === pending) scope.reading = undefined; });
-        if (readMutation === mutation) receive(next);
+        if (readMutation === mutation && started === pushes) receive(next);
       } catch {
-        if (!cancelled && readMutation === scope.mutation) {
+        if (!cancelled && readMutation === scope.mutation && started === pushes) {
+          latest = undefined;
           setReadError('client.app.couldNotReadTheCodexVersionMakeSureRemoteAi');
         }
       } finally {
         if (!cancelled) setChecked(true);
       }
     };
-    const stop = client.watch?.<RemoteCliStatus>({ operation: 'guiCliStatus' }, receive, () => { void legacy(); });
+    const stop = client.watch?.<RemoteCliStatus>({ operation: 'guiCliStatus' }, next => {
+      pushes++;
+      receive(next);
+    }, () => { void legacy(); });
     if (!stop) void legacy();
     return () => { cancelled = true; stop?.(); };
   }, [client, active, revision, scope]);

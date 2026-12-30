@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useToolSnapshot } from './useToolSnapshot';
 
 export const gitErrorText = (error: unknown) => typeof error === 'string' ? error
   : error instanceof Error ? error.message : '无法读取 Git 信息，请稍后重试。';
@@ -23,7 +24,7 @@ export function useGitRequests({ scope, enabled, load, subscribe }: {
     if (available.current) renew(value => value + 1);
   }, [gate]);
   const [error, setError] = useState('');
-  const [loadError, setLoadError] = useState('');
+  const [loadError, setLoadError] = useToolSnapshot('');
   const [notice, setNotice] = useState('');
   const run = useCallback(async (action: () => Promise<void>, options?: { waitForBackground?: boolean }) => {
     if (gate.busy || !available.current || current.current !== gate) return;
@@ -42,12 +43,12 @@ export function useGitRequests({ scope, enabled, load, subscribe }: {
     }).catch(error => {
       if (current.current === gate) setLoadError(gitErrorText(error));
     }).finally(() => { gate.background = undefined; settled(); });
-  }, [gate, load, settled]);
+  }, [gate, load, settled, setLoadError]);
   useEffect(() => {
     current.current = gate;
     setBusy(false); setError(''); setLoadError(''); setNotice('');
     return () => { current.current = { busy: false }; };
-  }, [gate]);
+  }, [gate, setLoadError]);
   useEffect(() => {
     if (!enabled) return;
     if (!subscribe) { read(); return; }
@@ -64,8 +65,8 @@ export function useGitRequests({ scope, enabled, load, subscribe }: {
       else accept();
     }, () => { if (active) read(); });
     return () => { active = false; stop(); };
-  }, [enabled, read, gate, subscribe, revision]);
-  const refresh = useCallback(() => run(async () => { setLoadError(''); await load(); }), [run, load]);
+  }, [enabled, read, gate, subscribe, revision, setLoadError]);
+  const refresh = useCallback(() => run(async () => { setLoadError(''); await load(); }), [run, load, setLoadError]);
   const clearActionError = useCallback(() => setError(''), []);
   return { busy, error: error || loadError, notice, setNotice, run, refresh, clearActionError };
 }

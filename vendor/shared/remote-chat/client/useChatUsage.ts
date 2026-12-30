@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { getGuiToolWatch } from '../toolUpdates';
+import { sameToolSnapshot } from '../sameToolSnapshot';
 import type { ConcurrentUsage, ReadUsage, UsageSummary } from '../usage';
 import { decodeUsageSummary } from '../usageSummary';
 import { defaultText } from '../../localization/messages';
@@ -19,13 +20,18 @@ export function useChatUsage(read: ReadUsage | undefined, active: boolean, threa
     if (!active || !read) { setSnapshot(undefined); return; }
     let disposed = false;
     let revision = 0;
+    let last: UsageSummary | string | undefined;
     const accept = (value: unknown) => {
       const usage = decodeUsageSummary(value);
+      if (sameToolSnapshot(last, usage)) return;
+      last = usage;
       setSnapshot({ read, threadId, usage, concurrent: usage.concurrent, error: '' });
     };
     const failed = (reason: unknown) => {
       const error = defaultText(reason instanceof Error && reason.message.includes('暂不支持')
         ? 'client.errors.updateTheDesktopAppToViewUsage' : 'client.errors.couldNotRefreshUsagePleaseTryAgainLater');
+      if (last === error) return;
+      last = error;
       setSnapshot(old => ({ read, threadId, usage: null, error,
         concurrent: old?.read === read ? old.concurrent : undefined }));
     };

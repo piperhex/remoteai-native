@@ -7,6 +7,7 @@ import { useGitSync } from './useGitSync';
 import { useGitFileList } from './useGitFileList';
 import { gitErrorText, useGitRequests } from './useGitRequests';
 import { readGitSnapshot, refreshGitHistory } from './gitSnapshot';
+import { useToolSnapshot } from './useToolSnapshot';
 import { useGitRevisionActions } from './useGitRevisionActions';
 import { useGitCommit } from './useGitCommit';
 import { parentLinkGuard } from './gitWorkspaceModel';
@@ -37,13 +38,13 @@ export function useRemoteGit({ client, cwd, active, connected, grouping }: {
   const scope = useMemo(() => ({}), [client, cwd]);
   const current = useRef(scope);
   current.current = scope;
-  const [repository, setRepository] = useState<GitRepository | null>(null);
+  const [repository, setRepository] = useToolSnapshot<GitRepository | null>(null);
   const [strategy, setStrategy] = useState<GitStrategy>('merge');
-  const [changes, setChanges] = useState<GitChanges | null>(null);
+  const [changes, setChanges] = useToolSnapshot<GitChanges | null>(null);
   const fileList = useGitFileList(changes?.files ?? [], changes?.repositories, grouping);
   const historyTarget = useMemo(() => ({ root: cwd, revision: 0, pages: new Map<string, GitHistory>() }), [scope, cwd]);
   const [historyRepository, setHistoryRepository] = useState(cwd);
-  const [{ commits, hasMore }, setHistory] = useState<GitHistory>({ commits: [], hasMore: false });
+  const [{ commits, hasMore }, setHistory] = useToolSnapshot<GitHistory>({ commits: [], hasMore: false }, Object.is);
   const [selected, setSelected] = useState<Record<string, string>>({});
   const [tab, setTab] = useState<GitTab>('changes');
   const timeline = useTimelineSearch({ client, changes, repository, root: historyRepository,
@@ -54,13 +55,13 @@ export function useRemoteGit({ client, cwd, active, connected, grouping }: {
   const updateHistory = useCallback((root: string, next: GitHistory) => {
     const page = refreshGitHistory(historyTarget.pages.get(root) ?? { commits: [], hasMore: false }, next);
     historyTarget.pages.set(root, page); setHistory(page);
-  }, [historyTarget]);
+  }, [historyTarget, setHistory]);
   const applyChanges = useCallback((next: GitChanges) => {
-    setChanges(next);
+    if (!setChanges(next)) return;
     setSelected(previous => Object.fromEntries(next.files.filter(file =>
       !file.conflict && (previous[file.path] === file.version
         || next.pendingSelection?.some(pending => pending.path === file.path && pending.version === file.version))).map(file => [file.path, file.version])));
-  }, []);
+  }, [setChanges]);
   const load = useCallback(async () => {
     const { root, revision } = historyTarget;
     const { changes: next, history, repository } = await readGitSnapshot(client, cwd, root);
@@ -73,7 +74,7 @@ export function useRemoteGit({ client, cwd, active, connected, grouping }: {
     }
     applyChanges(next);
     setRepository(repository);
-  }, [client, cwd, scope, historyTarget, updateHistory, applyChanges]);
+  }, [client, cwd, scope, historyTarget, updateHistory, applyChanges, setRepository]);
   const subscribe = useCallback((apply: (update: () => void) => void, fallback: () => void) => {
     const watch = client.watch!;
     const watchedRoot = historyTarget.root;
@@ -92,7 +93,14 @@ export function useRemoteGit({ client, cwd, active, connected, grouping }: {
       }), fallback),
     ];
     return () => stops.forEach(stop => stop());
-  }, [client, cwd, historyRepository, historyTarget, updateHistory, applyChanges]);
+  }, [client, cwd, historyRepository, historyTarget, updateHistory, applyChanges, setRepository]);
+  useEffect(() => {
+    current.current = scope;
+    setChanges(null); setHistory({ commits: [], hasMore: false }); setSelected({}); setDetail(null);
+    setRepository(null); setFileAction(null); setFileTool(undefined);
+    setHistoryRepository(cwd); setTab('changes');
+    return () => { current.current = {}; };
+  }, [scope, cwd, setChanges, setHistory, setRepository]);
   const { busy, error, notice, setNotice, run, refresh, clearActionError } = useGitRequests({
     scope, enabled: active && connected && !!cwd, load, subscribe: client.watch && subscribe,
   });
@@ -108,13 +116,6 @@ export function useRemoteGit({ client, cwd, active, connected, grouping }: {
       historyTarget.pages.clear(); historyTarget.revision++;
       setDetail(null); setSelected({}); setHistory({ commits: [], hasMore: false });
     } });
-  useEffect(() => {
-    current.current = scope;
-    setChanges(null); setHistory({ commits: [], hasMore: false }); setSelected({}); setDetail(null);
-    setRepository(null); setFileAction(null); setFileTool(undefined);
-    setHistoryRepository(cwd); setTab('changes');
-    return () => { current.current = {}; };
-  }, [scope, cwd]);
   const selectHistoryRepository = (root: string) => run(async () => {
     const available = repository?.repositories?.some(entry => entry.available && entry.root === root);
     if (root === historyTarget.root || !available) return;

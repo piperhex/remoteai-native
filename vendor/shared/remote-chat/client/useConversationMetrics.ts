@@ -1,5 +1,6 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { getGuiToolWatch } from '../toolUpdates';
+import { sameToolSnapshot } from '../sameToolSnapshot';
 import { CONVERSATION_METRICS_OPERATION, type ConversationMetrics, type ReadConversationMetrics }
   from '../conversationMetrics';
 
@@ -23,6 +24,8 @@ function observe(read: ReadConversationMetrics, id: string, listener: Listener) 
   const accept = (value: ConversationMetrics | null) => {
     if (subscriptions.get(id) !== item) return;
     item.revision++;
+    // Even a repeated push supersedes an older fallback read.
+    if (sameToolSnapshot(item.value, value)) return;
     item.value = value;
     for (const notify of item.listeners) notify(value);
   };
