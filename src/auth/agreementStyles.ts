@@ -1,4 +1,5 @@
 import { createThemedStyles } from '../theme/styles';
+import { textMetrics } from '../theme/text';
 
 export const useStyles = createThemedStyles((color) => ({
   checkRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 4, marginTop: 12 },
@@ -6,10 +7,9 @@ export const useStyles = createThemedStyles((color) => ({
   checkbox: { width: 20, height: 20, borderRadius: 5, borderWidth: 1, borderColor: color('#6f8177', 'border'),
     alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   checked: { backgroundColor: '#0b8065', borderColor: color('#0b8065', 'accent') },
-  tick: { color: '#fff', fontSize: 15, fontWeight: '700' },
-  checkText: { color: color('#52645b', 'ink'), fontSize: 13, lineHeight: 22, flexShrink: 1 },
+  checkText: { ...textMetrics(13, 22), color: color('#52645b', 'ink'), flexShrink: 1 },
   linkButton: { minHeight: 44, justifyContent: 'center', maxWidth: '100%' },
-  link: { color: color('#08735d', 'accent'), fontSize: 13, lineHeight: 22, textDecorationLine: 'underline' },
+  link: { ...textMetrics(13, 22), color: color('#08735d', 'accent'), textDecorationLine: 'underline' },
   overlay: { flex: 1, backgroundColor: 'rgba(6,20,15,0.5)', justifyContent: 'center', alignItems: 'center',
     padding: 16 },
   card: { width: '100%', maxWidth: 400, maxHeight: '100%', backgroundColor: color('#fff', 'surface'), borderRadius: 20,

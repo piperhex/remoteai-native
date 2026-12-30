@@ -10,10 +10,12 @@ vi.mock('react', async importOriginal => ({
   useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot(),
 }));
 vi.mock('react-native', () => ({
+  Platform: { OS: 'android' },
   Keyboard: { dismiss: state.dismiss }, Modal: 'Modal', Pressable: 'Pressable', ScrollView: 'ScrollView',
   Text: 'Text', View: 'View', StyleSheet: { create: <T,>(styles: T) => styles },
 }));
 vi.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView' }));
+vi.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 
 interface Props {
   children?: React.ReactNode;

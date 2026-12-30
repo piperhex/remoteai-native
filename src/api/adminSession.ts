@@ -8,18 +8,7 @@ import {
   activateSession, assertCurrentSession, assertSessionEpoch, beginLogin, clearSession, isCurrentSession, persistSession, sessionEpoch,
 } from './sessionStore';
 import { ApiError, isSessionExpiredError, NetworkApiError, parseError, SessionExpiredError } from './responseError';
-
-function normalizeBaseUrl(value: string) {
-  const baseUrl = value.trim().replace(/\/+$/, '');
-  let url: URL;
-  try { url = new URL(baseUrl); } catch {
-    throw new ApiError(t('client.mobile.enterAValidServerUrlSuchAsHttpsApiExample'));
-  }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new ApiError(t('client.mobile.theServerUrlMustStartWithHttpOrHttps'));
-  }
-  return baseUrl;
-}
+import { loginServerUrl } from './loginServer';
 
 const deadlineOptions = (init: DeadlineRequestInit = {}) => ({
   signal: init.signal, timeoutMs: init.timeoutMs,
@@ -40,7 +29,7 @@ export async function login(
   baseUrlInput: string, email: string, password: string,
   options: Pick<DeadlineRequestInit, 'signal' | 'timeoutMs'> = {},
 ): Promise<AuthSession> {
-  const baseUrl = normalizeBaseUrl(baseUrlInput);
+  const baseUrl = loginServerUrl(baseUrlInput);
   throwIfAborted(options.signal);
   if (!email.trim() || !password) throw new ApiError(t('client.app.enterYourEmailAndPassword'));
   const epoch = beginLogin();

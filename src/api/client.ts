@@ -7,6 +7,7 @@ import { ApiError, parseError } from './responseError';
 import type { DeadlineRequestInit } from '../../vendor/shared/http/requestDeadline';
 export { authorizedRequest, login, logout, refreshSession } from './adminSession';
 export { clearSession, loadSession } from './sessionStore';
+export { DEFAULT_CLOUD_BASE_URL } from './loginServer';
 export { ApiError, SessionExpiredError, isSessionExpiredError } from './responseError';
 import * as SecureStore from 'expo-secure-store';
 import { remoteModelPath, remoteProviderCommand, type RemoteModelTarget } from '../../vendor/shared/remote-chat/modelTarget';
@@ -37,7 +38,6 @@ const CODEX_RESET_CREDIT_CONSUME_URL =
   'https://chatgpt.com/backend-api/wham/rate-limit-reset-credits/consume';
 const CODEX_ORIGINATOR = 'codex_cli_rs';
 export const DEFAULT_GLOBAL_REFRESH_MINUTES = 30;
-export const DEFAULT_CLOUD_BASE_URL = 'https://codex.onepiper.cloud';
 
 function objectValue(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value)

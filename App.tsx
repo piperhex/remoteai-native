@@ -6,7 +6,8 @@ import { loadTheme, useThemeColor } from './src/theme/preference';
 import { ThemeStatusBar } from './src/theme/ThemeStatusBar';
 import { t, useLanguage } from './src/i18n';
 import { loadLanguage } from './src/i18n/preference';
-import { LoginLanguagePicker } from './src/settings/LanguagePicker';
+import { LoginScreen } from './src/auth/LoginScreen';
+import { loadLoginServer } from './src/api/loginServer';
 import './src/chat/backgroundConnection';
 import { mergeRemoteModelState, type RemoteModelTarget } from './vendor/shared/remote-chat/modelTarget';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,15 +17,12 @@ import {
   Alert,
   AppState,
   BackHandler,
-  Image,
   Keyboard,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   RefreshControl,
   ScrollView,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -42,7 +40,6 @@ import {
   isSessionExpiredError,
   loadGlobalRefreshMinutes,
   loadSession,
-  login,
   logout,
   restartRemoteDeviceCodex,
   saveGlobalRefreshMinutes,
@@ -143,8 +140,6 @@ import { useAndroidUpdateDownloadState } from './src/update/useAndroidUpdateDown
 import { StartupUpdatePrompt } from './src/update/StartupUpdatePrompt';
 import { useIdleAppUpdate } from './src/update/useIdleAppUpdate';
 import { AboutPage } from './src/about/AboutPage';
-import { AgreementConsent } from './src/auth/AgreementConsent';
-import { useAgreementConsent } from './vendor/shared/legal/useAgreementConsent';
 
 const COLORS = {
   ink: '#13231c',
@@ -206,72 +201,6 @@ function usageColor(remaining: number) {
   if (remaining <= 15) return COLORS.danger;
   if (remaining <= 40) return '#d89a32';
   return COLORS.cyan;
-}
-
-function LoginScreen({ initialBaseUrl, onLoggedIn }: { initialBaseUrl: string; onLoggedIn: (session: AuthSession) => void }) {
-  const styles = useStyles();
-  const color = useThemeColor();
-  useLanguage();
-  const consent = useAgreementConsent();
-  const [baseUrl, setBaseUrl] = useState(initialBaseUrl);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const usingOfficialServer = baseUrl.trim().replace(/\/+$/, '').toLowerCase() === DEFAULT_CLOUD_BASE_URL.toLowerCase();
-
-  const submit = useCallback(async () => {
-    setSubmitting(true);
-    try {
-      const session = await login(baseUrl, email, password);
-      onLoggedIn(session);
-    } catch (error) {
-      Toast.fail(t("client.mobile.couldNotSignIn", { value1: errorMessage(error) }));
-    } finally {
-      setSubmitting(false);
-    }
-  }, [baseUrl, email, onLoggedIn, password]);
-
-  const requestLogin = () => {
-    if (!submitting) void consent.request('login', submit);
-  };
-
-  return <KeyboardAvoidingView style={styles.flex} behavior={Platform.select({ ios: 'padding', android: undefined })}>
-    <SafeAreaView style={styles.flex}>
-      <ScrollView contentContainerStyle={styles.loginScroll} keyboardShouldPersistTaps="handled">
-        <Image source={require('./assets/icon.png')} style={styles.logoMark} />
-        <Text style={styles.loginTitle}>Remote AI</Text>
-        <Text style={styles.loginSubtitle}>{t("client.mobile.signInToViewUsageForYourOfficialAccounts")}</Text>
-        <LoginLanguagePicker />
-        <View style={styles.loginCard}>
-          <View style={styles.fieldLabelRow}>
-            <Text style={styles.fieldLabel}>{t("client.mobile.cloudServerUrl")}</Text>
-            {!usingOfficialServer ? <Pressable accessibilityRole="button" disabled={submitting}
-              onPress={() => setBaseUrl(DEFAULT_CLOUD_BASE_URL)} style={({ pressed }) => [styles.officialServerButton, pressed && styles.pressed]}>
-              <Text style={styles.officialServerButtonText}>{t("client.mobile.useOfficialServer")}</Text>
-            </Pressable> : null}
-          </View>
-          <TextInput value={baseUrl} onChangeText={setBaseUrl} autoCapitalize="none" autoCorrect={false}
-            keyboardType="url" placeholder={DEFAULT_CLOUD_BASE_URL} placeholderTextColor={color("#98a9a0", 'muted')}
-            style={styles.input} editable={!submitting} />
-          <Text style={styles.fieldHint}>{t("client.mobile.enterYourRemoteAiServerSBaseUrl")}</Text>
-          <Text style={styles.fieldLabel}>{t("client.app.email")}</Text>
-          <TextInput value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
-            autoComplete="email" keyboardType="email-address" placeholder="name@example.com" placeholderTextColor={color("#98a9a0", 'muted')}
-            style={styles.input} editable={!submitting} />
-          <Text style={styles.fieldLabel}>{t("client.accounts.password")}</Text>
-          <TextInput value={password} onChangeText={setPassword} secureTextEntry autoComplete="password"
-            placeholder={t("client.mobile.enterPassword")} placeholderTextColor={color("#98a9a0", 'muted')} style={styles.input} editable={!submitting}
-            onSubmitEditing={requestLogin} />
-          <AgreementConsent consent={consent} disabled={submitting} />
-          <Pressable accessibilityRole="button" style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed, submitting && styles.disabled]}
-            disabled={submitting} onPress={requestLogin}>
-            {submitting ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>{t("client.app.signIn")}</Text>}
-          </Pressable>
-        </View>
-        <Text style={styles.securityNote}>{t("client.mobile.yourSignInTokenIsKeptOnlyInThisDevice")}</Text>
-      </ScrollView>
-    </SafeAreaView>
-  </KeyboardAvoidingView>;
 }
 
 function CompactPrimaryUsage({ usage }: { usage?: UsageWindow | null }) {
@@ -742,6 +671,7 @@ function AppContent() {
   const chatNotification = useChatNotificationNavigation(session, openChat);
   const { inbox: webhooks, count: webhookPending } = useNativeWebhooks(session);
   const [initializing, setInitializing] = useState(true);
+  const [loginServer, setLoginServer] = useState(DEFAULT_CLOUD_BASE_URL);
   useMobileTelemetry(initializing ? null : session?.baseUrl ?? DEFAULT_CLOUD_BASE_URL);
   const [loading, setLoading] = useState(false);
   const [syncingServer, setSyncingServer] = useState(false);
@@ -893,11 +823,13 @@ function AppContent() {
     let mounted = true;
     void (async () => {
       try {
-        const [stored, storedRefreshMinutes] = await Promise.all([
+        const [stored, storedRefreshMinutes, server] = await Promise.all([
           loadSession(),
           loadGlobalRefreshMinutes(),
+          loadLoginServer(),
         ]);
         if (!mounted) return;
+        setLoginServer(server);
         setGlobalRefreshMinutes(storedRefreshMinutes);
         setSession(stored);
       } catch (error) {
@@ -1212,7 +1144,8 @@ function AppContent() {
   const showBottomNavigation = showsBottomNavigation(activePage) && !editorFullscreen;
   if (initializing) return <View style={styles.boot}><ThemeStatusBar /><ActivityIndicator size="large" color={color(COLORS.green, 'accent')} /><Text style={styles.bootText}>Remote AI</Text></View>;
   if (!session) return <View style={styles.app}>
-    <ThemeStatusBar /><LoginScreen initialBaseUrl={DEFAULT_CLOUD_BASE_URL} onLoggedIn={handleLogin} />
+    <ThemeStatusBar />
+    <LoginScreen server={loginServer} onServerChange={setLoginServer} onLoggedIn={handleLogin} />
   </View>;
   return <MappingProvider key={JSON.stringify([session.baseUrl, session.email])} session={session} devices={devices}>
     <AndroidDeviceProvider session={session}>
@@ -1382,9 +1315,8 @@ const useStyles = createThemedStyles((color) => ({
   settingsCanvas: { backgroundColor: color('#fff', 'surface') },
   chatCanvas: { backgroundColor: color(chatPalette.background, 'canvas') },
   flex: { flex: 1 }, app: { flex: 1, backgroundColor: color(COLORS.canvas, 'canvas') }, boot: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: color(COLORS.canvas, 'canvas'), gap: 12 }, bootText: { color: color(COLORS.ink, 'ink'), fontSize: 18, fontWeight: '700' }, startupError: { flex: 1, padding: 28, justifyContent: 'center', backgroundColor: color(COLORS.canvas, 'canvas') }, startupErrorTitle: { color: color(COLORS.ink, 'ink'), fontSize: 22, fontWeight: '800' }, startupErrorMessage: { color: color(COLORS.muted, 'muted'), fontSize: 15, lineHeight: 22, marginTop: 12 }, startupErrorDetail: { color: color(COLORS.danger, 'danger'), fontSize: 12, marginTop: 20 },
-  loginScroll: { flexGrow: 1, backgroundColor: color(COLORS.canvas, 'canvas'), padding: 28, justifyContent: 'center' },
-  logoMark: { width: 58, height: 58, borderRadius: 13, alignSelf: 'center', marginBottom: 18 },
-  loginTitle: { color: color(COLORS.ink, 'ink'), fontSize: 30, fontWeight: '800', textAlign: 'center' }, loginSubtitle: { color: color(COLORS.muted, 'muted'), fontSize: 15, textAlign: 'center', marginTop: 8, marginBottom: 30 }, loginCard: { backgroundColor: color(COLORS.card, 'surface'), borderColor: color(COLORS.border, 'border'), borderWidth: 1, borderRadius: 18, padding: 20, shadowColor: '#314c3d', shadowOpacity: 0.06, shadowRadius: 18, elevation: 2 }, fieldLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 36 }, fieldLabel: { color: color(COLORS.ink, 'ink'), fontSize: 14, fontWeight: '700', marginBottom: 8, marginTop: 14 }, officialServerButton: { paddingVertical: 6, paddingHorizontal: 9, borderRadius: 8, backgroundColor: color(COLORS.paleBlue, 'infoSoft'), marginTop: 6 }, officialServerButtonText: { color: color('#168da2', 'info'), fontWeight: '700', fontSize: 12 }, fieldHint: { color: color(COLORS.muted, 'muted'), fontSize: 12, marginTop: 8 }, input: { height: 48, borderColor: color('#cbdcd0', 'border'), borderWidth: 1, borderRadius: 10, paddingHorizontal: 13, color: color(COLORS.ink, 'ink'), fontSize: 16, backgroundColor: color('#fbfdfb', 'surface') }, primaryButton: { height: 50, justifyContent: 'center', alignItems: 'center', borderRadius: 11, backgroundColor: color(COLORS.cyan, 'info'), marginTop: 24, shadowColor: color(COLORS.cyan, 'info'), shadowOpacity: 0.22, shadowRadius: 10, elevation: 3 }, primaryButtonText: { color: '#fff', fontWeight: '800', fontSize: 16 }, pressed: { opacity: 0.82 }, disabled: { opacity: 0.6 }, securityNote: { color: color(COLORS.muted, 'muted'), fontSize: 12, textAlign: 'center', marginTop: 18 },
+  pressed: { opacity: 0.82 },
+  disabled: { opacity: 0.6 },
   loadingBox: { backgroundColor: color(COLORS.card, 'surface'), borderRadius: 16, padding: 38, alignItems: 'center', gap: 14, borderWidth: 1, borderColor: color(COLORS.border, 'border') }, loadingText: { color: color(COLORS.muted, 'muted') }, emptyBox: { backgroundColor: color(COLORS.card, 'surface'), borderRadius: 16, padding: 28, alignItems: 'center', borderWidth: 1, borderColor: color(COLORS.border, 'border') }, emptyTitle: { color: color(COLORS.ink, 'ink'), fontWeight: '800', fontSize: 17 }, emptyText: { color: color(COLORS.muted, 'muted'), textAlign: 'center', marginTop: 9, lineHeight: 20 },
   openAiAuthAccountScroll: { maxHeight: 610 },
   openAiAuthAccountScrollContent: { paddingBottom: 8 },

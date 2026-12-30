@@ -1,0 +1,65 @@
+import { createThemedStyles } from '../theme/styles';
+import { textMetrics } from '../theme/text';
+
+export const useLoginStyles = createThemedStyles(color => ({
+  page: { flex: 1, backgroundColor: color('#f7faf7', 'canvas') },
+  scroll: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40 },
+  narrowScroll: { paddingHorizontal: 14 },
+  shortScroll: { paddingBottom: 16 },
+  toolbar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+  settings: {
+    width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22,
+    backgroundColor: color('#fff', 'surface'), borderColor: color('#dce8df', 'border'), borderWidth: 1,
+  },
+  settingsIcon: { color: color('#31483d', 'ink') },
+  customServer: {
+    position: 'absolute', top: 1, right: 1, width: 10, height: 10, borderRadius: 5, borderWidth: 2,
+    borderColor: color('#fff', 'surface'), backgroundColor: color('#0b8065', 'accent'),
+  },
+  content: {
+    flexGrow: 1, justifyContent: 'center', alignSelf: 'center', width: '100%', maxWidth: 420,
+    paddingTop: 24, paddingBottom: 48,
+  },
+  shortContent: { paddingVertical: 16 },
+  brand: { alignItems: 'center', marginBottom: 28 },
+  shortBrand: { marginBottom: 20 },
+  logo: { width: 60, height: 60, borderRadius: 14, marginBottom: 12 },
+  title: { ...textMetrics(30, 38), fontWeight: '800', letterSpacing: -0.7, color: color('#13231c', 'ink') },
+  subtitle: { ...textMetrics(14, 21), color: color('#62766b', 'muted'), textAlign: 'center', marginTop: 4 },
+  card: {
+    borderRadius: 22, padding: 20, backgroundColor: color('#fff', 'surface'),
+    borderColor: color('#e0ebe4', 'border'), borderWidth: 1, elevation: 2, shadowColor: '#264838',
+    shadowOpacity: 0.08, shadowRadius: 18, shadowOffset: { width: 0, height: 6 },
+  },
+  narrowCard: { paddingHorizontal: 16 },
+  labelRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
+    columnGap: 10 },
+  label: { ...textMetrics(14, 20), maxWidth: '100%', color: color('#20352b', 'ink'),
+    fontWeight: '700', marginBottom: 6 },
+  field: {
+    minHeight: 50, borderColor: color('#d1dfd7', 'border'), borderWidth: 1, borderRadius: 12,
+    backgroundColor: color('#fbfdfb', 'canvas'), flexDirection: 'row', alignItems: 'center', paddingLeft: 14,
+  },
+  focused: { borderColor: color('#0b8065', 'accent'), backgroundColor: color('#fff', 'surface') },
+  plainField: { paddingLeft: 4 },
+  fieldIcon: { color: color('#687f72', 'muted') },
+  accent: { color: color('#08735d', 'accent') },
+  input: {
+    ...textMetrics(16, 24), color: color('#13231c', 'ink'), flex: 1, minWidth: 0,
+    minHeight: 48, paddingVertical: 10, paddingHorizontal: 10,
+  },
+  secret: { marginTop: 16 },
+  reveal: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  primary: {
+    minHeight: 50, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0b8065', marginTop: 14,
+    borderRadius: 13, paddingHorizontal: 16, paddingVertical: 10,
+  },
+  primaryText: { ...textMetrics(16, 24), color: '#fff', fontWeight: '700', textAlign: 'center' },
+  pressed: { opacity: 0.72 },
+  disabled: { opacity: 0.55 },
+  hint: { ...textMetrics(13, 20), color: color('#62766b', 'muted'), marginTop: 8 },
+  error: { ...textMetrics(13, 20), color: color('#b33434', 'danger'), marginTop: 8 },
+  sheetContent: { paddingHorizontal: 20 },
+  labelLink: { maxWidth: '100%', marginBottom: 6 },
+  linkText: { ...textMetrics(14, 20), fontWeight: '600', color: color('#08735d', 'accent') },
+}));

@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native';
 import { Modal } from '../components/Modal';
@@ -22,7 +23,7 @@ export function AgreementConsent({ consent, disabled }: { consent: Consent; disa
         accessibilityLabel={copy.checkbox} disabled={disabled} style={styles.checkLabel}
         onPress={() => consent.setAccepted(!consent.accepted)}>
         <View style={[styles.checkbox, consent.accepted && styles.checked]}>
-          {consent.accepted && <Text style={styles.tick}>✓</Text>}
+          {consent.accepted && <Ionicons name="checkmark" color="#fff" size={16} />}
         </View>
         <Text style={styles.checkText}>{copy.prefix}</Text>
       </Pressable>
