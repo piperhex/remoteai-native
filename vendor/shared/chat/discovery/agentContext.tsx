@@ -4,6 +4,7 @@ import type { LibraryList } from '../../library/actions';
 import { DraftScopes } from '../../remote-chat/client/draftScopes';
 import type { useDiscoveryReference } from '../DiscoveryReferences';
 import { useCommittedCallback } from '../useCommittedCallback';
+import type { Launcher, Point } from './launcher';
 import { windowBounds, type Frame, type Size } from './windowBounds';
 
 export const exampleKeys = {
@@ -99,6 +100,7 @@ export function useAgentWindow(host: string) {
   const scope = useContext(Selection);
   const target = scope?.target;
   const sessions = useMemo(() => new Map<string, AgentSession>(), [scope?.owner]);
+  const positions = useMemo(() => new Map<string, Point>(), [scope?.owner]);
   const { opened, setOpened } = scope ?? {};
   const [retained, setRetained] = useState<{ host: string; view: { target: AgentDocument; session: AgentSession } }>();
   // Never render a previous account's conversation with new credentials, even before layout effects clear it.
@@ -123,7 +125,13 @@ export function useAgentWindow(host: string) {
   useLayoutEffect(() => { hide(); setRetained(undefined); }, [sessions, host, hide]);
   const visible = !!open && !!target?.id && last?.session.key === key;
   const floating = !open && !(target?.id && target.module === 'presentations');
-  return { target, open, floating, visible, last, report: scope?.report,
+  // A list and its editor have different controls. Keep their placements independent of file identity.
+  const slot = JSON.stringify([scope?.owner, target?.module, !!target?.id]);
+  const launcher: Launcher | undefined = floating && target ? {
+    key: slot, editor: target.id ? target.module : undefined, saved: positions.get(slot),
+    save: point => positions.set(slot, point),
+  } : undefined;
+  return { target, open, floating, launcher, visible, last, report: scope?.report,
     show: () => setOpened?.(target?.module), hide };
 }
 

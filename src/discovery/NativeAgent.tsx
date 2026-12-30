@@ -7,12 +7,14 @@ import { useAgentWindow, useDocumentFrame } from '../../vendor/shared/chat/disco
 import { changeFrame, type Frame, type Handle, type Size }
   from '../../vendor/shared/chat/discovery/windowBounds';
 import type { ChatComputer } from '../../vendor/shared/remote-chat/devices';
+import { useNativeBrowser } from '../browser/context';
 import { palette } from '../chat/styles';
 import { t, useLanguage } from '../i18n';
 import { createThemedStyles } from '../theme/styles';
 import { textMetrics } from '../theme/text';
 import type { AuthSession, RemoteDevice } from '../types';
 import { AgentConversation } from './AgentConversation';
+import { AgentLauncher, LibraryFooterHeight } from './AgentLauncher';
 
 interface Host { device?: RemoteDevice; phone?: ChatComputer }
 const ReportHost = createContext<((host: Host) => void) | null>(null);
@@ -25,17 +27,19 @@ export function useReportAgentHost(device?: RemoteDevice, phone?: ChatComputer) 
 
 export function NativeAgentProvider({ children, session }: { children: ReactNode; session: AuthSession }) {
   const [host, setHost] = useState<Host>({});
+  const [footer, setFooter] = useState(0);
   return <ReportHost.Provider value={setHost}>
-    {children}
-    <WindowLayer session={session} {...host} />
+    <LibraryFooterHeight.Provider value={setFooter}>{children}</LibraryFooterHeight.Provider>
+    <WindowLayer session={session} {...host} footer={footer} />
   </ReportHost.Provider>;
 }
 
-function WindowLayer({ session, device, phone }: Host & { session: AuthSession }) {
+function WindowLayer({ session, device, phone, footer }: Host & { session: AuthSession; footer: number }) {
   useLanguage();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
-  const { open, floating, show, hide, visible, target, last, report } = useAgentWindow(
+  const { hasBottomNavigation } = useNativeBrowser();
+  const { open, launcher, show, hide, visible, target, last, report } = useAgentWindow(
     JSON.stringify([device?.deviceId, phone?.deviceId]));
   const [screen, setScreen] = useState<Size>({ width: 0, height: 0 });
   const [keyboard, setKeyboard] = useState<number>();
@@ -49,14 +53,14 @@ function WindowLayer({ session, device, phone }: Host & { session: AuthSession }
     return () => back.remove();
   }, [open, hide]);
   useEffect(() => {
-    if (!open) { setKeyboard(undefined); return; }
+    if (!target) { setKeyboard(undefined); return; }
     const update = () => setKeyboard(Keyboard.metrics()?.screenY);
     const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillChangeFrame' : 'keyboardDidShow',
       event => setKeyboard(event.endCoordinates.screenY));
     const close = Keyboard.addListener('keyboardDidHide', () => setKeyboard(undefined));
     update();
     return () => { close.remove(); show.remove(); };
-  }, [open]);
+  }, [target?.module]);
   const size = { width: screen.width, height: Math.max(0, Math.min(screen.height,
     keyboard == null ? screen.height : keyboard - insets.top)) };
   const { frame, save } = useDocumentFrame(size, target);
@@ -65,15 +69,12 @@ function WindowLayer({ session, device, phone }: Host & { session: AuthSession }
   const se = useHandle('se', frame, size, save);
   if (!target && !last) return null;
   const title = t('client.discovery.assistant');
-  const position = target?.id ? styles.editorLauncher : styles.listLauncher;
-  return <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { top: insets.top, bottom: insets.bottom },
+  // The bottom navigation sits outside this layer and already includes the system gesture area.
+  const edges = { ...insets, bottom: hasBottomNavigation ? 0 : insets.bottom };
+  const area = { width: size.width, height: Math.max(0, size.height - footer) };
+  return <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, edges,
     !target && styles.hidden]} onLayout={event => setScreen(event.nativeEvent.layout)}>
-    {target && floating && <Pressable accessibilityRole="button" accessibilityLabel={title}
-      style={[styles.launcher, target.id && target.module === 'mind-map' ? styles.mapLauncher : position]}
-      onPress={show}>
-      <Ionicons name="sparkles-outline" size={18} color="#fff" />
-      <Text style={styles.launcherText}>{title}</Text>
-    </Pressable>}
+    {launcher && <AgentLauncher key={launcher.key} launcher={launcher} size={area} title={title} show={show} />}
     <View style={[styles.panel, frame, !open && styles.hidden]}>
       <View style={styles.header}>
         <View style={styles.handle} {...move} accessible accessibilityLabel={t('client.discovery.moveChat')}>
@@ -124,13 +125,6 @@ function useHandle(handle: Handle, frame: Frame, size: Size, save: (value: Frame
 const useStyles = createThemedStyles(color => ({
   hidden: { display: 'none' },
   fill: { flex: 1, paddingBottom: 8, backgroundColor: color(palette.background, 'canvas') },
-  // Leave the canvas tools, sheet tabs, note outline and bottom navigation available while the chat is closed.
-  listLauncher: { bottom: 76 }, editorLauncher: { bottom: 116 }, mapLauncher: { top: 76 },
-  launcher: { position: 'absolute', right: 16, flexDirection: 'row', alignItems: 'center',
-    gap: 7, minHeight: 40, paddingHorizontal: 16, paddingVertical: 6, borderRadius: 24, elevation: 5,
-    backgroundColor: palette.green, shadowColor: '#000', shadowOpacity: .14,
-    shadowOffset: { width: 0, height: 3 }, shadowRadius: 6 },
-  launcherText: { ...textMetrics(14, 20), fontWeight: '600', color: '#fff' },
   panel: { position: 'absolute', borderRadius: 16, overflow: 'hidden', borderWidth: 1,
     borderColor: color(palette.border, 'border'), backgroundColor: color('#fff', 'surface'), elevation: 12 },
   header: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1,

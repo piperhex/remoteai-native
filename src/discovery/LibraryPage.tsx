@@ -5,6 +5,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import type { LibraryList } from '../../vendor/shared/library/actions';
 import type { TreeRow } from '../../vendor/shared/library/treeRows';
 import { t } from '../i18n';
+import { useLibraryFooter } from './AgentLauncher';
 import { LibraryAction as Action } from './LibraryControls';
 import { LibraryDialog } from './LibraryDialog';
 import { LibraryMenu, type LibraryAnchor } from './LibraryMenu';
@@ -70,11 +71,13 @@ interface Props {
 export function LibraryPage({ view, notice, thumbnail, back, children }: Props) {
   const styles = useTreeStyles();
   const menu = useLibraryMenu(view, back ?? view.back);
+  const footer = view.tree.entries.length > 0;
+  const measureFooter = useLibraryFooter(view.active && !view.selected && footer);
   return <View style={[styles.page, !view.active && styles.hidden]}>
     {view.selected ? children : <GestureHandlerRootView style={styles.page}>
       <Header view={view} />
       <LibraryTree view={view} menu={menu} thumbnail={thumbnail}>{notice}</LibraryTree>
-      {view.tree.entries.length > 0 && <View style={styles.footer}>
+      {footer && <View style={styles.footer} onLayout={measureFooter}>
         <View style={styles.rowIcon}>
           <Ionicons name={view.offline ? 'cloud-offline-outline' : 'lock-closed-outline'}
             size={14} color={styles.status.color} />

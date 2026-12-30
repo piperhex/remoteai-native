@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "ba962ac8562f1ff6998f2c870f8d9580025f1662",
+  "revision": "fe7bcf9fbfb45b9942429375171fb6d46ce21e96",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "60df21ee08f1d1262812d483f2c32006d6548ea7"
+    "revision": "c8c6920ca4d62cb79a0a55e61f32b3a84708a0db"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.205/remoteai-i18n-0.1.205.tgz",
   "workbookEditor": {
@@ -194,7 +194,7 @@
     "apps/desktop/e2e/fixtures/milestones-legacy.ppt": "e56cc546b5140c413047ffe869e1ef22bce3436a84e12c15577b0e00b85e61af",
     "apps/desktop/e2e/fixtures/milestones.pptx": "becdf40e2da46eb71269b0c512ca0c00d19d5c0ed88c1756aa3ce34665e7c008",
     "shared/chat/projectPresentation.ts": "051e22100f2163d0bea6a29de3d333963c5a9864a8224f1f88e21424eb419969",
-    "shared/chat/discovery/agentContext.tsx": "728ac57dd03c82f79b9592717a275fddf2e6cb7e9daa9bf74e8c108e4c13a743",
+    "shared/chat/discovery/agentContext.tsx": "9cd64e75746d9183c2faed1511e639c2c49f21a775241cc442a015faff1ca4ef",
     "shared/conversation/replyQuotes.ts": "7556a9b92f8094b251f6961db4107b0630de39abf509eef17740b726b2abf185",
     "shared/testing/mobileProjectPickerFixture.ts": "bd05fcea451e4cd05d7eeff59c2eac44cfcf365b2b6878542f432ac5c06e3c6a",
     "apps/desktop/e2e/fixtures/regional-sales.xlsx": "fef0bc406d2b2c9bea0ce89cb0d00a572ec28038c435c8840dff13b769a2a975",
@@ -579,6 +579,9 @@
     "shared/realtime/accountAuthorization.ts": "7c33061e4aa2127dc441944ec2e9bfa6465f1d836475a2e40ddff743d35c2283",
     "shared/sheets/dragDismiss.ts": "2b2ab19c531377d64a47ab89a254e01a1b3f0d83a726aa744deb9cb12ecf797f",
     "shared/remote-desktop/useScreenPowerStatus.ts": "0db48ad676a408e877d0e7f4a6199794370f96b7ecd434fdb4309ecdd107e2a4",
+    "shared/chat/discovery/launcher.ts": "96a080bf8c1bd4e1887dae7e84fa7f3b0719dace7330c7c54e793ae8f6001795",
+    "shared/chat/discovery/useLauncherDrag.ts": "03ed379da2532ff73767c7423cf6512600651b28f06dbeb595fe9e7004e18f1c",
+    "shared/chat/discovery/windowBounds.ts": "5634daf2b07aa88cff0844272dda44e8e6cf5f82f268e2acfb161ec2a22a9bcb",
     "shared/webhooks/pending.ts": "cee93f7648037ca213a9cdc1f364723574e1b2245f70fe8f296529aa64ddd7a2",
     "shared/project-explorer/useMobileFiles.ts": "6c288729141ae11b64dfc98e0ea3ddcf809435fd9961250388c5a4799a95c90f",
     "shared/project-explorer/useMobileFileActions.ts": "7c050533102046e9c47ca0a2b4f43c85c9b1aa47721552c3541b2287a1c76422",
@@ -600,7 +603,6 @@
     "shared/mind-map/thumbnail.ts": "a871aecc5dfb22c026c05c1e94e76b4decfea162a68cfcf69d890103578b5da1",
     "shared/mind-map/model.ts": "a09ff560ad964260ccc2999c5638a71f3c3b0a1d770471c6cd3aadf6a4efaa7c",
     "shared/mind-map/voice.ts": "db9b7a75fc51114ad50e1f30b9e9eb7bf97fbe661102403911de16e5d6320b8a",
-    "shared/chat/discovery/windowBounds.ts": "5634daf2b07aa88cff0844272dda44e8e6cf5f82f268e2acfb161ec2a22a9bcb",
     "shared/library/preferences.ts": "dc9963e93dd5eff26f26f2f7b0906bb3956e332dbb39936364922609d0b45138",
     "shared/lounge/attachmentExchange.ts": "16fdf3e638f48b7a575cf98d2cc8b4a575deb6df3518664c011b1e1d1f43e183",
     "shared/mind-map/transfer.ts": "a4fcef8e4e65ff918a82c0775b38fd09ab6fd27a07e0fc6794f77a575cf2d4f5",
