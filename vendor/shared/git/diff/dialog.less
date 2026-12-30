@@ -52,7 +52,7 @@
     > .git-tools-stack { flex: 1 0 auto; min-height: 9em; padding: .8em; }
     > .git-tools-stack strong { flex: 1; min-width: 4em; overflow-wrap: anywhere; }
     > .git-tools-stack .git-stage-source { min-height: 6em; box-sizing: border-box; }
-    :is(input, textarea) { caret-color: auto; }
+    :is(input, textarea):read-write { caret-color: auto; }
   }
   button { cursor: pointer; }
   button:disabled { cursor: default; }

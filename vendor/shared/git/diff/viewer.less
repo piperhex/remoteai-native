@@ -32,6 +32,10 @@
   }
   svg { vertical-align: middle; width: 1.1em; height: 1.1em; color: var(--git-muted); }
   span svg { margin-inline-end: .45em; }
+  button {
+    padding: 0; border: 0; color: inherit; background: none; font: inherit;
+    &:hover, &:hover svg { color: var(--git-blue-text); }
+  }
   &[data-split="true"] { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gd-bridge); }
 }
 .git-diff-empty {
@@ -69,6 +73,11 @@
   overscroll-behavior: contain;
   overflow-anchor: none;
   direction: ltr;
+  &[data-editable="true"] {
+    cursor: text;
+    .git-diff-source { cursor: auto; }
+    .git-diff-line[data-line] > code { cursor: text; }
+  }
   .thread-scrollbar(var(--git-muted));
 }
 .git-diff-source { position: relative; width: max-content; min-width: 100%; padding-block: .2em .6em; }

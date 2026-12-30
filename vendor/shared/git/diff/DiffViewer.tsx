@@ -7,6 +7,7 @@ import { GitIcon } from '../views/GitIcon';
 import { DiffBridge } from './DiffBridge';
 import { DiffLines, type LineSelection } from './DiffLines';
 import { DiffToolbar, type useViewOptions } from './DiffToolbar';
+import { editPosition, type EditPosition } from './editPosition';
 import type { Comparison, Side } from './model';
 import type { ContextReader } from './context';
 import { captureFold } from './position';
@@ -19,6 +20,7 @@ interface Props extends ReturnType<typeof useViewOptions> {
   value: GitDiff;
   selection?: LineSelection;
   jump?: (line: number) => void;
+  editCurrent?: (point: EditPosition, split: boolean) => void;
   readSource?: ContextReader;
   showShortFiles?: boolean;
   canIgnore?: boolean;
@@ -43,13 +45,14 @@ function useNavigation(model: Comparison, jump: Props['jump']) {
     window.addEventListener('keydown', navigate, true);
     return () => window.removeEventListener('keydown', navigate, true);
   });
-  return { active, move, edit };
+  return { active, move, edit, line };
 }
 
 interface ContentsProps extends Props {
   model: Comparison;
   split: boolean;
   active: number;
+  startEditing?: () => void;
   expand?: ExpandSection;
 }
 
@@ -89,8 +92,18 @@ function Contents(props: ContentsProps) {
     reveal(left.current, active);
     reveal(right.current, active);
   }, [active, split, model, view.wrap]);
-  const pane = (ref: RefObject<HTMLDivElement>, side: Side) =>
-    <div ref={ref} className="git-diff-pane git-tools-scroll" data-side={side}
+  const pane = (ref: RefObject<HTMLDivElement>, side: Side) => {
+    const editable = side !== 'left' && !!props.editCurrent;
+    return <div ref={ref} className="git-diff-pane git-tools-scroll" data-side={side} data-editable={editable}
+      onClick={editable ? event => {
+        const point = editPosition(event);
+        if (point) props.editCurrent?.(point, split);
+      } : undefined}
+      onKeyDown={editable ? event => {
+        if (event.key !== 'Enter' || event.target !== event.currentTarget || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        props.startEditing?.();
+      } : undefined}
       tabIndex={0} onScroll={page.onScroll} role="region"
       aria-label={side === 'left' ? props.labels[0] : side === 'right' ? props.labels[1] : path}>
       <DiffLines path={path} blocks={model.blocks} active={active} side={side} expand={onExpand}
@@ -98,6 +111,7 @@ function Contents(props: ContentsProps) {
       {limit < model.total && (!split || (model.added > model.removed) === (side === 'right')) &&
         <span className="git-diff-end" ref={page.endRef} />}
     </div>;
+  };
   return <div className="git-diff-content" data-wrap={view.wrap} data-split={split} data-picking={!!selection}
     role="group" aria-label={t('client.chat.codeDiffFor', { path })}
     aria-description={selection ? t('client.gitStaging.selectLines') : undefined}>
@@ -110,10 +124,24 @@ function Contents(props: ContentsProps) {
   </div>;
 }
 
+export function DiffHeadings({ labels, split, startEditing, editing }: {
+  labels: [string, string]; split: boolean; startEditing?: () => void; editing?: boolean;
+}) {
+  return <div className="git-diff-headings" data-split={split}>
+    <span title={labels[0]}><GitIcon name="lock" />{labels[0]}</span>
+    {!split && <GitIcon name="forward" />}
+    <span title={labels[1]}>
+      {startEditing ? <button type="button" onClick={startEditing}>
+        <GitIcon name="edit" />{labels[1]}
+      </button> : <><GitIcon name={editing ? 'edit' : 'lock'} />{labels[1]}</>}
+    </span>
+  </div>;
+}
+
 export function DiffViewer(props: Props) {
   const { labels, value, view } = props;
   const { model, toggle, expand, loading, warning } = useFolding(props);
-  const { active, move, edit } = useNavigation(model, props.jump);
+  const { active, move, edit, line } = useNavigation(model, props.jump);
   const [wide, setWide] = useState(() => window.innerWidth >= 700);
   useEffect(() => {
     const resize = () => setWide(window.innerWidth >= 700);
@@ -121,19 +149,16 @@ export function DiffViewer(props: Props) {
     return () => window.removeEventListener('resize', resize);
   }, []);
   const split = view.split ?? wide;
+  const startEditing = props.editCurrent && (() => props.editCurrent?.({ line, column: 0 }, split));
   return <>
     <DiffToolbar {...props} text={value.text} model={model} split={split} active={active} move={move} edit={edit}
       toggleContext={toggle} loading={loading} />
     {value.truncated && <p className="git-diff-note">{t('client.git.thisDiffIsLargeOnlyPartOfItIsShown')}</p>}
     {warning && <p role="alert" className="git-diff-note">{warning}</p>}
     {loading && <Spin size="small" className="git-diff-context-loading" />}
-    <div className="git-diff-headings" data-split={split}>
-      <span title={labels[0]}><GitIcon name="lock" />{labels[0]}</span>
-      {!split && <GitIcon name="forward" />}
-      <span title={labels[1]}>{labels[1]}</span>
-    </div>
+    <DiffHeadings labels={labels} split={split} startEditing={startEditing} />
     {model.total ? <Contents {...props} model={model} split={split} active={active}
-      expand={expand} /> :
+      expand={expand} startEditing={startEditing} /> :
       <pre className="git-diff-empty git-tools-scroll">
         {value.text || t('client.chat.noTextDiffIsAvailableForThisFile')}
       </pre>}

@@ -115,6 +115,35 @@ async function verifyFolds(page, { tap, shot, diff }) {
   await expect(page.locator('.git-history-row').first()).toBeVisible();
 }
 
+async function verifyCurrentVersion(page, { tap, shot, diff }) {
+  const view = page.getByRole('button', { name: '查看 config/devServer.js', exact: true });
+  await tap(view);
+  const current = diff.locator('[data-side="unified"][data-editable=true]');
+  await expect(diff.getByRole('button', { name: '当前版本', exact: true })).toBeVisible();
+  await tap(current.locator('[data-line="6"] code mark'));
+  const editor = diff.locator('.cm-content[contenteditable=true]');
+  await expect(editor).toBeFocused();
+  await expect(editor).not.toHaveCSS('caret-color', 'rgba(0, 0, 0, 0)');
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Shift+End');
+  await page.keyboard.insertText('  port: 8181,');
+  await expect(diff.locator('.git-diff-edit-status[data-state=saved]')).toBeVisible();
+  await expect(editor).toBeFocused();
+  await expect(editor).toContainText('port: 8181');
+  await expect(diff.locator('.cm-deletedChunk').first()).toContainText('3000');
+  await page.keyboard.press('ArrowLeft');
+  await shot('autosaved');
+  await editor.blur();
+  await tap(diff.getByRole('button', { name: '返回差异', exact: true }));
+  await expect(current).toContainText('8181');
+  await input('keyevent', 'KEYCODE_BACK');
+  await expect(diff).toBeHidden();
+  await tap(view);
+  await expect(current).toContainText('8181');
+  await input('keyevent', 'KEYCODE_BACK');
+  await expect(diff).toBeHidden();
+}
+
 async function verify(page, prefix) {
   const { tap, shot, swipe, diff } = await controls(page, prefix);
   const button = name => page.getByRole('button', { name, exact: true });
@@ -179,6 +208,7 @@ async function verify(page, prefix) {
   await expect(diff).toBeHidden();
   await tap(page.getByRole('tab', { name: '提交', exact: true }));
   await expect(draft).toHaveValue('feat: 更新 ' + file);
+  await verifyCurrentVersion(page, { tap, shot, diff });
   await input('keyevent', 'KEYCODE_BACK');
   await find('Diff');
 }

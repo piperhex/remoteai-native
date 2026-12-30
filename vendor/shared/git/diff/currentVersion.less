@@ -1,0 +1,66 @@
+.git-diff-modal .git-diff-edit {
+  --pf-code-keyword: #8950ab;
+  --pf-code-string: #217745;
+  --pf-code-number: #a45817;
+  --pf-code-function: #2368af;
+  --pf-code-property: #a45817;
+  --pf-muted: var(--gd-number);
+  flex: 1 0 0;
+  min-height: min(9em, 36dvh);
+  overflow: hidden;
+  background: var(--gd-code);
+  color: var(--gd-fg);
+  direction: ltr;
+  font: inherit;
+  font-family: var(--gd-font);
+  font-variant-ligatures: none;
+  line-height: max(22px, 1.72em);
+  > .cm-editor, .cm-mergeView { height: 100%; }
+  .cm-mergeViewEditors { gap: var(--gd-bridge); min-height: 100%; }
+  .cm-mergeViewEditor { box-shadow: 0 0 0 1px var(--gd-rule); }
+  .cm-scroller { font: inherit; }
+  .cm-content {
+    padding-block: .2em .6em;
+    &[contenteditable="true"] { caret-color: var(--git-ink); cursor: text; }
+    &[aria-readonly="true"] { caret-color: transparent; }
+  }
+  .cm-line { padding-inline: .6em; }
+  .cm-gutters {
+    background: var(--gd-code);
+    color: var(--gd-number);
+    border-color: var(--gd-rule);
+  }
+  .cm-lineNumbers .cm-gutterElement { min-width: 4ch; padding-inline: .4em; }
+  .cm-activeLineGutter { color: var(--git-ink); background: var(--gd-current); }
+  .cm-merge-a .cm-changedLine, .cm-deletedChunk { background: var(--gd-deleted); }
+  .cm-merge-b .cm-changedLine { background: var(--gd-inserted); }
+  .cm-merge-b .cm-changedText, .cm-merge-a .cm-changedText, .cm-deletedChunk .cm-deletedText {
+    background: var(--gd-mark);
+  }
+  .cm-editor.cm-focused { outline: none; }
+  .cm-editor.cm-focused .cm-content:focus-visible { outline: none; }
+  &:focus-within { box-shadow: inset 0 0 0 1px var(--git-focus); }
+  @container git-diff (max-width: 40em) {
+    line-height: max(26px, 1.75em);
+    .cm-lineNumbers .cm-gutterElement { min-width: 2.8ch; }
+    .cm-line { padding-inline: .35em; }
+  }
+}
+:root[data-theme='dark'] .git-diff-modal .git-diff-edit {
+  --pf-code-keyword: #e18c5b;
+  --pf-code-string: #87b379;
+  --pf-code-number: #3cc6c8;
+  --pf-code-function: #89b4ed;
+  --pf-code-property: #bac8dc;
+}
+.git-diff-edit-status {
+  display: inline-flex; align-items: center; gap: .45em;
+  color: var(--git-muted);
+  &[data-state="saved"] svg { color: var(--git-staged); }
+  &[data-state="failed"] { color: var(--git-error); }
+}
+.git-diff-edit-footer {
+  flex-wrap: wrap; justify-content: flex-end;
+  .git-diff-edit-status { flex: 1; margin-inline-end: auto; }
+  .ant-btn { min-height: 2em; height: auto; white-space: normal; }
+}

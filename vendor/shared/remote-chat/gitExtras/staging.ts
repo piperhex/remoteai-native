@@ -70,7 +70,7 @@ export type StagingResponse =
   | CommitOptions
   | { kind: 'source'; text: string; revision: string; readOnly: boolean }
   | { kind: 'commit'; hash: string }
-  | { kind: 'done' };
+  | { kind: 'done'; saved?: { revision: string; version: string } };
 
 /** Preserve options but send each repository only its own file-relative line selections. */
 export function localSelection(

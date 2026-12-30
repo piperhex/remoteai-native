@@ -6,11 +6,13 @@ import type { GitChange, GitReviewScope } from '../../remote-chat/gitTypes';
 import type { RemoteGit } from '../../remote-chat/useRemoteGit';
 import { DiffDialog } from '../diff/DiffDialog';
 import { DiffViewer } from '../diff/DiffViewer';
+import { originalText, type EditPosition } from '../diff/editPosition';
 import { contextReader } from '../diff/context';
 import { useViewOptions } from '../diff/DiffToolbar';
 import { GitIcon } from '../views/GitIcon';
 import { openingScope, stagingRequest, targetFile } from './model';
-import { SourceEditor, type Jump } from './SourceEditor';
+import { SourceEditor } from './SourceEditor';
+import { useSourceEdit, useWorkingSource, type Jump } from './useSourceEdit';
 
 interface PanelProps { panel: RemoteGit; connected: boolean }
 interface DiffProps extends PanelProps, ReturnType<typeof useViewOptions> {
@@ -110,21 +112,33 @@ function usePatch({ panel, file, scope, connected, view }: DiffProps) {
 function SelectedDiff(props: DiffProps) {
   const { panel, connected, file, scope, jump, view } = props;
   const { patch, error, root, snapshot } = usePatch(props);
+  const staged = scope === 'staged';
+  const working = !staged && !!patch?.canEdit && connected;
+  const owner = panel.changes?.workspaces?.find(item => item.root === root) ?? panel.changes;
+  const current = useWorkingSource(panel, { root, snapshot, branch: owner?.branch ?? null }, working);
   if (error) return <p className="git-diff-note" role="alert">{error}</p>;
   if (!patch) return connected ? <div className="git-diff-loading"><Spin /></div> : null;
   const { picked, toggle } = props.getDraft(props, patch);
-  const edit = (line: number) => jump({ root, snapshot, path: file.path, line });
-  const staged = scope === 'staged';
-  const working = patch.canEdit && (!staged || !hasUnstaged(file));
-  const readSource = contextReader(panel.client, root,
-    { kind: 'staging', ...snapshot, scope, digest: patch.digest, ignoreWhitespace: view.ignore }, working);
+  const create = !panel.busy && current.create;
+  const readSource = working ? current.context : contextReader(panel.client, root,
+    { kind: 'staging', ...snapshot, scope, digest: patch.digest, ignoreWhitespace: view.ignore },
+    patch.canEdit && !hasUnstaged(file));
   const interactive = patch.canSplit && !view.ignore && connected && !panel.busy;
   const base = !staged && hasStaged(file) ? t('client.git.staged')
     : snapshot.head?.slice(0, 8) ?? t('client.chat.before');
   const right = t(staged ? 'client.git.staged' : 'client.gitTimeline.workspace');
+  const editCurrent = (point: EditPosition, split: boolean) => {
+    if (!create || !current.source || current.source.readOnly) return;
+    // A clipped diff can still reference a complete editable file. Never synthesize its missing left side.
+    const original = patch.truncated ? undefined : originalText(file.path, patch.text, current.source.text);
+    jump({ ...point, path: file.path, draft: create(),
+      inline: original === undefined ? undefined : { ...point, base, original, split } });
+  };
   return <>
     <DiffViewer key={patch.digest} {...props} path={file.path} value={patch} canIgnore labels={[base, right]}
-      selection={interactive ? { picked, toggle } : undefined} jump={patch.canEdit && !panel.busy ? edit : undefined}
+      selection={interactive ? { picked, toggle } : undefined}
+      jump={create ? line => jump({ line, path: file.path, draft: create() }) : undefined}
+      editCurrent={create && !current.source?.readOnly ? editCurrent : undefined}
       readSource={readSource} showShortFiles />
     {interactive ? <LineActions {...props} patch={patch} picked={picked} interactive={interactive} />
       : <div className="git-diff-note">{t(view.ignore ? 'client.gitStaging.hiddenWhitespace'
@@ -132,18 +146,20 @@ function SelectedDiff(props: DiffProps) {
   </>;
 }
 
-function ScopeSwitch({ panel, file, scope }: { panel: RemoteGit; file: GitChange; scope: GitReviewScope }) {
+function ScopeSwitch({ panel, file, scope, change }: {
+  panel: RemoteGit; file: GitChange; scope: GitReviewScope; change: (side: GitReviewScope) => void;
+}) {
   return <div className="git-diff-scope">
     {(['unstaged', 'staged'] as const).map(side => <button key={side} type="button"
       aria-pressed={scope === side} disabled={panel.busy || (side === 'staged' ? !hasStaged(file) : !hasUnstaged(file))}
-      onClick={() => panel.setStagingReview({ path: file.path, scope: side })}>
+      onClick={() => { if (scope !== side) change(side); }}>
       {t(side === 'staged' ? 'client.git.staged' : 'client.git.unstaged')}
     </button>)}
   </div>;
 }
 
 export function StagingReview({ panel, connected }: PanelProps) {
-  const [jump, setJump] = useState<Jump | null>(null);
+  const { jump, setJump, leave } = useSourceEdit(panel, connected);
   const getDraft = useLineDrafts();
   const options = useViewOptions();
   const review = panel.stagingReview;
@@ -152,14 +168,19 @@ export function StagingReview({ panel, connected }: PanelProps) {
   const file = files.find(item => item.path === review.path);
   const show = (path: string) => {
     const target = files.find(item => item.path === path);
-    if (target) panel.setStagingReview({ path, scope: openingScope(panel, target) });
+    if (target) void leave(() => panel.setStagingReview({ path, scope: openingScope(panel, target) }));
   };
   const scope = file && (review.scope === 'staged' ? !hasStaged(file) : !hasUnstaged(file))
     ? openingScope(panel, file) : review.scope;
+  const close = () => panel.setStagingReview(null);
+  const fullSource = jump && !jump.inline;
+  const change = (scope: GitReviewScope) => void leave(() => panel.setStagingReview({ path: review.path, scope }));
   return <DiffDialog path={review.path} title={t('client.gitStaging.review')} files={files}
-    choose={jump || !connected ? undefined : show} close={() => panel.setStagingReview(null)}
-    locked={panel.busy || !!jump} header={file && !jump && <ScopeSwitch panel={panel} file={file} scope={scope} />}>
-    {jump ? <SourceEditor panel={panel} connected={connected} jump={jump} onReturn={() => setJump(null)} />
+    choose={fullSource || !connected ? undefined : show} close={() => void leave(close)}
+    locked={panel.busy || !!fullSource} header={file && !fullSource &&
+      <ScopeSwitch panel={panel} file={file} scope={jump ? review.scope : scope} change={change} />}>
+    {jump ? <SourceEditor connected={connected} jump={jump} {...options}
+      onReturn={discard => void leave(undefined, discard)} />
       : file ? <SelectedDiff key={JSON.stringify([file.path, file.version, scope])} {...options}
         panel={panel} connected={connected} file={file} scope={scope} jump={setJump} getDraft={getDraft} />
       : <p role="alert" className="git-diff-note">{t('client.gitStaging.stalePreview')}</p>}

@@ -1,81 +1,89 @@
-import { Button, Popconfirm, Spin } from 'antd';
-import { GitIcon } from '../views/GitIcon';
-import { useEffect, useRef, useState } from 'react';
+import { Button, Popconfirm } from 'antd';
+import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { displayError, t } from '../../localization/browserClient';
-import type { StagingResponse } from '../../remote-chat/gitExtras/staging';
-import type { RemoteGit } from '../../remote-chat/useRemoteGit';
-import { stagingRequest, type targetFile } from './model';
+import { CurrentVersion } from '../diff/CurrentVersion';
+import type { useViewOptions } from '../diff/DiffToolbar';
+import { GitIcon } from '../views/GitIcon';
+import type { SaveState } from './sourceDraft';
+import type { Jump } from './useSourceEdit';
 
-type Document = Extract<StagingResponse, { kind: 'source' }>;
-export type Jump = ReturnType<typeof targetFile> & { path: string; line: number };
+interface Props extends ReturnType<typeof useViewOptions> {
+  jump: Jump;
+  connected: boolean;
+  onReturn: (discard?: boolean) => void;
+}
 
-export function SourceEditor({ jump, panel, connected, onReturn }: {
-  jump: Jump; panel: RemoteGit; connected: boolean; onReturn: () => void;
-}) {
-  const { path, root, line, snapshot } = jump;
-  const [file, setFile] = useState<Document>();
-  const [draft, setDraft] = useState('');
-  const [error, setError] = useState('');
+function SourceText({ draft, path, line, column }: Jump) {
   const editor = useRef<HTMLTextAreaElement>(null);
-  const back = useRef<HTMLButtonElement>(null);
-  const [confirming, confirm] = useState(false);
-  const client = panel.client.staging;
-  useEffect(() => {
-    if (!client || !connected || file) return;
-    let valid = true;
-    client(root, { action: 'source', ...snapshot }).then(result => {
-      if (result.kind !== 'source') throw new Error('client.gitStaging.sourceUnavailable');
-      if (valid) { setFile(result); setDraft(result.text.replace(/\r\n/g, '\n')); setError(''); }
-    }).catch(reason => { if (valid) setError(displayError(reason)); });
-    return () => { valid = false; };
-  }, [client, connected, root, snapshot, file]);
-  useEffect(() => {
-    if (!editor.current || !file) return;
-    const node = editor.current;
+  useLayoutEffect(() => {
+    const node = editor.current!;
     const lines = node.value.split('\n');
     const index = Math.max(0, Math.min(line - 1, lines.length - 1));
     const start = lines.slice(0, index).reduce((sum, item) => sum + item.length + 1, 0);
     node.focus();
-    node.setSelectionRange(start, start + lines[index].length);
+    const caret = start + Math.min(column ?? 0, lines[index].length);
+    node.setSelectionRange(caret, column === undefined ? start + lines[index].length : caret);
     node.scrollTop = Math.max(0, index - 2) * parseFloat(getComputedStyle(node).lineHeight);
-  }, [file, line]);
-  const dirty = !!file && file.text.replace(/\r\n/g, '\n') !== draft;
-  const save = () => {
-    if (!file || file.readOnly || !connected || panel.busy || !dirty) return;
-    void panel.runGitTask(async () => {
-      const text = file.text.includes('\r\n') && !/(^|[^\r])\n/.test(file.text) ? draft.replace(/\n/g, '\r\n') : draft;
-      const result = await stagingRequest(panel, root, { action: 'save', ...snapshot, revision: file.revision, text });
-      if (result.kind !== 'done') throw new Error('client.gitStaging.unavailable');
-      onReturn();
-    }, 'client.gitStaging.saved');
-  };
+  }, [draft, line, column]);
+  return <textarea ref={editor} className="git-stage-source git-tools-scroll" wrap="off" spellCheck={false}
+    aria-label={path} defaultValue={draft.file.text} readOnly={draft.file.readOnly}
+    onCompositionStart={() => draft.composition(true)} onCompositionEnd={() => draft.composition(false)}
+    onChange={event => draft.update(event.target.value.replace(/\n/g, draft.newline))}
+    onKeyDown={event => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+        event.stopPropagation(); event.preventDefault(); void draft.flush(true);
+      }
+    }} />;
+}
+
+const labels = {
+  clean: 'client.projectBrowser.autoSaveFiles',
+  dirty: 'client.projectBrowser.unsaved',
+  saving: 'client.projectBrowser.saving',
+  saved: 'client.gitStaging.saved',
+  failed: 'client.projectBrowser.unsaved',
+} as const;
+
+function SaveStatus({ state }: { state: SaveState }) {
+  return <span className="git-diff-edit-status" role="status" data-state={state}>
+    <GitIcon name={state === 'saved' ? 'check' : 'save'} />{t(labels[state])}
+  </span>;
+}
+
+export function SourceEditor({ jump, connected, onReturn, ...options }: Props) {
+  const { draft, path, inline } = jump;
+  const { state, error } = useSyncExternalStore(draft.subscribe, draft.snapshot);
+  const failed = state === 'failed' || (!connected && draft.dirty);
+  const back = useRef<HTMLButtonElement>(null);
+  const controls = <div className="git-tools-row git-diff-edit-footer">
+    {!inline && <strong>{path}</strong>}
+    {draft.file.readOnly ? <span className="git-tools-muted">{t('client.projectBrowser.readOnly')}</span>
+      : <SaveStatus state={state} />}
+    {!draft.file.readOnly && (!inline || failed) && <Button type="primary"
+      disabled={!connected || !draft.dirty || state === 'saving'}
+      icon={<GitIcon name="save" size={15} />} onClick={() => failed ? void draft.flush(true) : onReturn()}>
+      {t('client.gitStaging.save')}</Button>}
+    <Popconfirm title={t('client.gitStaging.leaveEditor')} disabled={!failed} overlayStyle={{ maxWidth: 400 }}
+      okText={t('client.git.rollBack')} cancelText={t('client.accounts.cancel')} onConfirm={() => onReturn(true)}>
+      <Button data-git-back ref={back} icon={<GitIcon name="back" size={15} />}
+        onClick={failed ? undefined : () => onReturn()}>{t('client.gitStaging.return')}</Button>
+    </Popconfirm>
+  </div>;
+  const warning = error != null && <div className="git-tools-message git-tools-danger" role="alert">
+    {displayError(error)}
+  </div>;
+  if (inline) return <>
+    <CurrentVersion {...options} draft={draft} point={inline} path={path} />
+    <div className="git-diff-actions">{warning}{controls}</div>
+  </>;
   return <div className="git-tools-stack" onKeyDown={event => {
-    if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+    if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.defaultPrevented) return;
     event.preventDefault();
     event.stopPropagation();
-    if (confirming) confirm(false);
-    else back.current?.click();
+    back.current?.click();
   }}>
-    <div className="git-tools-row">
-      <Popconfirm open={confirming} onOpenChange={confirm} title={t('client.gitStaging.leaveEditor')}
-        disabled={!dirty} overlayStyle={{ maxWidth: 400 }}
-        okText={t('client.git.rollBack')} cancelText={t('client.accounts.cancel')} onConfirm={onReturn}>
-        <Button data-git-back ref={back} icon={<GitIcon name="back" size={15} />} disabled={panel.busy}
-          onClick={dirty ? undefined : onReturn}>
-          {t('client.gitStaging.return')}</Button>
-      </Popconfirm>
-      <strong>{path}</strong>
-      <Button type="primary" disabled={!dirty || !connected || panel.busy || file?.readOnly}
-        icon={<GitIcon name="save" size={15} />} onClick={save}>{t('client.gitStaging.save')}</Button>
-    </div>
-    {!file && !error && connected && <Spin />}
-    {error && <p role="alert" className="git-tools-message git-tools-danger">{error}</p>}
-    {file && <textarea ref={editor} className="git-stage-source git-tools-scroll" wrap="off" spellCheck={false}
-      readOnly={file.readOnly || panel.busy} aria-label={path} value={draft}
-      onChange={event => setDraft(event.target.value)} onKeyDown={event => {
-        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
-          event.stopPropagation(); event.preventDefault(); save();
-        }
-      }} />}
+    {controls}
+    {warning}
+    <SourceText {...jump} />
   </div>;
 }
