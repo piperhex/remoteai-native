@@ -35,6 +35,7 @@ import { updateThemeMode } from '../../src/theme/store';
 import { setInterfaceLanguage } from '../../vendor/shared/localization/interfaceLanguage';
 import { createCliFixture } from './cli-gui';
 import { createSideChatFixture } from './side-chat';
+import { persistentAstra } from '../../vendor/shared/remote-chat/testing/settingsFixture';
 
 setInterfaceLanguage('zh');
 const dark = PixelRatio.getFontScale() > 1.15;
@@ -94,6 +95,7 @@ if (process.env.EXPO_PUBLIC_SIDE_CHAT_FIXTURE === '1') {
   models[0].displayName = 'GPT-6';
   models.push({ ...models[0], id: 'model-b', model: 'model-b', displayName: 'GPT-6 Mini', isDefault: false,
     defaultReasoningEffort: 'low', supportedReasoningEfforts: [{ reasoningEffort: 'low', description: 'Low' }] });
+  models.push(persistentAstra);
   if (dark) models.push(...Array.from({ length: 30 }, (_, index) => ({
     ...models[1], id: 'extra-' + index, model: 'extra-' + index, displayName: 'Test model ' + (index + 1),
   })));

@@ -8,6 +8,7 @@ import { ChatImageError, draftImage } from '../../../vendor/shared/remote-chat/a
 import { ImagePolicyError } from '../../../vendor/shared/remote-chat/compressImage';
 import { t } from '../../i18n';
 import { preparePhoto, selectPhotos } from '../chatPhotos';
+import { SideChatModelPicker } from './SideChatModelPicker';
 import { useSideStyles } from './styles';
 
 interface Props { chat: SideChatControls; options: SideChatOptions }
@@ -48,7 +49,6 @@ function InputActions({ options, chat }: Props) {
   const styles = useSideStyles();
   const { sending, stopping } = chat.state;
   const disabled = chat.running ? stopping || !options.connected : !chat.canSend;
-  const modelDisabled = chat.busy || !chat.enabled || !options.models?.length;
   return <View style={styles.row}>
     {options.enhanced !== false && <>
       <Pressable accessibilityRole="button" accessibilityLabel={t('client.lounge.addImage')}
@@ -58,13 +58,7 @@ function InputActions({ options, chat }: Props) {
         {chat.picking ? <ActivityIndicator color={styles.muted.color} />
           : <Ionicons name="image-outline" size={20} color={styles.muted.color} />}
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={t('client.shared.chooseModel')}
-        accessibilityValue={{ text: chat.modelLabel }} accessibilityState={{ disabled: modelDisabled }}
-        disabled={modelDisabled} style={[styles.model, modelDisabled && styles.disabled]}
-        onPress={() => { Keyboard.dismiss(); chat.openModels(); }}>
-        <Text style={styles.modelText} numberOfLines={1}>{chat.modelLabel || t('client.shared.syncingModels')}</Text>
-        <Ionicons name="chevron-down" size={14} color={styles.muted.color} />
-      </Pressable>
+      <SideChatModelPicker chat={chat} />
     </>}
     <View style={styles.fill} />
     <Pressable accessibilityRole="button" disabled={disabled}

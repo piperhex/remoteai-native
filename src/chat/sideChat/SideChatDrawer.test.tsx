@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { SideChatOptions, SideChatRequest } from '../../../vendor/shared/conversation/sideChat/protocol';
 import { testModels } from '../../../vendor/shared/conversation/testing/models';
+import { persistentAstra } from '../../../vendor/shared/remote-chat/testing/settingsFixture';
 import { t } from '../../i18n';
 import { SideChatDrawer } from './SideChatDrawer';
 
@@ -12,6 +13,8 @@ vi.mock('../chatPhotos', () => photos);
 type Children = { children?: ReactNode };
 type Button = Children & { accessibilityLabel?: string; onPress: () => void; disabled?: boolean };
 vi.mock('react-native', () => ({
+  Platform: { OS: 'android' }, StyleSheet: { create: <T,>(styles: T) => styles },
+  PanResponder: { create: () => ({ panHandlers: {} }) },
   View: ({ children }: Children) => <div>{children}</div>,
   Text: ({ children }: Children) => <span>{children}</span>,
   TextInput: () => null, ActivityIndicator: () => null, Keyboard: { dismiss: vi.fn() },
@@ -22,7 +25,14 @@ vi.mock('react-native', () => ({
   useWindowDimensions: () => ({ width: 360, height: 800, fontScale: 1 }),
 }));
 vi.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
-vi.mock('../../components/BottomSheet', () => ({ BottomSheet: ({ children }: Children) => children }));
+vi.mock('@expo/vector-icons/Feather', () => ({ default: () => null }));
+vi.mock('../../components/BottomSheet', () => ({
+  BottomSheet: ({ children, hideHeader, onClose }: Children & { hideHeader?: boolean; onClose: () => void }) =>
+    <>{children}{hideHeader && <button onClick={onClose}>dismiss</button>}</>,
+}));
+vi.mock('../../components/SheetScrollView', () => ({
+  SheetScrollView: ({ children }: Children) => children, SHEET_READABLE_WIDTH: 440,
+}));
 vi.mock('../../components/IndicatorScrollView', () => ({ IndicatorScrollView: ({ children }: Children) => children }));
 vi.mock('../ChatImage', async () => ({ ChatImageContext: (await import('react')).createContext(null) }));
 vi.mock('../ChatImagePreview', () => ({ ChatImagePreviewProvider: ({ children }: Children) => children }));
@@ -33,7 +43,8 @@ const url = 'data:image/png;base64,iVBORw0KGgo=';
 const asset = { uri: 'content://photo/1' };
 const attach = t('client.lounge.addImage');
 const send = t('client.sideChat.send');
-const model = t('client.shared.chooseModel');
+const model = t('client.mobile.chatSettings', { value1: 'gpt-test · ' + t('client.shared.low') });
+const choose = t('client.chat.set', { value1: t('client.shared.model') });
 const roots: ReturnType<typeof createRoot>[] = [];
 afterEach(async () => {
   for (const root of roots.splice(0)) await act(async () => root.unmount());
@@ -50,7 +61,7 @@ async function drawer() {
   const submit = vi.fn().mockResolvedValue({ turn: { id: 'answer', status: 'inProgress', items: [] } });
   const requests: SideChatRequest[] = [];
   const options: SideChatOptions = {
-    parentId: 'main', connected: true, models: testModels, mode: 'relay',
+    parentId: 'main', connected: true, models: [...testModels, persistentAstra], mode: 'relay',
     settings: { model: 'gpt-test', effort: 'low' },
     client: {
       subscribe: () => () => {},
@@ -94,13 +105,15 @@ it('cancels and removes photos without creating a side chat, using the remaining
 });
 
 it('restores an image and independent model, retrying only the failed turn on the same child', async () => {
-  const { host, requests, render, press, button, options, submit } = await drawer();
+  const { host, requests, render, press, options, submit } = await drawer();
   await press(model);
+  await press(choose);
   await press('next-model');
+  await press('dismiss');
   await press(attach);
   await render(false);
   await render(true);
-  expect(button(model).textContent).toBe('next-model');
+  expect(host.textContent).toContain('next-model · ' + t('client.shared.high'));
   expect(options.settings).toEqual({ model: 'gpt-test', effort: 'low' });
   submit.mockRejectedValueOnce(new Error('offline'));
   await press(send);
@@ -112,6 +125,26 @@ it('restores an image and independent model, retrying only the failed turn on th
   expect(requests.at(-1)).toMatchObject({ threadId: 'main', sideId: 'child', images: [url], text: '',
     model: 'next-model', effort: 'high', localTools: true });
   expect(host.querySelector('img')).toBeNull();
+});
+
+it('adjusts the side effort without changing main settings or exposing access and speed controls', async () => {
+  const { host, requests, press, options } = await drawer();
+  await press(model);
+  await press(t('client.shared.high'));
+  expect(host.textContent).toContain('gpt-test · ' + t('client.shared.high'));
+  await press(choose);
+  await press(persistentAstra.displayName);
+  expect(host.textContent).toContain(persistentAstra.displayName + ' · ' + t('client.shared.medium'));
+  expect(host.textContent).not.toContain(t('client.chatSettings.speed'));
+  expect(host.textContent).not.toContain(t('client.chatSettings.access'));
+  await press(t('client.chat.persistentEffort'));
+  await press('dismiss');
+  expect(host.textContent).toContain(persistentAstra.displayName + ' · ∞');
+  await press(attach);
+  await press(send);
+  expect(requests.at(-1)).toMatchObject({ action: 'send', threadId: 'main', sideId: 'child',
+    model: persistentAstra.model, effort: 'persistent', images: [url] });
+  expect(options.settings).toEqual({ model: 'gpt-test', effort: 'low' });
 });
 
 it('keeps an existing attachment removable and blocks sending it to a text-only host', async () => {

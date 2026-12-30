@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ActivityIndicator, Keyboard, Pressable, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { SideChatOptions } from '../../../vendor/shared/conversation/sideChat/protocol';
 import { SideChatSessions } from '../../../vendor/shared/conversation/sideChat/session';
@@ -26,7 +26,6 @@ export function SideChatDrawer({ options, visible, close }: {
 
 function HeaderActions({ chat }: { chat: SideChatControls }) {
   const styles = useSideStyles();
-  if (chat.page === 'models') return null;
   const history = chat.busy || !chat.enabled;
   return <View style={styles.row}>
     {chat.page === 'chat' && <Pressable accessibilityRole="button" accessibilityLabel={t('client.sideChat.history')}
@@ -63,27 +62,6 @@ function History({ chat }: { chat: SideChatControls }) {
   </IndicatorScrollView>;
 }
 
-function Models({ chat }: { chat: SideChatControls }) {
-  const styles = useSideStyles();
-  return <>
-    {chat.searchable && <TextInput accessibilityLabel={t('client.chat.searchModels')}
-      placeholder={t('client.chat.searchModels')} placeholderTextColor={styles.muted.color}
-      style={styles.search} value={chat.search} onChangeText={chat.setSearch} />}
-    <IndicatorScrollView label={t('client.shared.chooseModel')} fill thumbColor={styles.muted.color}>
-      {chat.matches.map(model => {
-        const current = chat.selection.model === model.model;
-        return <Pressable key={model.model} accessibilityRole="button" accessibilityState={{ selected: current }}
-          disabled={chat.busy || !chat.enabled} style={[styles.entry, current && styles.selected]}
-          onPress={() => { Keyboard.dismiss(); chat.chooseModel(model); }}>
-          <Text style={styles.label}>{model.displayName || model.model}</Text>
-          {current && <Ionicons name="checkmark" size={18} color={styles.accent.color} />}
-        </Pressable>;
-      })}
-      {!chat.matches.length && <Text style={styles.status}>{t('client.chat.noModelsFound')}</Text>}
-    </IndicatorScrollView>
-  </>;
-}
-
 function DrawerContent(props: SideChatView & { close: () => void }) {
   useLanguage();
   const { height } = useWindowDimensions();
@@ -91,13 +69,11 @@ function DrawerContent(props: SideChatView & { close: () => void }) {
   const chat = useSideChat(props);
   const { loadImage, connected } = props;
   const preview = loadImage ? { threadId: chat.sideId ?? null, ready: connected, load: loadImage } : null;
-  const pageTitle = chat.page === 'history' ? t('client.sideChat.history') : t('client.shared.chooseModel');
-  const title = chat.page === 'chat' ? chat.title || t('client.sideChat.title') : pageTitle;
+  const title = chat.page === 'chat' ? chat.title || t('client.sideChat.title') : t('client.sideChat.history');
   const close = () => { Keyboard.dismiss(); props.close(); };
   return <BottomSheet visible fillHeight tall={height <= 340} fullWidthContent compactHeader truncateTitle title={title}
     onClose={close} onBack={chat.page === 'chat' ? undefined : chat.back} headerAction={<HeaderActions chat={chat} />}>
     {chat.page === 'history' && <History chat={chat} />}
-    {chat.page === 'models' && <Models chat={chat} />}
     {chat.page === 'chat' && <ImageAiContext.Provider value={null}>
       <ChatImageContext.Provider value={preview}>
         <ChatImagePreviewProvider key={chat.sideId} turns={chat.state.messages?.turns}>

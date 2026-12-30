@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ChatImageError, MAX_CHAT_IMAGES, type DraftImage } from '../../remote-chat/attachments';
 import { displayText, type MessageKey } from '../../localization/messages';
-import { resolveModelSelection } from '../modelSelection';
-import type { Model } from '../types';
 import type { SideChatOptions } from './protocol';
 import { sideChatModel, type SideChatSession } from './session';
 
-type Page = 'chat' | 'history' | 'models';
+type Page = 'chat' | 'history';
 export type SideChatView = SideChatOptions & { session: SideChatSession; visible: boolean; activation?: number };
 export type SideChatControls = ReturnType<typeof useSideChat>;
 
@@ -18,15 +16,13 @@ export function useSideChat(props: SideChatView) {
   const [imageIssue, setImageIssue] = useState('');
   const [picking, setPicking] = useState(false);
   const pending = useRef(false);
-  const [search, setSearch] = useState('');
   const { messages, loading, sending, stopping, issue, entries, unavailable, images } = state;
   const sideId = messages?.thread.id;
   const enabled = Boolean(connected && parentId && !unavailable);
   const busy = loading || sending || stopping || picking;
   const running = Boolean(messages?.activeTurn);
   const { selection, modelIssue } = sideChatModel(props, state.selection);
-  const current = models.find(entry => entry.model === selection.model);
-  const modelLabel = current?.displayName || selection.model;
+  const canChooseModel = enabled && enhanced && !busy;
   const title = entries.find(entry => entry.id === sideId)?.name || messages?.thread.preview;
   const canSend = enabled && !busy && !running && !modelIssue && Boolean(state.draft.trim() || images.length)
     && (enhanced || !images.length);
@@ -50,14 +46,6 @@ export function useSideChat(props: SideChatView) {
     void session.select(id);
   };
   const openHistory = () => { setPage('history'); void session.list(); };
-  const openModels = () => { setSearch(''); setPage('models'); };
-  const chooseModel = (model: Model) => {
-    const effort = model.model === selection.model && !modelIssue ? selection.effort : '';
-    session.chooseModel(resolveModelSelection(models, { model: model.model, effort }));
-    back();
-  };
-  const query = search.trim().toLowerCase();
-  const matches = models.filter(entry => (entry.displayName + ' ' + entry.model).toLowerCase().includes(query));
   const pick = async (load: (remaining: number) => Promise<DraftImage[]>) => {
     if (pending.current || !canPick) return;
     pending.current = true;
@@ -81,8 +69,8 @@ export function useSideChat(props: SideChatView) {
   };
   const removeImage = (id: string) => { setImageIssue(''); session.removeImage(id); };
   const retry = () => { void (page === 'history' ? session.list() : session.refresh()); };
-  return { state, session, sideId, enabled, busy, running, page, back, select, openHistory, openModels, chooseModel,
-    canStart: Boolean(sideId && !busy && enabled), search, setSearch, searchable: models.length > 8, matches,
-    selection, modelLabel, modelIssue, canSend, canPick, pick, picking, imageIssue, removeImage, send, title, hint,
+  return { state, session, sideId, enabled, busy, running, page, back, select, openHistory,
+    canStart: Boolean(sideId && !busy && enabled), models, selection, canChooseModel,
+    refreshModels: props.refreshModels, canSend, canPick, pick, picking, imageIssue, removeImage, send, title, hint,
     problem, retry: connected && issue === 'client.sideChat.openFailed' ? retry : undefined };
 }

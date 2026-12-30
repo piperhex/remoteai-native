@@ -24,6 +24,7 @@ export interface SideChatOptions {
   connected: boolean;
   settings: ModelSelection;
   models?: Model[];
+  refreshModels?: () => Promise<void>;
   mode?: ConnectionMode;
   /** Older hosts would silently discard images and reject a model different from the parent. */
   enhanced?: boolean;

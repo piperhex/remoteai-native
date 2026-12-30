@@ -9,15 +9,16 @@ import { t } from '../i18n';
 import { useStyles } from './styles';
 import type { Model } from './types';
 
-export function ComposerModelButton({ models, selection, compact, onPress }: {
-  models: Model[]; selection: ComposerSettings; compact: boolean; onPress: () => void;
+export function ComposerModelButton({ models, selection, compact, disabled = false, onPress }: {
+  models: Model[]; selection: ComposerSettings; compact: boolean; disabled?: boolean; onPress: () => void;
 }) {
   const styles = useStyles();
   const indicatorStyles = useIndicatorStyles();
   const { label, accessibleLabel, symbol } = mobileComposerLabels(models, selection, displayText);
   const bolts = speedBoltCount(selection.speed ?? 'normal');
   const { color, fontSize } = styles.composerModelText;
-  return <Pressable accessibilityRole="button" style={[styles.composerModel, compact && styles.composerModelCompact]}
+  return <Pressable accessibilityRole="button" disabled={disabled} accessibilityState={{ disabled }}
+    style={[styles.composerModel, compact && styles.composerModelCompact, disabled && styles.disabled]}
     accessibilityLabel={t("client.mobile.chatSettings", {
       value1: accessibleLabel + requestSpeedSuffix(selection.speed, displayText),
     })}

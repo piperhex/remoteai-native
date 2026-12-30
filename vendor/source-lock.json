@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "d8169088f7ed462203d463d195ff19621953592f",
+  "revision": "134cdc4d64cdf2ee23a9ab72e4498ade8d79e4c3",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "88b20b9b26ddcc95aba0af831d1f03f2eccdb12f"
+    "revision": "a88df15e3301e7d25322d80d9715ec8f66b4d27c"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.204/remoteai-i18n-0.1.204.tgz",
   "workbookEditor": {
@@ -220,13 +220,13 @@
     "shared/remote-chat/historyPage.ts": "4ecb605d00a57b90c4f675187eb36af89bacc9877b302702a6b6dc9130868ae9",
     "shared/remote-chat/testing/history.ts": "dba4104049eaf2ff4287006b58e1463666b910da528ce765a78014c69a659875",
     "shared/cli-gui/useCliSidebar.ts": "2477ea5c3f4173be15cc14618b2033d8fc5feeb048ab975b43e217a66d0b3ead",
-    "shared/cli-gui/useRemoteAgentHub.ts": "b0d4ff4b62320d1ae44e90c0521790b91bf73b24f9bfc7617bc4d0afadbb1430",
+    "shared/cli-gui/useRemoteAgentHub.ts": "16c84f58b87bf6517bac5effa6019270742d4271efa80c8e4811a9c4051f5453",
     "shared/chat/conversationContext.ts": "86e0a77b8e191b84615da977bf3d818388ed86638271230b5f16ad52af1976ec",
     "shared/cli-gui/types.ts": "be230a55031972425abaffeba36e8cb5bad1fffd35c1eb9e0d0e3e94a251da6f",
     "shared/cli-gui/threadLinks.ts": "8fd283989f1c4de52908e28e3628196cdabdb637601feb79a0f250d040b36e1c",
     "shared/remote-chat/testing/denseHistory.ts": "ee83cab577a11c698f2bc6d9810ada1c9e7c17c481fe4d128915ed3b3a12eaf0",
     "shared/conversation/types.ts": "e98c3e51bbb0a5524e853580d8c0b94d8c90bab43910c6c2b1072da21645b693",
-    "shared/conversation/sideChat/protocol.ts": "d0bc737d1c9334e525247334c6ba050aae53c2c93055e6a52c83f4b4bb60f937",
+    "shared/conversation/sideChat/protocol.ts": "dfece6bf395e2c74eb6854d4eafd28facb223008ffee742ff6e16239f76b99fa",
     "shared/chat/turnPresentation.ts": "50b0e4abf1f4862db069982c6ac0d93f4c2ad511e5e048368334e2e840d848f7",
     "shared/remote-chat/client/types.ts": "90ff05e7e22747a4d48f0d3722660cebf9231b05cd550e83488c56472eb4a42a",
     "shared/remote-desktop/decoderRecovery.ts": "68d88d4290d8c259e317684304c263ff4b65fc3ba0dc4d3a95167256e6896d4b",
@@ -536,8 +536,9 @@
     "shared/remote-chat/taskReview.ts": "5e16c6d9450f5e7b5675abc1e32ccbe187c97c1cb4a36fb4a4567f6d49c38a56",
     "shared/chat/scrollPosition.ts": "5cd4cfcd38e46390919c0deb62bbc45637a624d3af778873e3df59ff42042413",
     "shared/localization/language.ts": "2d1482f2f000035282644e1bbea21497abd3a54a5f549a094215194e6f5974e3",
-    "shared/conversation/sideChat/useSideChat.ts": "f3ea32a64aed9f929bdefa639cef07fe64ddc4c12e0f79350e2df3558e51b302",
+    "shared/conversation/sideChat/useSideChat.ts": "ad67cc3a666ce50b3d601f7147e4753720b35e9195a473d3652863c01f0627fd",
     "shared/conversation/sideChat/session.ts": "df78ee13f7dce817048483bee378d79b1ce3ef7164300f181da79025591a9d4e",
+    "shared/conversation/sideChat/useSideChatPicker.ts": "2bd59e6c2563d4dc57063d0f07c5d310be94e03848f55eed86357bcb022e8e28",
     "shared/chat/skillCatalog.ts": "1301a0de3cf2d6936ee0529266b60fa604d71f2410c0f1713465f4910fa95942",
     "shared/remote-chat/client/skillDraft.ts": "67e7ec4956180d9e605ecb000c6153f78b55a8cc44871a63d6665299d1f9b14b",
     "shared/remote-chat/stringHash.ts": "28d41d3724cdaa6bd2d697178c4278165b7eee8af772b5448c7bb6ffb0e54bce",
@@ -1025,6 +1026,7 @@
     "shared/project-browser/editorGroups.ts": "62104b56c296864a150770d158248d020271ec26c868a39aa0e32823f0bf8ccc",
     "shared/terminal/TerminalLaunchContext.ts": "57f4d7bb84efed0d43235c37e8ebf9f332b4abc20f235e65bea2d9835aed57e7",
     "shared/conversation/events.ts": "f7bb0afc271daea58331edcbb38b7e31a75630716ab7f8ea627d1e184c8da5d3",
+    "shared/conversation/useModelSearch.ts": "1331cd84f9532a96de7d3dbf0b7329f767b074c32d804667e2b6ebce7afb0044",
     "shared/remote-chat/skills.ts": "dcaed94714a7e2e67e45c4effa3fc2e1712efd14977154da6a4a2318e8814139",
     "shared/terminal/sshHostTrust.ts": "eb6c95475f58fd50bba06c6c912ff47aab95158cb52fe697bb644bfc2075faf6",
     "shared/terminal/verifySshHost.ts": "1fbd30ed45ac75d26ff9c3300c558bd8fafaf246a786ea7a1b6756fe49612975",

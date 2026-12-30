@@ -42,8 +42,6 @@ export const useSideStyles = createThemedStyles(color => {
     inputGroup: { gap: 3 },
     textarea: { ...textMetrics(15, 22), paddingHorizontal: 5, paddingVertical: 4, maxHeight: 118,
       color: ink, textAlignVertical: 'top' },
-    model: { flexShrink: 1, alignItems: 'center', flexDirection: 'row', gap: 4, minHeight: 40, paddingHorizontal: 7 },
-    modelText: { ...textMetrics(13, 19), color: ink, fontWeight: '500', flexShrink: 1 },
     send: { width: 38, height: 38, borderRadius: 19, backgroundColor: green, alignItems: 'center',
       justifyContent: 'center' },
     inactive: { backgroundColor: border },

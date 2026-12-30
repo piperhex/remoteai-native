@@ -71,7 +71,7 @@ export function useRemoteAgentHub(state: ChatState, controller: ChatController, 
   const sideChat = state.sideChatSupported && !document && !hub.external && !cli.origin && !archived
     ? { client: controller.sideChat, parentId: hub.codexId, connected: state.ready,
       settings: state.settings, models: state.models, enhanced: state.sideChatInputs === true,
-      mode: state.mode, loadImage: controller.imagePreview }
+      mode: state.mode, loadImage: controller.imagePreview, refreshModels }
     : undefined;
   const accountCatalog = !hub.external || cli.catalog?.usesGuiModels;
   const catalogTimedOut = accountCatalog && state.settingsError === MODEL_CATALOG_TIMEOUT;
