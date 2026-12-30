@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "bd0f32f90fc26812c2427bd26eacf7f7685ef9d0",
+  "revision": "a5e2ef6c3c6f0c3756ecf9e03b18e6bd2cdbebef",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "c707b974a0df6b33e6f4da196cdd910617863fcd"
+    "revision": "f5b1d842bc844e96166a11068328c9d6609926b9"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.204/remoteai-i18n-0.1.204.tgz",
   "workbookEditor": {
@@ -1279,7 +1279,7 @@
     "shared/git/timeline/useLogOptions.ts": "3292db33f916c7319761dbe9a5d8554d9bb79f3ab716041a374e093cb97199cc",
     "shared/git/timeline/useHistoryNavigation.ts": "69061344beca7beb7ad9bc513bba59b7ffd8416a59ba57ad387c0b87008a689d",
     "shared/git/timeline/historyActions.ts": "cefa767bc8a6d25e4e19dc015a97d4e564aba5da36a2460c880f5b7076ada1d8",
-    "shared/git/views/gitHistory.css": "7aceb0a7cf0dcc29733013e80689416a25ef1efc7d419bc80b1ab82d1a039724",
+    "shared/git/views/gitHistory.css": "4ecaff5eae39168268b2c7f80b03875febe4076202369f4fe38169ccf00f6b42",
     "shared/git/views/GitChangeToolbar.tsx": "34852806ce4df2b029e6050705a3ae0fdd11e0f76dea8bc03dbc54d89fe8ea95",
     "shared/git/views/GitChangeLabel.tsx": "57fb9f0a365b689baec3c4f12c5f873f9a53ae88f091324699a2d3df4ac0f6fd",
     "shared/git/views/GitFileMenu.tsx": "652dbfa6268bdefb22c93aa7f39e7b188fdee3d4bce8f77f47c71506b7c2304c",

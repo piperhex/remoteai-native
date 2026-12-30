@@ -101,19 +101,23 @@
 :root[data-theme=dark] .gt-ref-local, .gt-ref-list .gt-ref-local { color: #78ad56; }
 :root[data-theme=dark] .gt-ref-remote, .gt-ref-list .gt-ref-remote { color: #b596df; }
 :root[data-theme=dark] .gt-ref-tag, .gt-ref-list .gt-ref-tag { color: #969aaa; }
-@container git-history (max-width: 38em) {
+/* Keep the branch name next to the subject when the log sits in the default side drawer. */
+@container git-history (max-width: 48em) {
   .git-history-entry {
     --gt-inset: .75em;
     --gt-graph-width: clamp(calc(var(--gt-width) * .75), 17cqi, var(--gt-width));
     min-width: calc(var(--gt-graph-width) + min(var(--git-history-compact-width), 78cqi));
   }
-  .chat-git .git-history-row { height: max(var(--git-history-compact-height), 3.2em); }
+  .chat-git .git-history-row { height: 3em; }
   .git-history-text { grid-template-columns: var(--gt-hash, auto) minmax(0, 1fr) var(--gt-date, minmax(0, auto)); }
   .git-history-summary { grid-column: 1 / -1; }
   .git-refs { max-width: 64%; }
   .git-history-text small, .git-history-text time { font-size: .85em; grid-row: 2; }
   .git-history-text .git-history-hash { grid-column: 1; text-align: start; padding-inline-start: 0; }
   .git-history[data-hash=false] .git-history-author { padding-inline-start: 0; }
+}
+@container git-history (max-width: 38em) {
+  .chat-git .git-history-row { height: max(var(--git-history-compact-height), 3.2em); }
 }
 @media (pointer: coarse) {
   .chat-git .git-history-row { min-height: 42px; }
