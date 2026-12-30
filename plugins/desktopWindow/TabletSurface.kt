@@ -45,9 +45,25 @@ class TabletSurface(private val react: ThemedReactContext) : FrameLayout(react),
   private var receiver: TabletReceiver? = null
   private var offer: TabletOffer? = null
   private var mode: TabletMode? = null
-  var direct: Boolean
-    get() = touch.direct
-    set(value) { touch.direct = value }
+  private var cursorX = -1.0
+  private var cursorY = -1.0
+  private var cursorPending = false
+  // Windows cursor images stay native. Only the optional mouse panel needs position updates.
+  private val publishCursor = Runnable {
+    cursorPending = false
+    if (!direct) update("tabletDisplayCursor") {
+      putDouble("x", cursorX)
+      putDouble("y", cursorY)
+    }
+  }
+  var direct = true
+    set(value) {
+      if (value == field) return
+      touch.cancel()
+      field = value
+      removeCallbacks(publishCursor)
+      publishCursor.run()
+    }
 
   init {
     addView(video, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -92,11 +108,11 @@ class TabletSurface(private val react: ThemedReactContext) : FrameLayout(react),
 
   private fun stop(pause: Boolean) {
     touch.cancel()
+    clearCursor()
     val current = receiver ?: return
     ++generation
     receiver = null
     current.stop(pause)
-    pointer.clear()
     keepScreenOn = false
     window.reset()
     if (pause) state("paused", null, null)
@@ -118,9 +134,18 @@ class TabletSurface(private val react: ThemedReactContext) : FrameLayout(react),
   override fun onHostPause() { active = false; stop(true) }
   override fun onHostDestroy() = dispose()
 
-  override fun onTouchEvent(event: MotionEvent): Boolean = touch.touch(event)
+  // The remote desktop mouse panel handles the whole stage in mouse mode.
+  override fun onTouchEvent(event: MotionEvent): Boolean = direct && touch.touch(event)
 
-  private fun update(block: WritableMap.() -> Unit) {
+  private fun clearCursor() {
+    pointer.clear()
+    cursorX = -1.0
+    cursorY = -1.0
+    removeCallbacks(publishCursor)
+    cursorPending = false
+  }
+
+  private fun update(event: String = "tabletDisplayUpdate", block: WritableMap.() -> Unit) {
     if (disposed || !react.hasActiveReactInstance()) return
     val data = Arguments.createMap().apply {
       putInt("tag", id)
@@ -128,7 +153,7 @@ class TabletSurface(private val react: ThemedReactContext) : FrameLayout(react),
       block()
     }
     react.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
-      .emit("tabletDisplayUpdate", data)
+      .emit(event, data)
   }
 
   private fun state(state: String, route: String?, error: String?) = update {
@@ -142,7 +167,7 @@ class TabletSurface(private val react: ThemedReactContext) : FrameLayout(react),
     override fun status(state: String, route: String?, error: String?) {
       post {
         if (generation != stamp) return@post
-        if (state != "connected") pointer.clear()
+        if (state != "connected") clearCursor()
         state(state, route, error)
       }
     }
@@ -151,7 +176,12 @@ class TabletSurface(private val react: ThemedReactContext) : FrameLayout(react),
       post {
         if (generation == stamp) {
           pointer.update(x, y, image, selected)
-          touch.cursor(x, y, selected)
+          cursorX = x.toDouble() / (selected.width - 1)
+          cursorY = y.toDouble() / (selected.height - 1)
+          if (!direct && !cursorPending) {
+            cursorPending = true
+            postDelayed(publishCursor, 50)
+          }
         }
       }
     }
@@ -166,7 +196,7 @@ class TabletSurface(private val react: ThemedReactContext) : FrameLayout(react),
           putDouble("decoded", decoded)
           putDouble("rendered", rendered)
           putDouble("mbps", mbps)
-          putDouble("decodeMs", decodeMs)
+          if (decodeMs >= 0) putDouble("decodeMs", decodeMs)
           putDouble("pending", pending.toDouble())
         }
       }

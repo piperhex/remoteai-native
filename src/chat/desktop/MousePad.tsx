@@ -22,7 +22,9 @@ interface Props {
   wheel: DesktopWheel; horizontal: boolean; browserPage?: boolean;
 }
 type MousePadProps = Omit<Props, 'wheel' | 'horizontal'> & { scroll: ScrollPadGesture };
-export function DesktopMouse({ visible, ...props }: Props & { visible: boolean }) {
+export function DesktopMouse({ visible, nativeCursor, ...props }: Props & {
+  visible: boolean; nativeCursor?: boolean;
+}) {
   const s = useS();
   useLanguage();
   const position = useSyncExternalStore(props.pointer.subscribe, props.pointer.getSnapshot);
@@ -31,7 +33,7 @@ export function DesktopMouse({ visible, ...props }: Props & { visible: boolean }
   const panelSize = props.panel.expanded ? MOUSE_PANEL_SIZE : MOUSE_ICON_SIZE;
   const panel = mousePanelPosition(cursor);
   return <>
-    {props.panel.expanded && <View pointerEvents="none" accessible={false}
+    {props.panel.expanded && !nativeCursor && <View pointerEvents="none" accessible={false}
       style={[s.cursor, { left: cursor.x, top: cursor.y }]}>
       <Image accessible={false} source={require('../../../vendor/shared/remote-desktop/cursor.png')}
         resizeMode="contain" style={s.cursorImage} />
@@ -56,7 +58,7 @@ function MouseIcon({ pointer, viewport, panel }: Props) {
     <MaterialCommunityIcons name="mouse" size={23} color="#fff" />
   </View>;
 }
-const pageLabelMetrics = textMetrics(11, 15);
+const mouseLabelMetrics = textMetrics(11, 15);
 
 function MousePad({ pointer, viewport, panel, scroll, browserPage }: MousePadProps) {
   const s = useS();
@@ -65,7 +67,7 @@ function MousePad({ pointer, viewport, panel, scroll, browserPage }: MousePadPro
   const buttons = useMouseButtons(pointer);
   const leftLabel = buttons.dragging && !browserPage ? 'client.remoteDesktop.dragging' : 'client.remoteDesktop.left';
   const padLabel = buttons.dragging && browserPage ? 'client.remoteDesktop.dragging' : 'client.remoteDesktop.swipeToMove';
-  const labelStyle = browserPage ? [s.mouseText, pageLabelMetrics] : s.mouseText;
+  const labelStyle = [s.mouseText, mouseLabelMetrics];
   const left = useLeftMouseButton({ buttons, viewport, panel });
   const wheel = useScrollButton(scroll);
   const pad = useTrackpad({ pointer, viewport, panel, id: 'pad', cancel: buttons.cancel });

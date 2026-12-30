@@ -12,14 +12,14 @@ export class DesktopPointer {
   getSnapshot = () => this.position;
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   readonly viewport = new MouseViewport(this.getSnapshot, () => this.listeners.forEach(listener => listener()));
-  private update(x: number, y: number) {
+  private update(x: number, y: number, local = true) {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
     const next = { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) };
     if (next.x !== this.position.x || next.y !== this.position.y) {
       this.position = next; this.viewport.update(next);
       this.listeners.forEach(listener => listener());
     }
-    this.pending = true;
+    if (local) this.pending = true;
     return true;
   }
   private pending = false;
@@ -27,6 +27,10 @@ export class DesktopPointer {
   isHeld(button: 'left' | 'right' | 'middle') { return this.held.has(button); }
   private readonly held = new Set<'left' | 'right' | 'middle'>();
   constructor(private readonly send: (input: DesktopInput) => void) {}
+  /** Follow a physical host mouse without echoing its position or interrupting a local gesture. */
+  follow(x: number, y: number) {
+    if (!this.pending && !this.held.size) this.update(x, y, false);
+  }
   /** Keep a page cursor in screen pixels when a keyboard or other browser chrome resizes its viewport. */
   resizePage(base: DesktopViewport, panel: Size, originDelta: Point) {
     const old = this.viewport.getSnapshot();

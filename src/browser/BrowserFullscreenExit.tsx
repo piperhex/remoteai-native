@@ -5,7 +5,7 @@ import { useLanguage } from '../i18n';
 import { createThemedStyles } from '../theme/styles';
 import { useThemeColor } from '../theme/store';
 import { textMetrics } from '../theme/text';
-import { FULLSCREEN_CONTROL_SIZE, useFullscreenControl } from './useFullscreenControl';
+import { FULLSCREEN_CONTROL_SIZE, useFullscreenControl } from '../components/useFullscreenControl';
 
 export function BrowserFullscreenExit({ exit, open, setOpen }: {
   exit: () => void; open: boolean; setOpen: (open: boolean) => void;

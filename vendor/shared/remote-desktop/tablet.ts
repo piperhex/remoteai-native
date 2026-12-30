@@ -36,11 +36,17 @@ export interface TabletStatus {
   state: TabletState;
   route?: TabletRoute | null;
   mode?: TabletMode | null;
+  codec?: 'h264' | 'h265' | null;
   fps?: number;
   hz?: number;
+  received?: number | null;
   decoded?: number;
+  decodeMs?: number | null;
+  decodePending?: number | null;
   bitrate?: number;
   pending?: number;
+  /** Absent for receivers that cannot change the floating controls during a session. */
+  toolsVisible?: boolean;
   canRefresh?: boolean;
   error?: string | null;
 }
@@ -64,6 +70,7 @@ export type TabletCommand =
   | ({ action: 'connect' } & TabletSelection)
   | { action: 'overview' }
   | { action: 'refresh'; deviceId: string }
+  | { action: 'tools'; deviceId: string; visible: boolean }
   | { action: 'disconnect'; deviceId: string };
 
 export interface TabletOperations {
@@ -71,6 +78,7 @@ export interface TabletOperations {
   connect(selection: TabletSelection): Promise<TabletStatus>;
   overview(): Promise<TabletStatus>;
   refresh(deviceId: string): Promise<void>;
+  setToolsVisible(deviceId: string, visible: boolean): Promise<TabletStatus>;
   disconnect(deviceId: string): Promise<void>;
 }
 
@@ -82,6 +90,7 @@ export function tabletOperations(call: TabletCall): TabletOperations {
     connect: selection => call({ ...selection, action: 'connect' }),
     overview: () => call({ action: 'overview' }),
     refresh: deviceId => call({ action: 'refresh', deviceId }),
+    setToolsVisible: (deviceId, visible) => call({ action: 'tools', deviceId, visible }),
     disconnect: deviceId => call({ action: 'disconnect', deviceId }),
   };
 }

@@ -4,6 +4,7 @@ import {
   Pressable, requireNativeComponent, StyleSheet, Text, View, type ViewProps,
 } from 'react-native';
 import { TabletTools } from './TabletTools';
+import { TabletMouse, useTabletMouse } from './TabletMouse';
 import { StatusBar } from 'expo-status-bar';
 import type { DesktopInput } from '../../../vendor/shared/remote-desktop/protocol';
 import { desktopViewport } from '../../../vendor/shared/remote-desktop/geometry';
@@ -17,11 +18,9 @@ import { useTerminalOrientation } from '../terminal/useTerminalOrientation';
 import { DesktopKeyboard } from './DesktopKeyboard';
 import { useDesktopWindow } from './useDesktopWindow';
 
-type Update = Partial<TabletStatus> & {
-  tag: number; hz: number; codec?: string; received?: number; decoded?: number; rendered?: number;
-  mbps?: number; decodeMs?: number;
-};
+type Update = Partial<TabletStatus> & { tag: number; hz: number; rendered?: number; mbps?: number };
 type Props = {
+  toolsVisible?: boolean;
   stream: TabletStream; mode: TabletMode; close: () => void; fail: (reason: ReturnType<typeof tabletErrorKey>) => void;
 };
 const Surface = Platform.OS === 'android'
@@ -35,9 +34,10 @@ function useSurface({ stream, fail }: Props, mode: TabletMode) {
   const [tag, setTag] = useState<number | null>(null);
   const [status, update] = useState<Update>();
   const surface = useCallback((node: View | null) => { if (node) setTag(findNodeHandle(node)); }, []);
-  const input = useCallback((event: DesktopInput) => {
-    if (tag !== null) bridge.tabletInput(tag, JSON.stringify([event]));
+  const send = useCallback((events: DesktopInput[]) => {
+    if (tag !== null) bridge.tabletInput(tag, JSON.stringify(events));
   }, [tag]);
+  const input = useCallback((event: DesktopInput) => send([event]), [send]);
   const { width, height, fps } = mode;
   useEffect(() => {
     if (tag === null) return;
@@ -51,12 +51,12 @@ function useSurface({ stream, fail }: Props, mode: TabletMode) {
       .catch(() => { if (active) fail(tabletErrorKey('modeError')); });
     return () => { active = false; subscription.remove(); };
   }, [tag, stream, fail, width, height, fps]);
-  return { surface, input, status };
+  return { surface, tag, send, input, status };
 }
 
 export function TabletViewer(props: Props) {
   useLanguage();
-  const { close } = props;
+  const { close, toolsVisible = true } = props;
   const [size, resize] = useState({ width: 0, height: 0 });
   const [direct, setDirect] = useState(true);
   const [keyboard, setKeyboard] = useState(false);
@@ -67,13 +67,20 @@ export function TabletViewer(props: Props) {
   const landscape = useRef(true);
   if (!orientation.rotating && !keyboard && size.width && size.height) landscape.current = size.width >= size.height;
   const mode = orientTablet(props.mode, landscape.current);
-  const { content } = desktopViewport(size, mode);
-  const { surface, status, input } = useSurface(props, mode);
+  const { surface, tag, send, status, input } = useSurface(props, mode);
   const connected = status?.state === 'connected';
-  const toggleKeyboard = () => { showStats(false); setKeyboard(!keyboard); };
+  const mouseEnabled = connected && !direct && !keyboard;
+  const mouse = useTabletMouse(mouseEnabled, desktopViewport(size, mode), tag, send);
+  const { content } = mouse.viewport;
+  const menu = (open: boolean) => { expand(open); showStats(false); };
+  const toggleKeyboard = () => { menu(false); setKeyboard(!keyboard); };
+  useEffect(() => {
+    if (!toolsVisible) { expand(false); showStats(false); setKeyboard(false); }
+  }, [toolsVisible]);
   const back = () => {
     if (keyboard) setKeyboard(false);
-    else if (expanded) { expand(false); showStats(false); }
+    else if (expanded) menu(false);
+    else if (!direct) setDirect(true);
     else close();
   };
   return <Modal visible statusBarStyle="light" onRequestClose={back} onShow={orientation.onShow}
@@ -85,9 +92,11 @@ export function TabletViewer(props: Props) {
         resize(nativeEvent.layout);
         window.update();
       }}>
-        {Surface && content.width > 0 && <Surface ref={surface} direct={direct}
+        {Surface && content.width > 0 && <Surface ref={surface} direct={!mouseEnabled}
+          importantForAccessibility={mouseEnabled ? 'no' : 'auto'}
           accessibilityLabel={t('client.remoteDesktop.remoteDesktopTouchpad')}
           style={{ position: 'absolute', left: content.x, top: content.y, width: content.width, height: content.height }} />}
+        {mouseEnabled && <TabletMouse {...mouse} />}
         {(!connected || orientation.error) && <View style={s.waiting} pointerEvents="box-none">
           {!connected && <ActivityIndicator color="#fff" />}
           <Text style={s.text} accessibilityRole="alert">{orientation.error || t(status?.state === 'paused'
@@ -97,13 +106,13 @@ export function TabletViewer(props: Props) {
             <Text style={s.text}>{t('client.tabletDisplay.stop')}</Text>
           </Pressable>
         </View>}
-        <View pointerEvents="box-none" style={s.overlay}>
-          <TabletTools expanded={expanded} toggle={() => { expand(!expanded); showStats(false); }}
-            direct={direct} toggleDirect={() => setDirect(!direct)} keyboard={keyboard} toggleKeyboard={toggleKeyboard}
-            rotate={() => { setKeyboard(false); orientation.rotate(); }} stats={stats}
-            toggleStats={() => { setKeyboard(false); showStats(!stats); }} close={close} />
+        <TabletTools visible={toolsVisible} expanded={expanded} expand={menu}
+          direct={direct} toggleDirect={() => { menu(false); setKeyboard(false); setDirect(!direct); }}
+          keyboard={keyboard} toggleKeyboard={toggleKeyboard}
+          rotate={() => { menu(false); setKeyboard(false); orientation.rotate(); }} stats={stats}
+          toggleStats={() => { setKeyboard(false); showStats(!stats); }} close={close}>
           {connected && stats && <Stats mode={mode} status={status} />}
-        </View>
+        </TabletTools>
       </View>
       {keyboard && <DesktopKeyboard input={input} close={() => setKeyboard(false)}
         supported platform="windows" compact={landscape.current} />}
@@ -135,7 +144,6 @@ const s = StyleSheet.create({
     gap: 12, backgroundColor: '#080b12ee', padding: 16 },
   text: { ...textMetrics(15, 22), color: '#fff', maxWidth: 400, textAlign: 'center' },
   stop: { backgroundColor: '#333d50', borderRadius: 10, paddingHorizontal: 18, paddingVertical: 10 },
-  overlay: { position: 'absolute', right: 12, left: 12, top: 12, alignItems: 'flex-end', gap: 8 },
-  stats: { borderRadius: 12, backgroundColor: '#171c28ee', paddingVertical: 10, paddingHorizontal: 16, maxWidth: 400 },
+  stats: { borderRadius: 12, backgroundColor: '#171c28ee', paddingVertical: 10, paddingHorizontal: 16 },
   sample: { ...textMetrics(13, 19), color: '#e7edf8', fontVariant: ['tabular-nums'] },
 });

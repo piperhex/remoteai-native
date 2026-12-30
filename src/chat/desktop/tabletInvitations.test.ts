@@ -51,7 +51,7 @@ it('only lets the probing PC open a supported mode with a short-lived private of
       .rejects.toThrow('invalid');
   }
   expect(view).not.toHaveBeenCalled();
-  await expect(request(display)).resolves.toEqual({ id: 'session' });
+  await expect(request(display)).resolves.toEqual({ id: 'session', toolsVisible: true });
   expect(view).toHaveBeenCalledWith({ mode, stream });
 });
 
@@ -59,8 +59,29 @@ it('passes the optional Windows cursor capability through to the native receiver
   const { request, view } = setup();
   const current = { ...stream, offer: { ...offer, cursorShape: true } };
   await request(inspect);
-  await expect(request({ ...display, stream: current })).resolves.toEqual({ id: stream.id });
+  await expect(request({ ...display, stream: current })).resolves.toEqual({ id: stream.id, toolsVisible: true });
   expect(view).toHaveBeenCalledWith({ mode, stream: current });
+});
+
+it('only lets the current owner change its floating controls without replacing the stream', async () => {
+  const { host, request, view } = setup();
+  const hide = { action: 'tools', id: stream.id, visible: false };
+  await expect(request(hide)).rejects.toThrow('ended');
+  await request(inspect);
+  await request(display);
+  await expect(request(hide, 'other')).rejects.toThrow('ended');
+  await expect(request({ ...hide, id: 'previous' })).rejects.toThrow('ended');
+  await expect(request({ ...hide, visible: 'false' })).rejects.toThrow('invalid');
+  await expect(request(hide, 'pc', Date.now)).rejects.toThrow('denied');
+  expect(view).toHaveBeenCalledOnce();
+  for (const visible of [false, true]) {
+    await expect(request({ ...hide, visible })).resolves.toEqual({ id: stream.id, toolsVisible: visible });
+    expect(view).toHaveBeenLastCalledWith({ mode, stream, toolsVisible: visible });
+    expect(view.mock.calls.at(-1)?.[0].stream).toBe(stream);
+    expect(host.occupied).toBe(true);
+  }
+  await request(end);
+  await expect(request(hide)).rejects.toThrow('ended');
 });
 
 it('keeps a single owner through backgrounding, shutdown and stale peer callbacks', async () => {

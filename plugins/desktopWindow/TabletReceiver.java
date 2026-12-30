@@ -44,7 +44,7 @@ public final class TabletReceiver implements AutoCloseable {
     private volatile boolean running = true, usbActive, ready, authenticated;
     private volatile String failure;
     private volatile long received, bytes;
-    private boolean hevc, avc;
+    private boolean hevc, avc, sendDecodeTiming;
 
     public TabletReceiver(Context context, TabletOffer offer, Surface surface,
                           int width, int height, int fps, Listener listener) {
@@ -152,6 +152,8 @@ public final class TabletReceiver implements AutoCloseable {
         if (reply.has("error")) { fail(reply.getString("error")); return; }
         String route = usbActive ? "usb" : "lan";
         String codec = reply.getString("codec");
+        // Older hosts reject unknown acknowledgement fields, including explicit nulls.
+        sendDecodeTiming = Boolean.TRUE.equals(reply.opt("decodeTiming"));
         JSONObject mode = reply.getJSONObject("mode");
         if (!route.equals(reply.getString("route")) || width != mode.getInt("width")
                 || height != mode.getInt("height") || fps != mode.getInt("fps")
@@ -224,6 +226,7 @@ public final class TabletReceiver implements AutoCloseable {
     }
 
     private long start, previous, frames, rendered, previousBytes, totalUs;
+    private double decodeMs;
 
     private void stats(TabletDecoder decoder, String codec, String route) {
         long now = System.nanoTime();
@@ -231,9 +234,11 @@ public final class TabletReceiver implements AutoCloseable {
         long count = received, volume = bytes;
         long decoded = decoder.decoded.get(), shown = decoder.rendered.get(), us = decoder.decodeUs.get();
         double seconds = (now - start) * 1e-9;
+        // Static desktops can send no frames for a full interval. Keep the last measured decode time.
+        if (decoded > previous) decodeMs = (us - totalUs) * .001 / (decoded - previous);
         listener.sample(route, codec, (count - frames) / seconds, (decoded - previous) / seconds,
                 (shown - rendered) / seconds, (volume - previousBytes) * 8e-6 / seconds,
-                (us - totalUs) * .001 / Math.max(1, decoded - previous), Math.max(0, count - decoded));
+                decodeMs, Math.max(0, count - decoded));
         frames = count;
         previous = decoded;
         rendered = shown;
@@ -247,6 +252,7 @@ public final class TabletReceiver implements AutoCloseable {
         DisplayManager displays = context.getSystemService(DisplayManager.class);
         start = System.nanoTime();
         previous = frames = rendered = previousBytes = totalUs = 0;
+        decodeMs = -1;
         try {
             while (current == tcp && !tcp.isClosed() && !Thread.currentThread().isInterrupted()) {
                 stats(decoder, codec, route);
@@ -256,9 +262,10 @@ public final class TabletReceiver implements AutoCloseable {
                 if ((decoded > 0 && !ready) || count - sent >= 4 || now - last >= 300) {
                     JSONObject ack = new JSONObject().put("type", "ack").put("received", count)
                             .put("decoded", decoded);
-                    if (displays != null && now - lastRate >= 1000) {
-                        Display display = displays.getDisplay(Display.DEFAULT_DISPLAY);
+                    if (now - lastRate >= 1000) {
+                        Display display = displays == null ? null : displays.getDisplay(Display.DEFAULT_DISPLAY);
                         if (display != null) ack.put("hz", display.getRefreshRate());
+                        if (sendDecodeTiming && decodeMs >= 0) ack.put("decodeMs", decodeMs);
                         lastRate = now;
                     }
                     write(output, ack.toString());

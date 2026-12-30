@@ -4,7 +4,7 @@ import {
   type TabletCapabilities, type TabletMode, type TabletStream,
 } from '../../../vendor/shared/remote-desktop/tablet';
 
-export type DisplaySession = { stream: TabletStream; mode: TabletMode };
+export type DisplaySession = { stream: TabletStream; mode: TabletMode; toolsVisible?: boolean };
 type Current = DisplaySession & { peer: string };
 type Receiver = {
   deviceId: string;
@@ -28,8 +28,16 @@ export class TabletInvitations {
     const authorized = () => Number.isSafeInteger(until()) && until() > Date.now();
     if (!authorized() || request.method !== 'request' || body.operation !== TABLET_RECEIVER
       || body.deviceId !== this.receiver.deviceId) throw new Error('denied');
-    if (body.action === 'end') {
-      if (!this.current || peer !== this.current.peer || body.id !== this.current.stream.id) throw new Error('ended');
+    if (body.action === 'end' || body.action === 'tools') {
+      const current = this.current;
+      if (!current || peer !== current.peer || body.id !== current.stream.id) throw new Error('ended');
+      if (body.action === 'tools') {
+        if (typeof body.visible !== 'boolean') throw new Error('invalid');
+        const { stream, mode } = current;
+        // Keep the same stream object and viewer key so the decoder and held connection survive the change.
+        this.receiver.display({ stream, mode, toolsVisible: body.visible });
+        return { id: stream.id, toolsVisible: body.visible };
+      }
       this.release(peer);
       return;
     }
@@ -57,7 +65,7 @@ export class TabletInvitations {
     this.probes.delete(peer);
     this.current = { peer, stream, mode };
     this.receiver.display({ stream, mode });
-    return { id: stream.id };
+    return { id: stream.id, toolsVisible: true };
   }
 
   release(peer: string) {

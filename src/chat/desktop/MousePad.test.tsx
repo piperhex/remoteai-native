@@ -63,6 +63,10 @@ it('renders the native local pointer and small controls over black letterboxing,
   // RN prepends the asset's 72 × 96 dimensions; the Image itself must override them.
   expect(image.props.style).toEqual({ width: 18, height: 24 });
   expect(image.props.resizeMode).toBe('contain');
+  const tablet = nodes(DesktopMouse({ pointer, viewport, panel, visible: true,
+    wheel: vi.fn(), horizontal: true, nativeCursor: true }));
+  expect(tablet.some(node => node.type === Image)).toBe(false);
+  expect(tablet.some(node => node.props.pointerEvents === 'box-none')).toBe(true);
   expect(style.top! + style.height!).toBeGreaterThan(viewport.content.y + viewport.content.height);
   panel.expanded = false;
   const collapsed = render();

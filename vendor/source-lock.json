@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "134cdc4d64cdf2ee23a9ab72e4498ade8d79e4c3",
+  "revision": "42beef0972efece6c66ae6d434bbabf09fbb783e",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "a88df15e3301e7d25322d80d9715ec8f66b4d27c"
+    "revision": "12f0b15005558ac527d3f22197981997572fa9e3"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.204/remoteai-i18n-0.1.204.tgz",
   "workbookEditor": {
@@ -427,7 +427,7 @@
     "shared/remote-desktop/softKeyboard.ts": "d7e405d672a9359653d0dd1ce1d3201d38c6025ca371c82d1db15d439b5c70cc",
     "shared/remote-desktop/useSoftKeyboard.ts": "4b12e8a2847d089629c8ac9a0e54dbdcf3bba2aca86b7455425f2b835665b88c",
     "shared/remote-desktop/useScrollPad.ts": "de61575c9e5f7f50ec5b3df0209ed274cb647df6c40ca7704e876128ae25c76b",
-    "shared/remote-desktop/input.ts": "67ed4228127a718e5de3478522cc69a55ecb880886e2cf9cbb69567832b69858",
+    "shared/remote-desktop/input.ts": "14c24a85322a3dc69a1df2fb1fa42a6ce0e041b05e666002a651b6a6e011cfc6",
     "shared/remote-desktop/scrollPad.ts": "9179736595b4533c99019a6e02a38011791615dfc7e31022324d1c0750828245",
     "shared/remote-desktop/stats.ts": "f3ef027e677266cde3d475191f9fbe0d7886e1d6bbba4eaaf57a2e8653819b69",
     "shared/remote-desktop/displaySettings.ts": "c448a906ed98afb2e3262f26006532ea8859c5bb5a4ef41ecd6476f0c72bca5d",
@@ -446,7 +446,7 @@
     "shared/remote-desktop/useDesktopInputFocus.ts": "19316eb05429ad479daf6fe40869fa64ff81ebd4b9774ac63103235878bfd875",
     "shared/remote-desktop/securitySettings.ts": "83edf69e216b41069bb7177647c59a5735df4189dfe4c6d15d0bc9076e065cf5",
     "shared/remote-desktop/keyboard.ts": "0175340fc2730972b5d4ceb9df1997a0591f9f80ad8a1f75b848ae060beca794",
-    "shared/remote-desktop/tablet.ts": "2b3e22a639713f119eb76a1a56f151326e57893663f8d39ef7da01b878c3aec3",
+    "shared/remote-desktop/tablet.ts": "c82195de92e0214efa5e3e7f4f597aa1bce9452e5c842ffdb0ad8a494ec892c9",
     "shared/remote-chat/link.ts": "b5f97f704c2b094a97c19b0c96ddb18eb4baf4e4c286e7e3b773618f3aefdd1a",
     "shared/remote-chat/client/sessionRenewal.ts": "0dc909a4b7e111291e16d9e69d29de12149ab60fc00e9aaa33b59b531e5d8800",
     "shared/remote-desktop/zoom.ts": "b31284afe854752d1ec45e21758bfea2dbb0436f8ea4923a883e390734856650",

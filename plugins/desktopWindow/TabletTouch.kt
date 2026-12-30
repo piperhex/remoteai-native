@@ -23,11 +23,6 @@ internal class TabletTouch(private val view: View, private val send: (String) ->
   private var moved = false
   private var longPress = false
   private var active = false
-  var direct = true
-    set(value) {
-      if (field != value) cancel()
-      field = value
-    }
 
   private fun move() = JSONObject().put("kind", "move").put("x", x.toDouble()).put("y", y.toDouble())
   private fun button(down: Boolean, name: String = "left") =
@@ -37,17 +32,7 @@ internal class TabletTouch(private val view: View, private val send: (String) ->
   private val held = Runnable {
     if (!active || multiple || moved) return@Runnable
     longPress = true
-    if (direct) transmit(move(), button(true, "right"), button(false, "right"))
-    else {
-      drag = true
-      transmit(move(), button(true))
-    }
-  }
-
-  fun cursor(px: Int, py: Int, mode: TabletMode) {
-    if (active || px < 0 || py < 0) return
-    x = px.toFloat() / mode.width
-    y = py.toFloat() / mode.height
+    transmit(move(), button(true, "right"), button(false, "right"))
   }
 
   fun cancel() {
@@ -73,7 +58,7 @@ internal class TabletTouch(private val view: View, private val send: (String) ->
     startY = e.y
     previousX = e.x
     previousY = e.y
-    if (direct) absolute(e.x, e.y)
+    absolute(e.x, e.y)
     view.postDelayed(held, ViewConfiguration.getLongPressTimeout().toLong())
   }
 
@@ -96,19 +81,12 @@ internal class TabletTouch(private val view: View, private val send: (String) ->
     if (!moved && abs(e.x - startX) + abs(e.y - startY) < slop) return
     moved = true
     view.removeCallbacks(held)
-    if (direct) {
-      if (longPress) return
-      if (!drag) {
-        drag = true
-        transmit(move(), button(true))
-      }
-      absolute(e.x, e.y)
-    } else {
-      x = (x + (e.x - previousX) * 1.35f / view.width).coerceIn(0f, 1f)
-      y = (y + (e.y - previousY) * 1.35f / view.height).coerceIn(0f, 1f)
+    if (longPress || !active) return
+    if (!drag) {
+      drag = true
+      transmit(move(), button(true))
     }
-    previousX = e.x
-    previousY = e.y
+    absolute(e.x, e.y)
     transmit(move())
   }
 

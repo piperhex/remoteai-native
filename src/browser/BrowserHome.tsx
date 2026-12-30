@@ -11,7 +11,7 @@ import { createThemedStyles } from '../theme/styles';
 import { useThemeColor } from '../theme/store';
 import { textMetrics } from '../theme/text';
 import { runningBrowserMappings, useMappingAddress, type BrowserDevice } from './browserMappings';
-import { FULLSCREEN_CONTROL_SIZE } from './useFullscreenControl';
+import { FULLSCREEN_CONTROL_SIZE } from '../components/useFullscreenControl';
 
 interface HomeProps {
   devices: readonly BrowserDevice[];
