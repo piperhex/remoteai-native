@@ -106,6 +106,9 @@ function mailboxRoute(request, pathname, body, url) {
     }
     return connectionData.route(pathname, request.method, body);
   }
+  if (unified && pathname === '/providers') {
+    return { providers: ['qq', 'gmail'], features: { search: true, markAllRead: true } };
+  }
   if (pathname === '/providers') return { providers: ['qq', 'netease163', 'netease126', 'icloud', 'gmail', 'outlook'] };
   if (unified) return unifiedData.route(pathname, url, body);
   if (pathname === '/accounts' && request.method === 'POST') {
@@ -218,6 +221,8 @@ async function tap(label, options) {
   await adb('shell', 'input', 'tap', String((l + r) >> 1), String((top + b) >> 1));
   await delay(250);
 }
+const openAccounts = () => tap(mail('accounts'), { button: true, contains: true });
+
 async function type(label, text, selectAll = false) {
   await tap(label, { field: true });
   const entered = await adb('shell', 'uiautomator', 'runtest', '/system/framework/android.test.base.jar',
@@ -312,7 +317,7 @@ async function verify(scale) {
   }
   if (unified || connections || rich || loading || participants) {
     await tap(mail('title'));
-    const ui = { tap, find, type, swipe, mail, browserAddress: zh['client.portMappingEditing.accessAddress'],
+    const ui = { tap, find, type, swipe, mail, openAccounts, browserAddress: zh['client.portMappingEditing.accessAddress'],
       xml: () => hierarchy(adb),
       restartMailbox: async () => {
         keepMailboxCache = true;
@@ -380,16 +385,16 @@ async function verify(scale) {
   await find(mail('sent')); assert.deepEqual(sent, { pathname: '/accounts/account-1/send',
     to: 'lin@example.test', subject: 'Re: ' + message.subject,
     body: reply, inReplyTo: '<meeting@example.test>' });
-  await tap(mail('accounts')); await tap(mail('addAccount')); await tap(mail('gmail'));
+  await openAccounts(); await tap(mail('addAccount')); await tap(mail('gmail'));
   await type(mail('email'), secondAccount.email); await screenshot(prefix + 'oauth');
   await swipe(); await tap(mail('continueConnection'));
   await find(zh['client.portMappingEditing.accessAddress'], { field: true });
   await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await find(mail('confirmationCode'));
   await type(mail('confirmationCode'), '123456'); await delay(450);
   await swipe(); await swipe(); await screenshot(prefix + 'confirmation');
-  await tap(mail('finishConnection')); await find(mail('empty')); await tap(mail('accounts'));
+  await tap(mail('finishConnection')); await find(mail('empty')); await openAccounts();
   await find(secondAccount.email); await screenshot(prefix + 'accounts'); await tap(account.email);
-  await find(message.subject, { contains: true }); await tap(mail('accounts')); await tap(secondAccount.email);
+  await find(message.subject, { contains: true }); await openAccounts(); await tap(secondAccount.email);
   await find(mail('empty')); await screenshot(prefix + 'switch');
   await tap(mail('compose')); await find(secondAccount.email); await type(mail('to'), 'design@example.test');
   await type(mail('subject'), '评审会前准备'); await type(mail('body'), '材料已整理好，我们周五见。');
@@ -401,7 +406,7 @@ async function verify(scale) {
   await tap(mail('refresh')); await find('通知 1', { contains: true }); await screenshot(prefix + 'overflow');
   for (let i = 0; i < 8; i++) await swipe();
   await verifyReadingPosition(prefix);
-  await tap(mail('accounts')); await tap(mail('disconnect')); await find(mail('confirmDisconnect'));
+  await openAccounts(); await tap(mail('disconnect')); await find(mail('confirmDisconnect'));
   await screenshot(prefix + 'disconnect');
   await tap(mail('disconnect')); await find(mail('emptyTitle'));
   await adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await find(zh['client.discovery.ssh']);

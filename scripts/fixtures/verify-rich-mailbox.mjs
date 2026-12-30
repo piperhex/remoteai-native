@@ -40,7 +40,7 @@ async function search(ui, fixture) {
   await ui.type(ui.mail('search'), '旧稿'); await ui.tap(ui.mail('search'), button);
   await ui.find(count(ui, 1)); await ui.find('项目通知 28', contains);
   assert.deepEqual(fixture.requests.filter(call => call.query === '旧稿').map(call => call.offset), [0, 9]);
-  await ui.tap(ui.mail('accounts')); await ui.tap(ui.mail('allAccounts'));
+  await ui.openAccounts(); await ui.tap(ui.mail('allAccounts'));
   await ui.type(ui.mail('search'), '评审'); await ui.tap(ui.mail('search'), button);
   await ui.find(count(ui, 2)); await ui.find(reviewSubject + '跟进', contains);
   assert.deepEqual(fixture.requests.filter(call => call.query === '评审').map(call => call.id).sort(),

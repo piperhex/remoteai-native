@@ -88,7 +88,7 @@ export function loadingFixture() {
     const { tap, find, swipe, snap, back, mail, xml, syncing } = ui;
     await snap('initial');
     catalog.release();
-    await find(mail('accounts'));
+    await find([mailAccounts[0].email, mail('accounts')].join(', '));
     await snap('loading');
     inbox.release();
     await find(first[0].subject, row);
@@ -130,7 +130,7 @@ export function loadingFixture() {
       assert.equal(pages.length, 2, 'Check only the first page and the restored end of the inbox');
       assert.ok(first.slice(-30).some(item => item.id === pages[1]), 'Recheck near the visible rows');
     }
-    await tap(mail('accounts'));
+    await ui.openAccounts();
     await tap(mail('allAccounts'));
     const initial = await find(first[0].subject, row);
     assert.ok(initial['content-desc'].includes(mailAccounts[0].email));

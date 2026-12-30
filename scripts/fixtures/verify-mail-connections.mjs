@@ -39,7 +39,7 @@ async function enter(ui, key, text) {
   await ui.type(label, text);
 }
 async function addAnother(ui) {
-  await ui.tap(ui.mail('accounts'));
+  await ui.openAccounts();
   await ui.tap(ui.mail('addAccount'));
   await ui.find(ui.mail('gmail'));
 }

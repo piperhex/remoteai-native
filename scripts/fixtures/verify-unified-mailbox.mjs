@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { mailAccounts, unifiedItems } from './unified-mailbox.mjs';
 
 export const unifiedLabels = {
-  single: '单个邮箱', accounts: '选择全部邮箱', selected: '已选全部邮箱', inbox: '合并收件箱', read: '收件邮箱与正文',
+  single: '单个邮箱', accounts: '选择全部邮箱', folders: '选择文件夹', selected: '已选全部邮箱',
+  inbox: '合并收件箱', read: '收件邮箱与正文',
   short: '短收件箱', reply: '从原邮箱回复',
   sender: '选择发件邮箱', compose: '更换发件邮箱后写信', more: '加载下一页', last: '混合列表末项',
   partial: '部分邮箱暂不可用', restored: '重试恢复', unavailable: '全部邮箱暂不可用', empty: '所有收件箱为空',
@@ -12,6 +13,7 @@ export const unifiedLabels = {
 const contains = { contains: true, button: true };
 const first = unifiedItems[0][0];
 const second = unifiedItems[1][0];
+const allAccountsButton = mail => [mail('allAccounts'), mail('accounts')].join(', ');
 const sourceText = (mail, email) => mail('sourceAccount').replace(/\{\{?\s*email\s*\}?\}/, email);
 
 async function checkOrder(controls, items) {
@@ -45,7 +47,7 @@ async function verifyReplies(ui, fixture) {
     await ui.swipe(); await ui.tap(ui.mail('send')); await ui.find(ui.mail('sent'));
     assert.deepEqual(fixture.sent.at(-1), { id: account.id, to: ['lin', 'design'][index] + '@example.test',
       subject: 'Re: ' + item.subject, body, ...(index === 0 ? { inReplyTo: '<meeting@example.test>' } : {}) });
-    await ui.find(ui.mail('allAccounts'));
+    await ui.find(allAccountsButton(ui.mail));
   }
 }
 
@@ -98,21 +100,43 @@ async function verifyRecovery(ui, fixture) {
   assert.ok(!(await ui.xml()).includes(ui.mail('allInboxesEmpty')));
   fixture.unavailable = '';
   fixture.empty = false;
-  await ui.tap(ui.mail('accounts')); await ui.tap(mailAccounts[1].email);
+  await ui.openAccounts(); await ui.tap(mailAccounts[1].email);
   await ui.find(second.subject, contains); await ui.snap('switch');
   const singleRow = await ui.find(second.subject, contains);
   assert.ok(!singleRow['content-desc'].includes(mailAccounts[1].email));
+}
+
+async function verifyHeader({ mail, find, tap, snap }) {
+  const address = [mailAccounts[0].email, mail('accounts')].join(', ');
+  const folders = [mailAccounts[0].email, mail('folders'), mail('inbox')].join(', ');
+  const left = await find(address, { button: true });
+  const right = await find(folders, { button: true });
+  const end = Number(left.bounds.match(/\]\[(\d+),/)[1]);
+  assert.ok(end <= Number(right.bounds.match(/^\[(\d+),/)[1]));
+  await tap(folders);
+  await find(mail('inbox'));
+  await snap('folders');
+  await tap('已发送');
+  await find(mail('empty'));
+  await tap([mailAccounts[0].email, mail('folders'), '已发送'].join(', '));
+  await tap(mail('inbox'));
+  await find(first.subject, contains);
+  await tap(address);
+  await find(mail('allAccounts'));
+  await find(mail('markAllRead'));
+  await snap('accounts');
 }
 
 export async function verifyUnifiedMailbox(ui, fixture) {
   await ui.find(first.subject, contains); await ui.snap('single');
   const singleRow = await ui.find(first.subject, contains);
   assert.ok(!singleRow['content-desc'].includes(mailAccounts[0].email));
-  await ui.tap(ui.mail('accounts')); await ui.find(ui.mail('allAccounts')); await ui.snap('accounts');
-  await ui.tap(ui.mail('allAccounts')); await ui.find(ui.mail('allAccounts'));
+  await verifyHeader(ui);
+  await ui.tap(ui.mail('allAccounts')); await ui.find(allAccountsButton(ui.mail));
+  assert.ok(!(await ui.xml()).includes(', ' + ui.mail('folders') + ', '));
   await checkOrder(ui, [first, second, unifiedItems[0][1], unifiedItems[1][1]]);
   assert.ok((await ui.find(second.subject, contains))['content-desc'].includes(mailAccounts[1].email));
-  await ui.snap('inbox'); await ui.tap(ui.mail('accounts')); await ui.find(ui.mail('allAccounts'));
+  await ui.snap('inbox'); await ui.openAccounts(); await ui.find(ui.mail('allAccounts'));
   assert.ok(!(await ui.xml()).includes(ui.mail('disconnect')));
   await ui.snap('selected'); await ui.tap(ui.mail('allAccounts'));
   const fullLimit = fixture.limit;

@@ -11,10 +11,12 @@ export function AccountButton({ account, open, expanded }: {
   account?: MailAccount; open: () => void; expanded: boolean;
 }) {
   const styles = useMailStyles();
-  return <Pressable accessibilityRole="button" accessibilityLabel={t('client.mail.accounts')}
+  const title = account?.email ?? t('client.mail.allAccounts');
+  return <Pressable accessibilityRole="button" accessibilityLabel={[title, t('client.mail.accounts')].join(', ')}
     accessibilityState={{ expanded }}
-    onPress={open} style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}>
-    {account ? <MailProviderMark provider={account.provider} /> : <AllAccountsMark />}
+    onPress={open} style={({ pressed }) => [styles.accountChoice, pressed && styles.pressed]}>
+    <Text numberOfLines={1} ellipsizeMode="tail" style={styles.title}>{title}</Text>
+    <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={styles.thumb.color} />
   </Pressable>;
 }
 
