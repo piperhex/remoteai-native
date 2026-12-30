@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.View
 import android.widget.FrameLayout
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.LifecycleEventListener
@@ -31,7 +32,13 @@ class TabletSurface(private val react: ThemedReactContext) : FrameLayout(react),
   private val video = SurfaceView(context)
   private val window = TabletWindow(this)
   private val touch = TabletTouch(this, ::input)
-  private val pointer = TabletPointer(this, video)
+  // Android calculates the window's transparent region in child order. A cursor painted
+  // in dispatchDraw is invisible to that calculation, so a SurfaceView can punch through
+  // both the cursor and the area the collapsed toolbar will occupy when expanded.
+  private val pointerLayer: View = object : View(context) {
+    override fun onDraw(canvas: Canvas) = pointer.draw(canvas)
+  }
+  private val pointer = TabletPointer(pointerLayer, video)
   private var active = false
   private var disposed = false
   private var generation = 0
@@ -44,6 +51,8 @@ class TabletSurface(private val react: ThemedReactContext) : FrameLayout(react),
 
   init {
     addView(video, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    pointerLayer.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    addView(pointerLayer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     video.holder.addCallback(this)
     react.addLifecycleEventListener(this)
   }
@@ -110,11 +119,6 @@ class TabletSurface(private val react: ThemedReactContext) : FrameLayout(react),
   override fun onHostDestroy() = dispose()
 
   override fun onTouchEvent(event: MotionEvent): Boolean = touch.touch(event)
-
-  override fun dispatchDraw(canvas: Canvas) {
-    super.dispatchDraw(canvas)
-    pointer.draw(canvas)
-  }
 
   private fun update(block: WritableMap.() -> Unit) {
     if (disposed || !react.hasActiveReactInstance()) return
