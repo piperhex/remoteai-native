@@ -10,12 +10,17 @@ const runtimeLibraries = [
   'csw_chat_connectivity', 'csw_ssh_mobile', 'appmodules', 'c++_shared', 'expo-modules-core', 'expo-sqlite', 'fbjni',
   'gesturehandler', 'hermes', 'reactnative', 'reanimated', 'worklets',
 ];
-const completeApk = architectures.flatMap((abi) => runtimeLibraries.map((name) => `lib/${abi}/lib${name}.so`));
+const libraries = architectures.flatMap((abi) => runtimeLibraries.map((name) => `lib/${abi}/lib${name}.so`));
+const completeApk = [...libraries, 'assets/boards/editor.js'];
 
-describe('release APK native libraries', () => {
+describe('release APK contents', () => {
   it('accepts complete libraries for phones and emulators', () => {
     expect(validateNativeEntries([...completeApk, 'classes.dex', 'assets/index.android.bundle']))
       .toContain('arm64-v8a: 12 libraries');
+  });
+
+  it('requires the board editor at the WebView asset path', () => {
+    expect(() => validateNativeEntries(libraries)).toThrow('APK is missing assets/boards/editor.js');
   });
 
   it('rejects the mixed APK where only the emulator has Expo, gestures and animations', () => {

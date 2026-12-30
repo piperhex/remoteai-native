@@ -4,8 +4,21 @@ import zh from '@remoteai/i18n/catalogs/client/zh';
 import { replicaDriver } from './replica-android.mjs';
 
 const { ANDROID_SERIAL: serial, BOARDS_OUTPUT: output, BOARDS_PORT: port, BOARDS_TITLE: title } = process.env;
-const { adb, label, find, input, tap, capture, state, launch, verify } =
+const { app, adb, label, find, input, tap, capture, state, launch, verify } =
   replicaDriver('boards', { serial, output, port, title });
+
+// Recreating WebViews in the same process used to exhaust a 256 MiB Java heap.
+async function reopenOffline() {
+  const pid = await adb('shell', 'pidof', app);
+  assert.ok(pid);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await tap(title);
+    await find('矩形', true, 25);
+    assert.equal(await adb('shell', 'pidof', app), pid);
+    await tap(label('back'));
+    await find(label('search'));
+  }
+}
 
 async function scroll(name) {
   const [, width, height] = [...(await adb('shell', 'wm', 'size')).matchAll(/(\d+)x(\d+)/g)].at(-1);
@@ -35,6 +48,7 @@ await verify(async () => {
   await capture('light-1.0-offline');
   await input('keyevent', '4');
   await find(label('search'));
+  await reopenOffline();
   await input('keyevent', '4');
   await find(zh['client.discovery.ssh']);
   await launch('dark', '1.3');

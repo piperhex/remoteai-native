@@ -3,6 +3,7 @@ const { execFileSync } = require('node:child_process');
 
 const RELEASE_ARCHITECTURES = ['armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'];
 const MAX_ARCHIVE_LISTING_BYTES = 16 * 1024 * 1024;
+const BOARD_EDITOR = 'assets/boards/editor.js';
 const EASYTIER_TARGET_LIBRARY = /^libeasytier_core-[0-9a-f]{16}\.so$/;
 const REQUIRED_LIBRARIES = [
   'libcsw_chat_connectivity.so',
@@ -47,6 +48,7 @@ function validateNativeEntries(entries) {
   if (missing.length) {
     throw new Error(`APK is missing native libraries:\n${missing.join('\n')}`);
   }
+  if (!entries.includes(BOARD_EDITOR)) throw new Error(`APK is missing ${BOARD_EDITOR}`);
   return [...libraries].map(([abi, names]) => `${abi}: ${names.size} libraries`).join(', ');
 }
 

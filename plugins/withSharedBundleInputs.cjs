@@ -2,6 +2,20 @@ const { withAppBuildGradle } = require('expo/config-plugins');
 
 const marker = '// Shared chat sources are outside the native app root.';
 const gitMarker = '// The offline Git document is an input to the Android bundle.';
+const boardMarker = '// Load the offline board editor directly from the APK.';
+const boardAssets = `
+${boardMarker}
+def boardAssetsDir = layout.buildDirectory.dir("generated/boardAssets")
+def packageBoardEditor = tasks.register("packageBoardEditor", Sync) {
+    from(new File(rootDir, "../vendor/packages/excalidraw/editor.txt")) {
+        into "boards"
+        rename { "editor.js" }
+    }
+    into boardAssetsDir
+}
+android.sourceSets.main.assets.srcDir(boardAssetsDir)
+tasks.named("preBuild").configure { dependsOn(packageBoardEditor) }
+`;
 const gitInput = `
 ${gitMarker}
 tasks.withType(com.facebook.react.tasks.BundleHermesCTask).configureEach {
@@ -23,7 +37,8 @@ tasks.withType(com.facebook.react.tasks.BundleHermesCTask).configureEach {
 
 function addSharedBundleInputs(contents) {
   const shared = contents.includes(marker) ? contents : `${contents}\n${inputs}`;
-  return shared.includes(gitMarker) ? shared : `${shared}\n${gitInput}`;
+  const git = shared.includes(gitMarker) ? shared : `${shared}\n${gitInput}`;
+  return git.includes(boardMarker) ? git : `${git}\n${boardAssets}`;
 }
 
 module.exports = function withSharedBundleInputs(config) {
