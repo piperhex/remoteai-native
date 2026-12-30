@@ -1,0 +1,74 @@
+@import (reference) '../../chat/threadScrollbar.less';
+
+.ant-tooltip .ant-tooltip-inner .gt-ref-list {
+  display: grid;
+  gap: .24em;
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: min(60dvh, 26em);
+  padding-block: .4em;
+  overflow: auto;
+  pointer-events: auto;
+  overscroll-behavior: contain;
+  .thread-scrollbar(var(--git-muted, var(--muted, currentColor)));
+  > span { display: flex; align-items: center; gap: .4em; min-width: 0; padding-inline: .6em; }
+}
+
+.gt-view-options {
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: auto .28em .28em auto;
+    border: .18em solid transparent;
+    border-inline-end-color: currentColor;
+    border-block-end-color: currentColor;
+  }
+  &[aria-expanded=true] { background: var(--git-hover); }
+}
+.gt-view-menu.ant-dropdown, .gt-columns-menu.ant-dropdown-menu-submenu {
+  max-width: min(400px, calc(100vw - 24px));
+
+  .ant-dropdown-menu {
+    box-sizing: border-box;
+    max-height: min(80dvh, 38em, var(--gt-menu-height, 80dvh));
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: .3em 0;
+    .thread-scrollbar(var(--git-muted, var(--muted, currentColor)));
+  }
+  .ant-dropdown-menu-item-group-title {
+    font-size: .9em;
+    font-weight: 600;
+    padding: .35em 1em;
+  }
+  .ant-dropdown-menu-item-group-list { margin: 0; }
+  .ant-dropdown-menu-item, .ant-dropdown-menu-submenu-title {
+    padding: .24em .7em;
+    margin: 0 .32em;
+    min-height: 2em;
+    line-height: 1.4;
+    gap: .48em;
+    .ant-dropdown-menu-title-content {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .gt-checked, .gt-unchecked { width: 1.1em; height: 1.1em; flex: none; margin: 0; }
+    .gt-unchecked { visibility: hidden; }
+  }
+  .ant-dropdown-menu-submenu-title {
+    padding-inline-start: 2.28em;
+    padding-inline-end: 2.4em;
+  }
+  .gt-inline-columns .ant-dropdown-menu-title-content > span {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-inline-start: 1.58em;
+    svg { width: 1em; height: 1em; }
+  }
+  .ant-dropdown-menu-item.gt-column-option { padding-inline-start: 2.28em; }
+  @media (pointer: coarse) {
+    .ant-dropdown-menu-item, .ant-dropdown-menu-submenu-title { min-height: 40px; }
+  }
+}

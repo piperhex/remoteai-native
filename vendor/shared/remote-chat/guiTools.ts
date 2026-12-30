@@ -3,6 +3,7 @@ import type { SshApi, SshConnect, SshEndpoint, SshFileAction, SshFileReply, SshX
 import type { SshProfileStore } from '../terminal/sshProfiles';
 import { withGuiToolWatch, type WatchGuiTool } from './toolUpdates';
 import { createProjectBrowserClient, type ProjectBrowserClient } from '../project-browser/protocol';
+import { createProjectDirectoryLoader } from './projectDirectories';
 import { projectDownloads } from '../project-browser/downloads';
 import { createGuiFilesClient } from './files';
 import { END_PORT_PROCESS, LIST_PORTS, remotePortClient } from '../port-manager/protocol';
@@ -75,8 +76,11 @@ export function createGuiToolsClient(request: <T>(body: object) => Promise<T>,
     run: (cwd, check, revision) => request({ operation: GIT_WORKFLOW, tool: 'checks', cwd,
       request: { action: 'run', check, revision } }),
   } };
-  const projectBrowser: ProjectBrowserClient = { ...createProjectBrowserClient(request, projectDownloads(request, undefined, watch)),
-    timeline: workflows.timeline };
+  const projectBrowser: ProjectBrowserClient = {
+    ...createProjectBrowserClient(request, projectDownloads(request, undefined, watch)),
+    directories: createProjectDirectoryLoader(request),
+    timeline: workflows.timeline,
+  };
   const terminalFiles: Pick<import('../terminal/types').TerminalApi, 'files'> = { files: {
     browser: projectBrowser,
     metadata: async path => {

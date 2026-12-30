@@ -24,7 +24,7 @@ const scenarios = [
   ['Git', 'default'], ['Multi', 'multi'], ['Unpublished', 'syncUnpublished'], ['Setup', 'syncNewFolder'],
   ['Conflict', 'timelineConflict'], ['Clean', 'timelineClean'], ['Long list', 'syncMany'],
   ['Delete', 'deletion'], ['Legacy delete', 'legacyDeletion'], ['Diff', 'gitReference'],
-  ['Diff list', 'longPicker'],
+  ['Diff list', 'longPicker'], ['Log', 'gitLog'],
 ] as const;
 type Scenario = typeof scenarios[number][1];
 

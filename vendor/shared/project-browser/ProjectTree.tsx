@@ -1,5 +1,5 @@
 import { remoteErrorText } from '../localization/errors';
-import { MoreHorizontal, RefreshCw } from 'lucide-react';
+import { ChevronDown, MoreHorizontal, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { ProjectBrowserClient } from './protocol';
 import { useProjectTree, type DirectoryState } from './useProjectTree';
@@ -17,6 +17,7 @@ import type { ProjectFile } from '../remote-chat/projectFiles';
 export type BrowserTranslate = (source: string) => string;
 export interface ProjectTreeOptions {
   root?: string;
+  chooseFolder?: (trigger: HTMLButtonElement) => void;
   /** Replace the folder heading while retaining its menu and refresh controls. */
   renderToolbar?: (actions: { refresh: ReactNode; menu: ReactNode }) => ReactNode;
   /** Add host-specific controls to the root folder menu. */
@@ -74,6 +75,13 @@ export function ProjectTree({ client, cwd, connected, selected, choose, t, host,
     !entry.path.slice(cwd.replace(/\/+$/, '').length).split('/').some(part => part.startsWith('.'))) : candidates;
   const root = { path: cwd, name: cwd.split(/[\\/]/).filter(Boolean).at(-1) ?? cwd, directory: true };
   const rootGesture = useTreeGesture(position => actions.show({ entry: root, ...position }));
+  const heading = options?.chooseFolder
+    ? <button type="button" className="pf-tree-folder" {...rootGesture} title={cwd}
+        aria-haspopup="dialog" aria-description={t('client.composer.changeFolder')}
+        disabled={!connected || actions.busy} onClick={event => options.chooseFolder?.(event.currentTarget)}>
+        <span>{root.name}</span><ChevronDown size={14} aria-hidden="true" />
+      </button>
+    : <span {...rootGesture}>{root.name}</span>;
   const menu = <button type="button" aria-label={t("client.projectBrowser.projectFolderActions")}
     disabled={!connected || actions.busy} onClick={event => {
       const rect = event.currentTarget.getBoundingClientRect();
@@ -83,7 +91,7 @@ export function ProjectTree({ client, cwd, connected, selected, choose, t, host,
     disabled={!connected} onClick={() => { tree.refresh(); search.refresh(); }}><RefreshCw size={16} /></button>;
   return <nav className="pf-tree" aria-label={t("client.projectBrowser.projectFiles")}>
     {options?.renderToolbar ? options.renderToolbar({ refresh, menu })
-      : <div className="pf-tree-heading"><span {...rootGesture}>{root.name}</span>{menu}{refresh}</div>}
+      : <div className="pf-tree-heading">{heading}{menu}{refresh}</div>}
     <ProjectTreeSearch query={search.query} disabled={!connected} t={t}
       change={value => { actions.close(); search.change(value); }} />
     <div ref={list} role="tree" aria-label={t("client.projectBrowser.projectFiles")}

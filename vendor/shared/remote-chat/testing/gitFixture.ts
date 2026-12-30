@@ -4,6 +4,7 @@ const hash = (id: number) => ['f73a195b', 'ae102c38', 'c4397ed1', '72c48df0', 'e
   .padEnd(40, String(id));
 const commit = (id: number, parents: number[], subject: string, refs: string[] = []): GitCommit => ({
   hash: hash(id), parents: parents.map(hash), subject, refs, author: 'Alex', date: '2026-09-26T10:00:00+08:00',
+  commitDate: '2026-09-26T11:30:00+08:00', isMine: id === 3,
 });
 
 /** Local UI fixtures never read or mutate a real repository. */
@@ -33,7 +34,8 @@ export function createGitFixture(initial?: GitChanges['files']): SyncGitClient {
     { path: 'src/chat/menu.ts', originalPath: null, status: ' M', conflict: false, version: 'menu-v1' },
     { path: 'src/theme.css', originalPath: null, status: 'MM', conflict: false, version: 'theme-v1' },
   ];
-  let commits = [commit(5, [3, 4], '合并工具面板', ['HEAD -> main']), commit(4, [2], '增加 Git 工具', ['feature/git']),
+  let commits = [commit(5, [3, 4], '合并工具面板', ['HEAD -> main', 'tag: v1.2', 'tag: v1.1', 'origin/main']),
+    commit(4, [2], '增加 Git 工具', ['feature/git']),
     commit(3, [2], '调整聊天界面'), commit(2, [1], '准备项目'), commit(1, [], '首次提交', ['tag: v1.0'])];
   const historyFiles = new Map<string, GitCommitFile[]>([[hash(5), [
     { path: 'src/app.ts', originalPath: null, status: 'M' },

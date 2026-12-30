@@ -1,4 +1,6 @@
-.pf-tree-row, .pf-tree-heading > span { -webkit-touch-callout: none; user-select: none; touch-action: pan-y; }
+.pf-tree-row, .pf-tree-heading > span, .pf-tree-folder {
+  -webkit-touch-callout: none; user-select: none; touch-action: pan-y;
+}
 .pf-tree-row[data-cut=true] { opacity: .5; }
 .pf-menu-backdrop { position: fixed; inset: 0; z-index: 20; }
 .pf-tree-menu-layer { pointer-events: none; }

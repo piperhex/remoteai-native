@@ -38,7 +38,9 @@ export function GitHistory({ panel, connected, onMenu, onRepositories }: {
   const styles = useStyles();
   useLanguage();
   const [width, setWidth] = useState(0);
-  const graph = useMemo(() => gitGraph(panel.commits), [panel.commits]);
+  // Legacy peers lack the timeline bridge needed for arrow previews. Keep the full connections visible.
+  const graph = useMemo(() => gitGraph(panel.commits, { longEdges: true, pendingParents: panel.hasMore }),
+    [panel.commits, panel.hasMore]);
   const { failed, loadingMore, retry, onLayout, ...scrollProps } = useGitHistoryScroll(panel, connected);
   return <><GitHistoryRepository panel={panel} connected={connected} open={onRepositories} />
     <ScrollView key={panel.historyRepository} style={styles.fill} {...scrollProps} onLayout={event => {

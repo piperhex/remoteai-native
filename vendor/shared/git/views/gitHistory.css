@@ -10,60 +10,112 @@
   background: var(--git-input); font: inherit; text-overflow: ellipsis;
 }
 .git-history-end { min-height: 1.7em; text-align: center; color: var(--git-muted); }
+.gt-view-only { justify-content: flex-end; }
+.git-history-entry {
+  --gt-inset: var(--git-gutter, 12px);
+  --gt-graph-width: clamp(calc(var(--gt-width) * .75), 26cqi, var(--gt-width));
+  position: relative;
+  min-width: calc(var(--gt-graph-width) + var(--git-history-compact-width));
+}
 .chat-git .git-history-row {
   display: flex; align-items: center; justify-content: flex-start;
-  box-sizing: border-box; width: 100%; height: max(27px, 2em);
-  padding: 0 var(--git-gutter, 12px); border: 0; border-radius: 0; background: transparent;
+  box-sizing: border-box; width: 100%; height: max(26px, 2em);
+  padding: 0 var(--gt-inset); border: 0; border-radius: 0; background: transparent;
   text-align: start;
 }
-.git-history-row:hover:not(:disabled) { background: var(--git-hover); }
-.git-history-graph { flex: none; height: 100%; }
-.git-history-row[data-head="true"] circle { stroke: currentColor; stroke-width: 1.4; }
+.chat-git .git-history-row[data-current=true] {
+  background: color-mix(in srgb, var(--git-blue, #3971de) 12%, transparent);
+}
+.chat-git .git-history-row:hover:not(:disabled) { background: var(--git-hover); }
+/* The arrow occupies the neighbouring row. Point back at its commit, not the node beside the arrow. */
+.git-history-entry:has(+ .git-history-entry .gt-edge-links [data-up=false]:hover) .git-history-row,
+.git-history-entry:has(.gt-edge-links [data-up=true]:hover) + .git-history-entry .git-history-row {
+  background: var(--git-hover);
+}
+.chat-git .git-history-row[data-jump=true] {
+  background: color-mix(in srgb, var(--git-blue, #3971de) 30%, transparent);
+}
+.chat-git .git-history-row[aria-pressed=true] { background: var(--git-selected, var(--git-accent-bg)); }
+.chat-git .git-history-row:focus-visible { outline: 2px solid var(--git-focus); outline-offset: -2px; }
+.git-history-graph { width: var(--gt-graph-width); height: 100%; flex: none; }
+.gt-edge-links {
+  position: absolute; inset: 0 auto 0 var(--gt-inset);
+  width: var(--gt-graph-width); pointer-events: none;
+}
+.chat-git .gt-edge-links button {
+  width: 16px; height: 50%; display: flex; justify-content: center; align-items: center;
+  padding: 0; border: 0; transform: translateX(-50%); background: transparent;
+  position: absolute; bottom: 0; pointer-events: auto;
+}
+.chat-git .gt-edge-links button[data-up=true] { top: 0; transform: translateX(-50%) rotate(180deg); }
+.gt-edge-links button::before { content: ''; position: absolute; inset: -50% 0 0; }
+.gt-edge-links svg { position: absolute; bottom: calc(25% - 1px); width: 12px; height: 9px; }
+.gt-edge-links button:is(:hover, :focus-visible) path { stroke-width: 2; stroke: var(--git-ink); }
+.gt-edge-preview { display: grid; gap: .2em; overflow-wrap: anywhere; }
+.gt-edge-preview > span { opacity: .85; font-size: .92em; }
+
 .git-history-text {
   display: grid;
-  grid-template-areas: 'subject author timestamp hash';
-  grid-template-columns: minmax(0, 1fr) minmax(3em, 13%) auto 8ch;
+  grid-template-columns: minmax(0, 1fr) var(--gt-author, minmax(5em, 10%)) var(--gt-date, auto) var(--gt-hash, auto);
   align-items: center;
-  gap: .75em;
   flex: 1;
   min-width: 0;
   line-height: 1.4;
 }
-.git-history-summary { grid-area: subject; display: flex; align-items: center; gap: .55em; min-width: 0; }
+.git-history[data-author=false] { --gt-author: 0px; }
+.git-history[data-date=false] { --gt-date: 0px; }
+.git-history[data-hash=false] { --gt-hash: 0px; }
+.git-history-summary { display: flex; align-items: center; gap: .55em; min-width: 0; }
 .git-history-summary strong {
   flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400;
 }
 .git-history-text small, .git-history-text time {
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: var(--git-muted); font-size: .93em;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline-start: .7em;
+  font-size: .95em; font-variant-numeric: tabular-nums;
 }
-.git-history-hash { grid-area: hash; text-align: end; font-family: Consolas, monospace; }
-.git-history-author { grid-area: author; }
-.git-history-text time { grid-area: timestamp; text-align: end; }
-.git-refs { display: flex; min-width: 0; max-width: 46%; gap: .4em; overflow: hidden; white-space: nowrap; }
-.git-refs:empty { display: none; }
-.git-refs em {
-  display: inline-flex; align-items: center; gap: .2em; min-width: 0;
-  overflow: hidden; font-size: .9em; font-style: normal; color: var(--git-muted);
+.git-history-author { grid-column: 2; }
+.git-history-text time { grid-column: 3; text-align: end; }
+.git-history-hash { grid-column: 4; text-align: end; font-family: Consolas, monospace; }
+.git-history-row[data-muted=true] .git-history-text { color: var(--git-muted); }
+.git-history-row[data-mine=true] :is(strong, .git-history-author) { font-weight: 600; }
+.git-refs, .gt-ref-labels, .git-refs em {
+  display: inline-flex; align-items: center; min-width: 0; overflow: hidden; gap: .5em; white-space: nowrap;
 }
-.git-refs em > svg { flex: none; width: 1.1em; height: 1.1em; color: #c58b1b; }
-.git-refs em > span { overflow: hidden; text-overflow: ellipsis; }
-:root[data-theme="dark"] .git-refs em > svg { color: #efc562; }
-:root[data-theme="dark"] .git-history-graph { filter: brightness(1.35); }
+.git-refs { max-width: 55%; color: var(--git-muted); font-size: .91em; }
+.git-refs[data-left=true] { order: -1; }
+.git-refs em { gap: .2em; font-style: normal; text-overflow: ellipsis; }
+.git-refs > em { display: block; }
+.git-refs em > span:last-child:not(.gt-ref-icons) { overflow: hidden; text-overflow: ellipsis; }
+.gt-ref-labels { cursor: help; }
+.gt-ref-labels[data-compact=false] { display: block; text-overflow: ellipsis; }
+.gt-ref-labels[data-compact=false] em { max-width: 100%; vertical-align: middle; }
+.gt-ref-labels[data-compact=false] em + em { margin-inline-start: .6em; }
+.gt-ref-icons { display: inline-flex; flex: none; align-items: center; }
+.gt-ref-icons svg { width: 1.16em; height: 1.16em; }
+.gt-ref-icons svg:not(:last-child) { width: .44em; overflow: visible; }
+.gt-ref-head { color: #b77c13; }
+.gt-ref-local { color: #468738; }
+.gt-ref-remote { color: #8952b1; }
+.gt-ref-tag { color: #818695; }
+:root[data-theme=dark] .gt-ref-head, .gt-ref-list .gt-ref-head { color: #f2c366; }
+:root[data-theme=dark] .gt-ref-local, .gt-ref-list .gt-ref-local { color: #78ad56; }
+:root[data-theme=dark] .gt-ref-remote, .gt-ref-list .gt-ref-remote { color: #b596df; }
+:root[data-theme=dark] .gt-ref-tag, .gt-ref-list .gt-ref-tag { color: #969aaa; }
 @container git-history (max-width: 38em) {
-  .chat-git .git-history-row {
-    --git-history-content-width: min(var(--git-history-compact-width), calc(100cqi - 4em));
-    height: max(var(--git-history-compact-height), 3.2em);
-    padding: 0 .75em;
+  .git-history-entry {
+    --gt-inset: .75em;
+    --gt-graph-width: clamp(calc(var(--gt-width) * .75), 17cqi, var(--gt-width));
+    min-width: calc(var(--gt-graph-width) + min(var(--git-history-compact-width), 78cqi));
   }
-  .git-history-text {
-    grid-template-areas: 'subject subject subject' 'hash author timestamp';
-    grid-template-columns: 8ch minmax(2em, 1fr) minmax(0, auto);
-    gap: 0 .45em;
-  }
-  .git-history-hash { text-align: start; }
-  .git-history-text small, .git-history-text time { font-size: .85em; }
+  .chat-git .git-history-row { height: max(var(--git-history-compact-height), 3.2em); }
+  .git-history-text { grid-template-columns: var(--gt-hash, auto) minmax(0, 1fr) var(--gt-date, minmax(0, auto)); }
+  .git-history-summary { grid-column: 1 / -1; }
+  .git-refs { max-width: 64%; }
+  .git-history-text small, .git-history-text time { font-size: .85em; grid-row: 2; }
+  .git-history-text .git-history-hash { grid-column: 1; text-align: start; padding-inline-start: 0; }
+  .git-history[data-hash=false] .git-history-author { padding-inline-start: 0; }
 }
 @media (pointer: coarse) {
   .chat-git .git-history-row { min-height: 42px; }
+  .gt-edge-links button::before { inset: -65% -3px -2px; }
 }

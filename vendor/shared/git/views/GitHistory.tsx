@@ -1,16 +1,18 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import type { InputRef } from 'antd';
 import { gitGraph, GRAPH_ROW_HEIGHT } from '../../remote-chat/gitGraph';
 import { GIT_HISTORY_CONTENT_WIDTH, GIT_HISTORY_DATE_FORMAT } from '../../remote-chat/gitHistoryLayout';
 import type { RemoteGit } from '../../remote-chat/useRemoteGit';
-import { t, getLocale } from '../../localization/browserClient';
-import { useGitHistoryScroll } from './useGitHistoryScroll';
-import { GitCommitMenu } from './GitCommitMenu';
-import { GitIcon } from './GitIcon';
 import type { GitCommit } from '../../remote-chat/gitTypes';
+import { displayError, getLocale, t } from '../../localization/browserClient';
+import { useGitHistoryScroll } from './useGitHistoryScroll';
 import { GitHistoryRepository } from './GitHistoryRepository';
 import { HistorySearch } from '../timeline/HistorySearch';
 import { HistoryDialog } from '../timeline/HistoryDialog';
+import { HistoryViewMenu } from '../timeline/HistoryViewMenu';
+import { HistoryRow } from '../timeline/HistoryRow';
+import { useLogOptions, useUnpickedCommits } from '../timeline/useLogOptions';
+import { useHistoryNavigation } from '../timeline/useHistoryNavigation';
 import { historyTarget, type HistoryTarget } from '../timeline/historyActions';
 import './gitHistory.css';
 
@@ -29,10 +31,51 @@ export function GitHistory({ panel, connected, onPatch }: {
   const visible = result ? { ...panel, commits: result.commits, hasMore: result.hasMore,
     busy: panel.busy || result.loading, historyRepository: JSON.stringify([panel.historyRepository, search.generation]),
     more: search.more } : panel;
-  const graph = useMemo(() => gitGraph(visible.commits), [visible.commits]);
+  const { options, toggle } = useLogOptions();
+  const comparison = useUnpickedCommits(panel, connected && options.notPicked);
+  const { commits, hasMore } = visible;
+  const graph = useMemo(() => gitGraph(commits, { longEdges: options.longEdges, pendingParents: hasMore && !result }),
+    [commits, options.longEdges, hasMore, result]);
   const pagination = useGitHistoryScroll(visible, connected);
+  const locale = getLocale();
+  const dateFormat = useMemo(() => new Intl.DateTimeFormat(locale, {
+    ...GIT_HISTORY_DATE_FORMAT, hourCycle: 'h23',
+  }), [locale]);
+  const filteredBranch = result?.request.action === 'search' && !!result.request.filters.branch?.trim();
+  const metadata = !!(commits[0] ?? panel.commits[0])?.commitDate;
+  const menu = <HistoryViewMenu options={options} toggle={toggle} active={connected}
+    filteredBranch={filteredBranch} metadata={metadata} />;
+  const navigation = useHistoryNavigation(visible, pagination, connected);
+  const { jump } = navigation;
+  const keyDown = (event: KeyboardEvent<HTMLButtonElement>, commit: GitCommit) => {
+    if (event.nativeEvent.isComposing || !connected || panel.busy) return;
+    if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      if (event.key === 'ArrowLeft' && commit.parents[0] && (!result || navigation.find(commit.parents[0]))) {
+        event.preventDefault();
+        jump(commit.parents[0]);
+      }
+      if (event.key === 'ArrowRight') {
+        const child = commits.find(entry => entry.parents.includes(commit.hash));
+        if (child) { event.preventDefault(); jump(child.hash); }
+      }
+    }
+    if (!search.available) return;
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'f') {
+      event.preventDefault(); input.current?.focus({ cursor: 'all' });
+    } else if (event.key === 'F2' && commit.parents.length < 2) {
+      const prompt = historyTarget(panel, commit, 'reword');
+      if (prompt.branch) { event.preventDefault(); setTarget(prompt); }
+    } else if (event.altKey && event.key === 'Enter') {
+      event.preventDefault(); setTarget(historyTarget(panel, commit, 'details'));
+    }
+  };
   return <><GitHistoryRepository panel={panel} connected={connected} />
-    {search.available && <HistorySearch inputRef={input} search={search} disabled={panel.busy || !connected} />}
+    {search.available
+      ? <HistorySearch inputRef={input} search={search} disabled={panel.busy || !connected}>{menu}</HistorySearch>
+      : <div className="gt-search"><div className="gt-search-bar gt-view-only">{menu}</div></div>}
+    {options.notPicked && metadata && !filteredBranch &&
+      <p className="git-notice">{t('client.gitTimeline.pickHint')}</p>}
+    {comparison?.error && <p role="alert" className="git-error">{displayError(comparison.error)}</p>}
     {backup && backup.root === panel.historyRepository && <button type="button" className="gt-backup"
       onClick={() => { void search.jump(backup.hash); setBackup(undefined); }}>
       {t('client.gitTimeline.backup', { hash: backup.hash.slice(0, 10) })}</button>}
@@ -41,51 +84,19 @@ export function GitHistory({ panel, connected, onPatch }: {
         if (hash) setBackup({ root: target.root, hash });
         setTarget(undefined);
       }} />}
-    <div className="git-history" style={HISTORY_STYLE} ref={pagination.list} onScroll={pagination.onScroll}>
-    {panel.changes && !visible.busy && !visible.commits.length && !result?.error &&
-      <p className="git-notice">{t(result ? 'client.gitTimeline.noMatches' : 'client.git.noCommitsYet')}</p>}
-    {graph.rows.map(row => <GitCommitMenu key={`${row.commit.repository ?? ''}:${row.commit.hash}`} commit={row.commit} panel={panel}
-      connected={connected} onPatch={onPatch}
-      onAction={command => setTarget(historyTarget(panel, row.commit, command))}>
-      <button type="button" className="git-history-row" aria-pressed={panel.detail?.commit?.hash === row.commit.hash}
-        title={row.commit.subject} data-head={row.commit.refs.some(ref => ref.startsWith('HEAD'))}
-      onKeyDown={event => {
-        if (!search.available || event.nativeEvent.isComposing || !connected || panel.busy) return;
-        if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'f') {
-          event.preventDefault(); input.current?.focus({ cursor: 'all' });
-        } else if (event.key === 'F2' && row.commit.parents.length < 2) {
-          const prompt = historyTarget(panel, row.commit, 'reword');
-          if (prompt.branch) { event.preventDefault(); setTarget(prompt); }
-        } else if (event.altKey && event.key === 'Enter') {
-          event.preventDefault(); setTarget(historyTarget(panel, row.commit, 'details'));
-        }
-      }}
-      style={{ minWidth: `calc(${row.width}px + var(--git-history-content-width, 0px))` }}
-      disabled={!connected || panel.busy} onClick={() => panel.setDetail({ kind: 'files', commit: row.commit })}>
-      <svg className="git-history-graph" width={row.width} aria-hidden="true">
-        {row.lines.map((line, index) => <line key={index} x1={line.x1} x2={line.x2}
-          y1={`${line.y1 / GRAPH_ROW_HEIGHT * 100}%`} y2={`${line.y2 / GRAPH_ROW_HEIGHT * 100}%`}
-          stroke={line.color} strokeWidth="1.5" />)}
-        <circle cx={row.x} cy="50%" r="4" fill={row.color}
-          stroke="var(--git-surface, white)" strokeWidth="1.5" />
-      </svg>
-      <span className="git-history-text">
-        <span className="git-history-summary"><strong>{row.commit.subject}</strong>
-          <span className="git-refs">
-            {row.commit.repositoryPath && <em title={row.commit.repositoryPath}>{row.commit.repositoryPath}</em>}
-            {row.commit.refs.map(ref => <em key={ref} title={ref}><GitIcon name="tag" /><span>{ref}</span></em>)}
-          </span>
-        </span>
-        <small className="git-history-hash">{row.commit.hash.slice(0, 8)}</small>
-        <small className="git-history-author">{row.commit.author}</small>
-        <time dateTime={row.commit.date}>{
-          new Date(row.commit.date).toLocaleString(getLocale(), GIT_HISTORY_DATE_FORMAT)}</time>
-      </span>
-    </button></GitCommitMenu>)}
-    <div ref={pagination.end} className="git-history-end">
-      {visible.hasMore && pagination.loadingMore && <span role="status">{t("client.projectBrowser.loading")}</span>}
-      {visible.hasMore && pagination.failed && <button type="button" className="git-more"
-        disabled={panel.busy || !connected} onClick={pagination.retry}>{t("client.terminal.retry")}</button>}
+    <div className="git-history" style={HISTORY_STYLE} ref={pagination.list} onScroll={pagination.onScroll}
+      data-author={options.authorColumn} data-date={options.dateColumn} data-hash={options.hashColumn}>
+      {panel.changes && !visible.busy && !commits.length && !result?.error &&
+        <p className="git-notice">{t(result ? 'client.gitTimeline.noMatches' : 'client.git.noCommitsYet')}</p>}
+      {graph.rows.map(row => <HistoryRow key={`${row.commit.repository ?? ''}:${row.commit.hash}`} row={row}
+        panel={panel} connected={connected} options={options} dateFormat={dateFormat} unpicked={comparison?.hashes}
+        navigation={navigation} onPatch={onPatch} onKeyDown={event => keyDown(event, row.commit)}
+        onAction={command => setTarget(historyTarget(panel, row.commit, command))} />)}
+      <div ref={pagination.end} className="git-history-end">
+        {hasMore && pagination.loadingMore && <span role="status">{t("client.projectBrowser.loading")}</span>}
+        {hasMore && pagination.failed && <button type="button" className="git-more"
+          disabled={panel.busy || !connected} onClick={pagination.retry}>{t("client.terminal.retry")}</button>}
+      </div>
     </div>
-  </div></>;
+  </>;
 }

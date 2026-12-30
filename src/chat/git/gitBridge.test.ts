@@ -10,6 +10,17 @@ import {
 const active = { active: true, connected: true };
 const root = '/project';
 
+it('persists only the known boolean log switches sent by the isolated document', () => {
+  const message = parseDocumentMessage(JSON.stringify({
+    type: 'logOptions', options: { longEdges: true, hashColumn: false, refsLeft: 'yes', path: 'private' },
+  }));
+  expect(message).toMatchObject({ type: 'logOptions', options: {
+    longEdges: true, hashColumn: false, refsLeft: false,
+  } });
+  expect(message).not.toHaveProperty('options.path');
+  expect(parseDocumentMessage('{"type":"logOptions","options":42}')).toBeUndefined();
+});
+
 function fixture() {
   const client: GitClient = createAsyncGitFixture();
   const device: DeviceActions = {

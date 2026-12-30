@@ -65,6 +65,7 @@ import { createContextSettingsClient } from './contextSettings';
 import { createGuiToolsClient } from '../guiTools';
 import { GuiToolUpdates, TOOL_EVENT, withGuiToolWatch } from '../toolUpdates';
 import { ProjectClients } from './projectClients';
+import { createProjectDirectoryLoader } from '../projectDirectories';
 import { projectLocation, projectMessage, PROJECT_PREFIX, PROJECT_UNAVAILABLE } from '../projectComputer';
 import type { SshProfileStore } from '../../terminal/sshProfiles';
 import type { MappingSocket } from '../../port-mapping/socket';
@@ -1510,10 +1511,7 @@ export class ChatController {
     return this.connection.request<ProjectFilesResponse>('request', { operation: 'projectFiles', ...options });
   };
 
-  loadProjectDirectories = (directory: string, includeFiles = false) =>
-    this.connection.request<import('../projectDirectories').ProjectDirectoriesResponse>('request', {
-      operation: 'projectDirectories', directory, includeFiles,
-    });
+  loadProjectDirectories = createProjectDirectoryLoader(body => this.connection.request('request', body));
 
   chooseDraftProject = (project: ChatProject) => {
     // A completed worktree request can arrive before chat synchronization finishes after reconnecting.

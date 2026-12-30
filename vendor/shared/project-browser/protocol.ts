@@ -1,4 +1,5 @@
 import type { ProjectFilesResponse } from '../remote-chat/projectFiles';
+import type { ProjectPickerProps } from '../remote-chat/projectDirectories';
 import type { DownloadClient } from '../remote-chat/downloads';
 import type { EntryChange, EntryRequest } from './entryActions';
 import { readProjectDocument, saveProjectDocument, saveProjectPackage } from './fileTransfer';
@@ -58,6 +59,8 @@ export interface ProjectFileUpload {
 }
 
 export interface ProjectBrowserClient {
+  /** The folder picker must browse the same computer as the file tree. */
+  directories?: ProjectPickerProps['load'];
   timeline?: import('../remote-chat/gitExtras/timeline').TimelineClient;
   previewMode?: import('../remote-chat/protocol').ConnectionMode;
   list: (cwd: string, directory?: string, query?: string, searchCursor?: string) => Promise<ProjectFilesResponse>;

@@ -1,7 +1,7 @@
 import { createGuiToolsClient } from '../guiTools';
 import type { WatchGuiTool } from '../toolUpdates';
 import { projectDeviceId, PROJECT_UNAVAILABLE, projectLocation, PROJECT_PREFIX } from '../projectComputer';
-import type { ProjectDirectoriesResponse } from '../projectDirectories';
+import { createProjectDirectoryLoader } from '../projectDirectories';
 import type { ProjectFilesRequest, ProjectFilesResponse } from '../projectFiles';
 
 type Request = <T>(input: object) => Promise<T>;
@@ -29,8 +29,7 @@ export class ProjectClients {
     };
     return {
       tools,
-      directories: (directory: string, includeFiles = false) =>
-        request<ProjectDirectoriesResponse>({ operation: 'projectDirectories', directory, includeFiles }),
+      directories: createProjectDirectoryLoader(request),
       files: (options: ProjectFilesRequest) =>
         request<ProjectFilesResponse>({ ...options, threadId: undefined, operation: 'projectFiles' }),
     };

@@ -27,9 +27,14 @@ export interface GitResolution { cwd: string; path: string; version: string; con
 export interface GitDiff { text: string; truncated: boolean }
 export type GitReviewScope = 'staged' | 'unstaged';
 export interface GitCommitFile { path: string; originalPath: string | null; status: string }
+export interface GitDecoration { kind: 'head' | 'local' | 'remote' | 'tag'; name: string }
 export interface GitCommit {
   repository?: string; repositoryPath?: string;
   hash: string; parents: string[]; author: string; date: string; subject: string; refs: string[];
+  decorations?: GitDecoration[];
+  commitDate?: string;
+  isMine?: boolean;
+  onCurrentBranch?: boolean;
 }
 export interface GitHistory { commits: GitCommit[]; hasMore: boolean }
 export interface GitCommitRequest {

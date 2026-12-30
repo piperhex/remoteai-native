@@ -1,6 +1,7 @@
 import type { Language } from '../../localization/language';
 import type { GitClient } from '../../remote-chat/gitTypes';
 import type { GitExtensions } from '../../remote-chat/gitExtras/protocol';
+import { logOptions, type LogOptions } from '../timeline/logOptions';
 
 type GitMethods = Pick<GitClient,
   'changes' | 'repository' | 'action' | 'history' | 'commitFiles' | 'diff' | 'commit'
@@ -31,12 +32,14 @@ export interface GitSettings {
   active: boolean;
   checks: boolean;
   downloads: boolean;
+  logOptions?: LogOptions;
 }
 
 export type GitReply = { type: 'reply'; id: number; data?: unknown; error?: string };
 export type GitHostMessage = GitSettings | GitReply | { type: 'back' };
 export type GitWatch = { type: 'watch'; id: number; input: Record<string, unknown> } | { type: 'unwatch'; id: number };
-export type GitDocumentMessage = Call | GitWatch | { type: 'ready' | 'mounted' | 'closed' | 'hidden' };
+export type GitDocumentMessage = Call | GitWatch | { type: 'ready' | 'mounted' | 'closed' | 'hidden' }
+  | { type: 'logOptions'; options: LogOptions };
 
 export const MAX_MESSAGE = 8 * 1024 * 1024;
 
@@ -45,6 +48,10 @@ export function parseDocumentMessage(raw: string): GitDocumentMessage | undefine
   let value: unknown;
   try { value = JSON.parse(raw); } catch { return; }
   if (!value || typeof value !== 'object' || !('type' in value)) return;
+  if (value.type === 'logOptions' && 'options' in value && value.options
+    && typeof value.options === 'object' && !Array.isArray(value.options)) {
+    return { type: 'logOptions', options: logOptions(value.options) };
+  }
   if (value.type === 'ready' || value.type === 'mounted' || value.type === 'closed' || value.type === 'hidden') {
     return { type: value.type };
   }

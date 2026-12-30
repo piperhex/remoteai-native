@@ -1,7 +1,10 @@
 import { createContext, useContext } from 'react';
 import { copyText } from '../../clipboard';
+import type { LogOptions } from '../timeline/logOptions';
 
 export interface GitHost {
+  logOptions?: LogOptions;
+  saveLogOptions?: (options: LogOptions) => void;
   copy: (text: string) => Promise<void>;
   savePatch: (text: string) => Promise<void>;
   loadPatch?: () => Promise<string | null>;

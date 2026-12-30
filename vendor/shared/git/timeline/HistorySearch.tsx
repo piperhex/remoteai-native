@@ -57,8 +57,8 @@ function JumpDialog({ search, close }: { search: SearchState; close: () => void 
   </Modal>;
 }
 
-export function HistorySearch({ search, disabled, inputRef }: {
-  search: SearchState; disabled: boolean; inputRef: RefObject<InputRef>;
+export function HistorySearch({ search, disabled, inputRef, children }: {
+  search: SearchState; disabled: boolean; inputRef: RefObject<InputRef>; children?: React.ReactNode;
 }) {
   const [dialog, setDialog] = useState<'filters' | 'jump'>();
   const close = () => setDialog(undefined);
@@ -76,6 +76,7 @@ export function HistorySearch({ search, disabled, inputRef }: {
         suffix={result?.loading ? <Spin size="small" /> : <span />} />
       {icon(t('client.gitTimeline.search'), () => void search.search(), <GitIcon name="search" />)}
       {icon(t('client.gitTimeline.filters'), () => setDialog('filters'), <GitIcon name="filter" />, hasFilters(fields))}
+      {children}
       {icon(t('client.gitTimeline.jump'), () => setDialog('jump'), <GitIcon name="locate" />)}
       {(result || hasFilters(filters))
         && icon(t('client.gitTimeline.clearFilters'), search.clear, <GitIcon name="close" />)}

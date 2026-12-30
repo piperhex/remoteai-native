@@ -33,6 +33,7 @@ export type FileHistoryRequest =
 export type TimelineRequest =
   | { action: 'search'; filters: TimelineFilters; skip: number }
   | { action: 'resolve'; target: string }
+  | { action: 'unpicked'; branch: string }
   | { action: 'details'; commit: string }
   | { action: 'compare'; from: string; to?: string; path?: string; ignoreWhitespace?: boolean }
   | { action: 'plan'; commit: string }
@@ -47,6 +48,7 @@ export type TimelineRequest =
 export type TimelineResponse =
   | { kind: 'history'; history: GitHistory }
   | { kind: 'resolved'; commit: GitCommit }
+  | { kind: 'unpicked'; hashes: string[] }
   | { kind: 'details'; details: TimelinePreview }
   | { kind: 'diff'; diff: GitDiff }
   | { kind: 'plan'; commits: GitCommit[] }

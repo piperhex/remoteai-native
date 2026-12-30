@@ -5,6 +5,8 @@ import { WebView } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Asset } from 'expo-asset';
 import { readAsStringAsync } from 'expo-file-system';
+import Storage from 'expo-sqlite/kv-store';
+import { LOG_OPTIONS_KEY, logOptions } from '../../../vendor/shared/git/timeline/logOptions';
 import { createGitBridge } from '../../../vendor/shared/git/native/bridge';
 import {
   parseDocumentMessage, type GitHostMessage, type GitSettings,
@@ -26,6 +28,11 @@ interface Props {
 
 const READY_TIMEOUT = 30_000;
 
+async function loadLogOptions() {
+  try { return logOptions(JSON.parse(await Storage.getItem(LOG_OPTIONS_KEY) ?? '{}')); }
+  catch { return logOptions(); }
+}
+
 /** The retained host keeps commit drafts and open reviews alive until an explicit close. */
 export function GitDocumentWindow(props: Props) {
   const { client, cwd, active, connected, downloads, onClose, onHide } = props;
@@ -36,6 +43,8 @@ export function GitDocumentWindow(props: Props) {
   const { fontScale } = useWindowDimensions();
   const safeArea = useSafeAreaInsets();
   const [html, setHtml] = useState('');
+  const [preferences, setPreferences] = useState(() => logOptions());
+  const saving = useRef(Promise.resolve());
   const [generation, setGeneration] = useState(0);
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const webview = useRef<WebView>(null);
@@ -46,6 +55,7 @@ export function GitDocumentWindow(props: Props) {
   const source = useWebviewSource(html, { mode, background: 'transparent', foreground: color('#202c29', 'ink') },
     generation);
   const settings: GitSettings = { type: 'settings', mode, language, fontScale, safeArea, cwd, connected,
+    logOptions: preferences,
     active: active && props.foreground !== false, checks: !!client.checks, downloads: !!downloads };
   const previous = useRef('');
   const emit = useCallback((message: GitHostMessage) => {
@@ -65,8 +75,8 @@ export function GitDocumentWindow(props: Props) {
       const asset = Asset.fromModule(require('../../../assets/git.html'));
       await asset.downloadAsync();
       if (!asset.localUri) throw new Error('client.git.unableToLoadGitPleaseTryAgain');
-      const text = await readAsStringAsync(asset.localUri);
-      if (!closed) setHtml(text);
+      const [text, options] = await Promise.all([readAsStringAsync(asset.localUri), loadLogOptions()]);
+      if (!closed) { setPreferences(options); setHtml(text); }
     };
     void load().catch(() => { if (!closed) setPhase('error'); });
     return () => { closed = true; };
@@ -95,6 +105,11 @@ export function GitDocumentWindow(props: Props) {
     if (message.type === 'mounted') { setPhase('ready'); return; }
     if (message.type === 'closed') { onClose(); return; }
     if (message.type === 'hidden') { (onHide ?? onClose)(); return; }
+    if (message.type === 'logOptions' && settings.active) {
+      setPreferences(message.options);
+      saving.current = saving.current.then(() => Storage.setItem(LOG_OPTIONS_KEY, JSON.stringify(message.options)))
+        .catch(() => { /* The active document still retains its preferences if storage is unavailable. */ });
+    }
     if (message.type === 'request') void bridge(message, settings).then(emit);
     if (message.type === 'watch' || message.type === 'unwatch') bridge.observe(message, settings, emit);
   };

@@ -24,7 +24,8 @@ const queries: Record<keyof GitExtensions | 'checks', ReadonlySet<string>> = {
   checks: new Set(['snapshot']),
   staging: new Set(['diff', 'options', 'preview', 'source']),
   sync: new Set(['inspect', 'scan', 'preview', 'compare', 'checkPush', 'projectStatus']),
-  timeline: new Set(['search', 'resolve', 'details', 'compare', 'plan', 'conflicts', 'revisionFile', 'fileHistory']),
+  timeline: new Set(['search', 'resolve', 'unpicked', 'details', 'compare', 'plan', 'conflicts',
+    'revisionFile', 'fileHistory']),
   workspace: new Set(['saves', 'savedFiles', 'savedDiff', 'diffContext', 'patch', 'patchCheck', 'trees', 'treeFiles',
     'treeDiff', 'acceptPreview', 'pullRequests', 'pullRequest', 'pullDiff', 'prCreateTarget', 'groups']),
 };

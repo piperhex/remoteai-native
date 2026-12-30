@@ -24,6 +24,12 @@ export interface ProjectPickerProps {
   close: () => void;
 }
 
+export function createProjectDirectoryLoader(request: (body: {
+  operation: 'projectDirectories'; directory: string; includeFiles: boolean;
+}) => Promise<ProjectDirectoriesResponse>): ProjectPickerProps['load'] {
+  return (directory, includeFiles = false) => request({ operation: 'projectDirectories', directory, includeFiles });
+}
+
 export function directoryProject(directory: string): ChatProject {
   directory = projectDisplayPath(directory);
   const label = directory.replace(/\\/g, '/').split('/').filter(Boolean).at(-1) || directory;

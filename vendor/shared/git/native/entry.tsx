@@ -19,6 +19,7 @@ import { GitDrawer } from '../views/GitDrawer';
 import { GitHostContext } from '../workspace/host';
 import { createDocumentClient } from './client';
 import type { GitHostMessage, GitSettings } from './protocol';
+import type { LogOptions } from '../timeline/logOptions';
 import './gitDocument.css';
 
 declare global {
@@ -34,6 +35,7 @@ const bridge = createDocumentClient(post);
 const root = createRoot(document.getElementById('root')!);
 const locale = { zh, en, ja, ru };
 const hide = () => notify('hidden');
+const saveLogOptions = (options: LogOptions) => post(JSON.stringify({ type: 'logOptions', options }));
 
 // The shared copy buttons use the browser clipboard API. This document has no network or clipboard permission.
 Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: bridge.device.copy } });
@@ -46,7 +48,7 @@ function App({ options }: { options: GitSettings }) {
   return <ConfigProvider locale={locale[language]} theme={{
     algorithm: mode === 'dark' ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { fontSize },
   }}>
-    <GitHostContext.Provider value={bridge.device}>
+    <GitHostContext.Provider value={{ ...bridge.device, logOptions: options.logOptions, saveLogOptions }}>
       <DiffTextContext.Provider value={displayText}>
         <GitDrawer active={active} cwd={cwd} onClose={() => notify('closed')} onHide={hide}
           onVisibilityChange={() => undefined}>
@@ -65,11 +67,15 @@ function App({ options }: { options: GitSettings }) {
 function back() {
   const visible = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)]
     .reverse().find(node => node.getClientRects().length);
-  const popup = visible('.ant-dropdown, .ant-popover, .ant-select-dropdown');
+  const popup = visible('.ant-dropdown, .ant-popover, .ant-select-dropdown, .gt-ref-list');
   if (popup) {
-    const anchor = visible('.git-toolbar [aria-expanded="true"]');
+    const anchor = visible('.git-toolbar [aria-expanded="true"], .gt-view-options[aria-expanded="true"]');
     if (anchor) anchor.click();
-    else document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    else {
+      // Reset the popup's inside-press state after scrolling or toggling a check box.
+      document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    }
     return;
   }
   const modal = visible('.ant-modal-wrap');
