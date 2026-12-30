@@ -1,6 +1,7 @@
+import { runtime } from '../../../scripts/fixtures/mappingPreviewRuntime';
 import * as React from 'react';
 import type { WebViewMessageEvent, WebViewProps } from 'react-native-webview';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { MappingPreview } from './MappingPreview';
 import type { MappingBrowserToolbar } from './MappingBrowserToolbar';
 import type { MappingBrowserSettings } from './MappingBrowserSettings';
@@ -14,30 +15,6 @@ vi.mock('../../browser/BrowserTabMenu', async original => ({
   ...await original<typeof import('../../browser/BrowserTabMenu')>(), BrowserTabMenu: 'TabMenu',
 }));
 
-const runtime = vi.hoisted(() => ({ platform: 'android', cursor: 0, states: [] as unknown[],
-  refs: [] as { current: unknown }[], refCursor: 0,
-  openURL: vi.fn(async (_url: string) => {}),
-  webview: { reload: vi.fn(), goBack: vi.fn(), goForward: vi.fn(), injectJavaScript: vi.fn() } }));
-vi.mock('react', async original => ({ ...await original<typeof React>(),
-  useEffect: vi.fn(), useLayoutEffect: vi.fn(),
-  useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot(),
-  useRef: (initial: unknown) => {
-    const index = runtime.refCursor++;
-    return runtime.refs[index] ??= { current: initial === null ? runtime.webview : initial };
-  },
-  useState: (initial: unknown) => {
-    const index = runtime.cursor++;
-    if (!(index in runtime.states)) runtime.states[index] = initial;
-    return [runtime.states[index], (value: unknown) => {
-      runtime.states[index] = typeof value === 'function' ? value(runtime.states[index]) : value;
-    }];
-  },
-}));
-vi.mock('react-native', () => ({ Linking: { openURL: runtime.openURL }, Keyboard: { dismiss: vi.fn() },
-  StyleSheet: { absoluteFill: {} }, NativeModules: {},
-  useWindowDimensions: () => ({ width: 393, height: 852, scale: 1, fontScale: 1 }),
-  Modal: 'Modal', Platform: { get OS() { return runtime.platform; } },
-  Pressable: 'Pressable', TextInput: 'TextInput', Text: 'Text', View: 'View' }));
 vi.mock('@expo/vector-icons', () => ({ Ionicons: 'Icon', MaterialCommunityIcons: 'Icon' }));
 vi.mock('react-native-safe-area-context', () => ({ SafeAreaProvider: 'Provider', SafeAreaView: 'SafeAreaView' }));
 vi.mock('react-native-webview', () => ({ WebView: 'WebView' }));
@@ -71,7 +48,8 @@ vi.mock('../../browser/BrowserHistory', () => ({ BrowserHistory: 'History' }));
 vi.mock('../../browser/BrowserPasswords', () => ({ BrowserPasswords: 'Passwords', NativePasswordCapture: 'Capture' }));
 vi.mock('../../browser/PasswordSuggestions', () => ({ NativePasswordSuggestions: 'Suggestions' }));
 vi.mock('../../browser/useBrowserRecords', () => ({ useNativeBrowserRecords: () => ({
-  navigate: vi.fn(), receive: () => false, script: '', controls: {}, fill: vi.fn(), closeCapture: vi.fn(),
+  navigate: vi.fn(), receive: () => false, script: runtime.recordScript, controls: {},
+  fill: vi.fn(), closeCapture: vi.fn(),
 }) }));
 vi.mock('../../browser/searchEngine', () => ({ useNativeSearchEngine: () => ({ engine: 'google' }) }));
 vi.mock('./mappingBrowserStyles', () => ({ useMappingBrowserStyles: () => ({}) }));
@@ -94,10 +72,6 @@ const webview = () => render().find(node => node.type === 'WebView')!.props;
 const browser = () => render().find(node => node.type === 'Toolbar')!.props.browser!;
 const active = () => browser().activity.active;
 const message = (data: string) => webview().onMessage!({ nativeEvent: { data } } as WebViewMessageEvent);
-
-beforeEach(() => {
-  vi.stubGlobal('React', React); vi.clearAllMocks(); runtime.states = []; runtime.refs = []; runtime.platform = 'android';
-});
 
 it.each(['ios', 'android'])('passes both halves of the selected pair to the %s WebView before navigation', platform => {
   runtime.platform = platform;
@@ -418,6 +392,26 @@ it('resets requests from the previous document when navigating to another page',
   webview().onLoadEnd!({} as never);
   expect(active()).toBe(false);
   expect(webview().injectedJavaScriptBeforeContentLoaded).toBe(webview().injectedJavaScript);
+});
+
+it.each([true, false])('blocks oversized Android scripts before mounting a WebView (visible=%s)', visible => {
+  runtime.recordScript = 'x'.repeat(25_312_663);
+  const page = elements(MappingPreview({ port: 3002, visible, close: vi.fn() }));
+  expect(page.some(node => node.type === 'WebView')).toBe(false);
+  expect(page.some(node => node.props.accessibilityRole === 'alert')).toBe(true);
+  runtime.recordScript = 'window.testRecord = true;';
+  expect(webview().injectedJavaScript).toContain(runtime.recordScript);
+});
+
+it('checks combined automatic script length on Android and preserves the iOS script', () => {
+  const budget = 128 * 1024;
+  const available = budget - webview().injectedJavaScript!.length;
+  runtime.recordScript = 'x'.repeat(available);
+  expect(webview().injectedJavaScript).toHaveLength(budget);
+  runtime.recordScript += 'x';
+  expect(render().some(node => node.type === 'WebView')).toBe(false);
+  runtime.platform = 'ios';
+  expect(webview().injectedJavaScript).toHaveLength(budget + 1);
 });
 
 it('retains the resource when browsing websites and reloads the selected website after returning', () => {

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Keyboard, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Keyboard, Platform, StyleSheet, Text, View } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, type WebViewProps } from 'react-native-webview';
@@ -47,6 +47,18 @@ import { PageDownloads, type PageDownloadHandlers } from '../../browser/pageDown
 import { isPageDownloadUrl, PAGE_DOWNLOAD_SCRIPT } from '../../browser/pageDownloadScript';
 
 const COMPACT_TOOLBAR_WIDTH = 272;
+// The bundled browser helpers use about 34k characters. Android wraps both automatic
+// injections in a Java StringBuilder on the UI thread, even for a tab hidden behind chat.
+const ANDROID_SCRIPT_LIMIT = 128 * 1024;
+type BrowserWebViewProps = { mappingCertificatePolicy?: string; managedBrowserStore?: string };
+
+function browserScript(site: string, records: string, downloads: string) {
+  const parts = [pageMenuScript, site, PREVIEW_NETWORK_SCRIPT, records, downloads];
+  if (Platform.OS === 'android' && parts.reduce((size, part) => size + part.length, 0) > ANDROID_SCRIPT_LIMIT) {
+    return undefined;
+  }
+  return parts.join('');
+}
 
 export function MappingPreview({ port, trustScope, initialUrl = '', resource, files, request, onRequestHandled,
   visible = true, onNavigate, close, returnAtStart, devices = [], incognito = false, newIncognitoTab, exitIncognito, openChildTab,
@@ -83,8 +95,13 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, fi
   const downloads = useRef<PageDownloads | undefined>(undefined);
   downloads.current ??= new PageDownloads();
   const downloadScript = pageDownloads ? PAGE_DOWNLOAD_SCRIPT : '';
-  const injectedScript = pageMenuScript + site.script + PREVIEW_NETWORK_SCRIPT + records.script + downloadScript;
+  const injectedScript = useMemo(() => browserScript(site.script, records.script, downloadScript),
+    [site.script, records.script, downloadScript]);
+  const unavailable = site.failed || injectedScript === undefined;
   const { activity } = browser;
+  useEffect(() => {
+    if (unavailable && activity.active) activity.reset();
+  }, [unavailable, activity.active, activity.reset]);
   const [modeMenu, setModeMenu] = useState<{ kind: 'exit' | 'new'; button: View | null }>();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [fullscreenMenuOpen, setFullscreenMenuOpen] = useState(false);
@@ -96,7 +113,8 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, fi
   const [pageMenu, setPageMenu] = useState<{ x: number; y: number }>();
   const labels = marketText(useLanguage());
   const live = useLivePageReference({ url: browser.currentUrl, title: browser.title, page, webview: browser.webview,
-    available: !browser.homeVisible && !browser.resourceVisible && !suspended && !failure && !!browser.currentUrl,
+    available: !browser.homeVisible && !browser.resourceVisible && !suspended && !unavailable
+      && !failure && !!browser.currentUrl,
     referenced: onReferenced });
   const selectionMenu = useMenuSelection();
   const search = openChildTab && selectionSearch(labels, browser.searchEngine, selectionMenu.text, openChildTab);
@@ -109,7 +127,7 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, fi
   useCaptureSelectedTab(annotationRequest, pageReady && annotation.enabled, annotation.open);
   const cancelPageMouse = useRef<(() => void) | undefined>(undefined);
   const [mouseEnabled, setMouseEnabled] = useBrowserMousePreference();
-  const canInspect = !browser.homeVisible && !browser.resourceVisible;
+  const canInspect = !browser.homeVisible && !browser.resourceVisible && !unavailable;
   const menuVisible = settingsOpen || !!modeMenu;
   const obscured = !!annotation.editor || menuVisible || !!drawer || fullscreenMenuOpen || !!records.candidate || !!records.focus;
   const capturing = useRef(false);
@@ -184,8 +202,10 @@ export function MappingPreview({ port, trustScope, initialUrl = '', resource, fi
       <BrowserMousePanel page={page} cancelOnLoad={cancelPageMouse} enabled={mouseEnabled}
         active={visible && !obscured} home={browser.homeVisible}>
       <View style={[StyleSheet.absoluteFill, (browser.resourceVisible || browser.homeVisible) && { display: 'none' }]}>
-      {site.failed && <Text accessibilityRole="alert" style={browserStyles.message}>{labels('market.browserFailed')}</Text>}
-      {!suspended && site.ready && !!browser.source.uri && <WebView<{ mappingCertificatePolicy?: string; managedBrowserStore?: string }>
+      {unavailable && <Text accessibilityRole="alert" style={browserStyles.message}>
+        {labels('market.browserFailed')}
+      </Text>}
+      {!suspended && site.ready && !unavailable && !!browser.source.uri && <WebView<BrowserWebViewProps>
         key={managed.key} managedBrowserStore={managed.store} ref={browser.webview}
         mappingCertificatePolicy={certificate.policy}
         source={managed.source} style={styles.fill}
