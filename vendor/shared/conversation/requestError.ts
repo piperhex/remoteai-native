@@ -26,6 +26,11 @@ function redactCredentials(text: string): string {
 }
 
 /** Codex can wrap the proxy code in its HTTP error envelope. */
+export function modelUnavailableForAccount(error?: RequestError) {
+  return [error?.message, error?.additionalDetails].some(value => typeof value === 'string'
+    && /\bclient\.chat\.modelUnavailableForAccount\b|"code"\s*:\s*"model_unavailable_for_account"/.test(value));
+}
+
 export function imageInputUnavailable(error?: RequestError) {
   return [error?.message, error?.additionalDetails].some(value =>
     typeof value === 'string' && /\bclient\.imageGeneration\.inputUnavailable\b/.test(value));
@@ -74,6 +79,7 @@ export function requestErrorDetails(error: RequestError): string {
     const reason = interruptionReason(error.message) ?? interruptionReason(error.additionalDetails);
     return uiText(reason ?? 'client.proxyWebSocket.unknownReason');
   }
+  if (modelUnavailableForAccount(error)) return uiText("client.chat.modelUnavailableForAccount");
   if (imageInputUnavailable(error)) return uiText("client.imageGeneration.inputUnavailable");
   return [...new Set([error.message, error.additionalDetails]
     .filter((part): part is string => typeof part === "string" && Boolean(part.trim()))

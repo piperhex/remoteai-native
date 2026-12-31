@@ -1,4 +1,5 @@
-import { imageInputUnavailable, proxyRequestInterrupted, type RequestError } from "./requestError";
+import { imageInputUnavailable, modelUnavailableForAccount, proxyRequestInterrupted,
+  type RequestError } from "./requestError";
 import type { Item, Turn } from "./types";
 import { hasVisibleProcessContent } from '../chat/processContent';
 
@@ -149,6 +150,9 @@ export function requestErrorLabel(turn: Turn, record: TurnRequestError) {
     return 'client.chat.connectionInterruptedCodexIsRetrying';
   }
   if (proxyRequestInterrupted(record.error)) return 'client.proxyWebSocket.interrupted';
+  if (modelUnavailableForAccount(record.error)) {
+    return 'client.composer.thisModelIsNoLongerAvailablePleaseChooseAnother';
+  }
   if (imageInputUnavailable(record.error)) return 'client.imageGeneration.inputUnavailable';
   if (!record.willRetry) return 'client.chat.thisReplyStoppedBecauseOfAProblem';
   if (isRequestErrorVisible(turn, record)) return 'client.chat.connectionInterruptedCodexIsRetrying';

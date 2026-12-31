@@ -47,6 +47,13 @@ it('resolves Windows screenshots in native Markdown tables to readable image pat
   expect(images.map(node => localImageSource(String(node.token.attrGet('src') ?? '')))).toEqual(paths);
 });
 
+it('passes generated Antigravity URLs intact to the host image loader', () => {
+  const url = 'file:///C:/Agent%20Hub/%E6%B5%8B%E8%AF%95/generated_images/antigravity/preview.png';
+  const nodes = descendants(parseMarkdown(`![Antigravity](${url})`));
+  const image = nodes.find(node => node.token.type === 'image');
+  expect(localImageSource(String(image?.token.attrGet('src')))).toBe(url);
+});
+
 it('keeps each answer line when native paragraphs use the HTML renderer', () => {
   const nodes = parseMarkdown(answer);
   expect(renderMathParagraph(nodes[0].children[0].children).split('<br>\n')).toEqual(answer.split('\n'));

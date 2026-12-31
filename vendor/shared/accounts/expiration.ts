@@ -26,3 +26,12 @@ export function earliestExpirationDate(
   const fallback = manualExpiration?.trim() || apiExpiration?.trim();
   return fallback ? displayExpirationDate(fallback) : null;
 }
+
+/** Agent Hub honors a manual override. Mobile overview cards show the earliest known date. */
+export function accountExpirationDate(
+  manualExpiration?: string | null,
+  subscriptionActiveUntil?: string | null,
+) {
+  const value = manualExpiration?.trim() || subscriptionActiveUntil?.trim();
+  return value ? displayExpirationDate(value) : null;
+}

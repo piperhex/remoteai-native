@@ -13,6 +13,8 @@ export interface GuiAutoSwitchSettings {
   minimumRemainingPercent: number;
   mode: "sequential" | "concurrent";
   fallbackProviderId: string | null;
+  /** Undefined on hosts without explicit cross-model fallback support. */
+  fallbackModel?: string | null;
   accounts: GuiAutoSwitchAccountRule[];
 }
 

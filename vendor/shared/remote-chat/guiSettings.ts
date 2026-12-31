@@ -55,7 +55,7 @@ export interface GuiSettingsAccount {
 
 export interface GuiSettingsAccounts {
   accounts: GuiSettingsAccount[];
-  providers: { id: string; name: string }[];
+  providers: { id: string; name: string; fallbackModels?: string[] }[];
 }
 
 export interface GuiSystemPromptSettings {

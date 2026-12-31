@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { CliController } from '../../../vendor/shared/cli-gui/controller';
+import { cliMessageSelection, cliPickerModels, proxyCliModels } from '../../../vendor/shared/cli-gui/modelSelection';
 import { cliSidebarThread } from '../../../vendor/shared/cli-gui/useCliSidebar';
 import { cliThread } from '../../../vendor/shared/cli-gui/presentation';
 import { createCliFixture } from '../../../scripts/fixtures/cli-gui';
@@ -32,6 +33,27 @@ it('routes creation, messages, approvals, history and archive through the select
   await expect.poll(() => controller.getSnapshot().sessions.map(cliSidebarThread)).toEqual([
     expect.objectContaining({ id: 'cli:claude:created-2' }),
   ]);
+});
+
+it('keeps managed version IDs and permitted efforts through the native model catalog', () => {
+  const models = [
+    { id: 'gemini-4-hydrogen', levels: ['low', 'medium', 'high', 'xhigh'] },
+    { id: 'gemini-4-hydrogen-sonar', levels: ['medium', 'high', 'xhigh'] },
+    { id: 'gemini-4-hydrogen-tiered', levels: ['high', 'xhigh'] },
+  ].map(({ id, levels }) => ({
+    id, label: id, isDefault: false, antigravity: true, effortSuffix: true, defaultEffort: 'high',
+    efforts: levels.map(level => ({ id: level, label: level })),
+  }));
+  const catalog = { status: 'ready' as const, models: proxyCliModels(cliPickerModels(models)), modes: [] };
+  expect(catalog.models).toEqual(models);
+  for (const { id: model, efforts } of models) {
+    for (const { id: effort } of efforts) {
+      expect(cliMessageSelection({ catalog, model, effort })).toEqual({ model, effort });
+      expect(cliMessageSelection({ catalog, model: model + '-' + effort, effort: '' })).toEqual({ model, effort });
+    }
+  }
+  expect(() => cliMessageSelection({ catalog, model: models[2].id, effort: 'low' }))
+    .toThrow('client.chat.effortUnavailableForAccount');
 });
 
 it('refuses unavailable models after switching accounts', async () => {
