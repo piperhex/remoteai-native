@@ -6,10 +6,9 @@ import { useAntigravityAccounts } from '../vendor/shared/accounts/useAntigravity
 import type { AntigravityRequest, AntigravityTransport } from '../vendor/shared/accounts/antigravityAccounts';
 import { AccountComputer } from '../src/accounts/AccountComputer';
 import { AntigravityAccountCard } from '../src/accounts/AntigravityAccountCard';
-import { AccountList, AccountOverview, AccountToolbar } from '../src/accounts/AccountOverview';
+import { AccountList, AccountOverview } from '../src/accounts/AccountOverview';
 import { ThemeStatusBar } from '../src/theme/ThemeStatusBar';
 import { useStyles } from '../src/accounts/styles';
-import { t } from '../src/i18n';
 import type { RemoteDevice } from '../src/types';
 
 const computers: RemoteDevice[] = ['Work PC', 'Home PC',
@@ -53,8 +52,8 @@ export function AntigravityAccountsFixture({ close, manyDevices }: { close: () =
       <AccountOverview accountCount={management.accounts.length} onlineDeviceCount={online.length}
         refreshBusy={management.busy} refreshingUsage={false} consumingQuota={false} canConsumeQuota={false}
         privateMode={privateMode} onTogglePrivacy={() => privacy(value => !value)}
-        onRefreshUsage={management.refreshAll} onConsumeQuota={() => {}} />
-      <AccountToolbar updatedAt={t('client.accounts.notRefreshed')} onAddAccount={() => {}}
+        onRefreshUsage={management.refreshAll} onConsumeQuota={() => {}}
+        updatedAt={null} onAddAccount={() => {}}
         computer={<AccountComputer {...{ device, online, chooseDevice, management }} />} />
       {management.accounts.map(account => <AntigravityAccountCard key={account.id} account={account}
         manager={management} privateMode={privateMode} />)}

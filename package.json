@@ -51,6 +51,7 @@
     "expo-sqlite": "~15.2.14",
     "expo-status-bar": "~2.2.3",
     "expo-system-ui": "~5.0.11",
+    "intl-pluralrules": "2.0.1",
     "katex": "^0.16.47",
     "lowlight": "^3.3.0",
     "markdown-it": "^15.0.1",

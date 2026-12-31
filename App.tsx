@@ -67,8 +67,8 @@ import { AccountCard } from './src/accounts/AccountCard';
 import { AccountComputer } from './src/accounts/AccountComputer';
 import { AntigravityAccountCard } from './src/accounts/AntigravityAccountCard';
 import { useDeviceAntigravity } from './src/accounts/useDeviceAntigravity';
-import { AccountList, AccountOverview, AccountToolbar } from './src/accounts/AccountOverview';
-import { displayDate, maskEmail, resetLabel } from './src/accounts/formatters';
+import { AccountList, AccountListStatus, AccountOverview } from './src/accounts/AccountOverview';
+import { maskEmail, resetLabel } from './src/accounts/formatters';
 import { useStyles as useAccountStyles } from './src/accounts/styles';
 import { AdminArea } from './src/admin/AdminArea';
 import { AccountDetailsDrawer } from './src/accounts/AccountDetailsDrawer';
@@ -285,7 +285,6 @@ function Dashboard({
 }) {
   const accountStyles = useAccountStyles();
   const color = useThemeColor();
-  const styles = useStyles();
   useLanguage();
   const [privateMode, setPrivateMode] = useState(true);
   const [detailAccountId, setDetailAccountId] = useState<string | null>(null);
@@ -307,22 +306,17 @@ function Dashboard({
     <AccountList refreshControl={<RefreshControl refreshing={syncingServer}
         onRefresh={() => { antigravity.reload(); void onRefreshServer(); }}
         tintColor={color(COLORS.green, 'accent')} />}>
-      <AccountOverview accountCount={count}
+      <AccountOverview accountCount={count} updatedAt={latestUpdate ?? null}
+        computer={<AccountComputer {...connection} />} onAddAccount={() => setAddAccountOpen(true)}
         onlineDeviceCount={devices.filter((device) => device.online).length}
         refreshBusy={refreshBusy} refreshingUsage={refreshingUsage} consumingQuota={consumingQuota}
         canConsumeQuota={consumableQuotaCount > 0} privateMode={privateMode}
         onTogglePrivacy={() => setPrivateMode((current) => !current)}
         onRefreshUsage={() => { void antigravity.refreshAll(); if (accounts.length) void onRefreshUsage(); }}
         onConsumeQuota={() => setQuotaConsumptionOpen(true)} />
-      <AccountToolbar updatedAt={displayDate(latestUpdate)} onAddAccount={() => setAddAccountOpen(true)}
-        computer={<AccountComputer {...connection} />} />
       {!!antigravity.error && <Text accessibilityRole="alert" style={accountStyles.accountError}>
         {antigravity.error}</Text>}
-      {loading ? <View style={styles.loadingBox}><ActivityIndicator size="large" color={color(COLORS.green, 'accent')} /><Text style={styles.loadingText}>{t("client.mobile.loadingAccountOverview")}</Text></View> : null}
-      {!loading && !antigravity.loading && !count ? <View style={styles.emptyBox}>
-        <Text style={styles.emptyTitle}>{t("client.mobile.noAccountsToDisplayYet")}</Text>
-        <Text style={styles.emptyText}>{t("client.mobile.tapAddAccountAndAuthorizeWithChatgptToViewThe")}</Text>
-      </View> : null}
+      {(loading || !count) && <AccountListStatus loading={loading || antigravity.loading} />}
       {!loading && accounts.map((account) => <AccountCard key={account.id} account={account}
         privateMode={privateMode}
         onOpenDetails={(selectedAccount) => setDetailAccountId(selectedAccount.id)} />)}
@@ -1317,7 +1311,6 @@ const useStyles = createThemedStyles((color) => ({
   flex: { flex: 1 }, app: { flex: 1, backgroundColor: color(COLORS.canvas, 'canvas') }, boot: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: color(COLORS.canvas, 'canvas'), gap: 12 }, bootText: { color: color(COLORS.ink, 'ink'), fontSize: 18, fontWeight: '700' }, startupError: { flex: 1, padding: 28, justifyContent: 'center', backgroundColor: color(COLORS.canvas, 'canvas') }, startupErrorTitle: { color: color(COLORS.ink, 'ink'), fontSize: 22, fontWeight: '800' }, startupErrorMessage: { color: color(COLORS.muted, 'muted'), fontSize: 15, lineHeight: 22, marginTop: 12 }, startupErrorDetail: { color: color(COLORS.danger, 'danger'), fontSize: 12, marginTop: 20 },
   pressed: { opacity: 0.82 },
   disabled: { opacity: 0.6 },
-  loadingBox: { backgroundColor: color(COLORS.card, 'surface'), borderRadius: 16, padding: 38, alignItems: 'center', gap: 14, borderWidth: 1, borderColor: color(COLORS.border, 'border') }, loadingText: { color: color(COLORS.muted, 'muted') }, emptyBox: { backgroundColor: color(COLORS.card, 'surface'), borderRadius: 16, padding: 28, alignItems: 'center', borderWidth: 1, borderColor: color(COLORS.border, 'border') }, emptyTitle: { color: color(COLORS.ink, 'ink'), fontWeight: '800', fontSize: 17 }, emptyText: { color: color(COLORS.muted, 'muted'), textAlign: 'center', marginTop: 9, lineHeight: 20 },
   openAiAuthAccountScroll: { maxHeight: 610 },
   openAiAuthAccountScrollContent: { paddingBottom: 8 },
   openAiAuthAccountCardCurrent: { borderColor: color('#7fd1ba', 'border'), backgroundColor: color('#f0faf6', 'canvas') },

@@ -2,7 +2,7 @@ import type { ThemeColor } from '../../vendor/shared/theme/mode';
 import { useThemeColor } from '../theme/store';
 import { t, useLanguage } from '../i18n';
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View, useWindowDimensions } from 'react-native';
 import type { AccountSummary, UsageWindow } from '../types';
 import { maskEmail, resetLabel } from './formatters';
 import { accountColors as colors, useStyles } from './styles';
@@ -15,45 +15,45 @@ interface AccountCardProps {
 
 function planColors(plan: string, color: ThemeColor) {
   switch (plan.trim().toLowerCase()) {
-    case 'plus': return { ink: color(colors.blue, 'info'), background: color(colors.paleBlue, 'infoSoft'), fill: '#48b7ff' };
-    case 'free': return { ink: color(colors.orange, 'warning'), background: color(colors.paleOrange, 'warningSoft'), fill: '#2aceac' };
-    default: return { ink: color(colors.green, 'accent'), background: color(colors.mint, 'accentSoft'), fill: '#2aceac' };
+    case 'plus': return { ink: color(colors.blue, 'info'), background: color(colors.paleBlue, 'infoSoft') };
+    case 'free': return { ink: color(colors.orange, 'warning'), background: color(colors.paleOrange, 'warningSoft') };
+    default: return { ink: color(colors.green, 'accent'), background: color(colors.mint, 'accentSoft') };
   }
 }
 
 const CRITICAL_QUOTA_PERCENT = 15;
 const LOW_QUOTA_PERCENT = 40;
+const PERCENT_COLUMN_WIDTH = 46;
 
 function usageAppearance(remaining: number | null, plan: string, color: ThemeColor) {
-  const plus = plan.trim().toLowerCase() === 'plus';
-  let fill = planColors(plan, color).fill;
-  let textColor = plus ? color(colors.blue, 'info') : color(colors.green, 'accent');
-  if (remaining !== null && remaining <= LOW_QUOTA_PERCENT) {
-    fill = remaining <= CRITICAL_QUOTA_PERCENT ? colors.danger : colors.warning;
-    textColor = color(fill, remaining <= CRITICAL_QUOTA_PERCENT ? 'danger' : 'warning');
+  if (remaining === null) return { fill: 'transparent', textColor: color(colors.muted, 'muted') };
+  if (remaining <= CRITICAL_QUOTA_PERCENT) {
+    return { fill: colors.danger, textColor: color(colors.danger, 'danger') };
   }
-  const endColor = plus || (remaining !== null && remaining <= LOW_QUOTA_PERCENT) ? fill : '#63e7c7';
-  return { fill, textColor, gradient: `linear-gradient(90deg, ${fill} 0%, ${endColor} 100%)` };
+  if (remaining <= LOW_QUOTA_PERCENT) {
+    return { fill: colors.warning, textColor: color(colors.warning, 'warning') };
+  }
+  return plan.trim().toLowerCase() === 'plus'
+    ? { fill: '#48b7ff', textColor: color(colors.blue, 'info') }
+    : { fill: '#56d2ae', textColor: color(colors.green, 'accent') };
 }
 
 function AccountUsage({ usage, plan }: { usage?: UsageWindow | null; plan: string }) {
   const styles = useStyles();
   const color = useThemeColor();
+  const { fontScale } = useWindowDimensions();
   useLanguage();
   const remaining = usage && Number.isFinite(usage.remainingPercent)
     ? Math.max(0, Math.min(100, Math.round(usage.remainingPercent))) : null;
-  const { fill, textColor, gradient } = usageAppearance(remaining, plan, color);
+  const { fill, textColor } = usageAppearance(remaining, plan, color);
   return <View style={styles.usage}>
     <View style={styles.meter}>
       <View style={styles.track} accessibilityRole="progressbar"
         accessibilityLabel={t("client.accounts.remainingQuota")} accessibilityValue={remaining === null
           ? { text: t("client.accounts.usageUnavailable") } : { min: 0, max: 100, now: remaining }}>
-        {remaining !== null ? <View style={[styles.fill, {
-          width: `${remaining}%`, backgroundColor: fill,
-          experimental_backgroundImage: gradient,
-        }]} /> : null}
+        {remaining !== null && <View style={[styles.fill, { width: `${remaining}%`, backgroundColor: fill }]} />}
       </View>
-      <Text style={[styles.remaining, { color: remaining === null ? color(colors.muted, 'muted') : textColor }]}>
+      <Text style={[styles.remaining, { minWidth: PERCENT_COLUMN_WIDTH * fontScale, color: textColor }]}>
         {remaining === null ? '--' : `${remaining}%`}
       </Text>
     </View>

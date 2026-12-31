@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import Feather from '@expo/vector-icons/Feather';
 import { BottomSheet } from '../components/BottomSheet';
 import { IndicatorScrollView } from '../components/IndicatorScrollView';
@@ -14,12 +14,12 @@ export function AccountComputer({ device, online, chooseDevice, management }: Re
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   const s = useStyles();
-  const { width, fontScale } = useWindowDimensions();
   if (!device) return null;
   const title = t('client.officialAccounts.selectDevice');
   return <>
     <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityValue={{ text: device.name }}
-      disabled={management.busy} style={[s.select, { width: Math.min(width * 0.45, 140 * fontScale) }]}
+      disabled={management.busy}
+      style={({ pressed }) => [s.select, pressed && s.pressed, management.busy && s.disabled]}
       onPress={() => setOpen(true)}>
       <Text style={s.label} numberOfLines={1}>{device.name}</Text>
       <Feather name="chevron-down" size={15} color={s.icon.color} />
@@ -40,9 +40,11 @@ export function AccountComputer({ device, online, chooseDevice, management }: Re
 }
 
 const useStyles = createThemedStyles(color => ({
-  select: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5,
-    minHeight: 36, paddingHorizontal: 9, borderRadius: 9,
+  select: { flexGrow: 1, flexShrink: 1, flexBasis: 128, minWidth: 0, flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'space-between', gap: 5, minHeight: 34, paddingHorizontal: 9, borderRadius: 8,
     backgroundColor: color('#fff', 'surface'), borderWidth: 1, borderColor: color(colors.track, 'border') },
+  pressed: { opacity: 0.72 },
+  disabled: { opacity: 0.45 },
   label: { ...textMetrics(14, 20), color: color(colors.ink, 'ink'), flexShrink: 1 },
   icon: { color: color(colors.muted, 'muted') },
   check: { color: color(colors.green, 'accent') },

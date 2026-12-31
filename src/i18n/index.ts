@@ -4,6 +4,9 @@ import { getInterfaceLanguage, subscribeInterfaceLanguage } from "../../vendor/s
 import { localeForLanguage } from "../../vendor/shared/localization/language";
 import { translateMessage, type MessageKey, type TranslationValues } from "../../vendor/shared/localization/messages";
 
+// Some Hermes builds provide date and number formatting without plural rules.
+if (typeof Intl.PluralRules !== 'function') require('intl-pluralrules');
+
 export const LANGUAGE_OPTIONS = languageOptions(applications.native);
 export { languageLabel } from '@remoteai/i18n';
 export type Language = AppLanguage<'native'>;
