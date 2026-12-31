@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import {
   ActivityIndicator, Image, Keyboard, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View,
 } from 'react-native';
@@ -8,6 +9,7 @@ import { ChatImageError, draftImage } from '../../../vendor/shared/remote-chat/a
 import { ImagePolicyError } from '../../../vendor/shared/remote-chat/compressImage';
 import { t } from '../../i18n';
 import { preparePhoto, selectPhotos } from '../chatPhotos';
+import { ComposerDictation } from '../dictation/ComposerDictation';
 import { SideChatModelPicker } from './SideChatModelPicker';
 import { useSideStyles } from './styles';
 
@@ -45,12 +47,12 @@ function Attachments({ chat, compact }: Pick<Props, 'chat'> & { compact: boolean
   </ScrollView>;
 }
 
-function InputActions({ options, chat }: Props) {
+function InputActions({ options, chat, focus }: Props & { focus: () => void }) {
   const styles = useSideStyles();
   const { sending, stopping } = chat.state;
   const disabled = chat.running ? stopping || !options.connected : !chat.canSend;
   return <View style={styles.row}>
-    {options.enhanced !== false && <>
+    {options.enhanced === false ? <View style={styles.fill} /> : <>
       <Pressable accessibilityRole="button" accessibilityLabel={t('client.lounge.addImage')}
         accessibilityState={{ disabled: !chat.canPick, busy: chat.picking }} disabled={!chat.canPick}
         style={[styles.icon, !chat.canPick && styles.disabled]}
@@ -58,9 +60,10 @@ function InputActions({ options, chat }: Props) {
         {chat.picking ? <ActivityIndicator color={styles.muted.color} />
           : <Ionicons name="image-outline" size={20} color={styles.muted.color} />}
       </Pressable>
-      <SideChatModelPicker chat={chat} />
+      <SideChatModelPicker key={chat.sideId} chat={chat} />
     </>}
-    <View style={styles.fill} />
+    {chat.voice && <ComposerDictation key={'voice-' + chat.sideId} {...chat.voice} inline visible
+      onText={text => { chat.voice?.onText(text); requestAnimationFrame(focus); }} />}
     <Pressable accessibilityRole="button" disabled={disabled}
       accessibilityState={{ disabled, busy: sending || stopping }}
       accessibilityLabel={t(chat.running ? 'client.sideChat.stop' : 'client.sideChat.send')}
@@ -75,6 +78,7 @@ function InputActions({ options, chat }: Props) {
 
 export function SideChatComposer(props: Props) {
   const { chat } = props;
+  const input = useRef<TextInput>(null);
   const styles = useSideStyles();
   const { width, height, fontScale } = useWindowDimensions();
   const compact = width > height && height <= 420;
@@ -83,11 +87,11 @@ export function SideChatComposer(props: Props) {
     <View style={[styles.composer, compact && styles.landscape]}>
       <Attachments chat={chat} compact={compact} />
       <View style={[styles.inputGroup, compact && styles.fill]}>
-        <TextInput multiline style={[styles.textarea, compact && { maxHeight: 44 * fontScale + 8 }]}
+        <TextInput ref={input} multiline style={[styles.textarea, compact && { maxHeight: 44 * fontScale + 8 }]}
           accessibilityLabel={t('client.sideChat.placeholder')}
           placeholder={t('client.sideChat.placeholder')} placeholderTextColor={styles.muted.color}
           editable={chat.enabled && !chat.state.sending} value={chat.state.draft} onChangeText={chat.session.draft} />
-        <InputActions {...props} />
+        <InputActions {...props} focus={() => input.current?.focus()} />
       </View>
     </View>
   </>;

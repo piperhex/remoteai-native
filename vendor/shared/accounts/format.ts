@@ -95,6 +95,20 @@ export function resetLabel(
   return (language !== "zh" && language !== "en" ? uiText("client.usage.resetsInDH", { value1: days, value2: dayHours }, language) : language === "zh" ? interpolateCopy(inlineCopy["value1_value2_537c020c"], { value1: String(days), value2: String(dayHours) }) : interpolateCopy(inlineCopy["Resets_in_value1_d_value2_cd86d617"], { value1: String(days), value2: String(dayHours) }));
 }
 
+/** Keep today's usage compact, while making stale cached readings distinguishable. */
+export function compactUsageUpdated(timestamp: string | number | null, language: Language, now = new Date()) {
+  const date = timestamp === null ? null : new Date(timestamp);
+  if (!date || !Number.isFinite(date.getTime())) return uiText('client.accounts.notRefreshed', {}, language);
+  const today = date.toDateString() === now.toDateString();
+  const time = new Intl.DateTimeFormat(getLocale(language), {
+    year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined,
+    month: today ? undefined : '2-digit',
+    day: today ? undefined : '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).format(date);
+  return uiText('client.accounts.summaryUpdated', { time }, language);
+}
+
 export function formatUpdated(timestamp: string | null | undefined, language: Language) {
   if (!timestamp) return (language !== "zh" && language !== "en" ? uiText("client.usage.notRefreshedYet", {}, language) : language === "zh" ? inlineCopy["text_712b0b1b"] : inlineCopy["Not_refreshed_1b0b5aca"]);
   const value = new Date(timestamp);

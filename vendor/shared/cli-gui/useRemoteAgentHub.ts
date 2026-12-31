@@ -5,6 +5,7 @@ import { currentRunningTurn } from '../chat/runningTurn';
 import type { ChatState } from '../remote-chat/client/types';
 import type { ChatController } from '../remote-chat/client/controller';
 import { queueProps } from '../remote-chat/client/queueProps';
+import { PROJECT_PREFIX } from '../remote-chat/projectComputer';
 import { MODEL_CATALOG_TIMEOUT, type ComposerSettings } from '../remote-chat/composer';
 import { useAgentHub } from './useAgentHub';
 import { useCliGui } from './context';
@@ -71,6 +72,8 @@ export function useRemoteAgentHub(state: ChatState, controller: ChatController, 
   const sideChat = state.sideChatSupported && !document && !hub.external && !cli.origin && !archived
     ? { client: controller.sideChat, parentId: hub.codexId, connected: state.ready,
       settings: state.settings, models: state.models, enhanced: state.sideChatInputs === true,
+      accessSupported: state.sideChatAccess === true && !hub.cwd.startsWith(PROJECT_PREFIX),
+      dictation: controller.dictation,
       mode: state.mode, loadImage: controller.imagePreview, refreshModels }
     : undefined;
   const accountCatalog = !hub.external || cli.catalog?.usesGuiModels;

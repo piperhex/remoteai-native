@@ -2,7 +2,8 @@ import { conversation, reduceConversation } from '../events';
 import { modelSelectionError, resolveModelSelection, type ModelSelection } from '../modelSelection';
 import { validateChatImages, type DraftImage } from '../../remote-chat/attachments';
 import type { ConnectionMode } from '../../remote-chat/protocol';
-import type { Conversation, GuiEvent, Turn } from '../types';
+import type { AccessMode, ApprovalReply, Conversation, GuiEvent, Turn } from '../types';
+import { appendTranscript } from '../../chat/dictation/client';
 import { SIDE_CHAT_EVENT, type CreatedSideChat, type SideChatAction, type SideChatClient,
   type SideChatEntry, type SideChatList, type SideChatOptions, type SideChatPage } from './protocol';
 
@@ -21,17 +22,25 @@ export class SideChatSessions {
   }
 }
 
-type Issue = 'client.sideChat.openFailed' | 'client.sideChat.sendFailed' | 'client.sideChat.stopFailed';
+type Issue = 'client.sideChat.openFailed' | 'client.sideChat.sendFailed' | 'client.sideChat.stopFailed'
+  | 'client.mobile.couldNotSubmitTryAgain';
 
 interface Draft {
   draft: string;
   images: DraftImage[];
   selection?: ModelSelection;
+  access?: AccessMode;
 }
 
-const emptyDraft = (): Draft => ({ draft: '', images: [], selection: undefined });
+const emptyDraft = (): Draft => ({ draft: '', images: [], selection: undefined, access: undefined });
 
-type SideChatSettings = Pick<SideChatOptions, 'settings' | 'models' | 'enhanced'>;
+type SideChatSettings = Pick<SideChatOptions, 'settings' | 'models' | 'enhanced' | 'accessSupported'>;
+
+/** Only an explicit side choice stops following the main conversation. */
+export function sideChatAccess(options: SideChatSettings, choice?: AccessMode) {
+  if (options.enhanced === false || options.accessSupported === false) return undefined;
+  return choice ?? options.settings.access;
+}
 
 /** A reconnect to a text-only host must still allow sending with the parent's settings. */
 export function sideChatModel({ settings, models = [], enhanced = true }: SideChatSettings, choice?: ModelSelection) {
@@ -42,6 +51,7 @@ export function sideChatModel({ settings, models = [], enhanced = true }: SideCh
 
 interface Snapshot extends Draft {
   messages?: Conversation;
+  approvals: GuiEvent[];
   loading: boolean;
   sending: boolean;
   stopping: boolean;
@@ -76,14 +86,14 @@ export class SideChatSession {
   private visible = false;
 
   constructor(private readonly client: SideChatClient, private readonly parent: string) {
-    this.state = { entries: [], loading: Boolean(parent), sending: false, stopping: false, ...emptyDraft() };
+    this.state = { entries: [], approvals: [], loading: Boolean(parent), sending: false, stopping: false, ...emptyDraft() };
   }
 
   // Keep only the active selection and drafts in memory when the parent changes.
   release = () => {
     if (this.state.sending || this.state.stopping) return;
     const id = this.state.messages?.thread.id;
-    this.update({ entries: [], more: null, older: null, messages: id ? messagesFor(id) : undefined });
+    this.update({ entries: [], approvals: [], more: null, older: null, messages: id ? messagesFor(id) : undefined });
   };
 
   snapshot = () => this.state;
@@ -104,10 +114,22 @@ export class SideChatSession {
   private receive = (event: GuiEvent) => {
     if (event.method !== SIDE_CHAT_EVENT || event.params.threadId !== this.parent) return;
     const side = event.params.sideChat;
-    const { messages } = this.state;
+    const { messages, approvals } = this.state;
     if (!messages || !side || side.params.threadId !== messages.thread.id) return;
+    if (side.id != null && side.method.endsWith('/requestApproval')) {
+      this.update({ approvals: [...approvals.filter(event => event.id !== side.id), side] });
+      return;
+    }
+    if (side.method === 'serverRequest/resolved') {
+      this.update({ approvals: approvals.filter(event => event.id !== side.params.requestId) });
+      return;
+    }
     this.revision++;
-    this.update({ messages: reduceConversation(messages, side) });
+    const completed = side.method === 'turn/completed';
+    const turnId = side.params.turn?.id;
+    this.update({ messages: reduceConversation(messages, side),
+      approvals: completed ? approvals.filter(event => turnId && event.params.turnId
+        && event.params.turnId !== turnId) : approvals });
   };
 
   activate = () => {
@@ -152,16 +174,18 @@ export class SideChatSession {
 
   private edit(change: Partial<Draft>) {
     if (this.state.sending) return;
-    const { draft, images, selection, messages } = this.state;
+    const { draft, images, selection, access, messages } = this.state;
     const id = messages?.thread.id ?? '';
-    const updated = { draft, images, selection, ...change };
-    if (updated.draft || updated.images.length || updated.selection) this.drafts.set(id, updated);
+    const updated = { draft, images, selection, access, ...change };
+    if (updated.draft || updated.images.length || updated.selection || updated.access) this.drafts.set(id, updated);
     else this.drafts.delete(id);
     this.update(updated);
   }
 
   draft = (draft: string) => this.edit({ draft });
+  appendDictation = (text: string) => this.draft(appendTranscript(this.state.draft, text));
   chooseModel = (selection: ModelSelection) => this.edit({ selection });
+  chooseAccess = (access: AccessMode) => this.edit({ access });
   removeImage = (id: string) => this.edit({ images: this.state.images.filter(image => image.id !== id) });
   addImages = (additions: DraftImage[], mode?: ConnectionMode) => {
     const images = [...this.state.images, ...additions];
@@ -173,7 +197,7 @@ export class SideChatSession {
     if (this.state.sending || this.state.stopping || this.state.loading) return;
     if (id === this.parent) return;
     this.reading = undefined;
-    this.update({ ...(this.drafts.get(id ?? '') ?? emptyDraft()), issue: undefined, older: null,
+    this.update({ ...(this.drafts.get(id ?? '') ?? emptyDraft()), issue: undefined, older: null, approvals: [],
       messages: id ? messagesFor(id) : undefined });
     if (id) await this.read();
   };
@@ -184,6 +208,7 @@ export class SideChatSession {
     const token = Symbol(sideId);
     this.reading = token;
     const revision = this.revision;
+    const approvals = this.state.approvals;
     if (!silent) this.update({ loading: true, issue: undefined });
     try {
       const page = await this.request<SideChatPage>({ action: 'read', sideId, cursor });
@@ -194,6 +219,7 @@ export class SideChatSession {
       // Do not replace a newer delta with an older snapshot or lose an earlier page on reconnect.
       const turns = cursor || revision !== this.revision ? prepend(incoming, current) : prepend(current, incoming);
       this.update({ messages: messagesFor(sideId, turns, this.state.messages?.thread.preview),
+        ...(!cursor && approvals === this.state.approvals ? { approvals: page.approvals ?? [] } : {}),
         older: cursor || !current.length ? page.nextCursor : this.state.older });
     } catch {
       if (this.reading === token && !silent) this.update({ issue: 'client.sideChat.openFailed' });
@@ -215,7 +241,8 @@ export class SideChatSession {
     if ((!enhanced && images.length) || modelIssue) return;
     this.update({ sending: true, issue: undefined });
     const model = selection.model || undefined;
-    const tools = enhanced ? { localTools: true } : {};
+    const access = sideChatAccess(options, this.state.access);
+    const tools = enhanced ? { localTools: true, ...(access && { access }) } : {};
     try {
       validateChatImages(images, mode);
       let sideId = this.state.messages?.thread.id;
@@ -233,8 +260,8 @@ export class SideChatSession {
       const { turn } = await this.request<{ turn: Turn }>({ action: 'send', sideId, text, model, ...tools,
         ...(images.length ? { images } : {}), effort: selection.effort || undefined });
       if (!turn?.id) throw new Error('Invalid side turn');
-      const sent = { ...emptyDraft(), selection: this.state.selection };
-      if (sent.selection) this.drafts.set(sideId, sent);
+      const sent = { ...emptyDraft(), selection: this.state.selection, access: this.state.access };
+      if (sent.selection || sent.access) this.drafts.set(sideId, sent);
       else this.drafts.delete(sideId);
       this.update(sent);
       const current = this.state.messages!;
@@ -250,6 +277,23 @@ export class SideChatSession {
       this.update({ issue: 'client.sideChat.sendFailed' });
     } finally {
       this.update({ sending: false });
+    }
+  };
+
+  respond = async ({ id, decision }: ApprovalReply) => {
+    const sideId = this.state.messages?.thread.id;
+    if (!this.visible || !sideId || !decision || !this.state.approvals.some(event => event.id === id)) return;
+    this.update({ issue: undefined });
+    try {
+      await this.request({ action: 'respond', sideId, requestId: id, decision });
+      if (sideId === this.state.messages?.thread.id) {
+        this.update({ approvals: this.state.approvals.filter(event => event.id !== id) });
+      }
+    } catch {
+      if (sideId === this.state.messages?.thread.id && this.state.approvals.some(event => event.id === id)) {
+        this.update({ issue: 'client.mobile.couldNotSubmitTryAgain' });
+        void this.read(undefined, true);
+      }
     }
   };
 

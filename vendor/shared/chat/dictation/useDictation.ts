@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DictationClient } from './client';
 import { recordingError } from './errors';
-import { startRecording, type Recording } from './recording';
+import { MAX_RECORDING_SECONDS, startRecording, type Recording } from './recording';
 import { audioFileBlob } from './audioFile';
 
 type Phase = 'idle' | 'preparing' | 'recording' | 'transcribing' | 'error';
@@ -14,6 +14,21 @@ interface Options {
   record?: typeof startRecording;
 }
 const IDLE: View = { phase: 'idle' };
+
+function duration(seconds: number) {
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
+
+/** Mobile dialogs use a stop button, so show the time limit next to the counter. */
+export function useRecordingTimer(started: number, showLimit = false) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setSeconds(Math.min(MAX_RECORDING_SECONDS,
+      Math.max(0, Math.floor((Date.now() - started) / 1000)))), 250);
+    return () => clearInterval(timer);
+  }, [started]);
+  return showLimit ? duration(seconds) + ' / ' + duration(MAX_RECORDING_SECONDS) : duration(seconds);
+}
 
 export function useDictation({ client, active, onText, onBusyChange, record = startRecording }: Options) {
   const [view, setView] = useState<View>(IDLE);

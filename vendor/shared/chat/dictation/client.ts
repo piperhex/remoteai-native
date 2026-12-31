@@ -5,3 +5,9 @@ export interface DictationClient {
   cancel: (sessionId: string) => Promise<void>;
   subscribeAccountChange: (changed: () => void) => (() => void) | Promise<() => void>;
 }
+
+export function appendTranscript(draft: string, text: string): string {
+  const transcript = text.trim();
+  if (!transcript) return draft;
+  return draft + (draft && !/\s$/.test(draft) ? '\n' : '') + transcript;
+}

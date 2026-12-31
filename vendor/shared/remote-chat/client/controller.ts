@@ -704,6 +704,8 @@ export class ChatController {
           && 'sideChatV1' in response && response.sideChatV1 === true,
         sideChatInputs: !!response && typeof response === 'object'
           && 'sideChatInputsV1' in response && response.sideChatInputsV1 === true,
+        sideChatAccess: !!response && typeof response === 'object'
+          && 'sideChatAccessV1' in response && response.sideChatAccessV1 === true,
         runningAgentsSupported: !!response && typeof response === 'object'
           && 'runningAgentsV1' in response && response.runningAgentsV1 === true,
         agentProjectsSupported: !!response && typeof response === 'object'

@@ -9,9 +9,14 @@ import { requestErrorDetails } from '../../../vendor/shared/conversation/request
 import { IndicatorScrollView } from '../../components/IndicatorScrollView';
 import { displayText, t } from '../../i18n';
 import { ChatImage } from '../ChatImage';
+import { ChatApproval } from '../ChatApprovals';
 import { ChatMarkdown } from '../Markdown';
 import { CopyTextButton } from '../CopyTextButton';
 import { useSideStyles } from './styles';
+
+const activityIcons = {
+  imageView: 'image-outline', commandExecution: 'terminal-outline', fileChange: 'create-outline',
+} as const;
 
 function Message({ item, active }: { item: Item; active: boolean }) {
   const styles = useSideStyles();
@@ -24,10 +29,10 @@ function Message({ item, active }: { item: Item; active: boolean }) {
       {!!text && <View style={styles.bubble}><Text selectable style={styles.body}>{text}</Text></View>}
     </>;
   }
-  if (item.type === 'commandExecution' || item.type === 'imageView') {
+  if (item.type === 'commandExecution' || item.type === 'imageView' || item.type === 'fileChange') {
     const failed = item.status === 'failed' || item.status === 'declined';
     return <View style={styles.activity}>
-      <Ionicons name={item.type === 'imageView' ? 'image-outline' : 'terminal-outline'}
+      <Ionicons name={activityIcons[item.type]}
         color={styles.muted.color} size={16} />
       <Text style={styles.meta}>{displayText(messageLabel(item))}</Text>
       {failed && <Ionicons name="alert-circle-outline" accessibilityLabel={t('client.taskReview.failed')}
@@ -78,7 +83,7 @@ export function SideChatMessages({ chat }: { chat: SideChatControls }) {
   const height = useRef(0);
   const offset = useRef(0);
   const anchor = useRef<number | undefined>(undefined);
-  const { messages, older } = chat.state;
+  const { messages, older, approvals } = chat.state;
   if (!messages?.turns.length) return <Introduction hint={chat.hint} />;
   const load = async () => {
     if (!older) return;
@@ -102,6 +107,9 @@ export function SideChatMessages({ chat }: { chat: SideChatControls }) {
       <Text style={styles.status}>{t('client.chat.loadEarlierMessages')}</Text>
     </Pressable>}
     {messages.turns.map(turn => <Exchange key={turn.id} turn={turn} active={messages.activeTurn === turn.id} />)}
-    {chat.running && <Text style={styles.status}>{t('client.sideChat.replying')}</Text>}
+    {chat.enabled && !!approvals.length && <View style={styles.approvals}>
+      {approvals.map(event => <ChatApproval key={event.id} event={event} respond={chat.session.respond} />)}
+    </View>}
+    {chat.running && !approvals.length && <Text style={styles.status}>{t('client.sideChat.replying')}</Text>}
   </IndicatorScrollView>;
 }

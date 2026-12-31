@@ -34,7 +34,7 @@ import { textMetrics } from '../../src/theme/text';
 import { updateThemeMode } from '../../src/theme/store';
 import { setInterfaceLanguage } from '../../vendor/shared/localization/interfaceLanguage';
 import { createCliFixture } from './cli-gui';
-import { createSideChatFixture } from './side-chat';
+import { createSideChatFixture, voiceNote } from './side-chat';
 import { persistentAstra } from '../../vendor/shared/remote-chat/testing/settingsFixture';
 
 setInterfaceLanguage('zh');
@@ -99,8 +99,16 @@ if (process.env.EXPO_PUBLIC_SIDE_CHAT_FIXTURE === '1') {
   if (dark) models.push(...Array.from({ length: 30 }, (_, index) => ({
     ...models[1], id: 'extra-' + index, model: 'extra-' + index, displayName: 'Test model ' + (index + 1),
   })));
-  Object.assign(host, { sideChat: createSideChatFixture() });
-  Object.assign(host.snapshot(), { selected: codex, sideChatSupported: true, sideChatInputs: true });
+  Object.assign(host, { sideChat: createSideChatFixture(), dictation: {
+    prepare: async () => ({ sessionId: 'side-chat-test' }), cancel: async () => {},
+    subscribeAccountChange: () => () => {},
+    transcribe: async (_id: string, audio: Blob) => {
+      if (!audio.size) throw new Error('Missing recording');
+      return { text: voiceNote };
+    },
+  } });
+  Object.assign(host.snapshot(), { selected: codex, sideChatSupported: true, sideChatInputs: true,
+    sideChatAccess: true });
 }
 const selection = { model: 'model-a', effort: 'high', access: 'read-only' as const, speed: 'normal' as const };
 const readUsage = async () => ({ totalTokens: 125000, estimatedCostUsd: 4.5, primaryRemainingPercent: 80,

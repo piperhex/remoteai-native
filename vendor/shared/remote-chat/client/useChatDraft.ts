@@ -1,3 +1,4 @@
+import { appendTranscript } from '../../chat/dictation/client';
 import { useEffect, useRef, useState } from 'react';
 import { draftField, useScopedDraft } from '../../chat/useScopedDraft';
 import { ChatImageError, MAX_CHAT_IMAGES, validateChatImages, type DraftImage } from '../attachments';
@@ -33,8 +34,7 @@ export function useChatDraft({ threadId, sending, disabled, selection, send, rec
   const setText = (value: string) => setContent((draft) => editSkillDraft(draft, value));
   const appendDictation = (value: string) => {
     if (!value.trim()) return;
-    setContent(draft => ({ ...draft,
-      text: draft.text + (draft.text && !/\s$/.test(draft.text) ? '\n' : '') + value.trim() }));
+    setContent(draft => ({ ...draft, text: appendTranscript(draft.text, value) }));
   };
   const insertSkill = (range: TextSelection, skill: Skill) =>
     setContent((draft) => insertDraftSkill(draft, range, skill));

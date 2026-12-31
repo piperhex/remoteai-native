@@ -1,10 +1,10 @@
-import { Keyboard, Pressable, Text, TextInput, useWindowDimensions } from 'react-native';
+import { Keyboard, Pressable, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { SideChatControls } from '../../../vendor/shared/conversation/sideChat/useSideChat';
 import { useSideChatPicker, type SideChatPicker } from '../../../vendor/shared/conversation/sideChat/useSideChatPicker';
 import { BottomSheet } from '../../components/BottomSheet';
 import { IndicatorScrollView } from '../../components/IndicatorScrollView';
-import { t } from '../../i18n';
+import { displayText, t } from '../../i18n';
 import { ChatSettingsFields } from '../ChatSettingsFields';
 import { ChatSettingsSheet } from '../ChatSettingsSheet';
 import { ComposerModelButton } from '../ComposerModelButton';
@@ -38,9 +38,25 @@ function ModelList({ chat, picker }: { chat: SideChatControls; picker: SideChatP
   </BottomSheet>;
 }
 
+const accessIcons = {
+  'read-only': 'hand-left-outline', 'workspace-write': 'shield-checkmark-outline',
+  'danger-full-access': 'shield-outline',
+} as const;
+
 export function SideChatModelPicker({ chat }: { chat: SideChatControls }) {
+  const styles = useSideStyles();
   const picker = useSideChatPicker(chat);
+  const access = picker.accessOption;
+  const full = access?.value === 'danger-full-access';
   return <>
+    {access && <Pressable accessibilityRole="button" disabled={!chat.canChooseAccess}
+      accessibilityLabel={t('client.chat.access', { value1: displayText(access.label) })}
+      accessibilityState={{ disabled: !chat.canChooseAccess, expanded: picker.pickingAccess }}
+      style={[styles.icon, full && styles.fullAccess, !chat.canChooseAccess && styles.disabled]}
+      onPress={() => { Keyboard.dismiss(); picker.openAccess(); }}>
+      <Ionicons name={accessIcons[access.value]} size={19} color={full ? styles.warning.color : styles.muted.color} />
+    </Pressable>}
+    <View style={styles.fill} />
     <ComposerModelButton models={chat.models} selection={picker.settings} compact={false} disabled={picker.disabled}
       onPress={() => { Keyboard.dismiss(); picker.open(); }} />
     {picker.visible && <ChatSettingsSheet nestedOpen={picker.choosing} close={picker.close}

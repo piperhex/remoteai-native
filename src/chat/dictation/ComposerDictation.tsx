@@ -1,8 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { AppState, Keyboard, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import type { DictationClient } from '../../../vendor/shared/chat/dictation/client';
-import { useDictation } from '../../../vendor/shared/chat/dictation/useDictation';
-import { MAX_RECORDING_SECONDS } from '../../../vendor/shared/chat/dictation/recording';
+import { useDictation, useRecordingTimer } from '../../../vendor/shared/chat/dictation/useDictation';
 import { t, displayError, useLanguage } from '../../i18n';
 import { textMetrics } from '../../theme/text';
 import { useThemeColor } from '../../theme/store';
@@ -10,21 +10,15 @@ import { ComposerActionButton } from '../ComposerActionButton';
 import { startNativeRecording } from './recording';
 
 interface Props {
-  client: DictationClient; active: boolean; disabled: boolean; visible: boolean; children: ReactNode;
+  client: DictationClient; active: boolean; disabled: boolean; visible: boolean; children?: ReactNode;
+  inline?: boolean;
   onText: (text: string) => void; onBusyChange: (busy: boolean) => void;
 }
 
-function RecordingTimer({ started }: { started: number }) {
+function RecordingTimer({ started, inline }: { started: number; inline?: boolean }) {
   const color = useThemeColor();
-  const [seconds, setSeconds] = useState(0);
-  useEffect(() => {
-    const timer = setInterval(() => setSeconds(Math.min(MAX_RECORDING_SECONDS,
-      Math.floor((Date.now() - started) / 1000))), 250);
-    return () => clearInterval(timer);
-  }, [started]);
-  return <Text style={[styles.text, { color: color('#66736b', 'muted') }]}>
-    {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
-  </Text>;
+  const elapsed = useRecordingTimer(started, inline);
+  return <Text style={[styles.text, { color: color('#66736b', 'muted') }]}>{elapsed}</Text>;
 }
 
 export function ComposerDictation(props: Props) {
@@ -42,13 +36,17 @@ export function ComposerDictation(props: Props) {
     return () => subscription.remove();
   }, [state.cancel, state.phase]);
   const start = () => { Keyboard.dismiss(); state.cancel(); void state.start(); };
+  const disabled = props.disabled || pending || recording;
   const textColor = { color: color('#25332b', 'ink') };
   const status = recording ? t('client.dictation.recording') : state.phase === 'preparing'
     ? t('client.dictation.preparingMicrophone') : t('client.dictation.transcribing.5e9ebc');
   return <>
-    {props.visible || pending || recording
-      ? <ComposerActionButton action="voice" disabled={props.disabled || pending || recording}
-        busy={pending} onPress={start} /> : props.children}
+    {props.inline ? <Pressable accessibilityRole="button" accessibilityLabel={t('client.dictation.voiceInput')}
+      accessibilityState={{ disabled, busy: pending }} disabled={disabled} onPress={start}
+      style={[styles.microphone, disabled && styles.disabled]}>
+      <Feather name="mic" size={19} color={color('#718078', 'muted')} />
+    </Pressable> : props.visible || pending || recording
+      ? <ComposerActionButton action="voice" disabled={disabled} busy={pending} onPress={start} /> : props.children}
     <Modal visible={state.phase !== 'idle'} transparent animationType="fade" onRequestClose={state.cancel}>
       <View style={styles.overlay}>
         <View style={[styles.panel, { backgroundColor: color('#fff', 'surface'),
@@ -56,8 +54,8 @@ export function ComposerDictation(props: Props) {
           <Text accessibilityRole={state.phase === 'error' ? 'alert' : 'text'} accessibilityLiveRegion="polite"
             style={[styles.text, textColor]}>{state.phase === 'error'
               ? displayError(state.error ?? 'client.dictation.transcriptionFailedPleaseRetry') : status}</Text>
-          {recording && <RecordingTimer started={state.started ?? Date.now()} />}
-          {recording && <Text style={[styles.text, { color: color('#66736b', 'muted') }]}>
+          {recording && <RecordingTimer started={state.started ?? Date.now()} inline={props.inline} />}
+          {recording && !props.inline && <Text style={[styles.text, { color: color('#66736b', 'muted') }]}>
             {t('client.dictation.clickTheMicrophoneToFinishUpTo2Minutes')}</Text>}
           <View style={styles.actions}>
             <Pressable accessibilityRole="button" onPress={state.cancel} style={styles.action}>
@@ -81,6 +79,8 @@ export function ComposerDictation(props: Props) {
 }
 
 const styles = StyleSheet.create({
+  microphone: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  disabled: { opacity: .45 },
   overlay: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', padding: 24, backgroundColor: '#0005' },
   panel: { width: '100%', maxWidth: 400, borderRadius: 20, borderWidth: 1, padding: 20, gap: 8 },
   text: { ...textMetrics(14, 22), flexShrink: 1 },

@@ -37,6 +37,7 @@ export interface ChatState extends ComputerUseSetup {
   planModeSupported?: boolean;
   sideChatSupported?: boolean;
   sideChatInputs?: boolean;
+  sideChatAccess?: boolean;
   runningAgentsSupported?: boolean;
   agentProjectsSupported?: boolean;
   codexProjectsSupported?: boolean;

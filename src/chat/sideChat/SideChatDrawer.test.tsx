@@ -9,22 +9,27 @@ import { t } from '../../i18n';
 import { SideChatDrawer } from './SideChatDrawer';
 
 const photos = vi.hoisted(() => ({ selectPhotos: vi.fn(), preparePhoto: vi.fn() }));
+const record = vi.hoisted(() => vi.fn());
+vi.mock('../dictation/recording', () => ({ startNativeRecording: record }));
 vi.mock('../chatPhotos', () => photos);
 type Children = { children?: ReactNode };
 type Button = Children & { accessibilityLabel?: string; onPress: () => void; disabled?: boolean };
 vi.mock('react-native', () => ({
   Platform: { OS: 'android' }, StyleSheet: { create: <T,>(styles: T) => styles },
+  AppState: { addEventListener: () => ({ remove() {} }) },
+  Modal: ({ visible, children }: Children & { visible: boolean }) => visible ? children : null,
   PanResponder: { create: () => ({ panHandlers: {} }) },
   View: ({ children }: Children) => <div>{children}</div>,
   Text: ({ children }: Children) => <span>{children}</span>,
-  TextInput: () => null, ActivityIndicator: () => null, Keyboard: { dismiss: vi.fn() },
+  TextInput: ({ value }: { value: string }) => <textarea readOnly value={value} />,
+  ActivityIndicator: () => null, Keyboard: { dismiss: vi.fn() },
   ScrollView: ({ children }: Children) => <div>{children}</div>,
   Image: ({ source }: { source: { uri: string } }) => <img src={source.uri} alt="" />,
   Pressable: ({ accessibilityLabel, disabled, onPress, children }: Button) =>
     <button aria-label={accessibilityLabel} disabled={disabled} onClick={onPress}>{children}</button>,
   useWindowDimensions: () => ({ width: 360, height: 800, fontScale: 1 }),
 }));
-vi.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+vi.mock('@expo/vector-icons', () => ({ Ionicons: () => null, Feather: () => null }));
 vi.mock('@expo/vector-icons/Feather', () => ({ default: () => null }));
 vi.mock('../../components/BottomSheet', () => ({
   BottomSheet: ({ children, hideHeader, onClose }: Children & { hideHeader?: boolean; onClose: () => void }) =>
@@ -37,7 +42,7 @@ vi.mock('../../components/IndicatorScrollView', () => ({ IndicatorScrollView: ({
 vi.mock('../ChatImage', async () => ({ ChatImageContext: (await import('react')).createContext(null) }));
 vi.mock('../ChatImagePreview', () => ({ ChatImagePreviewProvider: ({ children }: Children) => children }));
 vi.mock('./SideChatMessages', () => ({ SideChatMessages: () => null }));
-vi.mock('./styles', () => ({ useSideStyles: () => ({ muted: {}, accent: {} }) }));
+vi.mock('./styles', () => ({ useSideStyles: () => ({ muted: {}, accent: {}, warning: {} }) }));
 
 const url = 'data:image/png;base64,iVBORw0KGgo=';
 const asset = { uri: 'content://photo/1' };
@@ -55,6 +60,7 @@ afterEach(async () => {
 async function drawer() {
   vi.stubGlobal('React', React);
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => callback(1));
   const host = document.createElement('div');
   const root = createRoot(host);
   roots.push(root);
@@ -127,7 +133,7 @@ it('restores an image and independent model, retrying only the failed turn on th
   expect(host.querySelector('img')).toBeNull();
 });
 
-it('adjusts the side effort without changing main settings or exposing access and speed controls', async () => {
+it('adjusts effort without changing main settings or mixing access into the model picker', async () => {
   const { host, requests, press, options } = await drawer();
   await press(model);
   await press(t('client.shared.high'));
@@ -145,6 +151,36 @@ it('adjusts the side effort without changing main settings or exposing access an
   expect(requests.at(-1)).toMatchObject({ action: 'send', threadId: 'main', sideId: 'child',
     model: persistentAstra.model, effort: 'persistent', images: [url] });
   expect(options.settings).toEqual({ model: 'gpt-test', effort: 'low' });
+});
+
+it('inherits access, changes only the side draft and submits transcribed text on demand', async () => {
+  const { options, host, press, button, render, requests } = await drawer();
+  const access = (label: string) => t('client.chat.access', { value1: label });
+  const finish = t('client.dictation.stopRecordingAndTranscribe');
+  options.settings.access = 'workspace-write';
+  options.dictation = {
+    subscribeAccountChange: () => () => {}, cancel: vi.fn(async () => {}),
+    prepare: async () => ({ sessionId: 'sid' }), transcribe: async () => ({ text: '  voice note  ' }),
+  };
+  let stop!: () => void;
+  const result = new Promise<Blob>(resolve => { stop = () => resolve(new Blob(['audio'])); });
+  record.mockResolvedValue({ result, stop, cancel: vi.fn() });
+  await render(true);
+  await press(access(t('client.shared.approveForMe')));
+  await press(t('client.shared.fullAccess'));
+  await press('dismiss');
+  expect(button(access(t('client.shared.fullAccess')))).toBeDefined();
+  await press(attach);
+  await press(t('client.dictation.voiceInput'));
+  expect(host.textContent).toContain(' / 2:00');
+  expect(button(send).disabled).toBe(true);
+  await press(finish);
+  expect(host.querySelector('textarea')?.value).toBe('voice note');
+  expect(requests.map(request => request.action)).toEqual(['list']);
+  await press(send);
+  expect(requests[1]).toMatchObject({ action: 'create', access: 'danger-full-access' });
+  expect(requests[2]).toMatchObject({ action: 'send', text: 'voice note', access: 'danger-full-access', images: [url] });
+  expect(options.settings.access).toBe('workspace-write');
 });
 
 it('keeps an existing attachment removable and blocks sending it to a text-only host', async () => {

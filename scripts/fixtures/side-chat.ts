@@ -1,10 +1,17 @@
 import type { SideChatClient, SideChatRequest } from '../../vendor/shared/conversation/sideChat/protocol';
 import type { GuiEvent, Turn } from '../../vendor/shared/conversation/types';
 
+export const voiceNote = '帮我看看这个改动。';
+
+interface Chat { name: string; turns: Turn[]; approval?: GuiEvent }
+
 /** Keep fixture prompts on the device and exercise the actual side-chat session and event reducers. */
 export function createSideChatFixture(): SideChatClient {
   const listeners = new Set<(event: GuiEvent) => void>();
-  const history = new Map<string, { name: string; turns: Turn[] }>();
+  const history = new Map<string, Chat>();
+  const emit = (threadId: string, sideChat: GuiEvent) => {
+    listeners.forEach(listener => listener({ method: 'thread/sideChat', params: { threadId, sideChat } }));
+  };
   function answer(request: SideChatRequest) {
     if (request.threadId !== 'codex-history') throw new Error('Unexpected parent');
     if (request.action === 'list') return { supported: true, nextCursor: null,
@@ -16,19 +23,28 @@ export function createSideChatFixture(): SideChatClient {
     }
     const chat = history.get(request.sideId);
     if (!chat) throw new Error('Unknown child');
-    if (request.action === 'read') return { thread: { id: request.sideId, turns: chat.turns }, nextCursor: null };
-    const emit = (turn: Turn) => {
-      const sideChat = { method: 'turn/completed', params: { threadId: request.sideId, turn } };
-      listeners.forEach(listener => listener({ method: 'thread/sideChat',
-        params: { threadId: request.threadId, sideChat } }));
+    if (request.action === 'read') return { thread: { id: request.sideId, turns: chat.turns }, nextCursor: null,
+      approvals: chat.approval ? [chat.approval] : [] };
+    const finish = (turn: Turn) => {
+      chat.approval = undefined;
+      emit(request.threadId, { method: 'turn/completed', params: { threadId: request.sideId, turn } });
     };
     if (request.action === 'interrupt') {
       const current = chat.turns.at(-1)!;
       current.status = 'interrupted';
-      emit(current);
+      finish(current);
       return {};
     }
-    if (!request.localTools) throw new Error('Expected local tools');
+    if (request.action === 'respond') {
+      if (!chat.approval || request.requestId !== chat.approval.id) throw new Error('Wrong approval');
+      const current = chat.turns.at(-1)!;
+      current.status = 'completed';
+      current.items.push({ id: current.id + '-a', type: 'agentMessage', text: request.decision === 'accept'
+        ? '已查看项目说明。' : '没有查看文件。' });
+      finish(current);
+      return {};
+    }
+    if (!request.localTools || !request.access) throw new Error('Expected explicit access for local tools');
     if (request.images?.length && (request.model !== 'model-b' || request.effort !== 'low')) {
       throw new Error('Wrong side model or reasoning effort');
     }
@@ -37,15 +53,21 @@ export function createSideChatFixture(): SideChatClient {
     chat.name ||= request.text || '图片与项目文件';
     const turn: Turn = { id, status: 'inProgress', items: [
       { id: id + '-q', type: 'userMessage', content: [{ type: 'text', text: request.text }, ...images] },
-      { id: id + '-tool', type: 'commandExecution', status: 'completed' },
     ] };
     chat.turns.push(turn);
+    if (request.access === 'read-only' && request.text === voiceNote) {
+      chat.approval = { id: 'approval-' + id, method: 'item/commandExecution/requestApproval',
+        params: { threadId: request.sideId, turnId: id, reason: '查看项目说明', cwd: '/project' } };
+      emit(request.threadId, chat.approval);
+      return { turn };
+    }
+    turn.items.push({ id: id + '-tool', type: 'commandExecution', status: 'completed' });
     if (request.text !== 'stop') setTimeout(() => {
       if (turn.status !== 'inProgress') return;
       turn.status = 'completed';
       turn.items.push({ id: id + '-a', type: 'agentMessage', text: images.length
         ? '已收到图片，并查看了当前项目的文件列表。' : '已查看当前项目的文件列表。' });
-      emit(turn);
+      finish(turn);
     }, 450);
     return { turn };
   }

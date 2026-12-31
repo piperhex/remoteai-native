@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ChatImageError, MAX_CHAT_IMAGES, type DraftImage } from '../../remote-chat/attachments';
 import { displayText, type MessageKey } from '../../localization/messages';
 import type { SideChatOptions } from './protocol';
-import { sideChatModel, type SideChatSession } from './session';
+import { sideChatAccess, sideChatModel, type SideChatSession } from './session';
 
 type Page = 'chat' | 'history';
 export type SideChatView = SideChatOptions & { session: SideChatSession; visible: boolean; activation?: number };
@@ -15,6 +15,7 @@ export function useSideChat(props: SideChatView) {
   const [page, setPage] = useState<Page>('chat');
   const [imageIssue, setImageIssue] = useState('');
   const [picking, setPicking] = useState(false);
+  const [dictating, setDictating] = useState(false);
   const pending = useRef(false);
   const { messages, loading, sending, stopping, issue, entries, unavailable, images } = state;
   const sideId = messages?.thread.id;
@@ -22,9 +23,11 @@ export function useSideChat(props: SideChatView) {
   const busy = loading || sending || stopping || picking;
   const running = Boolean(messages?.activeTurn);
   const { selection, modelIssue } = sideChatModel(props, state.selection);
+  const access = sideChatAccess(props, state.access);
   const canChooseModel = enabled && enhanced && !busy;
+  const canChooseAccess = canChooseModel && !!access;
   const title = entries.find(entry => entry.id === sideId)?.name || messages?.thread.preview;
-  const canSend = enabled && !busy && !running && !modelIssue && Boolean(state.draft.trim() || images.length)
+  const canSend = enabled && !busy && !dictating && !running && !modelIssue && Boolean(state.draft.trim() || images.length)
     && (enhanced || !images.length);
   const canPick = enabled && enhanced && !busy && images.length < MAX_CHAT_IMAGES;
   const hint: MessageKey = !parentId ? 'client.sideChat.needsParent'
@@ -67,9 +70,16 @@ export function useSideChat(props: SideChatView) {
   const send = () => {
     if (canSend && !pending.current) { setImageIssue(''); void session.send(props); }
   };
+  const appendDictation = (text: string) => {
+    if (visible && enabled && session.snapshot().messages?.thread.id === sideId) session.appendDictation(text);
+  };
+  const voice = props.dictation && {
+    client: props.dictation, active: visible && enabled && !sending && page === 'chat',
+    disabled: !enabled || busy, onBusyChange: setDictating, onText: appendDictation,
+  };
   const removeImage = (id: string) => { setImageIssue(''); session.removeImage(id); };
   const retry = () => { void (page === 'history' ? session.list() : session.refresh()); };
-  return { state, session, sideId, enabled, busy, running, page, back, select, openHistory,
+  return { state, session, sideId, enabled, busy, running, page, back, select, openHistory, access, canChooseAccess, voice,
     canStart: Boolean(sideId && !busy && enabled), models, selection, canChooseModel,
     refreshModels: props.refreshModels, canSend, canPick, pick, picking, imageIssue, removeImage, send, title, hint,
     problem, retry: connected && issue === 'client.sideChat.openFailed' ? retry : undefined };
