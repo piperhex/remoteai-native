@@ -72,7 +72,7 @@ function OverviewStats({ accountCount, onlineDeviceCount, updatedAt }: AccountOv
   const color = useThemeColor();
   const styles = useStyles();
   const { width, fontScale } = useWindowDimensions();
-  const tight = width < INLINE_TOOLBAR_WIDTH * fontScale;
+  const tight = width <= INLINE_TOOLBAR_WIDTH * fontScale;
   const stat = [styles.stat, tight && styles.tightStat];
   return <View style={styles.overviewRow}>
     <View style={[styles.totals, tight && styles.tightTotals]}>
@@ -93,6 +93,7 @@ function OverviewStats({ accountCount, onlineDeviceCount, updatedAt }: AccountOv
 const INLINE_TOOLBAR_WIDTH = 320;
 const INLINE_LONG_LABELS_WIDTH = 480;
 const INLINE_ENGLISH_ACTIONS_WIDTH = 235;
+const FULL_ACTION_SPACING_WIDTH = 182; // 13 em at the default 14 px scale.
 
 function OverviewActions(props: AccountOverviewProps) {
   const styles = useStyles();
@@ -103,6 +104,9 @@ function OverviewActions(props: AccountOverviewProps) {
   const stack = scaledWidth < (language === 'ru' ? INLINE_LONG_LABELS_WIDTH : INLINE_TOOLBAR_WIDTH);
   const separate = (language === 'ru' && scaledWidth < INLINE_TOOLBAR_WIDTH)
     || (language === 'en' && scaledWidth < INLINE_ENGLISH_ACTIONS_WIDTH);
+  const tight = width - 2 * styles.scroll.paddingHorizontal < FULL_ACTION_SPACING_WIDTH * fontScale;
+  const iconSize = tight ? 16 : 18;
+  const actionLayout = [separate && styles.fullWidthAction, tight && styles.tightAction];
   const refreshDisabled = props.refreshBusy || props.accountCount === 0;
   const consumeDisabled = props.refreshBusy || !props.canConsumeQuota;
   const accent = color(colors.action, 'accent');
@@ -111,19 +115,19 @@ function OverviewActions(props: AccountOverviewProps) {
     <View style={[styles.actions, stack && styles.stackedActions, separate && styles.verticalActions]}>
       <Pressable accessibilityRole="button" accessibilityLabel={t('client.mobile.consumeQuota')}
         disabled={consumeDisabled} onPress={props.onConsumeQuota}
-        style={({ pressed }) => [styles.action, styles.consume, separate && styles.fullWidthAction,
+        style={({ pressed }) => [styles.action, styles.consume, actionLayout,
           pressed && styles.pressed, consumeDisabled && !props.consumingQuota && styles.disabled]}>
         {props.consumingQuota ? <ActivityIndicator color={accent} size="small" /> : <>
-          <Ionicons name="flash" size={18} color={color('#ffbd21', 'warning')} />
+          <Ionicons name="flash" size={iconSize} color={color('#ffbd21', 'warning')} />
           <Text style={styles.consumeText}>{t('client.mobile.consumeQuota')}</Text>
         </>}
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={t('client.accounts.refreshAllUsage')}
         disabled={refreshDisabled} onPress={props.onRefreshUsage}
-        style={({ pressed }) => [styles.action, styles.refresh, separate && styles.fullWidthAction,
+        style={({ pressed }) => [styles.action, styles.refresh, actionLayout,
           pressed && styles.pressed, refreshDisabled && !props.refreshingUsage && styles.disabled]}>
         {props.refreshingUsage ? <ActivityIndicator color={accent} size="small" /> : <>
-          <Ionicons name="sync-outline" size={18} color={accent} />
+          <Ionicons name="sync-outline" size={iconSize} color={accent} />
           <Text style={styles.refreshText}>{t('client.accounts.refreshAllUsage')}</Text>
         </>}
       </Pressable>

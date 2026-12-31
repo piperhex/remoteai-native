@@ -20,7 +20,7 @@ export const accountColors = {
 export const useStyles = createThemedStyles((color) => ({
   page: { flex: 1, backgroundColor: color(accountColors.canvas, 'canvas') },
   accountError: { ...textMetrics(14, 20), color: color(accountColors.danger, 'danger'), marginBottom: 12 },
-  scroll: { paddingHorizontal: 6, paddingTop: 2, paddingBottom: 32 },
+  scroll: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 32 },
   overview: { gap: 9, marginBottom: 18 },
   headingRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   titleGroup: { flexDirection: 'row', alignItems: 'center', maxWidth: '100%' },
@@ -52,6 +52,7 @@ export const useStyles = createThemedStyles((color) => ({
   stackedActions: { flexBasis: '100%' },
   verticalActions: { flexDirection: 'column' },
   fullWidthAction: { flex: 0 },
+  tightAction: { paddingHorizontal: 1, gap: 2 },
   action: {
     flex: 1, minWidth: 0, minHeight: 34, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     gap: 5, borderRadius: 8, paddingHorizontal: 4, paddingVertical: 4,
