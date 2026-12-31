@@ -1,4 +1,5 @@
 import { displayText, displayError } from '../i18n/index';
+import { textMetrics } from '../theme/text';
 import { createThemedStyles } from '../theme/styles';
 import { t, useLanguage } from '../i18n';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -14,10 +15,13 @@ interface Props {
   choose: (skill: Skill) => void;
   compact?: () => void;
   goal?: () => void;
+  plan?: () => void;
+  planUnavailable?: boolean;
   close: () => void;
 }
 
-export function ChatCommandMenu({ catalog, query, skillsOnly, compactReason, choose, compact, goal, close }: Props) {
+export function ChatCommandMenu({ catalog, query, skillsOnly, compactReason, choose, compact, goal,
+  plan, planUnavailable, close }: Props) {
   const menuStyles = useMenuStyles();
   const styles = useStyles();
   const language = useLanguage();
@@ -26,7 +30,9 @@ export function ChatCommandMenu({ catalog, query, skillsOnly, compactReason, cho
     `${skill.name} ${skillLabel(skill)} ${skillDescription(skill, language)}`.toLocaleLowerCase().includes(search));
   const showCompact = !!compact && !skillsOnly
     && `compact 压缩 上下文 ${t("client.chat.compactThisConversationSContext")}`.toLocaleLowerCase().includes(search);
-  const showGoal = !!goal && !skillsOnly && `goal 目标 持续推进 ${t("client.chat.keepWorkingUntilTheGoalIsComplete")}`.toLocaleLowerCase().includes(search);
+  const showGoal = !!goal && !skillsOnly && t("client.chat.goalKeepWorking").toLocaleLowerCase().includes(search);
+  const showPlan = !!plan && !skillsOnly
+    && `plan ${t('client.composer.planMode')} ${t('client.composer.planHint')}`.toLocaleLowerCase().includes(search);
   return <View style={menuStyles.panel} accessibilityLabel={t("client.chat.commandsAndSkills")}>
     <View style={menuStyles.heading}>
       <Text style={styles.buttonText}>{t("client.chat.commandsAndSkills")}</Text>
@@ -44,8 +50,20 @@ export function ChatCommandMenu({ catalog, query, skillsOnly, compactReason, cho
       </Pressable> : null}
       {showGoal && <Pressable accessibilityRole="button" accessibilityLabel={t("client.chat.goalMode")} onPress={goal}
         style={menuStyles.option}>
-        <Text style={styles.buttonText}>{t("client.chat.goal")}{' '}<Text style={styles.subtitle}>/goal</Text></Text>
-        <Text style={styles.subtitle}>{t("client.chat.keepWorkingUntilTheGoalIsComplete")}</Text>
+        <Text style={[styles.buttonText, menuStyles.title]}>{t("client.chat.goal")}{' '}
+          <Text style={styles.subtitle}>/goal</Text></Text>
+        <Text style={[styles.subtitle, menuStyles.description]}>
+          {t("client.chat.keepWorkingUntilTheGoalIsComplete")}
+        </Text>
+      </Pressable>}
+      {showPlan && <Pressable accessibilityRole="button" accessibilityLabel={t('client.composer.planMode')}
+        disabled={planUnavailable} accessibilityState={{ disabled: !!planUnavailable }} onPress={plan}
+        style={[menuStyles.option, planUnavailable && styles.disabled]}>
+        <Text style={[styles.buttonText, menuStyles.title]}>{t('client.composer.plan')}{' '}
+          <Text style={styles.subtitle}>/plan</Text></Text>
+        <Text style={[styles.subtitle, menuStyles.description]}>
+          {t(planUnavailable ? 'client.composer.planUnavailable' : 'client.composer.planHint')}
+        </Text>
       </Pressable>}</>}
       renderItem={({ item: skill }) => <Pressable accessibilityRole="button"
         accessibilityLabel={t("client.chat.useSkill", { value1: skillLabel(skill) })} disabled={!skill.enabled}
@@ -57,7 +75,7 @@ export function ChatCommandMenu({ catalog, query, skillsOnly, compactReason, cho
       ListFooterComponent={<>
         {!catalog.loaded && catalog.loading && <Text style={menuStyles.message}>{t("client.chat.loadingSkills")}</Text>}
         {!!catalog.error && <Text style={menuStyles.message}>{displayError(catalog.error)}</Text>}
-        {catalog.loaded && !skills.length && !showCompact && !showGoal
+        {catalog.loaded && !skills.length && !showCompact && !showGoal && !showPlan
           && <Text style={menuStyles.message}>{t("client.chat.noMatchingCommandsOrSkills")}</Text>}
       </>} />
   </View>;
@@ -68,6 +86,8 @@ const useMenuStyles = createThemedStyles((color) => ({
     borderColor: color(palette.border, 'border'), borderRadius: 14, overflow: 'hidden', backgroundColor: color('#fff', 'surface') },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 12 },
   list: { maxHeight: 220, flexGrow: 0 },
+  title: textMetrics(14, 20),
+  description: textMetrics(12, 18),
   option: { paddingHorizontal: 12, paddingVertical: 10, gap: 4, borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: color(palette.border, 'border') },
   message: { color: color(palette.muted, 'muted'), padding: 12, fontSize: 12, lineHeight: 18 },

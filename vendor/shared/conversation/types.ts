@@ -274,8 +274,8 @@ export type Request =
   | { operation: "plugins"; cwd?: string }
   | { operation: "cozeCatalog" }
   | { operation: "remoteComputers" }
-  | { operation: "sendBatch"; threadId: string; messages: MessageInput[]; model?: string; effort?: string;
-      access: AccessMode; cwd?: string }
+  | { operation: "sendBatch"; threadId: string; messages: MessageInput[]; planMode?: boolean;
+      model?: string; effort?: string; access: AccessMode; cwd?: string }
   | { operation: "steer"; threadId: string; turnId: string; text: string; images: string[];
       skills: SkillReference[]; attachments?: AttachmentReference[]; transferMode?: 'direct' | 'relay' }
   | { operation: "skills"; cwd?: string }
@@ -291,6 +291,7 @@ export type Request =
   | { operation: "fork"; threadId: string; turnId: string; access: AccessMode; cwd?: string }
   | { operation: "resume"; threadId: string; access: AccessMode; cwd?: string; summaryOnly?: boolean; pagedTurnReviews?: boolean }
   | { operation: "send"; threadId: string; text: string; images: string[]; access: AccessMode;
+      planMode?: boolean;
       continueTurnId?: string;
       transferMode?: 'direct' | 'relay';
       model?: string; effort?: string; cwd?: string; skills?: SkillReference[]; attachments?: AttachmentReference[] }
@@ -305,6 +306,7 @@ export type Request =
   | { operation: "interrupt"; threadId: string; turnId: string };
 
 export interface MessageInput {
+  planMode?: boolean;
   continueTurnId?: string;
   /** Correlates the originating client's optimistic queue preview with the accepted message. */
   clientId?: string;

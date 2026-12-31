@@ -24,6 +24,7 @@ export class QueueConnection {
     }
     const running = currentRunningTurn(thread.turns);
     if (running) {
+      if (input.planMode) throw new Error(uiText('client.shared.waitForTheCurrentTaskToFinish'));
       await this.request({ operation: 'steer', threadId: thread.id, turnId: running.id,
         text: input.text, images: input.images ?? [], skills: input.skills ?? [],
         ...(input.attachments?.length ? { attachments: input.attachments } : {}) });

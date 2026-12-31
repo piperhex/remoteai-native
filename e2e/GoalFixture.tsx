@@ -31,12 +31,18 @@ function GoalFixture() {
       <View style={styles.composer}><View style={styles.composerField}>
         <ScrollView style={styles.composerContent} contentContainerStyle={styles.composerContentInner}
           keyboardShouldPersistTaps="always">
-          {!removed && <ComposerGoal key={String(draftMode)} goal={draftMode ? null : goal} draft={draft}
-            disabled={false} remove={() => setRemoved(true)} />}
           <TextInput accessibilityLabel="聊天消息" value={draft} onChangeText={setDraft}
             style={styles.input} multiline placeholder="描述想完成的目标…" />
         </ScrollView>
-        <View style={styles.composerActions}><Text>+</Text><Text>GPT-6-Astra · 极高</Text><Text>↑</Text></View>
+        <View style={styles.composerActions}>
+          <View style={styles.composerLeading}>
+            <Text>+</Text>
+            {!removed && <ComposerGoal key={String(draftMode)} goal={draftMode ? null : goal}
+              mode={draftMode ? 'goal' : undefined} disabled={false} remove={() => setRemoved(true)}
+              exit={() => setRemoved(true)} />}
+          </View>
+          <Text>GPT-6-Astra · 极高</Text><Text>↑</Text>
+        </View>
       </View></View>
     </View>
   </SafeAreaView></SafeAreaProvider>;

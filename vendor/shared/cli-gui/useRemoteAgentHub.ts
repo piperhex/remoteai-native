@@ -79,6 +79,7 @@ export function useRemoteAgentHub(state: ChatState, controller: ChatController, 
     ? state.settingsError : agent?.error ?? '';
   const send = document ? turn.send : hub.send;
   const composer = {
+    planModeSupported: state.planModeSupported === true,
     threadId: hub.id, draftScope, cwd: hub.cwd, models: hub.external ? hub.models : state.models,
     selection: settings, updateSettings, refreshModels,
     ready: state.ready && !archived, sending: state.sending || cli.busy || turn.busy,

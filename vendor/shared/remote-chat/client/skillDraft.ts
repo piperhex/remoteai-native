@@ -6,7 +6,7 @@ export const emptySkillDraft = (): ComposerText => ({ text: '', mentions: [] });
 
 export function composerTrigger(text: string, selection: TextSelection): ComposerTrigger | null {
   if (selection.start !== selection.end) return null;
-  const match = text.slice(0, selection.start).match(/(?:^|\s)([/$])([^\s/$]*)$/u);
+  const match = text.slice(0, selection.start).match(/(?:^|\s)([/／$])([^\s/／$]*)$/u);
   if (!match) return null;
   return { start: selection.start - match[2].length - 1, end: selection.start,
     query: match[2], skillsOnly: match[1] === '$' };

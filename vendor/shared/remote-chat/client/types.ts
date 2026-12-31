@@ -15,6 +15,7 @@ export interface SendInput {
   continueTurnId?: string;
   clientId?: string;
   goalMode?: boolean;
+  planMode?: boolean;
   text: string;
   images?: string[];
   skills?: SkillReference[];
@@ -33,6 +34,7 @@ export interface ChatState extends ComputerUseSetup {
   groupCursors?: Record<string, string | null>;
   groupLoading?: Record<string, boolean>;
   taskRecoverySupported?: boolean;
+  planModeSupported?: boolean;
   sideChatSupported?: boolean;
   sideChatInputs?: boolean;
   runningAgentsSupported?: boolean;

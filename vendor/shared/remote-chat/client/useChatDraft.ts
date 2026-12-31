@@ -99,6 +99,7 @@ export function useChatDraft({ threadId, sending, disabled, selection, send, rec
   };
   const submit = async (override: {
     text?: string; images?: string[]; attachments?: AttachmentReference[]; goalMode?: boolean;
+    planMode?: boolean;
     continueInterrupted?: boolean; onAccepted?: () => void;
   } = {}) => {
     const submittedText = override.text ?? text;
@@ -113,6 +114,7 @@ export function useChatDraft({ threadId, sending, disabled, selection, send, rec
       const sent = await send({ text: submittedText, images: submittedImages, ...selection,
         ...(override.continueInterrupted && { continueInterrupted: true }),
         ...(override.goalMode ? { goalMode: true } : {}),
+        ...(override.planMode !== undefined && { planMode: override.planMode }),
         ...(submittedReferences.length ? { attachments: submittedReferences.map(submittedAttachment) } : {}),
         ...(skills.length ? { skills } : {}) });
       if (!sent) return false;

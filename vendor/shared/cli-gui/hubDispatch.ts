@@ -85,7 +85,9 @@ export async function dispatchMessage(dispatch: HubDispatch, input: SendInput) {
     await connectTarget(dispatch, { engine, id: thread.id });
     return selected() && host.send(input, context);
   }
-  if (input.goalMode || project && input.skills?.length) throw new Error('client.cliGui.unsupportedContent');
+  if (input.goalMode || input.planMode || project && input.skills?.length) {
+    throw new Error('client.cliGui.unsupportedContent');
+  }
   const files = [...(input.attachments ?? []), ...(input.skills ?? []).map(({ name, path }) =>
     ({ kind: 'file' as const, name, path }))];
   const runtime = state.runtime[engine];

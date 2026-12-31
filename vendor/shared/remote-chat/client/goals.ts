@@ -12,6 +12,7 @@ interface Host {
 }
 
 export class RemoteGoals {
+  private savingThread?: string;
   constructor(private host: Host) {}
   private update = (threadId: string, goal: ThreadGoal | null) => {
     this.host.update({ goals: { ...this.host.snapshot().goals, [threadId]: goal } });
@@ -21,7 +22,9 @@ export class RemoteGoals {
     const before = this.host.snapshot().goals?.[threadId];
     try {
       const { goal } = await this.host.request<{ goal: ThreadGoal | null }>({ operation: 'goalGet', threadId });
-      if (generation === this.host.generation() && this.host.snapshot().goals?.[threadId] === before) {
+      // Opening a new thread can finish reading its old goal while goalSet is in flight.
+      if (this.savingThread !== threadId && generation === this.host.generation()
+        && this.host.snapshot().goals?.[threadId] === before) {
         this.update(threadId, goal);
       }
     } catch { /* Older computers may not support goals; ordinary chat remains available. */ }
@@ -75,6 +78,7 @@ export class RemoteGoals {
       if (generation !== this.host.generation() || !this.host.snapshot().ready
         || this.host.snapshot().selected?.id !== threadId) return false;
       const before = this.host.snapshot().goals?.[threadId];
+      this.savingThread = threadId;
       const { goal } = await this.host.request<{ goal: ThreadGoal }>({ operation: 'goalSet', threadId,
         objective: input.text.trim(), status: 'active' });
       if (generation !== this.host.generation()) return false;
@@ -82,7 +86,10 @@ export class RemoteGoals {
       return true;
     } catch {
       this.host.update({ error: '目标未能开始，请等待当前任务结束后重试。' }); return false;
-    } finally { this.host.update({ sending: false, goalBusy: false }); }
+    } finally {
+      this.savingThread = undefined;
+      this.host.update({ sending: false, goalBusy: false });
+    }
   };
   clear = async (threadId: string) => {
     const state = this.host.snapshot();

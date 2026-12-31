@@ -698,6 +698,8 @@ export class ChatController {
       this.update({
         taskRecoverySupported: !!response && typeof response === 'object'
           && 'taskRecoveryV1' in response && response.taskRecoveryV1 === true,
+        planModeSupported: !!response && typeof response === 'object'
+          && 'planModeV1' in response && response.planModeV1 === true,
         sideChatSupported: !!response && typeof response === 'object'
           && 'sideChatV1' in response && response.sideChatV1 === true,
         sideChatInputs: !!response && typeof response === 'object'
@@ -1345,6 +1347,7 @@ export class ChatController {
 
   private async deliverLocalMessage({ target, input, settings, id }: OutboxMessage) {
     this.ensureCurrent(target.synchronization);
+    if (input.planMode && !this.state.planModeSupported) throw new Error('client.composer.planUnavailable');
     const created = !target.thread;
     if (!target.thread) {
       target.thread = await this.createMessageThread({ selection: settings, cwd: target.cwd, draftScope: target.scope,
@@ -1389,6 +1392,9 @@ export class ChatController {
   }
 
   private prepareMessage(input: SendInput) {
+    if (input.planMode && !this.state.planModeSupported) {
+      this.failure(new Error(uiText('client.composer.planUnavailable'))); return false;
+    }
     const cwd = this.state.selected?.cwd ?? this.state.draftProject?.cwd ?? '';
     if (cwd.startsWith(PROJECT_PREFIX)) {
       if (!this.state.codexProjectsSupported || this.target) {

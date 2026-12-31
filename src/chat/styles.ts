@@ -83,6 +83,7 @@ export const useStyles = createThemedStyles((color) => ({
   composerFieldCompact: { padding: 6, borderRadius: 28 },
   composerActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   composerActionsCompact: { position: 'absolute', left: 6, right: 6, top: 8 },
+  composerLeading: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   composerTrailing: { flexDirection: 'row', gap: 8, alignItems: 'center', flexShrink: 1 },
   composerModel: { paddingHorizontal: 8, paddingVertical: 6, minHeight: 40, minWidth: 0,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, flexShrink: 1 },

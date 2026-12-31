@@ -18,7 +18,7 @@ import { useCliGui } from '../../vendor/shared/cli-gui/context';
 import { hubServiceIds } from '../../vendor/shared/cli-gui/hubSession';
 import type { ChatConnectionProps } from './ChatProfileMenu';
 import { ComposerGoal } from './ComposerGoal';
-import { useGoalMode } from '../../vendor/shared/remote-chat/client/useGoalMode';
+import { useComposerMode } from '../../vendor/shared/remote-chat/client/useComposerMode';
 import type { RemoteGoals } from '../../vendor/shared/remote-chat/client/goals';
 import type { ThreadGoal } from '../../vendor/shared/conversation/goalTypes';
 import type { ReadUsage } from '../../vendor/shared/remote-chat/usage';
@@ -77,6 +77,7 @@ interface Props {
   upload?: UploadProgress;
   reconnecting?: boolean;
   goals?: RemoteGoals;
+  planModeSupported?: boolean;
   goal?: ThreadGoal | null;
   goalBusy?: boolean;
   queue?: QueueProps;
@@ -118,7 +119,8 @@ export function ChatComposer({ agentPrompt, loadComputers, sshProfiles, dictatio
   models, selection, settingsBusy, settingsError, recoveredEdit, consumeRecoveredEdit,
   updateSettings, refreshModels,
   readUsage, readConversationMetrics, usageActive, tokenUsage, contextSettings, connection, queue, goals, goal, goalBusy,
-  threadId, draftScope = threadId, active, browserClient, browserAnnotationMode, downloadAttachmentMode, incomingMode, ready, sending, running, upload,
+  planModeSupported, threadId, draftScope = threadId, active, browserClient, browserAnnotationMode,
+  downloadAttachmentMode, incomingMode, ready, sending, running, upload,
   reconnecting = false, interrupted = false, send, interrupt,
   catalog, cwd, compactReason, compacting, compact, loadCatalog, loadFiles, loadConversations }: Props) {
   const styles = useStyles();
@@ -128,7 +130,6 @@ export function ChatComposer({ agentPrompt, loadComputers, sshProfiles, dictatio
   const external = !!cli && cli.state.engine !== 'codex';
   const [settings, setSettings] = useState(false);
   useEffect(() => { setSettings(false); }, [cli?.state.engine]);
-  const goalMode = useGoalMode(threadId, sending);
   useEffect(() => { if (active && ready && threadId) void goals?.load(threadId); }, [goals, threadId, active, ready]);
   const [adding, setAdding] = useState(false);
   const [pausing, setPausing] = useState(false);
@@ -153,6 +154,13 @@ export function ChatComposer({ agentPrompt, loadComputers, sshProfiles, dictatio
     } });
   const menu = useComposerMenu({ draft, scope: `${threadId ?? ''}:${cwd}`, active,
     refresh: catalog.refresh, compact });
+  const mode = useComposerMode({
+    threadId: draftScope, sending, running, enabled: !!goals, planSupported: !!planModeSupported,
+    report: key => setAttachmentError(t(key)),
+    consume: () => {
+      menu.close(); draft.setText(''); menu.setSelection({ start: 0, end: 0 }); menu.input.current?.focus();
+    },
+  });
   const quoteCount = quoteDraft?.quotes.length ?? 0;
   const previousQuoteCount = useRef(0);
   useEffect(() => {
@@ -167,6 +175,7 @@ export function ChatComposer({ agentPrompt, loadComputers, sshProfiles, dictatio
   const queueEditor = useQueueEditor({ threadId: draftScope, queue,
     disabled: !active || disabled || sending || photos.busy || attachments.busy || hasDraft || dictationBusy,
     restore: (message) => {
+      mode.restore(message);
       draft.restore({ ...message, images: [], attachments: [] });
       photos.restore(message.images); attachments.restore(message.attachments ?? []);
       menu.setSelection({ start: message.text.length, end: message.text.length });
@@ -175,25 +184,25 @@ export function ChatComposer({ agentPrompt, loadComputers, sshProfiles, dictatio
   const suggestion = useComposerSuggestion({ source: suggestions, value: draft.text,
     blocked: !active || !usageActive || disabled || sending || running || hasDraft || photos.busy || attachments.busy
       || dictationBusy
-      || queueEditor.loading || menu.open || adding || settings || !!projectFiles || goalMode.enabled,
+      || queueEditor.loading || menu.open || adding || settings || !!projectFiles || !!mode.current,
     fill: text => { draft.setText(text); menu.setSelection({ start: text.length, end: text.length });
       menu.input.current?.focus(); } });
-  const compactField = !suggestion.text && !goalMode.enabled && !goal && !draft.text.length && !hasDraft
+  const compactField = !suggestion.text && !mode.current && !goal && !draft.text.length && !hasDraft
     && !photos.busy && !photos.error;
   useEffect(() => { if (!active) { setSettings(false); setAdding(false); setProjectFiles(null); } }, [active]);
   useEffect(() => { setSettings(false); setAdding(false); setProjectFiles(null); setAttachmentError(''); }, [threadId]);
   useEffect(() => { setProjectFiles(null); }, [cwd]);
   const action = composerAction({ running: running && (!hasDraft || external && !queue),
-    interrupted: interrupted && !goalMode.enabled, hasDraft });
+    interrupted: interrupted && !mode.current, hasDraft });
   const attachmentBusy = sending || photos.busy || attachments.busy || queueEditor.loading;
   useReceiveWebhookDraft({
     active: active && !disabled && !attachmentBusy && !dictationBusy && !external, threadId, cwd,
     add: file => attachments.addDownloadedFile(file, browserAnnotationMode ?? 'relay'),
     failed: () => setAttachmentError(t('client.webhooks.draftFailed')),
-    focus: () => { goalMode.exit(); menu.input.current?.focus(); },
+    focus: () => { mode.exit(); menu.input.current?.focus(); },
   });
   useAgentShareReceiver(JSON.stringify([draftScope, cwd]),
-    !attachmentBusy && !dictationBusy && !goalMode.enabled ? incomingMode : undefined, prepared => {
+    !attachmentBusy && !dictationBusy && !mode.goal ? incomingMode : undefined, prepared => {
       const nextPhotos = [...photos.photos, ...prepared.photos];
       const nextFiles = [...attachments.items, ...prepared.attachments];
       validatePhotos(nextPhotos, incomingMode);
@@ -202,16 +211,16 @@ export function ChatComposer({ agentPrompt, loadComputers, sshProfiles, dictatio
       attachments.restore(nextFiles);
     });
   useComposerFileReferences({ scope: `${threadId ?? ''}:${cwd}`,
-    enabled: active && !disabled && !attachmentBusy && !goalMode.enabled, add: attachments.add,
+    enabled: active && !disabled && !attachmentBusy && !mode.goal, add: attachments.add,
     addQuote: quote => quoteDraft?.add({ ...quote, role: 'tool' }) ?? false,
     focus: () => menu.input.current?.focus() });
   useComposerImageAnnotations({ browser: browserClient && quoteDraft
     ? { client: browserClient, threadId, add: quote => quoteDraft.add({ ...quote, role: 'tool' }) } : undefined, scope: JSON.stringify([draftScope, cwd]), mode: browserAnnotationMode,
-    enabled: !!browserAnnotationMode && !disabled && !attachmentBusy && !dictationBusy && !goalMode.enabled,
+    enabled: !!browserAnnotationMode && !disabled && !attachmentBusy && !dictationBusy && !mode.goal,
     add: photos.addAnnotated, focus: () => menu.input.current?.focus() });
   useDownloadedFileReceiver({ scope: JSON.stringify([draftScope, cwd]), add: attachments.addDownloadedFile,
-    mode: !disabled && !attachmentBusy && !dictationBusy && !goalMode.enabled ? downloadAttachmentMode : undefined });
-  const cannotSend = disabled || attachmentBusy || goalBusy || (goalMode.enabled && running)
+    mode: !disabled && !attachmentBusy && !dictationBusy && !mode.goal ? downloadAttachmentMode : undefined });
+  const cannotSend = disabled || attachmentBusy || goalBusy || (!!mode.current && running)
     || (action === 'send' && !hasDraft);
   const actionDisabled = dictationBusy || (action === 'pause' ? !ready || pausing : cannotSend);
   const submit = async () => {
@@ -221,6 +230,8 @@ export function ChatComposer({ agentPrompt, loadComputers, sshProfiles, dictatio
       try { await interrupt(); } finally { setPausing(false); }
       return;
     }
+    const message = mode.prepare(draft.text);
+    if (!message) return;
     const submittedPhotos = photos.photos;
     const submittedAttachments = attachments.items;
     const submittedQuotes = quoteDraft?.quotes ?? [];
@@ -230,14 +241,15 @@ export function ChatComposer({ agentPrompt, loadComputers, sshProfiles, dictatio
     catch (cause) { setAttachmentError(cause instanceof Error ? cause.message : t("client.chat.couldNotSendTheFilePleaseChooseItAgain")); return; }
     if (size > chatAttachmentDataLimit()) { setAttachmentError(t("client.chat.attachmentsAreTooLargeRemoveSomePhotosOrFilesAnd")); return; }
     setAttachmentError('');
-    const text = replyWithQuotes(action === 'continue' ? CONTINUE_MESSAGE : draft.text, submittedQuotes);
-    const sent = await draft.submit({ text, goalMode: goalMode.enabled, continueInterrupted: action === 'continue',
+    const text = replyWithQuotes(action === 'continue' ? CONTINUE_MESSAGE : message.text, submittedQuotes);
+    const sent = await draft.submit({ text, goalMode: message.mode === 'goal',
+      planMode: message.planMode, continueInterrupted: action === 'continue',
       images: submittedPhotos.map((photo) => photo.dataUrl), attachments: submittedAttachments,
       onAccepted: () => {
         photos.clearSubmitted(submittedPhotos); attachments.clearSubmitted(submittedAttachments);
         quoteDraft?.clearSubmitted(submittedQuotes);
       } });
-    if (sent) goalMode.exit();
+    if (sent) mode.accepted();
   };
   const chooseAdd = (choice: ComposerAddAction) => {
     setAdding(false); setAttachmentError('');
@@ -267,8 +279,10 @@ export function ChatComposer({ agentPrompt, loadComputers, sshProfiles, dictatio
       choosePlugin={plugin => { if (attachments.addPlugin(plugin)) menu.consumeTrigger(); }} />;
     return <ChatCommandMenu catalog={catalog} query={menu.query} skillsOnly={menu.skillsOnly}
       compactReason={compactReason} choose={menu.choose}
-      goal={goals ? () => { menu.consumeTrigger(); goalMode.enter(); } : undefined}
-        compact={external ? undefined : () => { void menu.runCompact(); }} close={menu.close} />;
+      goal={goals ? () => { menu.consumeTrigger(); mode.enter('goal'); } : undefined}
+      plan={goals ? () => { menu.consumeTrigger(); mode.enter('plan'); } : undefined}
+      planUnavailable={!planModeSupported}
+      compact={external ? undefined : () => { void menu.runCompact(); }} close={menu.close} />;
   };
   return <View style={styles.composerDock}>
     {queue && <ChatQueue {...queue} {...queueEditor} />}
@@ -293,42 +307,45 @@ export function ChatComposer({ agentPrompt, loadComputers, sshProfiles, dictatio
       <ComposerReferences items={attachments.items} disabled={attachmentBusy} remove={attachments.remove}
         upload={sending ? upload : undefined} reconnecting={reconnecting} />
       <ComposerQuotes disabled={sending} active={active} />
-      {(goalMode.enabled || goal) && <ComposerGoal key={`goal:${threadId}:${active}`}
-        goal={goalMode.enabled ? null : goal} draft={draft.text}
-        disabled={sending || !!goalBusy || (!!goal && !ready)} remove={() => {
-          if (goal && threadId && goals) void goals.clear(threadId).then(cleared => { if (cleared) goalMode.exit(); });
-          else goalMode.exit();
-        }} />}
       <ComposerSuggestion text={suggestion.text} accept={suggestion.accept} />
       <ComposerInput key={draftScope} ref={menu.input} accessibilityLabel={t("client.chat.chatMessage")}
         compact={compactField}
-        onPasteAttachment={active && !attachmentBusy && !goalMode.enabled
+        onPasteAttachment={active && !attachmentBusy && !mode.goal
           ? text => attachments.addPastedText(text, incomingMode) : undefined}
         multiline value={draft.text} maxLength={100_000} selection={menu.selection} editable={!queueEditor.loading}
         onFocus={() => setAdding(false)}
         onSendShortcut={() => { if (active && action !== 'pause') void submit(); }}
         onSelectionChange={(event) => menu.setSelection(event.nativeEvent.selection)}
         onChangeText={text => {
+          if (mode.handleLineBreak(draft.text, text)) return;
           if (text) suggestion.dismiss(); else suggestion.restore();
           draft.setText(text);
         }}
-        placeholder={ready ? (goalMode.enabled ? t("client.chat.describeYourGoal")
-          : agentPrompt ?? t("client.fileReferences.filesConversations")) : t("client.chat.connectToSendAMessage")} />
+        placeholder={!ready ? t('client.chat.connectToSendAMessage') : mode.goal
+          ? t('client.chat.describeYourGoal') : mode.plan ? t('client.composer.planPlaceholder')
+            : agentPrompt ?? t('client.fileReferences.filesConversations')} />
       </ScrollView>
       <View pointerEvents="box-none" style={[styles.composerActions, compactField && styles.composerActionsCompact]}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t("client.chat.addContent")} style={styles.composerAdd}
-          accessibilityState={{ expanded: adding }} onPress={() => {
-            menu.close(); menu.input.current?.blur(); Keyboard.dismiss(); setAdding(current => !current);
-          }}>
-          <Text style={[styles.composerAddText, adding && styles.composerAddExpanded]}>+</Text>
-        </Pressable>
+        <View style={styles.composerLeading}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t("client.chat.addContent")}
+            style={styles.composerAdd}
+            accessibilityState={{ expanded: adding }} onPress={() => {
+              menu.close(); menu.input.current?.blur(); Keyboard.dismiss(); setAdding(current => !current);
+            }}>
+            <Text style={[styles.composerAddText, adding && styles.composerAddExpanded]}>+</Text>
+          </Pressable>
+          {goals && <ComposerGoal key={`goal:${threadId}:${active}`} mode={mode.current} goal={goal}
+            disabled={sending || !!goalBusy || (!!goal && !ready)}
+            exit={() => { mode.exit(); menu.input.current?.focus(); }}
+            remove={() => { if (threadId) void goals.clear(threadId); }} />}
+        </View>
         <View style={styles.composerTrailing}>
           <ComposerModelButton models={models} selection={selection} compact={compactField}
             onPress={() => { setAdding(false); setSettings(true); }} />
           {dictation ? <ComposerDictation key={`dictation:${threadId}:${cwd}`} client={dictation}
             active={active && ready && !sending && !compacting && !settings && !settingsBusy && !goalBusy}
             visible={action === 'send' && !hasDraft}
-            disabled={!active || disabled || attachmentBusy || !!goalBusy || (goalMode.enabled && running)}
+            disabled={!active || disabled || attachmentBusy || !!goalBusy || (!!mode.current && running)}
             onBusyChange={setDictationBusy} onText={text => {
               draft.appendDictation(text); requestAnimationFrame(() => menu.input.current?.focus());
             }}>
@@ -344,7 +361,7 @@ export function ChatComposer({ agentPrompt, loadComputers, sshProfiles, dictatio
         if (attachments.add({ kind: 'file', name: file.name, path: file.path })) setProjectFiles(null);
       }} />}
     {settings && <ChatSettings models={models} selection={selection} connection={connection}
-      cwd={cwd} hideProfile={!!agentPrompt} cliLocked={!!agentPrompt || sending || running || goalMode.enabled}
+      cwd={cwd} hideProfile={!!agentPrompt} cliLocked={!!agentPrompt || sending || running || !!mode.current}
       threadId={contextId} metricsId={metricsId} contextSettings={contextSettings}
       readUsage={readUsage} usageActive={active && usageActive} tokenUsage={tokenUsage}
       readConversationMetrics={readConversationMetrics}
