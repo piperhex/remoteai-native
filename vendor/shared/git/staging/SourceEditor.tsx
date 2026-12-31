@@ -23,7 +23,12 @@ function SourceText({ draft, path, line, column }: Jump) {
     node.focus();
     const caret = start + Math.min(column ?? 0, lines[index].length);
     node.setSelectionRange(caret, column === undefined ? start + lines[index].length : caret);
-    node.scrollTop = Math.max(0, index - 2) * parseFloat(getComputedStyle(node).lineHeight);
+    // A no-wrap textarea can round the line box differently than its computed line-height.
+    // Measure the actual pitch so even a subpixel difference cannot accumulate across a long file.
+    const style = getComputedStyle(node);
+    const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+    const pitch = (node.scrollHeight - padding) / lines.length;
+    node.scrollTop = Math.max(0, index - 2) * pitch;
   }, [draft, line, column]);
   return <textarea ref={editor} className="git-stage-source git-tools-scroll" wrap="off" spellCheck={false}
     aria-label={path} defaultValue={draft.file.text} readOnly={draft.file.readOnly}

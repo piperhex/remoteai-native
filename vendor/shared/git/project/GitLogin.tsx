@@ -1,9 +1,10 @@
-import { Button, Checkbox, Input, Spin, theme } from 'antd';
-import type { CSSProperties } from 'react';
+import { Button, Checkbox, Input, theme } from 'antd';
+import { useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { CheckCircle2, ExternalLink, FolderOpen, KeyRound, ShieldCheck } from 'lucide-react';
 import { uiText as t, displayText } from '../../localization/uiText';
-import { hostOf, progressText, toggleLogin, type GitForm } from '../../remote-chat/gitExtras/projectForm';
+import { hostOf, toggleLogin, type GitForm } from '../../remote-chat/gitExtras/projectForm';
 import type { useGitProjectJob } from '../../remote-chat/gitExtras/useGitProjectJob';
+import { ProjectStatus, useProjectActivity } from './ProjectStatus';
 import styles from './GitProject.module.less';
 
 export function useProjectTheme() {
@@ -75,15 +76,21 @@ type Job = ReturnType<typeof useGitProjectJob>;
 type FeedbackProps = { job: Job; url: string; verified?: boolean; authorize?: () => void; footerTrust?: boolean };
 export function GitFeedback({ job, url, verified, authorize, footerTrust }: FeedbackProps) {
   const { running, trust, error } = job;
-  if (running?.progress.code && !running.cancelling && authorize) return <div role="status" className={styles.device}>
-    <span>{t('client.gitProject.deviceHint')}</span>
+  const managed = useProjectActivity(job);
+  const result = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (managed && !running) result.current?.scrollIntoView({ block: 'nearest' });
+  }, [managed, running, trust, error, verified]);
+  if (managed && running) return null;
+  const device = running?.progress.code && !running.cancelling && !running.interruption;
+  if (device && authorize) return <div role="status" className={styles.device}>
+    <span>{t(running.manual ? 'client.gitProject.githubLogin' : 'client.gitProject.deviceHint')}</span>
     <code>{running.progress.code}</code>
     <Button type="link" icon={<ExternalLink size={15} />} onClick={authorize}>
       {t('client.gitProject.authorize')}</Button>
   </div>;
-  if (running) return <div className={styles.inline} role="status"><Spin size="small" />
-    {running.cancelling ? t('client.gitProject.stopping') : progressText(t, running.progress, running.action)}</div>;
-  if (trust) return <div className={styles.login} role="alert">
+  if (running) return <ProjectStatus running={running} />;
+  if (trust) return <div className={styles.login} role="alert" ref={result}>
     <strong className={styles.inline}><ShieldCheck size={16} />{t('client.gitProject.trustTitle')}</strong>
     <span>{t('client.gitProject.trustHint', { host: hostOf(url) })}</span>
     <code>{trust}</code>
@@ -92,7 +99,8 @@ export function GitFeedback({ job, url, verified, authorize, footerTrust }: Feed
       <Button type="primary" onClick={job.confirm}>{t('client.gitProject.trust')}</Button>
     </div>}
   </div>;
-  if (error) return <div role="alert" className={job.cancelled ? styles.muted : styles.error}>{displayText(error)}</div>;
-  return verified ? <div role="status" className={styles.success}><CheckCircle2 size={16} />
+  if (error) return <div ref={result} role="alert" className={job.cancelled ? styles.muted : styles.error}>
+    {displayText(error)}</div>;
+  return verified ? <div role="status" className={styles.success} ref={result}><CheckCircle2 size={16} />
     {t('client.gitProject.success')}</div> : null;
 }

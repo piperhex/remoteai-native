@@ -133,6 +133,26 @@ it('offers a Git project after a folder and selects the checked out directory on
   expect(render().some(node => node.type === GitProjectSheet)).toBe(false);
 });
 
+it('keeps a running Git project mounted during reconnect but closes an idle form on disconnect', async () => {
+  const sheet = (await open()).find(node => node.props.actions)!;
+  sheet.props.actions![1].onPress();
+  const git = () => render().find(node => node.type === GitProjectSheet)?.props as
+    React.ComponentProps<typeof GitProjectSheet> | undefined;
+  const original = git()!;
+  expect(original.connected).toBe(true);
+  original.onBusyChange!(true);
+  Object.assign(controller.snapshot(), { ready: false });
+  expect(git()?.connected).toBe(false);
+  Object.assign(controller.snapshot(), { ready: true });
+  expect(git()?.sync).toBe(original.sync);
+  expect(git()?.connected).toBe(true);
+  original.onBusyChange!(false);
+  Object.assign(controller.snapshot(), { ready: false });
+  expect(git()).toBeUndefined();
+  Object.assign(controller.snapshot(), { ready: true });
+  expect(git()).toBeUndefined();
+});
+
 it('prevents switching while a conversation is running', () => {
   Object.assign(controller.snapshot(), { selected: { id: 'running', ...saved, preview: '', updatedAt: 1,
     turns: [{ id: 'turn', status: 'inProgress', items: [] }] } });

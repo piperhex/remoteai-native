@@ -200,7 +200,8 @@
     }
     :global(.ant-btn-default) { background: #eef3f0; color: var(--app-ink); }
     :global([data-theme="dark"]) & :global(.ant-btn-default) { background: var(--app-canvas, #121614); }
-    :global(.ant-btn-primary:disabled) { background: #0b8065; color: #fff; opacity: .45; }
+    :global(.ant-btn-primary:disabled) { background: #0b8065; color: #fff; }
+    :global(.ant-btn:disabled) { opacity: .55; }
   }
 }
 @media (max-width: 640px) {

@@ -102,5 +102,9 @@ export function createMobileProjectPickerFixture(extraProjects = 0) {
   if (controller.guiTools.git.sync) withGuiToolWatch(controller.guiTools.git.sync, getGuiToolWatch(sync));
   Object.assign(controller.snapshot(), { ready: true, draftProject: projects[0],
     threads: [{ id: 'existing', cwd, preview: '', updatedAt: 1 }] });
-  return { controller, fixture };
+  const setReady = (ready: boolean) => {
+    Object.assign(controller.snapshot(), { ready });
+    controller.setWorkspaceBusy(false);
+  };
+  return { controller, fixture: Object.assign(fixture, { setReady }) };
 }

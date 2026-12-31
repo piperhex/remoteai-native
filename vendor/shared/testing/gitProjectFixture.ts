@@ -6,6 +6,7 @@ import { withGuiToolWatch, type WatchGuiTool } from '../remote-chat/toolUpdates'
 /** Offline UI fixture. Store only replies, never form contents or user-supplied credentials. */
 export function gitProjectFixture(created?: () => void): SyncClient {
   const jobs = new Map<string, GitProjectReply[]>();
+  const legacy = new Map<string, (GitProjectReply | null)[]>();
   let sequence = 0;
   const verified: GitProjectReply = { kind: 'verified' };
   const running = { kind: 'running', phase: 'receiving', percent: 42 } as const;
@@ -53,12 +54,28 @@ export function gitProjectFixture(created?: () => void): SyncClient {
   return withGuiToolWatch<SyncClient>(async (cwd, request) => {
     if (request.action === 'startProject') {
       const job = '00000000-0000-4000-8000-' + String(++sequence).padStart(12, '0');
-      jobs.set(job, simulate(cwd, request.task));
+      const task = request.task;
+      const replies = simulate(cwd, task);
+      const scenario = (task.kind === 'clone' || task.kind === 'test')
+        && /^https:\/\/example\.org\/studio\/legacy-(slow|reconnect)\.git$/.exec(task.connection.url)?.[1];
+      if (scenario) {
+        const initial = scenario === 'reconnect' ? [null] : [];
+        legacy.set(job, [...initial, running, { ...running, percent: 84 }, replies.at(-1)!]);
+      } else jobs.set(job, replies);
       return { kind: 'project', reply: { kind: 'started', job } };
     }
     if (request.action === 'cancelProject') {
       jobs.delete(request.job);
+      legacy.delete(request.job);
       return { kind: 'project', reply: { kind: 'failed', message: 'client.gitProject.cancelled' } };
+    }
+    if (request.action === 'projectStatus') {
+      const reply = legacy.get(request.job)?.shift();
+      if (reply === null) throw new Error('offline');
+      if (!reply) throw new Error('client.gitProject.expired');
+      if (reply.kind !== 'running') legacy.delete(request.job);
+      if (reply.kind === 'created') created?.();
+      return { kind: 'project', reply };
     }
     throw new Error('client.gitSync.unavailable');
   }, watch);

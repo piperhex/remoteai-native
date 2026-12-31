@@ -8,6 +8,7 @@ import { GIT_ACTIONS, gitSyncCounts } from '../../remote-chat/gitActions';
 import type { GitAction, GitClient } from '../../remote-chat/gitTypes';
 import { GitBranchMenu, GitSyncMenu } from './GitToolbarMenu';
 import { GitUpdateStatus } from './GitUpdateStatus';
+import type { ProjectActivity } from '../project/ProjectStatus';
 import '../sync/branchMenu.less';
 
 const SyncDialogs = lazy(() => import('../sync/SyncDialogs'));
@@ -69,6 +70,7 @@ export function GitToolbar({ panel, connected, onRefresh, source, active = true,
 }) {
   const [menu, setMenu] = useState<ToolbarMenu | null>(null);
   const [query, setQuery] = useState('');
+  const [job, setJob] = useState<ProjectActivity>();
   const disabled = panel.busy || !connected || !panel.changes;
   const extended = Boolean(panel.syncClient && panel.repository?.syncVersion === 1);
   const counts: Partial<Record<GitAction, number>> = extended && (panel.repository?.repositories?.length ?? 0) > 1
@@ -82,10 +84,14 @@ export function GitToolbar({ panel, connected, onRefresh, source, active = true,
     setMenu(current => open ? target : current === target ? null : current);
   };
   const refresh = () => { panel.setDetail(null); onRefresh?.(); void panel.refresh(); };
-  const dialogs = active && panel.syncDialog && panel.syncClient && <Suspense fallback={<Spin size="small" />}>
-    <SyncDialogs key={JSON.stringify(panel.syncDialog)} panel={panel} source={source ?? panel.client}
-      sync={panel.syncClient} dialog={panel.syncDialog} connected={connected} onRefresh={onRefresh} />
-  </Suspense>;
+  // Keep a running worker's owner mounted across backgrounding and the
+  // setup/regular toolbar switch. The modal and its watch are suspended.
+  const dialogs = (active || job) && panel.syncDialog && panel.syncClient &&
+    <Suspense key="sync" fallback={<Spin size="small" />}>
+      <SyncDialogs key={JSON.stringify(panel.syncDialog)} panel={panel} source={source ?? panel.client}
+        sync={panel.syncClient} dialog={panel.syncDialog} connected={active && connected} onRefresh={onRefresh}
+        active={active} job={job} setJob={setJob} />
+    </Suspense>;
   if (showGitSetup(panel, connected)) return <><GitSetup panel={panel} refresh={refresh} />{dialogs}</>;
   return <><div className="git-toolbar-container" onKeyDown={event => {
     if (event.key === 'Escape' && menu) { event.stopPropagation(); close(); }

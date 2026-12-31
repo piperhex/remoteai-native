@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { displayError } from '../../localization/browserClient';
-import type { DiffContext } from '../../remote-chat/gitExtras/workspace';
 import type { GitDiff } from '../../remote-chat/gitTypes';
 import type { ContextReader } from './context';
-import { openFold, type Openings } from './folding';
+import { openFold, type ComparisonSource, type Openings } from './folding';
 import { buildComparison } from './model';
 
 export type ExpandSection = (id: number, fully: boolean, anchor: () => void) => void;
@@ -15,7 +14,7 @@ interface Props {
   showShortFiles?: boolean;
 }
 
-function verify(path: string, patch: string, context: DiffContext) {
+function verify(path: string, patch: string, context: ComparisonSource) {
   if (context.text === undefined) throw new Error('client.gitStaging.sourceUnavailable');
   if (!buildComparison(path, patch, context, new Map()).verified) {
     throw new Error('client.gitStaging.stalePreview');
@@ -23,11 +22,11 @@ function verify(path: string, patch: string, context: DiffContext) {
 }
 
 export function useFolding({ value, path, readSource, showShortFiles }: Props) {
-  const [source, setSource] = useState<DiffContext>();
+  const [source, setSource] = useState<ComparisonSource>();
   const [open, setOpen] = useState<Openings>(() => new Map());
   const [loading, setLoading] = useState(false);
   const [failure, setFailure] = useState<unknown>();
-  const cache = useRef<Promise<DiffContext>>();
+  const cache = useRef<Promise<ComparisonSource>>();
   const reader = useRef(readSource);
   reader.current = readSource;
   const model = useMemo(() => buildComparison(path, value.text, source, open), [path, value.text, source, open]);

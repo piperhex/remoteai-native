@@ -14,7 +14,7 @@ export function Setup(props: SyncProps) {
   const { panel, sync } = props;
   const writer = useSyncWrite(props);
   const style = useProjectTheme();
-  const model = useGitProject({ cwd: panel.cwd, sync, choose: () => {
+  const model = useGitProject({ cwd: panel.cwd, sync, connected: props.connected, choose: () => {
     panel.closeSync();
     void panel.refresh();
     props.onRefresh?.();
@@ -30,11 +30,9 @@ export function Setup(props: SyncProps) {
   };
   const disabled = !model.ready || writer.disabled;
   const select = (mode: 'init' | 'clone') => { change({ mode }); writer.clear(); };
-  const footer = job.busy
-    ? <Button disabled={job.running?.cancelling} onClick={job.cancel}>{t('client.accounts.cancel')}</Button>
-    : <Button type="primary" loading={panel.busy} disabled={disabled} onClick={submit}>
-      {t(clone ? 'client.gitSync.clone' : 'client.gitSync.init')}
-    </Button>;
+  const footer = <Button type="primary" loading={panel.busy} disabled={disabled} onClick={submit}>
+    {t(clone ? 'client.gitSync.clone' : 'client.gitSync.init')}
+  </Button>;
   return <SyncFrame host={props} title={t('client.gitSync.setup')} footer={created
     ? <Button type="primary" onClick={model.open}>{t('client.gitProject.open')}</Button> : footer}>
     <section style={style} className={styles.manage}>
@@ -111,7 +109,7 @@ export function Remotes(props: SettingsProps) {
     action: 'removeRemote', remote: remote.name, version: remote.version, snapshot: snapshotOf(repo),
   }, refresh);
   if (login) return <RepositoryLogin root={repo.root} remote={login} sync={props.host.sync}
-    close={() => setLogin(undefined)} />;
+    connected={props.host.connected} close={() => setLogin(undefined)} />;
   if (editing) return <RemoteEditor props={props} remote={editing === 'add' ? undefined : editing}
     cancel={() => { setEditing(null); writer.clear(); }} />;
   return <div className="git-tools-stack">

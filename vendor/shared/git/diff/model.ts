@@ -1,6 +1,6 @@
 import { presentableDiff } from '@codemirror/merge';
-import type { DiffContext } from '../../remote-chat/gitExtras/workspace';
-import { projectContext, sourceLines, foldRange, type Fold, type Openings } from './folding';
+import { contextRows, type ContextRun } from './contextRows';
+import { projectContext, sourceLines, foldRange, type ComparisonSource, type Fold, type Openings } from './folding';
 import type { DiffLine } from '../../chat/diff';
 import { parseFileChange } from '../../chat/diffParser';
 
@@ -11,6 +11,8 @@ export interface CodeLine {
   line: DiffLine;
   peer?: DiffLine;
   fold?: Fold;
+  /** Position in the editable file for a deletion with no corresponding new row. */
+  newBoundary?: number;
   /** The host accepts offsets in the original patch, including header and hunk lines. */
   offset: number;
 }
@@ -24,6 +26,30 @@ export interface Block {
   tone?: Tone;
   gap?: string;
   fold?: Fold;
+  run?: ContextRun;
+}
+
+// Full readers (e.g. reconstructing a small editor document) can still ask for a side.
+// Layout and rendering must use blockSize / blockRows to avoid materializing offscreen context.
+function contextBlock(start: number, run: ContextRun): Block {
+  return {
+    start, run,
+    get left() { return contextRows(run, 'left', 0, run.oldCount); },
+    get right() { return contextRows(run, 'right', 0, run.newCount); },
+    get unified() { return contextRows(run, 'unified', 0, run.count); },
+  };
+}
+
+export function blockSize(block: Block, side: Side) {
+  if (block.fold) return 1;
+  const { run } = block;
+  if (!run) return block[side].length;
+  if (side === 'left') return run.oldCount;
+  return side === 'right' ? run.newCount : run.count;
+}
+
+export function blockRows(block: Block, side: Side, first: number, end: number) {
+  return block.run ? contextRows(block.run, side, first, end) : block[side].slice(first, end);
 }
 
 /** A shared leading or trailing digit is still part of a changed number, e.g. 3000 → 8080. */
@@ -90,7 +116,7 @@ function changeBlock(lines: CodeLine[], start: number, change: number) {
   return block;
 }
 
-function organize(entries: CodeLine[]) {
+function organize(entries: (CodeLine | ContextRun)[]) {
   const blocks: Block[] = [];
   const changes: Block[] = [];
   let total = 0;
@@ -104,6 +130,12 @@ function organize(entries: CodeLine[]) {
     pending = [];
   };
   for (const item of entries) {
+    if ('rows' in item) {
+      flush();
+      blocks.push(contextBlock(total, item));
+      total += item.count;
+      continue;
+    }
     const { line } = item;
     if (line.kind === 'meta') continue;
     if (line.kind === 'add' || line.kind === 'remove') { pending.push(item); continue; }
@@ -113,7 +145,7 @@ function organize(entries: CodeLine[]) {
       continue;
     }
     let context = blocks.at(-1);
-    if (!context || context.tone || context.gap) { context = newBlock(total); blocks.push(context); }
+    if (!context || context.tone || context.gap || context.run) { context = newBlock(total); blocks.push(context); }
     context.left.push(item);
     context.right.push(item);
     context.unified.push(item);
@@ -123,19 +155,26 @@ function organize(entries: CodeLine[]) {
   return { blocks, changes, total };
 }
 
+export function editLine(target?: Block) {
+  const removed = target?.left[0];
+  return target?.right[0]?.line.newLine ?? removed?.newBoundary ?? removed?.line.oldLine ?? 1;
+}
+
 /** Metadata, binary notices and non-patch responses must stay readable even without code rows. */
-export function buildComparison(path: string, text: string, source?: string | DiffContext, open: Openings = 'all') {
+export function buildComparison(path: string, text: string, source?: string | ComparisonSource,
+  open: Openings = 'all') {
   const file = parseFileChange({ path, kind: { type: 'update' }, diff: text }, true);
   const entries = file.lines.map((line, offset) => ({ line, offset }));
   const data = typeof source === 'string' ? { text: source, lines: sourceLines(source).length } : source;
-  // Large contexts require a host-provided line count and are rendered a page at a time.
+  // Large contexts require a host-provided line count. Keep their source spans lazy.
   const snapshot = typeof source === 'string' && data && data.lines > 20_000 ? undefined : data;
   const projection = projectContext(entries, snapshot, open) ?? projectContext(entries, undefined, open);
   const model = organize(projection?.result ?? entries);
   const verified = !!projection?.verified;
-  // Until the host returns its line count, the final three context lines may hide a tail.
-  const possibleTail = !snapshot && entries.length >= 3
-    && entries.slice(-3).every(item => item.line.kind === 'context');
+  // A final missing-newline marker does not consume any of Git's three context rows.
+  const end = entries.length - Number(entries.at(-1)?.line.kind === 'meta');
+  const possibleTail = (!snapshot || !!snapshot.filteredPreview) && end >= 3
+    && entries.slice(end - 3, end).every(item => item.line.kind === 'context');
   const hasGaps = !!projection?.gaps || possibleTail;
   const expanded = verified && !model.blocks.some(block => block.fold);
   return { ...model, expanded, verified, hasGaps, added: file.added, removed: file.removed,

@@ -1,6 +1,5 @@
 import { Spin } from 'antd';
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { useDiffAutoLoad } from '../../chat/useDiffAutoLoad';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { t } from '../../localization/browserClient';
 import type { GitDiff } from '../../remote-chat/gitTypes';
 import { GitIcon } from '../views/GitIcon';
@@ -8,11 +7,14 @@ import { DiffBridge } from './DiffBridge';
 import { DiffLines, type LineSelection } from './DiffLines';
 import { DiffToolbar, type useViewOptions } from './DiffToolbar';
 import { editPosition, type EditPosition } from './editPosition';
-import type { Comparison, Side } from './model';
+import { editLine, type Block, type Comparison } from './model';
 import type { ContextReader } from './context';
 import { captureFold } from './position';
+import { useDiffPane, type DiffPane } from './useDiffPane';
 import { useFolding, type ExpandSection } from './useFolding';
 import './viewer.less';
+
+const NO_BLOCKS: Block[] = [];
 
 interface Props extends ReturnType<typeof useViewOptions> {
   path: string;
@@ -30,8 +32,7 @@ function useNavigation(model: Comparison, jump: Props['jump']) {
   const [index, setIndex] = useState(0);
   const active = Math.min(index, Math.max(0, model.changes.length - 1));
   const move = (step: number) => setIndex(Math.max(0, Math.min(active + step, model.changes.length - 1)));
-  const target = model.changes[active];
-  const line = target?.right[0]?.line.newLine ?? target?.left[0]?.line.oldLine ?? 1;
+  const line = editLine(model.changes[active]);
   const edit = jump && (() => jump(line));
   useEffect(() => {
     const navigate = (event: KeyboardEvent) => {
@@ -56,45 +57,31 @@ interface ContentsProps extends Props {
   expand?: ExpandSection;
 }
 
-function reveal(pane: HTMLDivElement | null, index: number) {
-  if (!pane) return;
-  const target = pane.querySelector<HTMLElement>('[data-change="' + index + '"]');
-  if (!target) return;
-  pane.scrollTop = target.offsetTop < pane.clientHeight * .65 ? 0 : target.offsetTop - pane.clientHeight * .35;
-}
-
 function Contents(props: ContentsProps) {
   const { model, split, active, view, path, expand, selection } = props;
-  const left = useRef<HTMLDivElement>(null);
-  const right = useRef<HTMLDivElement>(null);
-  const page = useDiffAutoLoad(model.total);
-  const restore = useRef<(() => void) | undefined>();
-  const [section, setSection] = useState<{ id: number; start: number }>();
+  const left = useDiffPane(model.blocks, split ? 'left' : 'unified', view.wrap);
+  const right = useDiffPane(split ? model.blocks : NO_BLOCKS, 'right', view.wrap);
+  const restore = useRef<ReturnType<typeof captureFold>>();
   const onExpand = expand && ((id: number, fully: boolean) => {
-    const block = model.blocks.find(item => item.fold?.id === id);
-    if (!block?.fold) return;
-    const { fold, start } = block;
+    const fold = left.layout.folds.get(id)?.block.fold;
+    if (!fold) return;
     expand(id, fully, () => {
-      restore.current = captureFold(left.current, right.current, fold, view.synced);
-      setSection({ id, start });
+      restore.current = captureFold(left, right, fold, view.synced);
     });
   });
-  // The last click removes the separator. Its replacement still has to be in the rendered page.
-  const anchor = section && model.blocks.find(block => block.fold?.id === section.id);
-  const target = Math.max(model.changes[active]?.start ?? 0, anchor?.start ?? section?.start ?? 0);
-  const limit = Math.max(page.limit, target + 100);
   useLayoutEffect(() => {
     if (restore.current) {
-      restore.current();
+      restore.current(left, right);
       restore.current = undefined;
       return;
     }
-    reveal(left.current, active);
-    reveal(right.current, active);
+    left.reveal(active);
+    right.reveal(active);
   }, [active, split, model, view.wrap]);
-  const pane = (ref: RefObject<HTMLDivElement>, side: Side) => {
+  const pane = ({ element, layout, viewport, paint }: DiffPane) => {
+    const { side } = layout;
     const editable = side !== 'left' && !!props.editCurrent;
-    return <div ref={ref} className="git-diff-pane git-tools-scroll" data-side={side} data-editable={editable}
+    return <div ref={element} className="git-diff-pane git-tools-scroll" data-side={side} data-editable={editable}
       onClick={editable ? event => {
         const point = editPosition(event);
         if (point) props.editCurrent?.(point, split);
@@ -104,22 +91,20 @@ function Contents(props: ContentsProps) {
         event.preventDefault();
         props.startEditing?.();
       } : undefined}
-      tabIndex={0} onScroll={page.onScroll} role="region"
+      tabIndex={0} onScroll={() => paint()} role="region"
       aria-label={side === 'left' ? props.labels[0] : side === 'right' ? props.labels[1] : path}>
-      <DiffLines path={path} blocks={model.blocks} active={active} side={side} expand={onExpand}
-        words={view.words} limit={limit} selection={selection} jump={props.jump} />
-      {limit < model.total && (!split || (model.added > model.removed) === (side === 'right')) &&
-        <span className="git-diff-end" ref={page.endRef} />}
+      <DiffLines path={path} layout={layout} viewport={viewport} active={active} side={side} expand={onExpand}
+        words={view.words} selection={selection} jump={props.jump} />
     </div>;
   };
   return <div className="git-diff-content" data-wrap={view.wrap} data-split={split} data-picking={!!selection}
     role="group" aria-label={t('client.chat.codeDiffFor', { path })}
     aria-description={selection ? t('client.gitStaging.selectLines') : undefined}>
-    {pane(left, split ? 'left' : 'unified')}
+    {pane(left)}
     {split && <>
-      {pane(right, 'right')}
+      {pane(right)}
       <DiffBridge left={left} right={right} changes={model.changes} active={active}
-        synced={view.synced} selection={selection} limit={limit} expand={onExpand} />
+        synced={view.synced} selection={selection} expand={onExpand} />
     </>}
   </div>;
 }

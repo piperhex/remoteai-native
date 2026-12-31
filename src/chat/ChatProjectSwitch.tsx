@@ -81,7 +81,7 @@ export function ChatProjectSwitch(props: ProjectSwitchProps) {
           {item.cwd === picker.cwd && <Feather name="check" size={18} color={color('#14806f', 'accent')} />}
         </Pressable>} />
     </BottomSheet>}
-    {picker.screen === 'git' && !picker.disabled && <GitProjectSheet cwd={picker.cwd}
+    {picker.showGit && <GitProjectSheet cwd={picker.cwd} {...picker.gitJob}
       projects={picker.projects} sync={props.controller.guiTools.git.sync}
       mutate={props.controller.guiTools.projectBrowser.mutate} load={props.controller.loadProjectDirectories}
       close={picker.close} choose={picker.choose} />}

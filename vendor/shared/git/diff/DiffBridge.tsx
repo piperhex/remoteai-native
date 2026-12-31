@@ -1,54 +1,33 @@
-import { useLayoutEffect, useState, type RefObject } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import type { Block, Tone } from './model';
-import { isFoldScroll } from './position';
+import type { DiffLayout } from './layout';
+import { isLocalScroll } from './position';
+import type { DiffPane } from './useDiffPane';
 import { ChangeCheck, type LineSelection } from './DiffLines';
 
-type ElementRef = RefObject<HTMLDivElement>;
 interface Span { top: number; bottom: number }
 interface Connector { index: number; left: Span; right: Span; tone: Tone }
 interface FoldLink { id: number; left: number; right: number }
 interface Drawing { height: number; visible: Connector[]; folds: FoldLink[] }
-interface Pane { element: HTMLElement; spans: Span[]; folds: { id: number; top: number }[] }
+interface Pane { element: HTMLElement; layout: DiffLayout }
 interface Props {
-  left: ElementRef;
-  right: ElementRef;
+  left: DiffPane;
+  right: DiffPane;
   changes: Block[];
   selection?: LineSelection;
   synced: boolean;
   active: number;
-  limit: number;
   expand?: (id: number, fully: boolean) => void;
 }
 
-function measure(element: HTMLElement) {
-  // Layout coordinates are independent of the dialog's entrance transform and the current scroll.
-  return Array.from(element.querySelectorAll<HTMLElement>('[data-change]'), node => {
-    const top = node.offsetTop;
-    return { top, bottom: top + node.offsetHeight };
-  });
+function span({ element, layout }: Pane, index: number) {
+  const { start, end } = layout.changes[index];
+  return { top: layout.top(start) - element.scrollTop, bottom: layout.top(end) - element.scrollTop };
 }
 
-function measureGaps(element: HTMLElement) {
-  return Array.from(element.querySelectorAll<HTMLElement>('[data-fold]'), row => ({
-    id: Number(row.dataset.fold), top: row.offsetTop + row.offsetHeight / 2,
-  }));
-}
-
-function foldLinks(a: Pane, b: Pane, height: number) {
-  const folds: FoldLink[] = [];
-  for (let index = 0; index < Math.min(a.folds.length, b.folds.length); index++) {
-    const { id, top } = a.folds[index];
-    const left = top - a.element.scrollTop;
-    const right = b.folds[index].top - b.element.scrollTop;
-    if (Math.max(left, right) < 0) continue;
-    if (Math.min(left, right) > height) break;
-    folds.push({ id, left, right });
-  }
-  return folds;
-}
-
-function shift(area: Span, offset: number) {
-  return { top: area.top - offset, bottom: area.bottom - offset };
+function middle({ element, layout }: Pane, id: number) {
+  const { start, end } = layout.folds.get(id)!;
+  return (layout.top(start) + layout.top(end)) / 2 - element.scrollTop;
 }
 
 function curve({ left, right }: Connector) {
@@ -56,64 +35,48 @@ function curve({ left, right }: Connector) {
     + ' V' + right.bottom + ' C60 ' + right.bottom + ' 40 ' + left.bottom + ' 0 ' + left.bottom + ' Z';
 }
 
-/** Interpolate at matching change boundaries so an insertion doesn't offset the rest of the file. */
-function counterpart({ element: from, spans: a }: Pane, { element: to, spans: b }: Pane) {
+function counterpart({ element: from, layout: a }: Pane, { element: to, layout: b }: Pane) {
   const top = from.scrollTop;
   const end = from.scrollHeight - from.clientHeight;
   const target = Math.max(0, to.scrollHeight - to.clientHeight);
   if (top <= 0 || !target) return 0;
   if (top >= end - 1) return target;
-  const middle = from.clientHeight / 2;
-  let x = 0;
-  let y = 0;
-  for (let i = 0; i < Math.min(a.length, b.length); i++) {
-    const nextX = a[i].top - middle;
-    const nextY = b[i].top - middle;
-    if (nextX <= x || nextY <= y) continue;
-    if (nextX >= end || nextY >= target) break;
-    if (nextX >= top) return y + (nextY - y) * (top - x) / (nextX - x);
-    x = nextX;
-    y = nextY;
-  }
-  return y + (target - y) * (top - x) / (end - x);
+  return a.counterpart(top + from.clientHeight / 2, b) - to.clientHeight / 2;
 }
 
-function connectors(first: Pane, second: Pane, changes: Block[]): Drawing {
-  const { element: a } = first;
-  const { element: b } = second;
+function connectors(first: Pane, second: Pane): Drawing {
   const visible: Connector[] = [];
-  const height = a.offsetHeight;
-  for (let index = 0; index < Math.min(first.spans.length, second.spans.length); index++) {
-    const left = shift(first.spans[index], a.scrollTop);
-    const right = shift(second.spans[index], b.scrollTop);
-    if (Math.max(left.bottom, right.bottom) < 0) continue;
-    if (Math.min(left.top, right.top) > height) break;
-    const tone = changes[index]?.tone;
-    if (tone) visible.push({ index, left, right, tone });
+  const folds: FoldLink[] = [];
+  const height = first.element.offsetHeight || first.element.getBoundingClientRect().height;
+  // Only consider endpoints in either viewport, even if unsynced panes are thousands of changes apart.
+  const blocks = new Set<Block>();
+  for (const { element, layout } of [first, second]) {
+    const top = layout.rowAt(element.scrollTop);
+    const end = layout.rowAt(element.scrollTop + height) + 1;
+    for (const section of layout.intersecting(top, end)) blocks.add(section.block);
   }
-  return { height, visible, folds: foldLinks(first, second, height) };
+  for (const { change: index, tone, fold } of blocks) {
+    if (index !== undefined && tone) {
+      visible.push({ index, left: span(first, index), right: span(second, index), tone });
+    } else if (fold) {
+      folds.push({ id: fold.id, left: middle(first, fold.id), right: middle(second, fold.id) });
+    }
+  }
+  return { height, visible, folds };
 }
 
-function linkPanes(a: HTMLElement, b: HTMLElement, props: Pick<Props, 'synced' | 'changes'>,
-  render: (value: Drawing) => void) {
-  const first: Pane = { element: a, spans: [], folds: [] };
-  const second: Pane = { element: b, spans: [], folds: [] };
+function linkPanes(first: Pane, second: Pane, synced: boolean, render: (value: Drawing) => void) {
+  const a = first.element;
+  const b = second.element;
   let frame = 0;
   const expected = new Map<HTMLElement, [number, number]>();
-  const draw = () => render(connectors(first, second, props.changes));
-  const resize = () => {
-    first.spans = measure(a);
-    second.spans = measure(b);
-    first.folds = measureGaps(a);
-    second.folds = measureGaps(b);
-    draw();
-  };
+  const draw = () => render(connectors(first, second));
   const scroll = (event: Event) => {
     const source = event.currentTarget as HTMLElement;
     const target = source === a ? b : a;
     const last = expected.get(source);
     const { scrollTop, scrollLeft } = source;
-    if (!isFoldScroll(source) && props.synced && (last?.[0] !== scrollTop || last[1] !== scrollLeft)) {
+    if (!isLocalScroll(source) && synced && (last?.[0] !== scrollTop || last[1] !== scrollLeft)) {
       target.scrollTop = source === a ? counterpart(first, second) : counterpart(second, first);
       target.scrollLeft = scrollLeft;
       expected.set(target, [target.scrollTop, target.scrollLeft]);
@@ -122,13 +85,13 @@ function linkPanes(a: HTMLElement, b: HTMLElement, props: Pick<Props, 'synced' |
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(draw);
   };
-  const observer = new ResizeObserver(resize);
+  const observer = new ResizeObserver(draw);
   for (const pane of [a, b]) {
     pane.addEventListener('scroll', scroll, { passive: true });
     observer.observe(pane);
     if (pane.firstElementChild) observer.observe(pane.firstElementChild);
   }
-  resize();
+  draw();
   return () => {
     a.removeEventListener('scroll', scroll);
     b.removeEventListener('scroll', scroll);
@@ -138,11 +101,14 @@ function linkPanes(a: HTMLElement, b: HTMLElement, props: Pick<Props, 'synced' |
 }
 
 export function DiffBridge(props: Props) {
-  const { left, right, changes, synced, limit, selection, active } = props;
+  const { left, right, changes, synced, selection, active } = props;
   const [{ height, visible, folds }, setDrawing] = useState<Drawing>({ height: 1, visible: [], folds: [] });
   useLayoutEffect(() => {
-    if (left.current && right.current) return linkPanes(left.current, right.current, { changes, synced }, setDrawing);
-  }, [left, right, changes, synced, limit]);
+    const a = left.element.current;
+    const b = right.element.current;
+    if (a && b) return linkPanes({ element: a, layout: left.layout }, { element: b, layout: right.layout },
+      synced, setDrawing);
+  }, [left.element, left.layout, right.element, right.layout, synced]);
   return <div className="git-diff-bridge">
     <svg aria-hidden="true" width="100%" height="100%" viewBox={'0 0 100 ' + Math.max(1, height)}
       preserveAspectRatio="none">

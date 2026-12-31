@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium, expect } from '@playwright/test';
+import { mobileDiffJourney } from '../vendor/shared/testing/gitMobileDiffJourney.mts';
 
 const serial = process.env.ANDROID_SERIAL;
 const requestedFont = process.env.GIT_DIFF_FONT_SCALE;
@@ -120,6 +121,8 @@ async function verifyCurrentVersion(page, { tap, shot, diff }) {
   await tap(view);
   const current = diff.locator('[data-side="unified"][data-editable=true]');
   await expect(diff.getByRole('button', { name: '当前版本', exact: true })).toBeVisible();
+  const viewportHeight = () => page.evaluate(() => window.visualViewport?.height ?? innerHeight);
+  const fullHeight = await viewportHeight();
   await tap(current.locator('[data-line="6"] code mark'));
   const editor = diff.locator('.cm-content[contenteditable=true]');
   await expect(editor).toBeFocused();
@@ -134,6 +137,8 @@ async function verifyCurrentVersion(page, { tap, shot, diff }) {
   await page.keyboard.press('ArrowLeft');
   await shot('autosaved');
   await editor.blur();
+  // The soft keyboard resizes the WebView, moving the footer during dismissal.
+  await expect.poll(viewportHeight).toBeGreaterThanOrEqual(fullHeight - 1);
   await tap(diff.getByRole('button', { name: '返回差异', exact: true }));
   await expect(current).toContainText('8181');
   await input('keyevent', 'KEYCODE_BACK');
@@ -213,6 +218,59 @@ async function verify(page, prefix) {
   await find('Diff');
 }
 
+async function verifyLargeDiff(page, prefix) {
+  const { tap, shot, diff } = await controls(page, prefix);
+  await tap(page.getByRole('button', { name: '查看 config/env.config.js', exact: true }));
+  await mobileDiffJourney({ page, diff, tap, shot, prefix });
+  await input('keyevent', 'KEYCODE_BACK');
+  await find('100k');
+}
+
+async function verifyResumedCheckout(page, prefix) {
+  const { tap, shot } = await controls(page, prefix);
+  const modal = page.locator('.git-sync-dialog:visible');
+  const footer = modal.locator('.ant-modal-footer');
+  const button = (root, name) => root.getByRole('button', { name, exact: true });
+  await tap(button(page, '创建或克隆仓库'));
+  await tap(button(modal.locator('.git-sync-tabs'), '克隆仓库'));
+  const height = await page.evaluate(() => innerHeight);
+  const fill = async (field, value) => {
+    await field.fill(value);
+    await field.blur();
+    await expect.poll(() => page.evaluate(() => innerHeight)).toBeGreaterThanOrEqual(height - 1);
+  };
+  await fill(modal.locator('#git-project-url'), 'https://example.org/studio/legacy-slow.git');
+  // System credentials take the older synchronous clone path. Exercise startProject without watch.
+  await tap(button(modal, '登录'));
+  await fill(modal.getByLabel('用户名', { exact: true }), 'alex');
+  await fill(modal.getByLabel('访问令牌或密码', { exact: true }), 'fixture');
+  await tap(button(footer, '克隆仓库'));
+  await expect(footer).toContainText('42%');
+  await input('keyevent', 'KEYCODE_BACK');
+  await expect(button(footer, '刷新状态')).toBeEnabled();
+  await input('keyevent', 'KEYCODE_HOME');
+  // The launcher can receive focus before the WebView actually enters the background.
+  await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe('hidden');
+  await shell('am', 'start', '--display', '0', '-W', '-n', app + '/com.codexswitch.mobile.MainActivity');
+  await expect(foreground).toPass({ timeout: 5_000 });
+  // A duplicate start would show 42% again. A second status read would finish the checkout.
+  await expect(footer).toContainText('84%');
+  await expect(button(footer, '刷新状态')).toBeInViewport({ ratio: 1 });
+  await expect(button(footer, '取消')).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => modal.evaluate(element => {
+    const { top, bottom } = element.getBoundingClientRect();
+    const css = getComputedStyle(document.documentElement);
+    const inset = edge => Number.parseFloat(css.getPropertyValue('--git-safe-' + edge));
+    return top >= inset('top') - 1 && bottom <= innerHeight - inset('bottom') + 1;
+  })).toBe(true);
+  await shot('legacy-checkout-resumed');
+  await tap(button(footer, '取消'));
+  await expect(modal.getByText('操作已取消。')).toBeInViewport();
+  await tap(button(footer, '关闭'));
+  await input('keyevent', 'KEYCODE_BACK');
+  await find('Setup');
+}
+
 async function verifyOverflow(page, prefix) {
   const { tap, shot, swipe, diff } = await controls(page, prefix);
   await tap(page.getByRole('button', { name: '查看 config/devServer.js', exact: true }));
@@ -245,7 +303,9 @@ async function exercise(font, mode, label, check) {
   try {
     browser = await chromium.connectOverCDP('http://127.0.0.1:' + port, { noDefaults: true });
     const page = browser.contexts()[0].pages()[0];
-    await page.locator('.git-change-tree').waitFor({ timeout: 15_000 });
+    const ready = label === 'Setup' ? page.getByRole('button', { name: '创建或克隆仓库' })
+      : page.locator('.git-change-tree');
+    await ready.waitFor({ timeout: 15_000 });
     await expect(page.locator('html')).toHaveAttribute('data-theme', mode.toLowerCase());
     await check(page, 'android-' + font + '-' + mode.toLowerCase());
     console.log('PASS', label, mode, font);
@@ -262,8 +322,11 @@ async function scenario(font, mode) {
   await expect(foreground).toPass({ timeout: 5_000 });
   await find('Git · ' + font);
   await press(mode);
+  await exercise(font, mode, '100k', verifyLargeDiff);
+  if (process.env.GIT_DIFF_LARGE_ONLY) return;
   await exercise(font, mode, 'Diff', verify);
   await exercise(font, mode, 'Diff list', verifyOverflow);
+  await exercise(font, mode, 'Setup', verifyResumedCheckout);
 }
 
 await mkdir(output, { recursive: true });

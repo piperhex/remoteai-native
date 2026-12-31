@@ -13,7 +13,7 @@ import { createGitWorkspaceClient } from '../../remote-chat/gitWorkspaceClient';
 import { GitFileActionDialog } from './GitFileActionDialog';
 import { GitRevisionDialog } from './GitRevisionDialog';
 import { GitDiff } from './GitDiff';
-import { WorkspaceDrawerContext } from '../../chat/workspaceDrawer';
+import { WorkspaceDrawerContext, workspaceTabId } from '../../chat/workspaceDrawer';
 import { GitTabs } from './GitTabs';
 import { useGitTheme } from './gitTheme';
 import { GitSaveTab, GitWorkspaceTools } from '../workspace/GitWorkspaceTools';
@@ -57,6 +57,12 @@ export function GitPanelContent(props: PanelProps & ReturnType<typeof useGitPane
   const { panel } = props;
   const setup = showGitSetup(panel, props.connected);
   const workspace = useContext(WorkspaceDrawerContext);
+  const closed = workspace?.tabs.closed.has(workspaceTabId.git(props.original));
+  useEffect(() => {
+    // A closed workspace tab can retain its portal. Release its worker on
+    // explicit dismissal only, not on minimization or a tab switch.
+    if (closed && panel.syncDialog) panel.closeSync();
+  }, [closed, panel.syncDialog, panel.closeSync]);
   const [page, setPage] = useState<Page>();
   const openTool = panel.client.workspace && panel.repository?.syncVersion === 1 ? setPage : undefined;
   const { active, connected, switchTree, log } = props;

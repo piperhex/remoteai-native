@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { directoryProject } from '../projectDirectories';
 import { callProject, type GitProjectResult, type GitProjectTask } from './project';
 import { clearLogin, connection, createTask, defaultServer, hostOf, initialForm, projectParent, serverUrl,
@@ -6,9 +6,9 @@ import { clearLogin, connection, createTask, defaultServer, hostOf, initialForm,
 import { useGitProjectJob } from './useGitProjectJob';
 import { validRemoteUrl } from './sync';
 
-type Options = GitProjectProps | {
-  cwd: string; sync: GitProjectProps['sync']; choose: GitProjectProps['choose']; load?: never; projects?: never;
-};
+type Options = GitProjectProps | (Pick<GitProjectProps, 'sync' | 'choose' | 'connected' | 'onBusyChange'> & {
+  cwd: string; load?: never; projects?: never;
+});
 
 function useTarget({ cwd, projects, load }: Options) {
   const [base, setBase] = useState(() => projectParent(cwd || projects?.[0]?.cwd || ''));
@@ -63,7 +63,9 @@ export function useGitProject(props: Options) {
     const items = [...new Map(all.map(item => [item.url, item])).values()];
     set(previous => ({ ...previous, token: '', account: { ...reply, items } }));
   };
-  const job = useGitProjectJob(props.sync, complete);
+  const job = useGitProjectJob(props.sync, complete, props.connected);
+  const { onBusyChange } = props;
+  useLayoutEffect(() => { onBusyChange?.(job.busy); }, [onBusyChange, job.busy]);
   useAccountCleanup(props.sync, form.account?.session);
   useEffect(() => {
     if (job.error !== 'client.gitProject.authFailed' || form.account) return;
@@ -111,7 +113,11 @@ export function useGitProject(props: Options) {
     hosted, needsLogin, canLogin,
     choose: (path: string) => { directory(path); target.browse(false); },
     submit: () => { if (ready && task) job.start(path.trim(), task); },
-    test: () => { if (input) { verify(false); job.start('', { kind: 'test', connection: input }); } },
+    test: () => {
+      if (!input) return;
+      verify(false);
+      job.start(props.load ? '' : props.cwd, { kind: 'test', connection: input });
+    },
     open: () => { if (created) open(created.cwd); },
     logout: () => { setSearch(''); change({ ...clearLogin, url: '', account: undefined }); },
     more: () => { if (form.account) job.start('', { kind: 'more', session: form.account.session }); },

@@ -11,10 +11,11 @@ interface Props {
   root: string;
   remote: SyncRemote;
   sync: SyncClient;
+  connected: boolean;
   close: () => void;
 }
 
-export function RepositoryLogin({ root, remote, sync, close }: Props) {
+export function RepositoryLogin({ root, remote, sync, connected, close }: Props) {
   const { name, url } = remote;
   const [form, setForm] = useState<GitForm>(() => ({
     ...initialForm(), url, method: 'explicit', username: hostOf(url) === 'github.com' ? 'x-access-token' : '',
@@ -26,7 +27,7 @@ export function RepositoryLogin({ root, remote, sync, close }: Props) {
     if (task.kind === 'test' && !task.saveFor) { setResult('verified'); return; }
     setResult(task.kind === 'forget' ? 'forgotten' : 'saved');
     setForm(previous => ({ ...previous, secret: '' }));
-  });
+  }, connected);
   const change = (patch: Partial<GitForm>) => {
     job.clear();
     setResult(undefined);
@@ -62,7 +63,6 @@ export function RepositoryLogin({ root, remote, sync, close }: Props) {
     <GitFeedback job={job} url={url} verified={result === 'verified'} />
     {(result === 'saved' || result === 'forgotten') && <span role="status" className={styles.success}>
       {t(result === 'saved' ? 'client.gitProject.saved' : 'client.gitProject.forgotten')}</span>}
-    {!job.trust && <div><Button disabled={job.running?.cancelling} onClick={job.busy ? job.cancel : close}>
-      {t(job.busy ? 'client.accounts.cancel' : 'client.app.goBackOneLevel')}</Button></div>}
+    {!job.trust && !job.busy && <div><Button onClick={close}>{t('client.app.goBackOneLevel')}</Button></div>}
   </section>;
 }

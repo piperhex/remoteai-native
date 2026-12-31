@@ -4,10 +4,14 @@ import { displayError, t } from '../../localization/browserClient';
 import type { GitClient, GitRepositoryEntry } from '../../remote-chat/gitTypes';
 import type { RemoteGit } from '../../remote-chat/useRemoteGit';
 import type { SyncClient, SyncDialog, SyncMethod, SyncRequest } from '../../remote-chat/gitExtras/sync';
+import { keepProjectOpen, ProjectActivityContext, ProjectStatus, type ProjectActivity } from '../project/ProjectStatus';
 import { useGitTheme } from '../views/gitTheme';
 
 export interface SyncProps {
   panel: RemoteGit;
+  active: boolean;
+  job?: ProjectActivity;
+  setJob: (value?: ProjectActivity) => void;
   connected: boolean;
   sync: SyncClient;
   source: GitClient;
@@ -29,21 +33,39 @@ export function initialRoot(props: SyncProps) {
   return entries.find(item => item.available && item.root === root)?.root ?? entries[0].root;
 }
 
+function ProjectFooter({ job, connected }: { job: ProjectActivity; connected: boolean }) {
+  const { running, cancel, refresh } = job;
+  return <div className="git-tools-row git-sync-project">
+    <div className="git-tools-message"><ProjectStatus running={running} /></div>
+    <div className="git-tools-row">
+      <Button disabled={!connected || running.cancelling} onClick={cancel}>{t('client.accounts.cancel')}</Button>
+      {running.manual && <Button type="primary" disabled={!connected || running.refreshing} onClick={refresh}>
+        {t('client.accounts.refreshStatus')}</Button>}
+    </div>
+  </div>;
+}
+
 export function SyncFrame({ host, title, footer, children }: {
   host: SyncProps; title: string; footer?: ReactNode; children: ReactNode;
 }) {
-  const { panel, connected } = host;
+  const { panel, connected, job, setJob } = host;
   const theme = useGitTheme();
+  const busy = panel.busy || !!job;
+  const actions = job ? <ProjectFooter job={job} connected={connected} /> : <>
+    <Button disabled={panel.busy} onClick={panel.closeSync}>{t('client.projectBrowser.close')}</Button>{footer}
+  </>;
   return <ConfigProvider button={{ autoInsertSpace: false }}>
-    <Modal centered open width={740} className="git-tools-modal git-sync-dialog" style={theme}
-    title={title} onCancel={panel.closeSync} maskClosable={false} keyboard={!panel.busy} closable={!panel.busy}
-    footer={<><Button disabled={panel.busy} onClick={panel.closeSync}>{t('client.projectBrowser.close')}</Button>
-      {footer}</>}>
-    <fieldset disabled={!connected || panel.busy} className="git-sync-content git-tools-stack">
-      {!connected && <p className="git-tools-message">{t('client.git.connectToYourComputerToUseGit')}</p>}
-      {children}
-    </fieldset>
-  </Modal></ConfigProvider>;
+    <Modal centered open={host.active} forceRender={!!job} width={740}
+      className="git-tools-modal git-sync-dialog" style={theme}
+      title={title} onCancel={busy ? undefined : panel.closeSync} maskClosable={false}
+      wrapProps={job ? { onKeyDownCapture: keepProjectOpen } : undefined}
+      keyboard={!busy} closable={!busy} footer={actions}>
+      <fieldset disabled={!connected || busy} className="git-sync-content git-tools-stack">
+        {!connected && <p className="git-tools-message">{t('client.git.connectToYourComputerToUseGit')}</p>}
+        <ProjectActivityContext.Provider value={setJob}>{children}</ProjectActivityContext.Provider>
+      </fieldset>
+    </Modal>
+  </ConfigProvider>;
 }
 
 export function MethodPicker({ method, setMethod, disabled }: {

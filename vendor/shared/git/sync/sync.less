@@ -1,6 +1,22 @@
 @import (reference) '../../chat/threadScrollbar.less';
 
 .git-sync-dialog {
+  &:has(.git-sync-project) {
+    // The dialog is centered. Leave room for both system bars when the job footer wraps.
+    --git-sync-inset: max(12px, var(--git-safe-top, 0px), var(--git-safe-bottom, 0px),
+      env(safe-area-inset-top, 0px), env(safe-area-inset-bottom, 0px));
+    .ant-modal-content, .ant-modal-container {
+      display: flex; flex-direction: column; max-height: calc(100dvh - 2 * var(--git-sync-inset));
+    }
+    .ant-modal-body { min-height: 0; }
+    .ant-modal-header, .ant-modal-footer { flex: none; }
+  }
+  .git-sync-project {
+    width: 100%; justify-content: flex-end;
+    .git-tools-message { flex: 1 1 12em; margin-inline-end: auto; text-align: start; }
+    .git-tools-row { justify-content: flex-end; }
+    .ant-btn + .ant-btn { margin-inline-start: 0; }
+  }
   .git-sync-content {
     padding: 2px 0; margin: 0; border: none; min-inline-size: 0;
     p { margin: 0; }

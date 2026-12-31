@@ -15,7 +15,7 @@ import { t } from '../src/i18n';
 setInterfaceLanguage('zh');
 updateThemeMode('dark');
 function ProjectPickerFixture() {
-  const [{ controller }] = useState(createMobileProjectPickerFixture);
+  const [{ controller, fixture }] = useState(createMobileProjectPickerFixture);
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot);
   const mode = useThemeMode();
   const color = useThemeColor();
@@ -24,6 +24,8 @@ function ProjectPickerFixture() {
   const [scenario, setScenario] = useState('');
   useEffect(() => {
     const configure = (url: string | null) => {
+      const connection = url?.match(/^project-picker:\/\/connection\/(online|offline)$/);
+      if (connection) return fixture.setReady(connection[1] === 'online');
       const params = url?.match(/^project-picker:\/\/(dark|light)\/(idle|running|sibling|other|draft)$/);
       if (!params) return;
       updateThemeMode(params[1] === 'light' ? 'light' : 'dark');
@@ -32,7 +34,7 @@ function ProjectPickerFixture() {
     const subscription = Linking.addEventListener('url', event => configure(event.url));
     void Linking.getInitialURL().then(configure);
     return () => subscription.remove();
-  }, []);
+  }, [fixture]);
   const project = state.threads[0];
   const selected = { ...project, status: { type: scenario === 'running' ? 'active' : 'idle' } };
   const sibling = { ...project, id: 'sibling', status: { type: 'active' },

@@ -1,8 +1,11 @@
 import type { FileChange } from "../conversation/types";
 import type { DiffFile, DiffLine } from "./diff";
 
-function linesOf(text: string) {
-  const lines = text.replace(/\r\n/g, "\n").split("\n");
+// Before a missing-newline marker Git supplies the LF itself. A preceding CR is file content.
+const patchCRLF = /\r\n(?!\\ )/g;
+
+function linesOf(text: string, patch: boolean) {
+  const lines = text.replace(patch ? patchCRLF : /\r\n/g, "\n").split("\n");
   if (lines.at(-1) === "") lines.pop();
   return lines;
 }
@@ -25,7 +28,7 @@ function decodePath(value: string) {
 function stripPrefix(value: string) { return decodePath(value).replace(/^[ab]\//, ""); }
 
 function parseLines(raw: string, kind: string): DiffLine[] {
-  const source = linesOf(raw);
+  const source = linesOf(raw, kind === "patch");
   // Add/delete items from app-server contain the whole file, without patch markers.
   if (kind === "add" || kind === "delete") {
     return source.map((text, index) => kind === "add"
@@ -81,7 +84,7 @@ function parsePatch(raw: string): DiffFile {
 /** Keep headers and unsupported/binary patches visible without inventing line numbers. */
 export function parseUnifiedDiff(diff: string): DiffFile[] {
   if (!diff.trim()) return [];
-  const normalized = diff.replace(/\r\n/g, "\n");
+  const normalized = diff.replace(patchCRLF, "\n");
   const separator = /^diff --git /m.test(normalized) ? /(?=^diff --git )/m : /(?=^--- .+\n\+\+\+ )/m;
   return normalized.split(separator).filter((part) => part.trim()).map(parsePatch);
 }

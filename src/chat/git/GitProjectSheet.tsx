@@ -32,8 +32,11 @@ function Feedback({ model }: Fields) {
   const styles = useGitStyles();
   const { job, verified, created, clone, form } = model;
   const { running, error, trust } = job;
+  if (running?.interruption) return <Text accessibilityRole="alert" style={styles.error}>
+    {t(running.interruption)}</Text>;
   if (running?.progress.code && !running.cancelling) return <View style={styles.panel}>
-    <Text style={styles.text}>{t('client.gitProject.deviceHint')}</Text>
+    <Text style={styles.text}>
+      {t(running.manual ? 'client.gitProject.githubLogin' : 'client.gitProject.deviceHint')}</Text>
     <Text style={styles.code} selectable>{running.progress.code}</Text>
     <Action label={t('client.gitProject.authorize')} press={() => openPage(deviceUrl)} />
   </View>;
@@ -60,7 +63,12 @@ function actions(model: GitProjectModel, close: () => void): BottomSheetAction[]
   const { job, needsLogin, canLogin, clone, ready, submit } = model;
   if (model.created) return [{ label: t('client.gitProject.open'), onPress: model.open, tone: 'primary' }];
   const cancel = { label: t('client.accounts.cancel'), onPress: close };
-  if (job.busy) return [{ ...cancel, disabled: job.running?.cancelling, onPress: job.cancel }];
+  if (job.running) {
+    const stop = { ...cancel, disabled: !job.connected || job.running.cancelling, onPress: job.cancel };
+    if (!job.running.manual) return [stop];
+    return [stop, { label: t('client.accounts.refreshStatus'), tone: 'primary',
+      disabled: !job.connected || job.running.refreshing, onPress: job.refresh }];
+  }
   if (job.trust) return [
     { ...cancel, onPress: job.clear },
     { label: t('client.gitProject.trust'), tone: 'primary', onPress: job.confirm },
@@ -83,7 +91,7 @@ export function GitProjectSheet(props: GitProjectProps) {
     if (!locked && !job.error && !model.verified) return;
     const frame = requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: true }));
     return () => cancelAnimationFrame(frame);
-  }, [locked, job.error, job.trust, job.running?.progress.code, model.verified]);
+  }, [locked, job.error, job.trust, job.running?.progress.code, job.running?.interruption, model.verified]);
   if (model.browsing) return <ChatProjectPicker {...props} cwd={model.browseFrom}
     title={t('client.gitProject.browse')} close={() => model.browse(false)}
     choose={project => model.choose(project.cwd)} />;

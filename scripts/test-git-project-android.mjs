@@ -1,6 +1,7 @@
 // Build e2e/project-picker.init.gradle and install its isolated debug APK before running.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -8,6 +9,7 @@ import { promisify } from 'node:util';
 import { enterBrowserText, prepareBrowserInput } from './browser-test-input-android.mjs';
 
 const app = 'com.codexswitch.mobile.projectpickertest';
+const deviceJar = '/data/local/tmp/git-project-input-' + randomUUID() + '.jar';
 const serial = process.env.ANDROID_SERIAL;
 assert.ok(serial, 'Choose the Android test device with ANDROID_SERIAL');
 const output = process.env.GIT_PROJECT_ARTIFACTS ?? path.resolve('.codex-tmp/git-project');
@@ -57,7 +59,7 @@ async function visible(label) {
 }
 async function text(label, value) {
   await tap(label, true);
-  await enterBrowserText(adb, value, app);
+  await enterBrowserText(adb, value, app, deviceJar);
   await input('keyevent', 'ENTER');
 }
 async function shot(name) {
@@ -122,11 +124,71 @@ async function selectRepository(prefix) {
   await checkSelection('example', prefix + 'created');
   await input('keyevent', 'BACK');
 }
+async function legacyConnectionTest(prefix) {
+  await tap('测试连接');
+  await visible('连接已断开，请重新连接后查看结果。');
+  await visible('刷新状态');
+  await shot(prefix + 'legacy-test-interrupted');
+  for (const percent of ['42%', '84%']) {
+    await tap('刷新状态');
+    await visible('正在接收对象 · ' + percent);
+  }
+  await tap('刷新状态');
+  await visible('连接成功，可以访问此仓库。');
+  assert.ok(!(await nodes()).some(node => node['content-desc'] === '刷新状态'));
+  await shot(prefix + 'legacy-test-verified');
+}
+async function reconnectProject(prefix) {
+  const connect = async state => {
+    await focus();
+    await shell('am', 'start', '-W', '-n', app + '/com.codexswitch.mobile.MainActivity',
+      '-a', 'android.intent.action.VIEW', '-d', 'project-picker://connection/' + state);
+    await delay(550);
+  };
+  await connect('offline');
+  await visible('连接已断开，请重新连接后查看结果。');
+  const controls = await nodes();
+  for (const action of ['刷新状态', '取消']) {
+    assert.ok(controls.some(node => node['content-desc'] === action && node.enabled === 'false'), action);
+  }
+  await shot(prefix + 'legacy-offline');
+  await connect('online');
+}
+async function legacyProject(prefix, scenario) {
+  await tap('选择项目');
+  await tap('新建 Git 项目');
+  await text('仓库地址', 'https://example.org/studio/legacy-' + scenario + '.git');
+  await tap('克隆仓库', false, true);
+  await visible('刷新状态');
+  await visible('取消');
+  if (scenario === 'reconnect') {
+    assert.ok((await nodes()).some(node => node.text?.startsWith('连接中断')));
+    await shot(prefix + 'legacy-interrupted');
+    await tap('刷新状态');
+    await visible('正在接收对象 · 42%');
+    await shot(prefix + 'legacy-recovered');
+  } else {
+    await visible('正在接收对象 · 42%');
+    await shot(prefix + 'legacy-running');
+    await reconnectProject(prefix);
+    await visible('正在接收对象 · 84%');
+    await shot(prefix + 'legacy-refreshed');
+  }
+  await tap('取消');
+  await visible('操作已取消。');
+  await shot(prefix + 'legacy-' + scenario + '-cancelled');
+  if (scenario === 'reconnect') await legacyConnectionTest(prefix);
+  await input('keyevent', 'BACK');
+  await visible('选择项目');
+}
 async function journey(scale, light) {
   const prefix = 'android-' + (light ? 'light' : 'dark') + '-' + scale + '-';
   await start();
   if (light) await tap('明亮');
   if (process.env.GIT_REPOSITORIES_ONLY) return selectRepository(prefix);
+  await legacyProject(prefix, 'slow');
+  await legacyProject(prefix, 'reconnect');
+  if (process.env.GIT_LEGACY_ONLY) return;
   await tap('选择项目');
   await shot(prefix + 'menu');
   await tap('新建 Git 项目');
@@ -163,9 +225,9 @@ async function journey(scale, light) {
 }
 await mkdir(output, { recursive: true });
 assert.ok((await shell('pm', 'path', app)).includes('base.apk'));
-await prepareBrowserInput({ adb, output });
 const initial = await shell('settings', 'get', 'system', 'font_scale');
 try {
+  await prepareBrowserInput({ adb, output, deviceJar });
   for (const scale of ['1.0', '1.3']) {
     if (process.env.GIT_FONT && scale !== process.env.GIT_FONT) continue;
     if (scale !== (await shell('settings', 'get', 'system', 'font_scale'))) {
@@ -181,4 +243,5 @@ try {
     if (initial === 'null') await shell('settings', 'delete', 'system', 'font_scale');
     else await shell('settings', 'put', 'system', 'font_scale', initial);
   }
+  await shell('rm', '-f', deviceJar);
 }

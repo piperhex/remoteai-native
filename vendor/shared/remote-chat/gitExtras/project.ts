@@ -48,6 +48,9 @@ export type GitProjectReply =
 export const UPDATE_HOST = 'client.gitSync.unavailable';
 export const CANCELLED = 'client.gitProject.cancelled';
 
+/** A terminal worker reply differs from a failure to read or cancel that worker. */
+export class ProjectFailure extends Error {}
+
 export async function callProject(sync: SyncClient | undefined, cwd: string, input: GitProjectRequest) {
   if (!sync) throw new Error(UPDATE_HOST);
   return projectReply(await sync(cwd, input));
@@ -55,6 +58,6 @@ export async function callProject(sync: SyncClient | undefined, cwd: string, inp
 
 export function projectReply(response: SyncResponse) {
   if (response.kind !== 'project') throw new Error(UPDATE_HOST);
-  if (response.reply.kind === 'failed') throw new Error(response.reply.message);
+  if (response.reply.kind === 'failed') throw new ProjectFailure(response.reply.message);
   return response.reply;
 }

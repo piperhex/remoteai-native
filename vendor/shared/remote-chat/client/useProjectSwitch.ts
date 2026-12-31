@@ -21,6 +21,7 @@ export interface ProjectSwitchProps {
 export function useProjectSwitch(props: ProjectSwitchProps) {
   const { state, controller, active, pickerActive = active, workspace, cli } = props;
   const [screen, setScreen] = useState<'projects' | 'create' | 'git' | null>(null);
+  const [gitBusy, setGitBusy] = useState(false);
   const [saved, setSaved] = useState<ChatProject[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -31,9 +32,12 @@ export function useProjectSwitch(props: ProjectSwitchProps) {
   const projectRunning = remoteProjectRunning(cwd, state, cli);
   const branchDisabled = workspace ? workspace.branchDisabled ?? workspace.disabled
     : state.selectedArchived || state.sending || !!state.projectActionBusy;
-  useEffect(() => { if (disabled) setScreen(null); }, [disabled]);
-  // A form (and any credentials entered in it) belongs to the connected computer.
-  useEffect(() => { setScreen(null); setSaved([]); }, [controller]);
+  const showGit = screen === 'git' && (!disabled || (pickerActive && gitBusy));
+  useEffect(() => {
+    if (disabled && !showGit) { setScreen(null); setGitBusy(false); }
+  }, [disabled, showGit]);
+  // A form (and any credentials entered in it) belongs to the original computer and project.
+  useEffect(() => { setScreen(null); setSaved([]); setGitBusy(false); }, [controller, cwd]);
   useEffect(() => {
     if (screen !== 'projects' || disabled) return;
     let cancelled = false;
@@ -56,6 +60,7 @@ export function useProjectSwitch(props: ProjectSwitchProps) {
   const choose = (project: ChatProject | null) => {
     if (disabled) return;
     setSelectionError('');
+    setGitBusy(false);
     setScreen(null);
     if (workspace) { workspace.choose(project?.cwd ?? ''); return; }
     if (!project && state.selected) {
@@ -68,6 +73,7 @@ export function useProjectSwitch(props: ProjectSwitchProps) {
     void controller.selectProject(project);
   };
   return { cwd, disabled, screen, projects, loading, error: selectionError || error, choose,
+    showGit, gitJob: { connected: state.ready && active, onBusyChange: setGitBusy },
     branchPicker: active && state.ready && cwd
       ? { cwd, controller, projectRunning, disabled: branchDisabled || !!state.workspaceBusy }
       : undefined,
@@ -75,5 +81,6 @@ export function useProjectSwitch(props: ProjectSwitchProps) {
     open: () => { if (!disabled) { setSelectionError(''); setScreen('projects'); } },
     create: () => { if (!disabled) setScreen('create'); },
     git: () => { if (!disabled) setScreen('git'); },
-    close: () => setScreen(null), retry: () => { setSelectionError(''); setRevision(value => value + 1); } };
+    close: () => { setScreen(null); setGitBusy(false); },
+    retry: () => { setSelectionError(''); setRevision(value => value + 1); } };
 }

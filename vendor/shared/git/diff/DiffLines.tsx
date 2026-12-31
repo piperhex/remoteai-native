@@ -1,10 +1,11 @@
 import { Checkbox } from 'antd';
-import { memo, useMemo } from 'react';
+import { memo, useMemo, type CSSProperties } from 'react';
 import { fileLanguage, HighlightedCode } from '../../conversation/CodeHighlight';
 import { t } from '../../localization/browserClient';
 import { GitIcon } from '../views/GitIcon';
 import { foldRange } from './folding';
-import { wordRanges, type Block, type CodeLine, type Side } from './model';
+import type { DiffLayout, Viewport } from './layout';
+import { blockRows, wordRanges, type Block, type CodeLine, type Side } from './model';
 
 export interface LineSelection {
   picked: ReadonlySet<number>;
@@ -20,8 +21,9 @@ interface Props {
 }
 
 export function ChangeCheck({ block, selection }: { block: Block; selection: LineSelection }) {
-  const offsets = block.unified.map(entry => entry.offset);
-  const checked = offsets.filter(offset => selection.picked.has(offset)).length;
+  const offsets = useMemo(() => block.unified.map(entry => entry.offset), [block]);
+  const checked = useMemo(() => offsets.filter(offset => selection.picked.has(offset)).length,
+    [offsets, selection.picked]);
   const label = t('client.gitStaging.selectHunk', { n: (block.change ?? 0) + 1 });
   return <Checkbox checked={!!checked && checked === offsets.length} aria-label={label} title={label}
     indeterminate={!!checked && checked < offsets.length} onChange={() => selection.toggle(offsets)} />;
@@ -76,14 +78,16 @@ function Gutter({ entry, side, selection, jump, block }: Props & { entry: CodeLi
   </span>;
 }
 
-function CodeBlock({ block, count, active, ...props }: Props & { block: Block; count: number; active: number }) {
+function CodeBlock({ block, start, first, end, active, ...props }: Props & {
+  block: Block; start: number; first: number; end: number; active: number;
+}) {
   const { side, words, path } = props;
   const language = fileLanguage(path);
-  const lines = block[side];
+  const lines = useMemo(() => blockRows(block, side, first, end), [block, side, first, end]);
   return <div data-change={block.change} data-tone={block.tone} className="git-diff-block"
     data-current={active === block.change}>
-    {lines.slice(0, count).map((entry, index) =>
-      <div key={index} className="git-diff-line" data-kind={entry.line.kind}
+    {lines.map((entry, index) =>
+      <div key={first + index} data-row={start + first + index} className="git-diff-line" data-kind={entry.line.kind}
         data-unpaired={block.tone === 'modified' && !entry.peer || undefined}
         data-line={side === 'left' ? entry.line.oldLine : entry.line.newLine}>
         <Gutter {...props} entry={entry} block={block} />
@@ -92,16 +96,17 @@ function CodeBlock({ block, count, active, ...props }: Props & { block: Block; c
   </div>;
 }
 
-export function DiffLines({ blocks, active, limit, expand, ...props }: Props & {
-  blocks: Block[]; active: number; limit: number; expand?: (id: number, fully: boolean) => void;
+export function DiffLines({ layout, viewport, active, expand, ...props }: Props & {
+  layout: DiffLayout; viewport: Viewport; active: number; expand?: (id: number, fully: boolean) => void;
 }) {
   const label = t('client.gitStaging.expandUnchanged');
-  return <div className="git-diff-source">
-    {blocks.map(block => {
-      if (block.start >= limit) return null;
+  return <div className="git-diff-source" style={{ '--gd-digits': layout.digits + 'ch' } as CSSProperties}>
+    <span className="git-diff-probe" aria-hidden="true" />
+    <div aria-hidden="true" style={{ height: viewport.above }} />
+    {layout.intersecting(viewport.first, viewport.end).map(({ block, start, end }) => {
       const { fold } = block;
-      if (!fold) return <CodeBlock key={block.start} {...props} block={block}
-        active={active} count={limit - block.start} />;
+      if (!fold) return <CodeBlock key={block.start} {...props} block={block} start={start}
+        active={active} first={Math.max(0, viewport.first - start)} end={Math.min(viewport.end, end) - start} />;
       const range = foldRange(fold, props.side === 'left');
       const title = label + ' (' + range + ')';
       return <div className="git-diff-gap" key={'fold-' + fold.id} data-fold={fold.id} data-range={range}>
@@ -110,5 +115,6 @@ export function DiffLines({ blocks, active, limit, expand, ...props }: Props & {
           : <span title={range} aria-label={range} />}
       </div>;
     })}
+    <div aria-hidden="true" style={{ height: viewport.below }} />
   </div>;
 }

@@ -24,6 +24,7 @@ import { GitDocumentWindow } from './GitDocumentWindow';
 
 interface Props {
   client: GitClient; cwd: string; active: boolean; connected: boolean; onClose: () => void;
+  foreground?: boolean;
   downloads?: DownloadClient;
   onHide?: () => void;
 }

@@ -7,6 +7,8 @@ import { validRemoteUrl, type SyncClient } from './sync';
 
 export interface GitProjectProps extends ProjectPickerProps {
   sync?: SyncClient;
+  connected?: boolean;
+  onBusyChange?: (busy: boolean) => void;
 }
 
 export type Source = 'url' | Hosting;

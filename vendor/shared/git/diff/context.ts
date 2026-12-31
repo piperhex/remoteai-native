@@ -1,8 +1,8 @@
 import type { GitClient } from '../../remote-chat/gitTypes';
-import type { DiffContext, DiffContextTarget } from '../../remote-chat/gitExtras/workspace';
-import { sourceLines } from './folding';
+import type { DiffContextTarget } from '../../remote-chat/gitExtras/workspace';
+import { sourceLines, type ComparisonSource } from './folding';
 
-export type ContextReader = (preview: boolean) => Promise<DiffContext>;
+export type ContextReader = (preview: boolean) => Promise<ComparisonSource>;
 
 async function legacySource(client: GitClient, root: string, target: DiffContextTarget, working: boolean) {
   if (target.kind === 'revision' && client.timeline) {

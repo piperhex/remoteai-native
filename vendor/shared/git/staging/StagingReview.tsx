@@ -1,5 +1,5 @@
 import { Button, Popconfirm, Spin } from 'antd';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { displayError, t } from '../../localization/browserClient';
 import { hasStaged, hasUnstaged, isMixed, type StagingDiff } from '../../remote-chat/gitExtras/staging';
 import type { GitChange, GitReviewScope } from '../../remote-chat/gitTypes';
@@ -8,6 +8,7 @@ import { DiffDialog } from '../diff/DiffDialog';
 import { DiffViewer } from '../diff/DiffViewer';
 import { originalText, type EditPosition } from '../diff/editPosition';
 import { contextReader } from '../diff/context';
+import { filteredReader } from '../diff/filtered';
 import { useViewOptions } from '../diff/DiffToolbar';
 import { GitIcon } from '../views/GitIcon';
 import { openingScope, stagingRequest, targetFile } from './model';
@@ -94,24 +95,31 @@ function usePatch({ panel, file, scope, connected, view }: DiffProps) {
   const [patch, setPatch] = useState<StagingDiff>();
   const [error, setError] = useState('');
   const { head, file: { path, version } } = snapshot;
+  // A filtered review needs the same snapshot's unfiltered changes, never a patch from another scope or version.
+  const loader = useMemo(() => {
+    let full: StagingDiff | undefined;
+    const read = async (ignoreWhitespace: boolean) => {
+      const result = await client?.(root, { action: 'diff', scope, head, file: { path, version }, ignoreWhitespace });
+      if (result?.kind !== 'diff') throw new Error('client.gitStaging.unavailable');
+      if (!ignoreWhitespace) full = result;
+      return result;
+    };
+    return { read, original: async () => full ?? read(false), cached: () => full };
+  }, [client, root, connected, scope, head, path, version]);
   useEffect(() => {
     let valid = true;
     setError(''); setPatch(undefined);
     if (!client || !connected) return;
-    client(root, { action: 'diff', scope, head, file: { path, version }, ignoreWhitespace: view.ignore })
-      .then(result => {
-        if (!valid) return;
-        if (result.kind !== 'diff') throw new Error('client.gitStaging.unavailable');
-        setPatch(result);
-      }).catch(reason => { if (valid) setError(displayError(reason)); });
+    loader.read(view.ignore).then(result => { if (valid) setPatch(result); })
+      .catch(reason => { if (valid) setError(displayError(reason)); });
     return () => { valid = false; };
-  }, [client, root, connected, scope, head, path, version, view.ignore]);
-  return { patch, error, root, snapshot };
+  }, [client, connected, loader, view.ignore]);
+  return { patch, error, root, snapshot, loader };
 }
 
 function SelectedDiff(props: DiffProps) {
   const { panel, connected, file, scope, jump, view } = props;
-  const { patch, error, root, snapshot } = usePatch(props);
+  const { patch, error, root, snapshot, loader } = usePatch(props);
   const staged = scope === 'staged';
   const working = !staged && !!patch?.canEdit && connected;
   const owner = panel.changes?.workspaces?.find(item => item.root === root) ?? panel.changes;
@@ -130,7 +138,8 @@ function SelectedDiff(props: DiffProps) {
   const editCurrent = (point: EditPosition, split: boolean) => {
     if (!create || !current.source || current.source.readOnly) return;
     // A clipped diff can still reference a complete editable file. Never synthesize its missing left side.
-    const original = patch.truncated ? undefined : originalText(file.path, patch.text, current.source.text);
+    const full = view.ignore ? loader.cached() : patch;
+    const original = full && !full.truncated ? originalText(file.path, full.text, current.source.text) : undefined;
     jump({ ...point, path: file.path, draft: create(),
       inline: original === undefined ? undefined : { ...point, base, original, split } });
   };
@@ -139,7 +148,8 @@ function SelectedDiff(props: DiffProps) {
       selection={interactive ? { picked, toggle } : undefined}
       jump={create ? line => jump({ line, path: file.path, draft: create() }) : undefined}
       editCurrent={create && !current.source?.readOnly ? editCurrent : undefined}
-      readSource={readSource} showShortFiles />
+      readSource={view.ignore && readSource ? filteredReader(readSource, file.path, patch.text, loader.original)
+        : readSource} showShortFiles />
     {interactive ? <LineActions {...props} patch={patch} picked={picked} interactive={interactive} />
       : <div className="git-diff-note">{t(view.ignore ? 'client.gitStaging.hiddenWhitespace'
         : 'client.gitStaging.cannotSplit')}</div>}

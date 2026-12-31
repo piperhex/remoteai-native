@@ -5,6 +5,7 @@ import { WorkspaceDrawerContext, workspaceTabId } from '../../chat/workspaceDraw
 import { WorkspaceDrawerTab } from '../../chat/WorkspaceDrawerTab';
 import { useDesktopLayout } from '../../layout/useDesktopLayout';
 import { useGitTheme } from './gitTheme';
+import { useGitPageVisibility } from '../useGitPageVisibility';
 import { t } from '../../localization/browserClient';
 
 const GIT_ICON = <GitIcon name="branch" />;
@@ -19,15 +20,10 @@ export function GitDrawer({ active, desktopDiffs, cwd = '', onClose, onHide, onV
   const desktop = useDesktopLayout();
   const internal = Boolean(workspace && (desktop || desktopDiffs));
   const theme = useGitTheme(Boolean(desktopDiffs));
-  const [pageVisible, setPageVisible] = useState(document.visibilityState !== 'hidden');
+  const pageVisible = useGitPageVisibility();
   const [tabVisible, setTabVisible] = useState(false);
-  const visible = (internal ? tabVisible : active) && pageVisible;
+  const visible = active && (!internal || tabVisible) && pageVisible;
   useEffect(() => { onVisibilityChange(visible); }, [visible, onVisibilityChange]);
-  useEffect(() => {
-    const update = () => setPageVisible(document.visibilityState !== 'hidden');
-    document.addEventListener('visibilitychange', update);
-    return () => document.removeEventListener('visibilitychange', update);
-  }, []);
   if (internal) return <WorkspaceDrawerTab active={active} onVisibilityChange={setTabVisible}
     tab={{ id: workspaceTabId.git(cwd), title: 'Git', icon: GIT_ICON, closeOnDismiss: Boolean(onHide) }}
     className="chat-git-drawer" style={theme}>

@@ -6,9 +6,9 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const exec = promisify(execFile);
-const deviceJar = '/data/local/tmp/browser-test-input.jar';
+const defaultJar = '/data/local/tmp/browser-test-input.jar';
 
-export async function prepareBrowserInput({ adb, output }) {
+export async function prepareBrowserInput({ adb, output, deviceJar = defaultJar }) {
   const sdk = process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT;
   assert.ok(sdk, 'Set ANDROID_HOME to the Android SDK directory.');
   const build = path.join(output, 'input');
@@ -28,7 +28,8 @@ export async function prepareBrowserInput({ adb, output }) {
   await adb('push', jar, deviceJar);
 }
 
-export async function enterBrowserText(adb, text, packageName = 'com.codexswitch.mobile.portmappingtest') {
+export async function enterBrowserText(adb, text, packageName = 'com.codexswitch.mobile.portmappingtest',
+  deviceJar = defaultJar) {
   const result = await adb('shell', 'uiautomator', 'runtest', '/system/framework/android.test.base.jar',
     deviceJar, '-c', 'dev.remoteai.testing.BrowserTestInput', '-e', 'text', text, '-e', 'package', packageName);
   assert.ok(result.includes('OK (1 test)'), result);
