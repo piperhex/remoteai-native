@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MessageKey } from '../localization/messages';
-import { failure, type Destination, type Edit, type InboxEntry, type IssuedKey, type NewHook, type Snapshot,
+import { failure, type Destination, type Edit, type InboxHeader, type InboxStatus,
+  type IssuedKey, type NewHook, type Snapshot,
   type Webhook, type WebhookApi } from './protocol';
 import type { Compose, OpenInboxThread, ReferenceRequest } from './reference';
+import { INBOX_PAGE_SIZE, inboxHeader } from './inboxStore';
 import { INBOX_CHANGED } from './pending';
 
 export type Dialog =
   | { kind: 'create' }
   | { kind: 'project'; hook: Webhook }
   | { kind: 'rotate' | 'delete'; hook: Webhook }
-  | { kind: 'remove'; entry: InboxEntry }
-  | { kind: 'forward'; entries: InboxEntry[]; append: boolean }
+  | { kind: 'remove'; entry: InboxHeader }
+  | { kind: 'forward'; entries: InboxHeader[]; append: boolean }
   | { kind: 'issued'; credentials: IssuedKey; rotated: boolean };
 
 function useDashboard(client: WebhookApi, active: boolean) {
@@ -51,11 +53,13 @@ function useDashboard(client: WebhookApi, active: boolean) {
     const changed = () => { void refresh(); };
     const check = () => { if (!document.hidden) void refresh(false); };
     window.addEventListener(INBOX_CHANGED, changed);
+    window.addEventListener('online', changed);
     document.addEventListener('visibilitychange', check);
     return () => {
       generation.current++;
       again.current = false;
       window.removeEventListener(INBOX_CHANGED, changed);
+      window.removeEventListener('online', changed);
       document.removeEventListener('visibilitychange', check);
     };
   }, [active, refresh]);
@@ -76,12 +80,14 @@ export function useWebhooks(client: WebhookApi, actions: { openThread: OpenInbox
     setDialog(next);
     setError(undefined);
   };
+  const { refresh } = dashboard;
   const changeTab = useCallback((next: typeof tab, id?: string) => {
+    if (next === 'inbox') void refresh();
     setTab(next);
     setSelected(id);
     setBatch(undefined);
     setError(undefined);
-  }, []);
+  }, [refresh]);
   const submit = async (operation: () => Promise<Dialog | void>, refresh = true) => {
     if (submitting.current) return;
     submitting.current = true;
@@ -110,6 +116,16 @@ export function useWebhooks(client: WebhookApi, actions: { openThread: OpenInbox
     await client.edit(action, id);
     if (action === 'delete' || action === 'remove') setSelected(undefined);
   });
+  const forwardSelection = (selected: InboxStatus[], append: boolean) => submit(async () => {
+    const entries: InboxHeader[] = [];
+    for (let start = 0; start < selected.length; start += INBOX_PAGE_SIZE) {
+      const group = selected.slice(start, start + INBOX_PAGE_SIZE);
+      const headers = await client.headers(group.map(item => item.id));
+      entries.push(...headers.map((header, index) => inboxHeader(header, group[index])));
+    }
+    entries.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+    return { kind: 'forward', entries, append };
+  }, false);
   const compose = (request: ReferenceRequest) => submit(async () => {
     await actions.compose(request);
     setBatch(undefined);
@@ -117,9 +133,9 @@ export function useWebhooks(client: WebhookApi, actions: { openThread: OpenInbox
   const saveTarget = (hook: Webhook, target: Destination) => submit(() => hook.deviceId === target.deviceId
     ? client.setProject(hook.id, target.cwd ?? '') : client.setTarget(hook.id, target));
   const host = (deviceId: string | null) => dashboard.snapshot?.computers.find(item => item.deviceId === deviceId);
-  const project = (entry: InboxEntry) => entry.cwd || dashboard.snapshot?.hooks.find(item =>
+  const project = (entry: InboxHeader) => entry.cwd || dashboard.snapshot?.hooks.find(item =>
     item.id === entry.hookId && item.deviceId === entry.deviceId)?.defaultCwd;
-  const available = (entry: InboxEntry) => {
+  const available = (entry: InboxHeader) => {
     if (dashboard.snapshot?.forwardTargets && !entry.threadId) {
       return dashboard.snapshot.computers.some(item => item.connected &&
         (!entry.forwardDeviceId || item.deviceId === entry.forwardDeviceId));
@@ -128,9 +144,9 @@ export function useWebhooks(client: WebhookApi, actions: { openThread: OpenInbox
     return !!computer?.connected && (!!entry.threadId || !project(entry) || computer.projects);
   };
   const items = tab === 'inbox' ? dashboard.snapshot?.messages : dashboard.snapshot?.hooks;
-  const selection = mobile && !items?.some(item => item.id === selected) ? undefined : selected;
+  const selection = !items?.some(item => item.id === selected) ? undefined : selected;
   return { ...dashboard, client, mobile, tab, changeTab, selected: selection, select: setSelected, dialog, open,
     busy, error, clearError: () => setError(undefined), issue, edit, compose, openThread: actions.openThread,
-    saveTarget, host, project, available, batch, setBatch };
+    saveTarget, host, project, available, batch, setBatch, forwardSelection };
 }
 export type Manager = ReturnType<typeof useWebhooks>;

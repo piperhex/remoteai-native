@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { Button, Checkbox } from 'antd';
 import { MessageSquarePlus, MessagesSquare } from 'lucide-react';
 import { t } from '../localization/browserClient';
-import type { InboxEntry } from './protocol';
+import type { InboxStatus } from './protocol';
 import type { Manager } from './useWebhooks';
 import styles from './selection.module.less';
 
@@ -15,7 +15,7 @@ export function ConversationActions({ disabled, onOpen }: { disabled: boolean; o
   </>;
 }
 
-export function useInboxSelection(manager: Manager, messages: InboxEntry[]) {
+export function useInboxSelection(manager: Manager, messages: InboxStatus[]) {
   const { batch, setBatch } = manager;
   const selected = useMemo(() => batch ? messages.filter(item => batch.get(item.id) === item.handled) : [],
     [batch, messages]);
@@ -27,7 +27,7 @@ export function useInboxSelection(manager: Manager, messages: InboxEntry[]) {
     if (batch && !messages.length) setBatch(undefined);
     else if (batch && batch.size !== selected.length) setBatch(new Map(selected.map(item => [item.id, item.handled])));
   }, [batch, messages, selected, setBatch]);
-  const toggle = (item: InboxEntry) => {
+  const toggle = (item: InboxStatus) => {
     const next = new Map(batch);
     if (!next.delete(item.id)) next.set(item.id, item.handled);
     setBatch(next);
@@ -37,8 +37,7 @@ export function useInboxSelection(manager: Manager, messages: InboxEntry[]) {
   };
   const open = (append: boolean) => {
     if (!selected.length) return;
-    const entries = [...selected].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
-    manager.open({ kind: 'forward', entries, append });
+    void manager.forwardSelection(selected, append);
   };
   return { toggle, togglePending, allPending, pending: pending.length, count, total: selected.length, open };
 }

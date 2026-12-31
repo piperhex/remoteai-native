@@ -6,7 +6,7 @@ import type { MessageKey } from '../localization/messages';
 import { Problem } from './Common';
 import { ForwardProject } from './ForwardProject';
 import { TargetPicker } from './TargetPicker';
-import { failure, type Conversation, type Destination, type InboxEntry, type WebhookApi } from './protocol';
+import { failure, type Conversation, type Destination, type InboxHeader, type WebhookApi } from './protocol';
 import type { Manager } from './useWebhooks';
 import styles from './webhooks.module.less';
 import form from './forward.module.less';
@@ -80,7 +80,7 @@ function ConversationPicker({ client, entryId, deviceId, cwd, onSelect, value, d
   </div>;
 }
 
-function groupDefaults(manager: Manager, entries: InboxEntry[]) {
+function groupDefaults(manager: Manager, entries: InboxHeader[]) {
   const first = entries[0];
   const pending = entries.find(item => item.forwardDeviceId && !item.threadId)?.forwardDeviceId;
   const pinned = entries.length === 1 && !!pending;
@@ -91,7 +91,7 @@ function groupDefaults(manager: Manager, entries: InboxEntry[]) {
   return { deviceId, cwd: sameProject ? cwd : '', sameProject, pending, pinned };
 }
 
-function useForwardTarget(manager: Manager, entries: InboxEntry[]) {
+function useForwardTarget(manager: Manager, entries: InboxHeader[]) {
   const { busy, snapshot } = manager;
   // Keep explicit choices on refresh. Follow a changed default project only until the user picks one.
   const [explicit] = useState(!!snapshot?.forwardTargets);
@@ -124,7 +124,7 @@ function useForwardTarget(manager: Manager, entries: InboxEntry[]) {
     allowEmpty: explicit || !defaultCwd, selectComputer, selectProject };
 }
 
-interface ForwardProps { manager: Manager; entries: InboxEntry[]; append: boolean; palette: CSSProperties }
+interface ForwardProps { manager: Manager; entries: InboxHeader[]; append: boolean; palette: CSSProperties }
 
 function DestinationFields({ manager, append, target }: Pick<ForwardProps, 'manager' | 'append'> & {
   target: ReturnType<typeof useForwardTarget>;
@@ -150,8 +150,8 @@ function DestinationFields({ manager, append, target }: Pick<ForwardProps, 'mana
   </div>;
 }
 
-function SelectedMessages({ entries }: { entries: InboxEntry[] }) {
-  const label = (item: InboxEntry) => item.title || item.message;
+function SelectedMessages({ entries }: { entries: InboxHeader[] }) {
+  const label = (item: InboxHeader) => item.title || item.source;
   if (entries.length === 1) return <strong>{label(entries[0])}</strong>;
   return <details className={form.selection}>
     <summary>{t('client.webhooks.selectedCount', { count: entries.length })}</summary>

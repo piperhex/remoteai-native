@@ -1,3 +1,4 @@
+import { INBOX_PAGE_SIZE, INBOX_QUERY_LIMIT } from '../inboxStore';
 import { pageUrl } from '../../provider-market/pageLink';
 import { failure, WebhookError, type Edit, type WebhookApi } from '../protocol';
 import type { PrepareDraft, ReferenceRequest } from '../reference';
@@ -49,6 +50,15 @@ function composeDraft(compose: PrepareDraft, request: ReferenceRequest, progress
 /** Only named Webhook operations can reach the account client. No URLs, tokens or raw HTTP options cross the bridge. */
 async function dispatch(client: WebhookApi, copy: Actions['copy'], call: Exclude<Request, { method: 'compose' }>) {
   if (call.method === 'snapshot') return client.snapshot();
+  if (call.method === 'headers') {
+    const [ids] = call.args;
+    return Array.isArray(ids) && ids.length > 0 && ids.length <= INBOX_PAGE_SIZE && ids.every(identifier)
+      ? client.headers(ids) : invalid();
+  }
+  if (call.method === 'search') {
+    const [term] = call.args;
+    return typeof term === 'string' && term.length <= INBOX_QUERY_LIMIT ? client.search(term) : invalid();
+  }
   if (call.method === 'copy') {
     const [text] = call.args;
     return typeof text === 'string' ? copy(text) : invalid();

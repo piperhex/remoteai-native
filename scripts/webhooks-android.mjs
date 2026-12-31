@@ -74,11 +74,21 @@ export function createWebhookFixture(port) {
   function reply(input) {
     if (!input) return { computers: [computer], hooks: hooks.filter(row => row.deviceId),
       unboundHooks: hooks.filter(row => !row.deviceId), requestTargets: true, forwardTargets: true, publicBaseUrl,
-      messages: messages.map(row => ({ ...row, message: row.message.slice(0, 24) })) };
+      inboxStatuses: true, index: messages.map(({ id, handled }) => ({ id, handled })) };
     actions.push(input);
     const { action, id } = input;
     const current = messages.find(row => row.id === id);
     if (action === 'pending') return { pending: messages.filter(row => !row.handled).length };
+    if (action === 'inboxStatuses') {
+      return { statuses: input.ids.map(id => ({ id, handled: messages.find(row => row.id === id)?.handled ?? null })) };
+    }
+    if (action === 'inboxHeaders') {
+      assert.ok(input.ids.length <= 50);
+      const headers = messages.filter(row => input.ids.includes(row.id))
+        .map(({ id, deviceId, hookId, source, title, createdAt }) =>
+          ({ id, deviceId, hookId, source, title, createdAt }));
+      return { headers };
+    }
     if (action === 'open') return current;
     if (action === 'resolve' || action === 'reopen') {
       current.handled = action === 'resolve';
@@ -106,6 +116,10 @@ export function createWebhookFixture(port) {
       return;
     }
     assert.equal(request.headers.authorization, 'Bearer fixture-access');
+    if (request.method === 'GET') {
+      const query = new URL(request.url, 'http://127.0.0.1').searchParams;
+      assert.equal(query.get('inbox'), 'index');
+    }
     if (unsupported) {
       response.writeHead(404, { 'Content-Type': 'application/json' });
       response.end('{}');
@@ -207,9 +221,27 @@ export async function verifyWebhooks(fixture, mode, ui) {
   await find(hookText('reopen'));
   await back();
   await find(/PR #43/);
+  await tap(/PR #42/);
+  await find(hookText('reopen'));
+  await tap(hookText('refresh'));
+  await find(hookText('reopen'));
+  await back();
+  await find(/PR #43/);
+  assert.equal(fixture.actions.filter(action => action.action === 'open').length, 1);
+  assert.equal(fixture.actions.filter(action => action.action === 'inboxHeaders').length, 1);
   await verifyManagement(fixture, mode, ui, { find, tap, shot, back });
   await tap(/收件箱/);
+  fixture.deliver(53, 'webhook-changed');
+  await tap(zh['client.mobile.nextPage']);
+  await find(/PR #94/);
+  await shot('page-two');
+  await tap(zh['client.mobile.previousPage']);
+  await find(/PR #42/);
+  assert.deepEqual(fixture.actions.filter(item => item.action === 'inboxHeaders').map(item => item.ids.length),
+    [3, 50, 3]);
+  assert.equal(fixture.actions.filter(item => item.action === 'open').length, 1);
   fixture.deliver(17, 'webhook-changed');
+  await find(zh['client.discovery.title'] + ', 16');
   await find(/PR #42/);
   await shot('overflow');
   await tap(hookText('batch'));
@@ -303,12 +335,12 @@ async function waitForAgent(read) {
   throw new Error('Timed out waiting for the Webhook reference response');
 }
 
-async function updateStatus(source, messageIds, handled) {
+async function statusCommand(source, command) {
   const requestId = randomUUID();
   const challenge = createHash('sha256').update(requestId + ':' + source.binding).digest('hex');
   const response = await fetch(peer + '/test/chat-event', { method: 'POST', body: JSON.stringify({
     method: 'discovery/document', params: { requestId, challenge },
-    command: { module: source.module, id: source.id, action: 'setStatus', messageIds, handled },
+    command: { module: source.module, id: source.id, ...command },
   }) });
   assert.ok(response.ok);
   return waitForAgent(agent => agent.requestId === requestId && agent.result);
@@ -326,11 +358,24 @@ async function verifyStatus(fixture, previous) {
   const changed = () => fixture.actions.filter(a => ['resolve', 'reopen', 'forward', 'forwardTo'].includes(a.action));
   assert.equal(changed().length, 1, 'Sending a reference does not handle any messages');
   const id = messages[0].id;
-  assert.deepEqual(await updateStatus(discovery, [id, randomUUID()], true), { status: 'invalid' });
+  const initial = fixture.actions.length;
+  const run = command => statusCommand(discovery, command);
+  const messageIds = [id, randomUUID()];
+  assert.deepEqual(await run({ action: 'setStatus', messageIds, handled: true }), { status: 'invalid' });
+  assert.deepEqual(await run({ action: 'getStatus', messageIds }), { status: 'invalid' });
+  assert.equal(fixture.actions.length, initial);
+  assert.deepEqual(await run({ action: 'getStatus' }), {
+    status: 'statuses', messages: messages.map(({ id, handled }) => ({ id, handled })),
+  });
   assert.equal(changed().length, 1);
   for (const handled of [true, false]) {
-    assert.deepEqual(await updateStatus(discovery, [id], handled), { status: 'updated', messageIds: [id] });
+    assert.deepEqual(await run({ action: 'setStatus', messageIds: [id], handled }),
+      { status: 'updated', messageIds: [id] });
+    assert.deepEqual(await run({ action: 'getStatus', messageIds: [id] }),
+      { status: 'statuses', messages: [{ id, handled }] });
   }
+  const reads = fixture.actions.slice(initial).filter(a => !['resolve', 'reopen', 'pending'].includes(a.action));
+  assert.deepEqual(reads, [messages.map(row => row.id), [id], [id]].map(ids => ({ action: 'inboxStatuses', ids })));
   assert.deepEqual(changed().slice(1), [{ action: 'resolve', id }, { action: 'reopen', id }]);
 }
 

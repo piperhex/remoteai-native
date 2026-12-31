@@ -46,6 +46,8 @@ export function createDocumentClient(post: (message: DocumentMessage) => void) {
 
   const client: WebhookApi = {
     snapshot: () => call('snapshot'),
+    headers: ids => call('headers', ids),
+    search: term => call('search', term),
     open: id => call('open', id),
     create: input => call('create', input),
     rotate: id => call('rotate', id),

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Button, Checkbox, Input, Segmented, Spin } from 'antd';
+import { useEffect, useState } from 'react';
+import { Button, Input, Segmented, Spin } from 'antd';
 import { CheckCheck, Inbox as InboxIcon, ListChecks, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { t } from '../localization/browserClient';
 import type { MessageKey } from '../localization/messages';
@@ -7,12 +7,15 @@ import { Back, Center, CopyButton, formatTime, Problem } from './Common';
 import { MessageBody } from './MessageBody';
 import { ConversationActions, SelectionFooter, SelectionSummary, useInboxSelection } from './InboxSelection';
 import { WebhookSidebar } from './WebhookSidebar';
-import { failure, type InboxEntry } from './protocol';
+import { INBOX_QUERY_LIMIT, inboxHeader } from './inboxStore';
+import { InboxRows, Pager } from './InboxRows';
+import { useInboxPage } from './useInboxPage';
+import { failure, type InboxEntry, type InboxHeader, type InboxStatus } from './protocol';
 import type { Manager } from './useWebhooks';
 import styles from './webhooks.module.less';
 import multi from './selection.module.less';
 
-function Message({ item, manager }: { item: InboxEntry; manager: Manager }) {
+function Message({ item, manager }: { item: InboxHeader; manager: Manager }) {
   const [loaded, setLoaded] = useState<InboxEntry>();
   const [error, setError] = useState<MessageKey>();
   const [attempt, setAttempt] = useState(0);
@@ -64,80 +67,63 @@ function Message({ item, manager }: { item: InboxEntry; manager: Manager }) {
   </article>;
 }
 
-function Row({ item, selected, checked, select }: {
-  item: InboxEntry; selected: boolean; checked?: boolean; select: () => void;
-}) {
-  const content = <>
-    <span className={styles.rowMeta}>
-      {!item.handled && <span className={styles.dot} aria-label={t('client.webhooks.pending')} />}
-      <span>{item.source}</span>
-      <time dateTime={item.createdAt}>{formatTime(item.createdAt)}</time>
-    </span>
-    <strong>{item.title || item.message}</strong>
-    {item.title && <span className={styles.preview}>{item.message}</span>}
-  </>;
-  if (checked !== undefined) return <Checkbox className={multi.choice} checked={checked} onChange={select}>
-    <span className={styles.row}>{content}</span>
-  </Checkbox>;
-  return <button type="button" className={styles.row} aria-current={selected} onClick={select}>{content}</button>;
+function Summary({ messages }: { messages: InboxStatus[] }) {
+  const pending = messages.filter(item => !item.handled).length;
+  return <Center icon={<InboxIcon />} title={t('client.webhooks.referenceName', { count: messages.length })}>
+    <div className={styles.summary}>
+      <span className={styles.badge} data-enabled={!!pending}>{t('client.webhooks.pending')} {pending}</span>
+      <span className={styles.badge}>{t('client.webhooks.handled')} {messages.length - pending}</span>
+    </div>
+  </Center>;
 }
 
-export function Inbox({ messages, manager }: { messages: InboxEntry[]; manager: Manager }) {
-  const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('all');
+export function Inbox({ messages, manager }: { messages: InboxStatus[]; manager: Manager }) {
+  const { batch, setBatch, client, select } = manager;
   const selection = useInboxSelection(manager, messages);
-  const { batch, setBatch } = manager;
-  // A delivery arriving while someone reviews the first item must not replace it under their cursor.
-  const [preview, setPreview] = useState(messages[0]?.id);
-  const visible = useMemo(() => {
-    const term = query.trim().toLowerCase();
-    return messages.filter(item => {
-      if (filter !== 'all' && (filter === 'handled') !== item.handled) return false;
-      return [item.source, item.title, item.message].some(text => text.toLowerCase().includes(term));
-    });
-  }, [filter, messages, query]);
-  // Phones only open an explicit selection. Keep its detail visible after marking a filtered item handled.
-  const selected = manager.mobile ? messages.find(item => item.id === manager.selected)
-    : visible.find(item => item.id === (manager.selected ?? preview)) ?? visible[0];
-  useEffect(() => { if (selected) setPreview(selected.id); }, [selected?.id]);
+  const data = useInboxPage(client, messages);
+  // Only a deliberate click can open a body. Keep that selection stable across pushes and status changes.
+  const [chosen, setChosen] = useState<InboxHeader>();
+  const current = manager.selected && messages.find(item => item.id === manager.selected);
+  const selected = current && chosen?.id === current.id ? inboxHeader(chosen, current) : undefined;
   const search = t('client.webhooks.search');
   if (!messages.length) return <Center icon={<InboxIcon />} title={t('client.webhooks.empty')}>
     <p>{t('client.webhooks.emptyHint')}</p>
-    <Button onClick={() => manager.changeTab('hooks', manager.snapshot?.hooks[0]?.id)}>{t('client.webhooks.view')}</Button>
+    <Button onClick={() => manager.changeTab('hooks', manager.snapshot?.hooks[0]?.id)}>
+      {t('client.webhooks.view')}
+    </Button>
   </Center>;
-  return <div className={styles.split} data-detail={!batch && !!selected && manager.selected === selected.id}>
+  return <div className={styles.split} data-detail={!!selected}>
     <WebhookSidebar mobile={manager.mobile}>
       <div className={styles.filters}>
         <div className={multi.search}>
           <Input allowClear prefix={<Search size="1.15em" />} placeholder={search} aria-label={search}
-            value={query} onChange={event => setQuery(event.target.value)} />
+            value={data.query} maxLength={INBOX_QUERY_LIMIT}
+            onChange={event => { select(undefined); data.search(event.target.value); }} />
           <Button icon={!batch && <ListChecks size="1.2em" />} disabled={manager.busy}
             aria-label={t(batch ? 'client.webhooks.cancel' : 'client.webhooks.batch')}
-            onClick={() => { manager.select(undefined); setBatch(batch ? undefined : new Map()); }}>
+            onClick={() => { select(undefined); setBatch(batch ? undefined : new Map()); }}>
             {t(batch ? 'client.webhooks.cancel' : 'client.webhooks.batch')}
           </Button>
         </div>
-        <Segmented block value={filter} onChange={setFilter} aria-label={t('client.webhooks.filter')}
+        <Segmented block value={data.filter} onChange={value => { select(undefined); data.show(value); }}
+          aria-label={t('client.webhooks.filter')}
           options={[{ label: t('client.webhooks.all'), value: 'all' },
             { label: t('client.webhooks.pending'), value: 'pending' },
             { label: t('client.webhooks.handled'), value: 'handled' }]} />
         {batch && <SelectionSummary selection={selection} reveal={() => {
-          setQuery('');
-          if (filter === 'handled') setFilter('all');
+          data.search('');
+          if (data.filter === 'handled') data.show('all');
         }} />}
       </div>
-      <div className={styles.rows} aria-label={t('client.webhooks.inbox')}>
-        {visible.map(item => <Row key={item.id} item={item} selected={selected?.id === item.id}
-          checked={batch && batch.get(item.id) === item.handled}
-          select={() => {
-            if (!batch) return manager.select(item.id);
-            setPreview(item.id);
-            selection.toggle(item);
-          }} />)}
-        {!visible.length && <p className={styles.noResults}>{t('client.webhooks.noResults')}</p>}
-      </div>
+      <InboxRows data={data} selected={selected?.id} batch={batch} select={item => {
+        if (batch) return selection.toggle(item);
+        setChosen(item);
+        select(item.id);
+      }} />
+      <Pager data={data} change={page => { select(undefined); data.goTo(page); }} />
       {batch && <SelectionFooter selection={selection} busy={manager.busy} />}
     </WebhookSidebar>
-    {selected && <Message key={selected.id} item={selected} manager={manager} />}
+    {selected ? <Message key={selected.id} item={selected} manager={manager} />
+      : !manager.mobile && <Summary messages={messages} />}
   </div>;
 }

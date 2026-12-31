@@ -3,7 +3,7 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
 import { fromByteArray, toByteArray } from 'base64-js';
 import { randomUUID } from '../crypto/randomUUID';
 import type { LoungeResult, LoungeSource } from '../lounge/agentReference';
-import type { StatusChange, StatusResult, WebhookSource } from '../webhooks/reference';
+import type { WebhookOperation, StatusResult, WebhookSource } from '../webhooks/reference';
 import { checkFileUploadSize } from '../remote-chat/policy';
 import type { ConnectionMode } from '../remote-chat/protocol';
 
@@ -71,7 +71,7 @@ export type DiscoveryRequest = { operation: 'discoveryDocument' } & Target & (
 type DocumentOperation = { module: DocumentModule; id: string; limit: number } & (
   { action: 'read' } | { action: 'save'; revision: string; data: string });
 type Operation = DocumentOperation | ({ module: 'lounge'; id: string } & Parameters<LoungeSource['perform']>[0])
-  | ({ module: 'webhooks'; id: string } & StatusChange);
+  | ({ module: 'webhooks'; id: string } & WebhookOperation);
 export interface DiscoveryTransport {
   request<T>(body: DiscoveryRequest): Promise<T>;
   subscribe(listener: (event: { method: string; params: object }) => void): (() => void) | Promise<() => void>;
@@ -173,7 +173,15 @@ export class DiscoverySources {
       if (this.handled.size > 256) this.handled.delete(this.handled.values().next().value!);
       const target = { operation: 'discoveryDocument' as const, requestId, binding };
       const signal = this.lifetime.signal;
-      const operation = await transport.request<Operation>({ ...target, action: 'claim' });
+      let operation: Operation;
+      try {
+        operation = await transport.request<Operation>({ ...target, action: 'claim' });
+      } catch (error) {
+        // A reconnect may deliver the same Webhook challenge. Only a failed claim
+        // can be attempted again. Keep the guard for every received command, even on lost receipts.
+        if (entry.module === 'webhooks' && !signal.aborted) this.handled.delete(requestId);
+        throw error;
+      }
       if (signal.aborted || this.entries.get(binding) !== entry || entry.expires <= Date.now() || !operation) return;
       const result = await perform(entry, operation, signal).catch(() => ({ status: 'unavailable' as const }));
       if (!signal.aborted) await transport.request({ ...target, action: 'finish', result });

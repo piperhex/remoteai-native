@@ -72,10 +72,10 @@ it('waits for large selections while full messages are still arriving and times 
 it('shares pending counts with the host and excludes credentials and extra fields from snapshots', async () => {
   const { inbox, document, packets } = connect();
   request.mockResolvedValueOnce(response({ computers: [], hooks: [], messages: [entry], key: 'private-key' }));
-  expect((await document.client.snapshot()).messages).toEqual([entry]);
+  expect((await document.client.snapshot()).messages).toEqual([{ id, handled: false }]);
   expect(inbox.client.pending.snapshot()).toBe(1);
   expect(JSON.stringify(packets)).not.toMatch(/private-|accessToken|refreshToken/);
-  expect(request).toHaveBeenCalledWith(session, '/api/v1/account/webhooks', expect.objectContaining({
+  expect(request).toHaveBeenCalledWith(session, '/api/v1/account/webhooks?inbox=index', expect.objectContaining({
     method: 'GET', cache: 'no-store', redirect: 'error', timeoutMs: 35_000,
   }));
   const changed = vi.fn();
@@ -89,6 +89,45 @@ it('shares pending counts with the host and excludes credentials and extra field
   inbox.notify('webhook-changed');
   expect(changed).toHaveBeenCalledTimes(1);
   await vi.waitFor(() => expect(inbox.client.pending.snapshot()).toBe(0));
+});
+
+it('keeps bodies in the account host across WebView reloads and refreshes status independently', async () => {
+  const { inbox, document, packets, copy, compose } = connect();
+  const { message, handled, ...fields } = entry;
+  const dashboard = (handled: boolean) => response({ computers: [], hooks: [], index: [{ id, handled }] });
+  request.mockResolvedValueOnce(dashboard(false)).mockResolvedValueOnce(response({ headers: [fields] }))
+    .mockResolvedValueOnce(response({ index: [{ id, handled }] })).mockResolvedValueOnce(response(entry))
+    .mockResolvedValueOnce(dashboard(true));
+  await document.client.snapshot();
+  expect(await document.client.headers([id])).toEqual([fields]);
+  expect(await document.client.search('Review')).toEqual([id]);
+  expect(JSON.stringify(packets)).not.toContain(message);
+  expect(await document.client.open(id)).toEqual(entry);
+  const handle = createWebhookBridge(inbox.client, copy, compose);
+  const next = createDocumentClient(call => {
+    if (call.type === 'request') void handle(call, true).then(next.receive);
+  });
+  await next.client.snapshot();
+  await next.client.headers([id]);
+  expect(await next.client.open(id)).toMatchObject({ id, handled: true, message });
+  expect(request.mock.calls.map(([, , init]) => init.body && JSON.parse(init.body))).toEqual([
+    undefined, { action: 'inboxHeaders', ids: [id] }, { action: 'inboxIndex', search: 'Review' },
+    { action: 'open', id }, undefined,
+  ]);
+});
+
+it('only the signed-in host can request batch statuses and it never caches the result', async () => {
+  const { inbox, document } = connect();
+  const page = { computers: [], hooks: [], inboxStatuses: true, index: [{ id, handled: false }] };
+  request.mockResolvedValueOnce(response(page))
+    .mockResolvedValueOnce(response({ statuses: [{ id, handled: true }] }))
+    .mockResolvedValueOnce(response({ statuses: [{ id, handled: null }] }));
+  await document.client.snapshot();
+  expect(document.client).not.toHaveProperty('statuses');
+  expect(await inbox.client.statuses([id])).toEqual([{ id, handled: true }]);
+  expect(await inbox.client.statuses([id])).toEqual([{ id, handled: null }]);
+  expect(request.mock.calls.slice(1).map(([, path, init]) => [path, init.method, JSON.parse(init.body)]))
+    .toEqual(Array(2).fill(['/api/v1/account/webhooks', 'POST', { action: 'inboxStatuses', ids: [id] }]));
 });
 
 it('uses the account API for creation, project search, copying and explicit forwarding', async () => {
@@ -124,6 +163,9 @@ it('does not submit from a hidden WebView, execute arbitrary methods or repeat a
   expect((await handle(next, true)).error).toBeTruthy();
   for (const [i, payload] of [{ method: 'fetch', args: ['https://bad.invalid'] },
     { method: 'edit', args: ['rotate', id] }, { method: 'open', args: ['../devices'] },
+    { method: 'headers', args: [['bad']] }, { method: 'headers', args: [Array(51).fill(id)] },
+    { method: 'statuses', args: [[id]] }, { method: 'inboxStatuses', args: [[id]] },
+    { method: 'search', args: [{}] }, { method: 'search', args: ['x'.repeat(257)] },
     { method: 'setProject', args: [hookId, null] }, { method: 'setTarget', args: [hookId, { deviceId, cwd: {} }] },
     { method: 'create', args: [{ name: 'Test', deviceId, cwd: [] }] },
     { method: 'projects', args: [deviceId, 1] }, { method: 'conversations', args: [id, '', {}] },

@@ -4,7 +4,8 @@ import type { AttachmentReference } from '../conversation/attachmentTypes';
 import { portableFilename } from '../downloads/portableFilename';
 import { displayText as t } from '../localization/messages';
 import { checkFileUploadSize } from '../remote-chat/policy';
-import { WebhookError, type InboxEntry, type WebhookApi } from './protocol';
+import { STATUS_PAGE_SIZE, type MessageStatus } from './inboxStore';
+import { WebhookError, type InboxEntry, type WebhookApi, type WebhookClient } from './protocol';
 
 export interface ReferenceRequest {
   deviceId: string;
@@ -29,27 +30,62 @@ export function draftProject(cwd: string) {
   return cwd ? { cwd, label: cwd.split(/[\\/]/).filter(Boolean).at(-1) || cwd } : null;
 }
 
-export interface StatusChange {
+interface StatusChange {
   action: 'setStatus';
   messageIds: string[];
   handled: boolean;
 }
-export type StatusResult = { status: 'updated'; messageIds: string[] } | { status: 'invalid' | 'unavailable' };
+interface StatusQuery {
+  action: 'getStatus';
+  messageIds?: string[];
+  offset?: number;
+}
+export type WebhookOperation = StatusChange | StatusQuery;
+export type StatusResult = { status: 'updated'; messageIds: string[] }
+  | { status: 'statuses'; messages: MessageStatus[]; nextOffset?: number }
+  | { status: 'invalid' | 'unavailable' };
 export interface WebhookSource {
-  perform: (change: StatusChange, signal: AbortSignal) => Promise<StatusResult>;
+  perform: (operation: WebhookOperation, signal: AbortSignal) => Promise<StatusResult>;
 }
 
 // Leave room for the last response before the host's 90-second acknowledgement deadline.
 const STATUS_BUDGET_MS = 60_000;
 const MAX_UPDATES = 50;
+type StatusClient = Pick<WebhookClient, 'edit' | 'statuses'>;
+
+function validSelection(ids: string[], limit: number, selected: Set<string>) {
+  return Array.isArray(ids) && ids.length > 0 && ids.length <= limit
+    && new Set(ids).size === ids.length && ids.every(id => selected.has(id));
+}
+
+async function queryStatuses(client: StatusClient, selected: Set<string>, query: StatusQuery,
+  signal: AbortSignal): Promise<StatusResult> {
+  const { messageIds, offset = 0 } = query;
+  if ('handled' in query || (messageIds !== undefined && query.offset !== undefined)
+    || !Number.isSafeInteger(offset) || offset < 0 || offset >= selected.size) return { status: 'invalid' };
+  const end = offset + STATUS_PAGE_SIZE;
+  const ids = messageIds === undefined ? Array.from(selected).slice(offset, end) : messageIds;
+  if (!validSelection(ids, STATUS_PAGE_SIZE, selected)) return { status: 'invalid' };
+  if (signal.aborted) return { status: 'unavailable' };
+  try {
+    const messages = await client.statuses(ids);
+    if (signal.aborted) return { status: 'unavailable' };
+    const result = { status: 'statuses' as const, messages };
+    return messageIds === undefined && end < selected.size ? { ...result, nextOffset: end } : result;
+  } catch {
+    return { status: 'unavailable' };
+  }
+}
 
 // The tool can address only IDs included in this exact selection. Do not infer scope from the uploaded JSON.
-export function webhookSource(client: Pick<WebhookApi, 'edit'>, selected: Set<string>): WebhookSource {
+export function webhookSource(client: StatusClient, ids: Set<string>): WebhookSource {
+  const selected = new Set(ids);
   return {
-    async perform({ action, messageIds, handled }, signal) {
-      if (action !== 'setStatus' || typeof handled !== 'boolean' || !Array.isArray(messageIds)
-        || !messageIds.length || messageIds.length > MAX_UPDATES || new Set(messageIds).size !== messageIds.length
-        || !messageIds.every(id => selected.has(id))) return { status: 'invalid' };
+    async perform(operation, signal) {
+      if (operation.action === 'getStatus') return queryStatuses(client, selected, operation, signal);
+      const { action, messageIds, handled } = operation;
+      if (action !== 'setStatus' || 'offset' in operation || typeof handled !== 'boolean'
+        || !validSelection(messageIds, MAX_UPDATES, selected)) return { status: 'invalid' };
       const updated: string[] = [];
       const deadline = Date.now() + STATUS_BUDGET_MS;
       for (const id of messageIds) {

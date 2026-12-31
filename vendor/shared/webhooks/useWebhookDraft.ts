@@ -3,7 +3,7 @@ import { useDiscoverySources } from '../chat/DiscoveryReferences';
 import { projectIdentity } from '../chat/projectPaths';
 import { useCommittedCallback } from '../chat/useCommittedCallback';
 import type { AttachmentReference } from '../conversation/attachmentTypes';
-import { WebhookError, type WebhookApi } from './protocol';
+import { WebhookError, type WebhookClient } from './protocol';
 import {
   webhookSnapshot, webhookSource, type PrepareDraft, type OpenInboxThread, type WebhookDraft,
 } from './reference';
@@ -11,7 +11,8 @@ import {
 export const WebhookDraftContext = createContext<WebhookDraft | undefined>(undefined);
 
 /** Resolve full bodies in the signed-in host. Only IDs and choices cross the native WebView bridge. */
-export function useWebhookComposer(client: WebhookApi | undefined, open: OpenInboxThread, active = true): PrepareDraft {
+export function useWebhookComposer(client: WebhookClient | undefined, open: OpenInboxThread,
+  active = true): PrepareDraft {
   const sources = useDiscoverySources();
   const pending = useRef<AbortController | undefined>(undefined);
   useLayoutEffect(() => () => {
@@ -23,6 +24,12 @@ export function useWebhookComposer(client: WebhookApi | undefined, open: OpenInb
     const read = new AbortController();
     pending.current = read;
     try {
+      // Recheck mutable state even when every selected body is already in the account cache.
+      const { messages } = await client.snapshot();
+      const current = new Map(messages.map(item => [item.id, item.handled]));
+      if (request.entries.some(item => current.get(item.id) !== item.handled)) {
+        throw new WebhookError('client.webhooks.batchChanged');
+      }
       const { name, data, ids } = await webhookSnapshot(client, request, read.signal, progress);
       if (read.signal.aborted) throw new WebhookError('client.webhooks.draftFailed');
       const discovery = sources.bindWebhooks(webhookSource(client, ids));

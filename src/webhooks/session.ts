@@ -1,4 +1,4 @@
-import { settingsPath, webhookClient } from '../../vendor/shared/webhooks/protocol';
+import { indexPath, settingsPath, webhookClient } from '../../vendor/shared/webhooks/protocol';
 import { authorizedRequest } from '../api/adminSession';
 import type { AuthSession } from '../types';
 import type { WebhookEvent } from '../../vendor/shared/webhooks/useWebhookNotice';
@@ -6,7 +6,7 @@ import type { WebhookEvent } from '../../vendor/shared/webhooks/useWebhookNotice
 export function createWebhookSession(session: AuthSession) {
   const listeners = new Set<(event: WebhookEvent) => void>();
   const client = webhookClient(session.baseUrl, async request => {
-    const response = await authorizedRequest(session, settingsPath, {
+    const response = await authorizedRequest(session, request ? settingsPath : indexPath, {
       method: request ? 'POST' : 'GET',
       headers: request ? { 'Content-Type': 'application/json' } : undefined,
       body: request && JSON.stringify(request),

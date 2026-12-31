@@ -1,6 +1,10 @@
 import type { MessageKey } from '../localization/messages';
 import { publicWebhookBase } from './address';
+import { inboxStore, readStatuses } from './inboxStore';
+import { invalid, isUuid, record, WebhookError } from './validation';
 import { pendingStore } from './pending';
+
+export { WebhookError } from './validation';
 
 export interface Webhook {
   id: string;
@@ -27,6 +31,10 @@ export interface InboxEntry {
   threadId?: string;
 }
 
+export type InboxStatus = Pick<InboxEntry, 'id' | 'handled' | 'threadId' | 'forwardDeviceId'>;
+export type InboxHeader = Omit<InboxEntry, 'message'>;
+export type InboxFields = Omit<InboxHeader, 'handled' | 'threadId' | 'forwardDeviceId'>;
+
 export interface Computer {
   deviceId: string;
   name: string;
@@ -37,7 +45,7 @@ export interface Computer {
 export interface Snapshot {
   computers: Computer[];
   hooks: Webhook[];
-  messages: InboxEntry[];
+  messages: InboxStatus[];
   deviceRouting: boolean;
   requestTargets: boolean;
   forwardTargets: boolean;
@@ -61,6 +69,9 @@ export type WebhookRequest =
   | { action: 'setTarget'; id: string; deviceId: string; cwd?: string }
   | { action: 'clearTarget'; id: string }
   | { action: 'pending' }
+  | { action: 'inboxIndex'; cursor?: string; search?: string }
+  | { action: 'inboxHeaders'; ids: string[] }
+  | { action: 'inboxStatuses'; ids: string[] }
   | { action: 'older'; id: string }
   | { action: 'projects'; deviceId: string; search?: string; cursor?: string }
   | { action: 'setProject'; id: string; cwd: string }
@@ -71,10 +82,8 @@ export type WebhookRequest =
   | ({ action: 'forwardTo' } & MessageDraft & ForwardTarget);
 export type Transport = (request?: WebhookRequest) => Promise<{ status: number; data: unknown }>;
 
-const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
-const isUuid = (value: unknown): value is string => typeof value === 'string' && uuid.test(value);
-
 export const settingsPath = '/api/v1/account/webhooks';
+export const indexPath = settingsPath + '?inbox=index';
 
 export function secureServer(base: string) {
   try {
@@ -89,10 +98,6 @@ export function hookAddress(base: unknown, id: string) {
   if (!isUuid(id)) throw new WebhookError('client.webhooks.secure');
   const endpoint = publicWebhookBase(base);
   return endpoint && `${endpoint}/api/v1/webhooks/${id}`;
-}
-
-export class WebhookError extends Error {
-  constructor(readonly key: MessageKey) { super(key); }
 }
 
 export function failure(error: unknown): MessageKey {
@@ -115,25 +120,12 @@ function problem(status: number, data: unknown): MessageKey {
   return status === 404 || status === 405 ? 'client.webhooks.unsupported' : 'client.webhooks.failed';
 }
 
-function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function hook(value: unknown, unbound: boolean): value is Webhook {
   return record(value) && isUuid(value.id)
     && (unbound ? value.deviceId === null && !value.defaultCwd : isUuid(value.deviceId))
     && (value.defaultCwd === undefined || typeof value.defaultCwd === 'string')
     && typeof value.name === 'string' && typeof value.enabled === 'boolean'
     && typeof value.createdAt === 'string' && (value.lastUsedAt === null || typeof value.lastUsedAt === 'string');
-}
-
-function entry(value: unknown): value is InboxEntry {
-  return record(value) && isUuid(value.id) && isUuid(value.deviceId) && isUuid(value.hookId)
-    && (value.cwd === undefined || typeof value.cwd === 'string')
-    && (value.forwardDeviceId === undefined || isUuid(value.forwardDeviceId))
-    && typeof value.title === 'string'
-    && typeof value.source === 'string' && typeof value.message === 'string' && typeof value.handled === 'boolean'
-    && typeof value.createdAt === 'string' && (value.threadId === undefined || typeof value.threadId === 'string');
 }
 
 function computer(value: unknown): value is Computer {
@@ -150,8 +142,6 @@ function conversation(value: unknown): value is Conversation {
   return record(value) && typeof value.threadId === 'string' && /^[\w-]{1,128}$/.test(value.threadId)
     && typeof value.name === 'string' && (value.cwd == null || typeof value.cwd === 'string');
 }
-
-function invalid(): never { throw new WebhookError('client.webhooks.failed'); }
 
 function oneTimeKey(data: Record<string, unknown>, base: string): IssuedKey {
   const { id, key, publicBaseUrl = base } = data;
@@ -194,38 +184,41 @@ export function webhookClient(base: string, transport: Transport) {
     if (status < 200 || status >= 300) throw new WebhookError(problem(status, data));
     return record(data) ? data : invalid();
   };
+  const inbox = inboxStore(call);
   const pending = pendingStore(async () => {
     const { pending: count } = await call({ action: 'pending' });
     return typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 ? count : invalid();
   });
+  let targetedStatuses = false;
+  const readSnapshot = async (): Promise<Snapshot> => {
+    const updateCount = pending.begin();
+    // Only a missing field means same-service. Explicit null disables address copying.
+    const page = await call();
+    const { computers } = page;
+    if (!Array.isArray(computers) || !computers.every(computer)) return invalid();
+    const deviceRouting = page.unboundHooks !== undefined;
+    const requestTargets = page.requestTargets === true;
+    const forwardTargets = page.forwardTargets === true;
+    const hooks = readHooks(page, base);
+    const messages = await inbox.sync(page);
+    targetedStatuses = page.inboxStatuses === true;
+    updateCount(messages.filter(item => !item.handled).length);
+    return { computers, messages, hooks, deviceRouting, requestTargets, forwardTargets };
+  };
+  // A draft check can coincide with a push refresh. Read both in order so the older
+  // response cannot replace newer statuses or bring deleted rows back into the cache.
+  let reading: Promise<Snapshot> | undefined;
+  const snapshot = () => {
+    reading = reading ? reading.then(readSnapshot, readSnapshot) : readSnapshot();
+    return reading;
+  };
   return {
     pending,
-    async snapshot(): Promise<Snapshot> {
-      const updateCount = pending.begin();
-      // Only a missing field means same-service. Explicit null disables address copying.
-      let page = await call();
-      const { computers } = page;
-      if (!Array.isArray(computers) || !computers.every(computer)) return invalid();
-      const deviceRouting = page.unboundHooks !== undefined;
-      const requestTargets = page.requestTargets === true;
-      const forwardTargets = page.forwardTargets === true;
-      const hooks = readHooks(page, base);
-      const messages: InboxEntry[] = [];
-      const cursors = new Set<string>();
-      while (true) {
-        if (!Array.isArray(page.messages) || !page.messages.every(entry)) return invalid();
-        messages.push(...page.messages);
-        const id = page.nextCursor;
-        if (id == null) break;
-        if (!isUuid(id) || cursors.has(id) || messages.at(-1)?.id !== id) return invalid();
-        cursors.add(id);
-        page = await call({ action: 'older', id });
-      }
-      // Selection and status changes are keyed by ID. Never present two rows for the same message.
-      if (new Set(messages.map(item => item.id)).size !== messages.length) return invalid();
-      updateCount(messages.filter(item => !item.handled).length);
-      return { computers, messages, hooks, deviceRouting, requestTargets, forwardTargets };
-    },
+    open: inbox.open,
+    headers: inbox.headers,
+    search: inbox.search,
+    snapshot,
+    statuses: (ids: string[]) => readStatuses(call, ids, targetedStatuses ? undefined : snapshot),
     async create(input: NewHook) {
       validateTarget(input);
       const name = input.name.trim();
@@ -254,11 +247,8 @@ export function webhookClient(base: string, transport: Transport) {
     rotate: async (id: string) => oneTimeKey(await call({ action: 'rotate', id }), base),
     async edit(action: Edit, id: string) {
       const result = await call({ action, id });
+      if (action === 'remove') inbox.forget(id);
       if ((action === 'resolve' || action === 'reopen') && result.id !== id) return invalid();
-    },
-    async open(id: string): Promise<InboxEntry> {
-      const data = await call({ action: 'open', id });
-      return entry(data) && data.id === id ? data : invalid();
     },
     async conversations(
       id: string, search: string, cursor?: string, target?: ForwardTarget,
@@ -291,5 +281,5 @@ export function webhookClient(base: string, transport: Transport) {
   };
 }
 export type WebhookClient = ReturnType<typeof webhookClient>;
-/** Only the signed-in host owns the account badge and credentials. */
-export type WebhookApi = Omit<WebhookClient, 'pending'>;
+/** The account badge and Agent status queries belong to the signed-in host, outside the WebView bridge. */
+export type WebhookApi = Omit<WebhookClient, 'pending' | 'statuses'>;
