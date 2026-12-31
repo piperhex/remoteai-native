@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "837d5c856e6e617821086c2d8f2ef3f8e3750382",
+  "revision": "fd8f360f4a8d8bf453299e312df93e68c31cec6b",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "be8282c020f33439a49faeb23d9d324313e8bd67"
+    "revision": "254e6211ece6d3b1861469323054e1f66e1d5234"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.207/remoteai-i18n-0.1.207.tgz",
   "workbookEditor": {
@@ -840,7 +840,7 @@
     "shared/testing/projectRows.ts": "eea826d38ee2f3c11cdc7b5bc47bd70f5ad187d0b409a1b07ee2c2ca4c96643e",
     "shared/cli-gui/phoneTransport.ts": "6d0d87c73623488ecf7fd4548816171cb91145e702510efe58fc4388cd053ada",
     "shared/remote-chat/files.ts": "353a401d67d6f666d207d1e7a00a38f1489ac8bce54a4dbebb63e0197f8ae7c8",
-    "shared/android-display/protocol.ts": "2f8b3b699ff6bd62747f7533e03f29abbf17e2e55f69cd5f4a859e8bd087ec18",
+    "shared/android-display/protocol.ts": "b65dc46272c5d1d21c690333dbe2beaa7235b2a5828a9257863130650de3d44e",
     "shared/remote-chat/gitExtras/protocol.ts": "a3c66c64a37e03a5c0e5cd42fc7a3f811630de6267919155089663d4c6620fdd",
     "shared/remote-chat/gitWorkspace.ts": "307deabcb14f35ce91c9a2ba39e4a874000c723f32ecd3ee62013e5449303921",
     "shared/codex-status/status.ts": "8f9eece1c83839cd4d4fa649339c865a84b05b04a1df86d65b7241d9a234ac4e",
@@ -1217,7 +1217,7 @@
     "shared/remote-desktop/clipboardTransfer.ts": "7b1b51e19b788d7b196f09590399b79b55f3d65e9ec45b3b00af91da57a971ab",
     "shared/remote-desktop/statsMonitor.ts": "088dfb45cc4d5604630433631b0ee945f22f2d2a82141c67bd789bca19228b8e",
     "shared/remote-desktop/presentation.ts": "58880efe690022ab1ce2831591bc8821f0ce4c4b4176b5a154b7370d17122f69",
-    "shared/remote-desktop/iceExchange.ts": "79e4b0bbb7a0b77bf68fdaf565974e6f0a2385d1534501249ce36b8338672179",
+    "shared/remote-desktop/iceExchange.ts": "4d89c87985cbd56c40abda1e3db657833802e8160920bcfaf98fa20eeb62763b",
     "shared/remote-desktop/diagnostics.ts": "b0d49e8879dfa648d380b82f7df1b666acb837b2188bbb6811bf70bd7249f802",
     "shared/remote-desktop/directUpgrade.ts": "09c99f3a7ca5a735e01663710e6c8eeef190f7c0215abd2795fc88770d71761d",
     "shared/remote-desktop/relayStandby.ts": "b1a6da446230d261013d203ded8e45838997c89ca704fb69823f111e12377ceb",

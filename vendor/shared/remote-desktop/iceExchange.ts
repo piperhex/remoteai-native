@@ -2,6 +2,11 @@ import { addIceCandidate } from '../remote-chat/iceCandidate';
 import type { ConnectionDiagnostic } from '../remote-chat/diagnostics';
 import type { DesktopSignal, DesktopSignalReply, IceTarget, WatchDesktopIce } from './protocol';
 
+// Match the receiver and both probe negotiation windows. Only legacy hosts need empty signals.
+const LEGACY_WINDOW_MS = 25_000;
+const FIRST_RETRY_MS = 400;
+const MAX_RETRY_MS = 2000;
+
 interface Options {
   pc: RTCPeerConnection;
   signal: (signal: DesktopSignal) => Promise<DesktopSignalReply>;
@@ -12,13 +17,15 @@ interface Options {
   failed: (error: unknown) => void;
 }
 
-/** Send the answer first, then only newly gathered local candidates. Host events deliver late remote ICE. */
+/** Send the answer first. Host events deliver late ICE unless this host cannot subscribe. */
 export class DesktopIceExchange {
   private started = false;
   private closed = false;
   private sending = false;
   private legacy = false;
-  private finalRead = false;
+  private deadline = 0;
+  private retryDelay = FIRST_RETRY_MS;
+  private retry?: ReturnType<typeof setTimeout>;
   private gathered = false;
   private local: RTCIceCandidateInit[] = [];
   private applying = Promise.resolve();
@@ -32,31 +39,40 @@ export class DesktopIceExchange {
 
   // Native RTC reports a state transition without the browser's terminal null candidate.
   private checkGathering = () => {
-    if (this.options.pc.iceGatheringState !== 'complete') return;
+    if (this.options.pc.iceGatheringState === 'complete') this.finishGathering();
+  };
+
+  private finishGathering() {
+    if (this.closed || this.gathered) return;
     this.gathered = true;
+    // Expedite one legacy read. A queued local send or a signal in flight covers it too.
+    this.cancelRead();
+    this.retryDelay = 0;
     this.connected();
     this.flush();
-  };
+  }
 
   private gather = (event: RTCPeerConnectionIceEvent) => {
     if (this.closed) return;
-    if (event.candidate) {
-      if (this.local.length < 128) this.local.push(event.candidate.toJSON());
-    } else {
-      this.gathered = true;
-      this.connected();
-    }
+    if (!event.candidate) return this.finishGathering();
+    if (this.local.length < 128) this.local.push(event.candidate.toJSON());
     this.flush();
   };
 
   private connected = () => {
     const { pc } = this.options;
+    if (this.negotiating()) return;
+    this.deadline = 0;
+    this.cancelRead();
     if (this.started && !this.sending && !this.local.length && pc.connectionState === 'connected'
       && (this.gathered || pc.iceGatheringState === 'complete')) this.close();
   };
 
   private apply = (reply: DesktopSignalReply) => {
     if (this.closed || !Array.isArray(reply?.candidates)) return;
+    const { target } = this.options;
+    const generation = target?.directUpgrade?.generation ?? target?.relayStandby?.generation;
+    if (generation !== undefined && reply.generation != null && generation !== reply.generation) return;
     this.applying = this.applying.then(async () => {
       for (const candidate of reply.candidates) {
         if (this.closed) return;
@@ -72,14 +88,15 @@ export class DesktopIceExchange {
     if (this.closed || this.started) return false;
     this.started = true;
     this.sending = true;
+    this.deadline = Date.now() + LEGACY_WINDOW_MS;
     try {
       await this.apply(await this.send(sdp));
       if (this.closed) return false;
-      const { pc, target, watch } = this.options;
-      this.gathered ||= pc.iceGatheringState === 'complete';
+      const { target, watch } = this.options;
+      this.checkGathering();
       if (watch) {
-        const stop = watch(target ?? {}, this.apply, () => { this.legacy = true; this.flush(); });
-        if (this.closed) stop();
+        const stop = watch(target ?? {}, this.apply, this.useLegacy);
+        if (this.closed || this.legacy) stop();
         else this.stop = stop;
       } else this.legacy = true;
       return true;
@@ -96,15 +113,51 @@ export class DesktopIceExchange {
     });
   }
 
-  private flush() {
+  private useLegacy = () => {
+    if (this.closed || this.legacy) return;
+    this.legacy = true;
+    this.stop?.();
+    this.stop = undefined;
+    this.flush();
+  };
+
+  private negotiating() {
+    return !['connected', 'failed', 'closed'].includes(this.options.pc.connectionState);
+  }
+
+  private canRead() {
+    // Some RTC stacks never report gathering completion. Bound reads from the first answer.
+    return !this.closed && this.legacy && Date.now() < this.deadline && this.negotiating();
+  }
+
+  private cancelRead() {
+    clearTimeout(this.retry);
+    this.retry = undefined;
+  }
+
+  private scheduleRead() {
+    if (!this.canRead() || this.retry !== undefined || Date.now() + this.retryDelay >= this.deadline) return;
+    // Local gathering may finish before the host obtains its TURN or STUN candidate.
+    this.retry = setTimeout(() => {
+      this.retry = undefined;
+      if (!this.canRead()) return;
+      this.retryDelay = Math.min(MAX_RETRY_MS, this.retryDelay * 2);
+      this.flush(true);
+    }, this.retryDelay);
+  }
+
+  private flush(read = false) {
     if (this.closed || !this.started || this.sending) return;
-    // Older hosts can return candidates only in a signal reply. Reconcile once at end-of-gathering.
-    const final = this.legacy && this.gathered && !this.finalRead;
-    if (!this.local.length && !final) return;
-    this.finalRead ||= final;
+    if (!this.local.length && !read) return this.scheduleRead();
+    this.cancelRead();
     this.sending = true;
-    void this.send().then(this.apply).catch(this.fail).finally(() => {
+    void this.send().then(reply => {
+      if (!read || this.canRead()) return this.apply(reply);
+    }).catch(error => {
+      if (!read || this.canRead()) this.fail(error);
+    }).finally(() => {
       this.sending = false;
+      this.retryDelay ||= FIRST_RETRY_MS;
       this.connected();
       this.flush();
     });
@@ -119,6 +172,7 @@ export class DesktopIceExchange {
   close() {
     if (this.closed) return;
     this.closed = true;
+    this.cancelRead();
     this.options.pc.removeEventListener?.('icecandidate', this.gather);
     this.options.pc.removeEventListener?.('icegatheringstatechange', this.checkGathering);
     this.options.pc.removeEventListener?.('connectionstatechange', this.connected);

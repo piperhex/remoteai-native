@@ -80,6 +80,7 @@ export type Reply<R extends DisplayRequest> =
   R extends { action: 'beginInstall' } ? { upload: string } :
   R extends { action: 'open' | 'restart' | 'resize' } ? Session :
   R extends { action: 'attach' } ? { binding: string } :
+  R extends { action: 'input' } ? { editUnconfirmed: boolean } | null | void :
   R extends { action: 'read' } ? { data: string } : void;
 
 export interface AndroidClient {
