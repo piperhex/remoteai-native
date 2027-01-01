@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { hierarchy, prepareHierarchy } from '../vendor/apps/desktop/e2e/android-hierarchy.mjs';
+import { enterBrowserText, prepareBrowserInput } from './browser-test-input-android.mjs';
 
 const run = promisify(execFile);
 const serial = process.env.ANDROID_SERIAL;
@@ -38,26 +39,42 @@ async function find(label) {
   }
   throw new Error(`Missing native label: ${label}`);
 }
-async function tap(label) {
+async function tap(label, horizontal = 0.5) {
   const [left, top, right, bottom] = bounds(await find(label));
-  console.log(`Tap ${label} at ${(left + right) >> 1}, ${(top + bottom) >> 1}`);
-  await adb('shell', 'input', 'tap', String((left + right) >> 1), String((top + bottom) >> 1));
+  const x = Math.round(left + (right - left) * horizontal);
+  const y = (top + bottom) >> 1;
+  console.log(`Tap ${label} at ${x}, ${y}`);
+  await adb('shell', 'input', 'tap', String(x), String(y));
   await delay(250);
 }
 async function screenshot(name) {
   await adb('shell', 'screencap', '-p', '/sdcard/bottom-navigation-screen.png');
   await adb('pull', '/sdcard/bottom-navigation-screen.png', path.join(output, `${name}.png`));
 }
-async function verifyNavigation(active) {
-  const entries = await nodes();
+async function verifyNavigation(active, snapshot) {
+  const entries = snapshot ?? await nodes();
   const tabs = labels.map(label => entries.findLast(entry => entry['content-desc'] === label));
   assert.ok(tabs.every(Boolean), 'All five navigation tabs remain accessible');
   const positions = tabs.map(bounds);
-  assert.ok(positions.every((rect, index) => rect[1] === positions[0][1]
-    && (!index || rect[0] > positions[index - 1][0])), 'Navigation order is stable');
+  assert.ok(positions.every(([left, top, , bottom], index) => top === positions[0][1] && bottom === positions[0][3]
+    && (!index || left === positions[index - 1][2])), 'Tab targets form a continuous row');
   assert.equal(tabs.find(tab => tab.selected === 'true')?.['content-desc'], active);
   assert.ok(tabs.every(tab => tab.text === ''), 'Navigation labels are accessibility labels only');
   return positions;
+}
+async function verifyTabLayout(entries) {
+  const density = Number((await adb('shell', 'wm', 'density')).match(/\d+/g)?.at(-1)) / 160;
+  const [left, top, right, bottom] = bounds(entries[0]);
+  const tablet = Math.min(right - left, bottom - top) >= 600 * density;
+  const positions = await verifyNavigation('发现', entries);
+  const width = (right - left) / positions.length;
+  const height = (tablet ? 48 : 44) * density;
+  assert.equal(positions[0][0], left);
+  assert.equal(positions.at(-1)[2], right);
+  for (const [tabLeft, tabTop, tabRight, tabBottom] of positions) {
+    assert.ok(Math.abs(tabRight - tabLeft - width) <= 1, 'Each tab occupies an equal share of the row');
+    assert.ok(Math.abs(tabBottom - tabTop - height) <= 1, 'Tab height matches the window size');
+  }
 }
 let pageLoads = 0;
 const server = createServer((_request, response) => {
@@ -71,6 +88,7 @@ const server = createServer((_request, response) => {
 });
 await mkdir(output, { recursive: true });
 await prepareHierarchy({ adb, output });
+await prepareBrowserInput({ adb, output });
 await new Promise(resolve => server.listen(port, '127.0.0.1', resolve));
 const originalScale = await adb('shell', 'settings', 'get', 'system', 'font_scale');
 try {
@@ -79,13 +97,20 @@ try {
   await adb('shell', 'am', 'start', '-W', '-S', '-n', activity);
   await find('发现');
   const discovery = await nodes();
+  await verifyTabLayout(discovery);
   assert.equal(discovery.filter(node => node['content-desc'] === '浏览器').length, 1,
     'Only the navigation bar exposes the browser entry');
+  for (const edge of [0.1, 0.9]) {
+    for (const label of labels) {
+      await tap(label, edge);
+      await verifyNavigation(label);
+    }
+  }
   await tap('浏览器'); await find('访问地址');
-  await tap('访问地址'); await adb('shell', 'input', 'text', `http://127.0.0.1:${port}/page`);
+  await tap('访问地址'); await enterBrowserText(adb, `http://127.0.0.1:${port}/page`, app);
   await adb('shell', 'input', 'keyevent', '66'); await find('Navigation fixture');
-  await tap('draft'); await adb('shell', 'input', 'keyevent', '123');
-  await adb('shell', 'input', 'text', '-unsaved');
+  await tap('draft'); await enterBrowserText(adb, 'draft-unsaved', app);
+  await find('draft-unsaved');
   const loads = pageLoads;
   for (const label of ['账号', '设置', '聊天', '发现']) {
     await tap(label); await verifyNavigation(label);
