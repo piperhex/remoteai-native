@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { BottomSheet, type BottomSheetAction } from '../components/BottomSheet';
 import { IndicatorScrollView } from '../components/IndicatorScrollView';
 import { SheetInset, SHEET_READABLE_WIDTH } from '../components/SheetScrollView';
@@ -13,24 +13,46 @@ import { AllowAllConfirmation, CommandApproval, type ApprovalReview } from './Co
 import { DeviceSettingsAction } from './DeviceSettingsAction';
 import type { DevicePanel } from './panels';
 import { useDeviceStyles } from './styles';
+import { useApprovalGuard } from './useApprovalGuard';
 import { useDeviceSetup, type DeviceSetup } from './useDeviceSetup';
 import { WirelessSetup, wirelessAction } from './WirelessSetup';
 
-function primaryAction(state: DeviceSetup): BottomSheetAction | undefined {
-  if (state.connected) return {
-    label: t(state.wireless ? 'client.wifiDebug.disconnect' : 'client.wifiDebug.rootOff'),
-    onPress: state.disconnect,
-  };
+function usePrimaryAction(state: DeviceSetup, onClose: () => void): BottomSheetAction | undefined {
+  const canEnable = state.root && state.mode === 'basic' && !state.working;
+  const guard = useApprovalGuard(canEnable ? 'enableRoot' : undefined, 'root');
+  if ((state.connected && state.mode === 'root') || (state.root && state.blocked)) {
+    return { label: t('client.shared.done'), onPress: onClose };
+  }
+  if (state.connected) return { label: t('client.wifiDebug.disconnect'), onPress: state.disconnect };
   if (state.blocked) return;
-  if (state.root) return { label: t('client.wifiDebug.rootOn'), tone: 'danger', onPress: state.enableRoot };
+  if (state.root) return { label: t('client.wifiDebug.rootOn'), ...guard, tone: 'danger', onPress: state.enableRoot };
   if (!canPair) return;
   return wirelessAction(state);
 }
 
 function connectionStatus(state: DeviceSetup) {
-  if (!state.wireless) return t('client.wifiDebug.root');
+  if (!state.wireless) return t('client.settings.on');
   const key = state.mode === 'root' ? 'client.wifiDebug.adbRootConnected' : 'client.wifiDebug.connected';
   return t(key, { port: state.port });
+}
+
+function ConnectionStatus({ state }: { state: DeviceSetup }) {
+  const device = useDeviceStyles();
+  const color = useThemeColor();
+  const styles = useStyles();
+  const rootAccess = state.mode === 'root';
+  return <View style={[device.status, rootAccess && device.rootStatus]}>
+    <View style={device.statusSummary}>
+      <Ionicons name="checkmark-circle" size={22} color={color('#08745d', 'accent')} />
+      <Text style={device.statusLabel}>{connectionStatus(state)}</Text>
+    </View>
+    {rootAccess && <Pressable accessibilityRole="button" disabled={state.working} onPress={state.disconnect}
+      style={({ pressed }) => [device.stopRoot, (pressed || state.working) && styles.pressed]}>
+      <Text style={device.stopRootLabel}>
+        {t(state.wireless ? 'client.wifiDebug.disconnect' : 'client.wifiDebug.rootOff')}
+      </Text>
+    </Pressable>}
+  </View>;
 }
 
 function ConnectionHint({ state }: { state: DeviceSetup }) {
@@ -60,6 +82,7 @@ export function DeviceSettingsSheet({ panel, onClose }: { panel: DevicePanel; on
   const device = useDeviceStyles();
   const color = useThemeColor();
   const state = useDeviceSetup(panel);
+  const button = usePrimaryAction(state, onClose);
   const [review, setReview] = useState<ApprovalReview>();
   const { root, connected, blocked, mode, step, message, online, secure } = state;
   if (state.setup && !state.pairing && state.adbRootRequest) {
@@ -69,8 +92,8 @@ export function DeviceSettingsSheet({ panel, onClose }: { panel: DevicePanel; on
     return <AllowAllConfirmation review={review} close={() => setReview(undefined)} />;
   }
   const title = t(root ? 'client.wifiDebug.root' : 'client.wifiDebug.title');
-  const button = primaryAction(state);
   return <BottomSheet visible title={title} onClose={onClose} dismissible={!state.working}
+    hideCloseButton={root || (connected && mode === 'root')}
     onBack={state.back ? () => state.navigate('start') : undefined} fullWidthContent maxWidth={SHEET_READABLE_WIDTH}
     actions={button ? [{ tone: 'primary', ...button, loading: state.working }] : []}>
     <IndicatorScrollView key={step + mode} label={title} thumbColor={color(settingsColors.muted, 'muted')}>
@@ -79,10 +102,7 @@ export function DeviceSettingsSheet({ panel, onClose }: { panel: DevicePanel; on
           <Text accessibilityLiveRegion="polite" style={styles.detailLabel}>{t('client.wifiDebug.checking')}</Text>}
         {message && <Text accessibilityRole="alert" style={styles.error}>{t(message)}</Text>}
         {connected && <>
-          <View style={device.status}>
-            <Ionicons name="checkmark-circle" size={22} color={color('#08745d', 'accent')} />
-            <Text style={device.statusLabel}>{connectionStatus(state)}</Text>
-          </View>
+          <ConnectionStatus state={state} />
           <CommandApproval policy={state.approval} online={online}
             disabled={state.working} review={setReview} />
           <ConnectionHint state={state} />

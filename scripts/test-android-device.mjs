@@ -38,19 +38,21 @@ async function nodes() {
     .filter(node => node.package === app);
 }
 
-async function control(label) {
-  for (let attempt = 0; attempt < 5; attempt++) {
+async function control(label, interactive = false) {
+  // The label inside a Root action is visible throughout its five-second countdown.
+  const deadline = Date.now() + 8_000;
+  do {
     const visible = await nodes();
-    const match = visible.find(node => node.text === label || node['content-desc'] === label);
+    const match = visible.find(node => (node.text === label || node['content-desc'] === label)
+      && (!interactive || (node.clickable === 'true' && node.enabled === 'true')));
     if (match) return match;
     await delay(250);
-  }
+  } while (Date.now() < deadline);
   throw new Error('Missing fixture control ' + label);
 }
 
 async function tap(label) {
-  const node = await control(label);
-  assert.notEqual(node.enabled, 'false');
+  const node = await control(label, true);
   const [left, top, right, bottom] = [...node.bounds.matchAll(/\d+/g)].map(value => Number(value[0]));
   await foreground();
   await shell('input', 'tap', String((left + right) >> 1), String((top + bottom) >> 1));
@@ -144,9 +146,9 @@ async function wirelessRoot(host) {
   assert.equal(await mode(), 'basic');
   await tap('连接');
   await control(prompt);
-  await delay(950);
   await tap('确认连接');
   await control('逐条确认');
+  await control('完成');
   assert.equal(await mode(), 'root');
   await capture('adb-root-connected');
   const first = host.request('id -u');

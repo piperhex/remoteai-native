@@ -7,7 +7,7 @@ import { settingsColors, useStyles } from '../settings/styles';
 import { useThemeColor } from '../theme/store';
 import type { DeviceApproval } from './protocol';
 import { useDeviceStyles } from './styles';
-import { useApprovalReady } from './useApprovalReady';
+import { useApprovalGuard } from './useApprovalGuard';
 
 const actionLabels = {
   info: 'client.wifiDebug.inspect', settings: 'client.wifiDebug.openSystem',
@@ -19,7 +19,7 @@ export function ApprovalSheet({ request, decide }: { request: DeviceApproval; de
   const color = useThemeColor();
   const styles = useStyles();
   const device = useDeviceStyles();
-  const ready = useApprovalReady(request);
+  const guard = useApprovalGuard(request, 'tap');
   const shell = request.action === 'shell';
   const root = shell && request.mode === 'root';
   const title = t(shell ? 'client.wifiDebug.approveTitle' : 'client.wifiDebug.actionTitle');
@@ -28,7 +28,7 @@ export function ApprovalSheet({ request, decide }: { request: DeviceApproval; de
     actions={[
       { label: t('client.chat.deny'), onPress: deny },
       { label: t('client.wifiDebug.approve'), onPress: () => decide(true),
-        disabled: !ready, tone: root ? 'danger' : 'primary' },
+        ...guard, tone: root ? 'danger' : 'primary' },
     ]}>
     <IndicatorScrollView label={title} thumbColor={color(settingsColors.muted, 'muted')}>
       <SheetInset style={device.inset}>

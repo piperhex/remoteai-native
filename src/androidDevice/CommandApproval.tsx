@@ -8,7 +8,7 @@ import { settingsColors, useStyles } from '../settings/styles';
 import { useThemeColor } from '../theme/store';
 import { setApprovalChoice, type ApprovalPolicy } from './bridge';
 import { useDeviceStyles } from './styles';
-import { useApprovalReady } from './useApprovalReady';
+import { useApprovalGuard } from './useApprovalGuard';
 
 type Choice = ApprovalPolicy['choice'];
 export interface ApprovalReview {
@@ -69,14 +69,15 @@ export function AllowAllConfirmation({ review, close }: { review: ApprovalReview
   const device = useDeviceStyles();
   const color = useThemeColor();
   const { policy, choice } = review;
-  const ready = useApprovalReady(review);
+  const guard = useApprovalGuard(review, policy.mode === 'root' ? 'root' : 'tap');
   const backgroundTitle = policy.mode === 'adb' ? 'client.wifiDebug.allowAdbBackgroundTitle'
     : 'client.wifiDebug.allowAlwaysTitle';
   const title = t(choice === 'always' ? backgroundTitle : 'client.wifiDebug.allowAllTitle');
-  return <BottomSheet visible title={title} onClose={close} fullWidthContent maxWidth={SHEET_READABLE_WIDTH}
+  return <BottomSheet visible title={title} onClose={close} hideCloseButton={policy.mode === 'root'}
+    fullWidthContent maxWidth={SHEET_READABLE_WIDTH}
     actions={[
       { label: t('client.accounts.cancel'), onPress: close },
-      { label: t(labels[choice]), disabled: !ready, tone: 'danger',
+      { label: t(labels[choice]), ...guard, tone: 'danger',
         onPress: () => { setApprovalChoice(policy, choice); close(); } },
     ]}>
     <IndicatorScrollView label={title} thumbColor={color(settingsColors.muted, 'muted')}>

@@ -26,6 +26,8 @@ const SHEET_ELEVATION = 24;
 
 export interface BottomSheetAction {
   label: string;
+  /** Keep zero when ready so the button retains its width and focus as the countdown ends. */
+  countdownSeconds?: number;
   onPress: () => void | Promise<void>;
   tone?: 'primary' | 'neutral' | 'danger';
   loading?: boolean;
@@ -41,6 +43,7 @@ interface BottomSheetProps {
   truncateTitle?: boolean;
   subtitle?: string;
   onClose: () => void;
+  hideCloseButton?: boolean;
   onDismiss?: () => void;
   /** Back, backdrop and drag can hide a retained tool without closing it. */
   onHide?: () => void;
@@ -71,6 +74,7 @@ export function BottomSheet({
   truncateTitle = false,
   subtitle,
   onClose,
+  hideCloseButton = false,
   onDismiss,
   onHide,
   onBack,
@@ -163,7 +167,7 @@ export function BottomSheet({
                 numberOfLines={compactHeader ? 1 : 2}>{subtitle}</Text> : null}
             </View>
             {headerAction}
-            {dismissible ? <Pressable
+            {dismissible && !hideCloseButton ? <Pressable
               accessibilityRole="button"
               accessibilityLabel={t("client.mobile.close", { value1: title })}
               hitSlop={8}
@@ -183,27 +187,32 @@ export function BottomSheet({
           stackActions && styles.stackedActions]}>
           {actions.map((action) => {
             const tone = action.tone ?? 'neutral';
+            const seconds = action.countdownSeconds ?? 0;
+            const disabled = action.disabled || action.loading || seconds > 0;
+            const waiting = seconds > 0 && tone === 'danger';
+            const labelStyle = [styles.actionText, tone !== 'neutral' && styles.actionTextOnColor,
+              waiting && styles.actionWaitingText];
             return <Pressable
               key={action.label}
               accessibilityRole="button"
-              disabled={action.disabled || action.loading}
+              disabled={disabled}
               onPress={() => void action.onPress()}
               style={({ pressed }) => [
                 styles.action,
+                action.countdownSeconds !== undefined && styles.timedAction,
                 stackActions && styles.stackedAction,
                 tone === 'primary' && styles.actionPrimary,
                 tone === 'danger' && styles.actionDanger,
                 pressed && styles.pressed,
-                (action.disabled || action.loading) && styles.disabled,
+                disabled && (waiting ? styles.actionWaiting : styles.disabled),
               ]}
             >
               {action.loading
                 ? <ActivityIndicator color={tone === 'neutral' ? resolveThemeColor('#173128', 'ink') : '#fff'} size="small" />
-                : <Text style={[
-                  styles.actionText,
-                  tone === 'primary' && styles.actionTextOnColor,
-                  tone === 'danger' && styles.actionTextOnColor,
-                ]}>{action.label}</Text>}
+                : <>
+                  <Text style={labelStyle}>{action.label}</Text>
+                  {seconds > 0 && <Text style={labelStyle}>{t('client.chat.s', { value1: seconds })}</Text>}
+                </>}
             </Pressable>;
           })}
         </View> : null}
@@ -261,12 +270,16 @@ const useStyles = createThemedStyles((color) => ({
   actions: { flexDirection: 'row', gap: 10, paddingTop: 16, paddingBottom: 10 },
   stackedActions: { flexDirection: 'column', gap: 8, paddingTop: 12 },
   stackedAction: { flex: 0, alignSelf: 'stretch' },
+  // Wrap the whole time suffix together when longer translations or large fonts need a second line.
+  timedAction: { flex: 2, paddingHorizontal: 6, flexDirection: 'row', flexWrap: 'wrap', columnGap: 4 },
   action: {
     flex: 1, minHeight: 48, borderRadius: 14, backgroundColor: color('#eef3f0', 'canvas'),
     alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 10,
   },
   actionPrimary: { backgroundColor: '#0b8065' },
   actionDanger: { backgroundColor: '#c84f47' },
+  actionWaiting: { backgroundColor: color('#fbeae8', 'dangerSoft') },
+  actionWaitingText: { color: color('#a7372c', 'danger') },
   actionText: { ...textMetrics(15, 22), alignSelf: 'stretch', textAlign: 'center',
     color: color('#173128', 'ink'), fontWeight: '800' },
   actionTextOnColor: { color: '#ffffff' },
