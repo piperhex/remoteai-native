@@ -82,6 +82,7 @@ function SavedDiff({ save, active, choose, files, read, inline }: Pick<SaveProps
 }) {
   const options = useViewOptions();
   const id = save.id;
+  const target = { kind: 'saved' as const, id, path: active };
   const diff = useQuery(read, inline && !active ? undefined : { action: 'savedDiff', id, path: active }, 'diff');
   const feedback = <Feedback {...diff} retry={diff.refresh} />;
   if (!active) return <>{feedback}{diff.data && <PatchView text={diff.data.text} exportable />}</>;
@@ -89,10 +90,10 @@ function SavedDiff({ save, active, choose, files, read, inline }: Pick<SaveProps
     files={files} choose={choose}>
     {feedback}
     {diff.data && <>
-      <DiffViewer key={active} {...options} value={diff.data} path={active}
+      <DiffViewer key={JSON.stringify([id, active])} {...options} value={diff.data} path={active}
         labels={[t('client.chat.before'), save.name]}
-        readSource={preview => read({ action: 'diffContext', target: { kind: 'saved', id, path: active }, preview },
-          'diffContext')} />
+        readBlame={side => read({ action: 'diffBlame', target, side }, 'diffBlame')}
+        readSource={preview => read({ action: 'diffContext', target, preview }, 'diffContext')} />
       <div className="git-diff-actions"><PatchActions text={diff.data.text} downloadOnly /></div>
     </>}
   </DiffDialog>;

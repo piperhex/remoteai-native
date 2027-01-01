@@ -5,6 +5,7 @@ import { useGitDiff, type GitDetail } from '../../remote-chat/useRemoteGit';
 import { DiffDialog, type FileChoice } from '../diff/DiffDialog';
 import { DiffViewer } from '../diff/DiffViewer';
 import { contextReader } from '../diff/context';
+import { blameReader } from '../diff/useDiffBlame';
 import { useViewOptions } from '../diff/DiffToolbar';
 
 type DiffDetail = Extract<GitDetail, { kind: 'diff' }>;
@@ -27,6 +28,7 @@ function RevisionDiff({ client, cwd, detail, enabled, version, ...view }: Props 
   const target = revision ? { kind: 'revision' as const, path, commit: revision.hash }
     : version ? { kind: 'working' as const, path, version } : undefined;
   return <DiffViewer {...view} value={diff.value} path={path} labels={[before, after]}
+    readBlame={target && blameReader(client.workspace, cwd, target)}
     readSource={target && contextReader(client, cwd, target)} />;
 }
 

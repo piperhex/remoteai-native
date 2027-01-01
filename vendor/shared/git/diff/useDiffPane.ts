@@ -28,7 +28,7 @@ function sameWindow(a: Page | undefined, b: Page) {
 }
 
 /** Each side tracks its own virtual offsets. Wrapped lines are measured only while mounted. */
-export function useDiffPane(blocks: Block[], side: Side, wrap: boolean) {
+export function useDiffPane(blocks: Block[], side: Side, wrap: boolean, annotated = false) {
   const element = useRef<HTMLDivElement>(null);
   const layout = useMemo(() => new DiffLayout(blocks, side), [blocks, side, wrap]);
   const [page, update] = useState<Page>();
@@ -51,7 +51,10 @@ export function useDiffPane(blocks: Block[], side: Side, wrap: boolean) {
       const padding = Number.parseFloat(getComputedStyle(source).paddingTop) || 0;
       const row = layout.rowAt(node.scrollTop);
       const offset = layout.top(row) - node.scrollTop;
-      if (layout.resize(node.clientWidth, height, padding)) {
+      // A sticky annotation changes wrapping without resizing the scrolling pane.
+      const gutter = node.querySelector<HTMLElement>('.git-diff-gutter')?.offsetWidth ?? 0;
+      source.style.setProperty('--gd-pane-width', node.clientWidth + 'px');
+      if (layout.resize(node.clientWidth - gutter, height, padding)) {
         source.style.minWidth = '';
         paint({ row, offset });
       } else paint();
@@ -61,7 +64,7 @@ export function useDiffPane(blocks: Block[], side: Side, wrap: boolean) {
     observer.observe(node);
     observer.observe(probe);
     return () => observer.disconnect();
-  }, [layout, paint]);
+  }, [layout, paint, annotated]);
 
   useLayoutEffect(() => {
     const node = element.current;
@@ -75,7 +78,7 @@ export function useDiffPane(blocks: Block[], side: Side, wrap: boolean) {
     if (viewport.target) restore(node, layout, viewport.target);
     else if (changed) setLocalScroll(node, layout.top(row) - offset);
     if (changed || viewport.target) paint();
-  }, [layout, viewport, wrap, paint]);
+  }, [layout, viewport, wrap, paint, annotated]);
 
   const reveal = (index: number) => {
     const height = element.current?.clientHeight ?? 0;

@@ -2,21 +2,11 @@ import { EditorState, Prec, StateField, type Text } from '@codemirror/state';
 import { Chunk } from '@codemirror/merge';
 import { gutter, GutterMarker } from '@codemirror/view';
 import type { ProjectBlame, ProjectBlameCommit } from './protocol';
+import { blameCommitAt, blameRecencyOpacity, commitDateTime } from './blame';
 import { blameTooltip } from './blameTooltip';
 import './blameGutter.css';
 
 const DIFF_OPTIONS = { scanLimit: 500, timeout: 50 };
-const SECONDS_PER_DAY = 86_400;
-const RECENCY_HALF_LIFE_DAYS = 120;
-const OLDEST_OPACITY = 0.08;
-const RECENCY_OPACITY_RANGE = 0.4;
-
-/** Use absolute age so the same commit has the same shade across files. */
-export function blameRecencyOpacity(time: number, now: number): number {
-  if (!Number.isFinite(time)) return OLDEST_OPACITY;
-  const ageDays = Math.max(0, now - time) / SECONDS_PER_DAY;
-  return OLDEST_OPACITY + RECENCY_OPACITY_RANGE * 2 ** (-ageDays / RECENCY_HALF_LIFE_DAYS);
-}
 
 /** Only unchanged complete lines inherit an author; ambiguous diff spans remain uncommitted. */
 export function originalBlameLine(source: Text, chunks: readonly Chunk[], position: number): number | null {
@@ -30,26 +20,6 @@ export function originalBlameLine(source: Text, chunks: readonly Chunk[], positi
   return original < 0 || original > source.length ? null : source.lineAt(original).number;
 }
 
-export function blameCommitAt(blame: ProjectBlame, line: number | null) {
-  if (line === null) return undefined;
-  let low = 0, high = blame.ranges.length;
-  while (low < high) {
-    const middle = (low + high) >>> 1;
-    if (blame.ranges[middle].start <= line) low = middle + 1;
-    else high = middle;
-  }
-  const range = blame.ranges[low - 1];
-  return range && line < range.start + range.count && range.commit !== null
-    ? blame.commits[range.commit] : undefined;
-}
-
-function commitDate(commit: ProjectBlameCommit) {
-  const zone = /^([+-])(\d{2})(\d{2})$/.exec(commit.timezone);
-  const offset = zone ? (Number(zone[2]) * 60 + Number(zone[3])) * (zone[1] === '-' ? -1 : 1) : 0;
-  const date = new Date((commit.time + offset * 60) * 1000);
-  return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 10) : '';
-}
-
 class BlameMarker extends GutterMarker {
   constructor(private commit: ProjectBlameCommit | undefined, private uncommitted: string,
     private now: number) { super(); }
@@ -59,7 +29,7 @@ class BlameMarker extends GutterMarker {
   toDOM() {
     const element = document.createElement('span');
     element.className = 'pf-blame-label';
-    const date = this.commit ? commitDate(this.commit) : '';
+    const date = this.commit ? commitDateTime(this.commit).slice(0, 10) : '';
     const text = this.commit ? `${date}  ${this.commit.author}` : this.uncommitted;
     const label = document.createElement('span');
     label.className = 'pf-blame-text'; label.textContent = text;

@@ -10,6 +10,7 @@ import { editPosition, type EditPosition } from './editPosition';
 import { editLine, type Block, type Comparison } from './model';
 import type { ContextReader } from './context';
 import { captureFold } from './position';
+import { useDiffBlame, type BlameReader } from './useDiffBlame';
 import { useDiffPane, type DiffPane } from './useDiffPane';
 import { useFolding, type ExpandSection } from './useFolding';
 import './viewer.less';
@@ -24,6 +25,7 @@ interface Props extends ReturnType<typeof useViewOptions> {
   jump?: (line: number) => void;
   editCurrent?: (point: EditPosition, split: boolean) => void;
   readSource?: ContextReader;
+  readBlame?: BlameReader;
   showShortFiles?: boolean;
   canIgnore?: boolean;
 }
@@ -59,8 +61,10 @@ interface ContentsProps extends Props {
 
 function Contents(props: ContentsProps) {
   const { model, split, active, view, path, expand, selection } = props;
-  const left = useDiffPane(model.blocks, split ? 'left' : 'unified', view.wrap);
-  const right = useDiffPane(split ? model.blocks : NO_BLOCKS, 'right', view.wrap);
+  const blame = useDiffBlame(props.readBlame, split);
+  const first = split ? 'left' : 'unified';
+  const left = useDiffPane(model.blocks, first, view.wrap, blame(first)?.enabled);
+  const right = useDiffPane(split ? model.blocks : NO_BLOCKS, 'right', view.wrap, blame('right')?.enabled);
   const restore = useRef<ReturnType<typeof captureFold>>();
   const onExpand = expand && ((id: number, fully: boolean) => {
     const fold = left.layout.folds.get(id)?.block.fold;
@@ -94,7 +98,7 @@ function Contents(props: ContentsProps) {
       tabIndex={0} onScroll={() => paint()} role="region"
       aria-label={side === 'left' ? props.labels[0] : side === 'right' ? props.labels[1] : path}>
       <DiffLines path={path} layout={layout} viewport={viewport} active={active} side={side} expand={onExpand}
-        words={view.words} selection={selection} jump={props.jump} />
+        words={view.words} selection={selection} jump={props.jump} blame={blame(side)} />
     </div>;
   };
   return <div className="git-diff-content" data-wrap={view.wrap} data-split={split} data-picking={!!selection}

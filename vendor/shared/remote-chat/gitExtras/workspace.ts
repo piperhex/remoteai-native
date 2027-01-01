@@ -1,3 +1,4 @@
+import type { ProjectBlame } from '../../project-browser/protocol';
 import type { GitCommitFile, GitReviewScope } from '../gitTypes';
 
 export interface GitSave { id: string; name: string; date: string; pinned: boolean }
@@ -40,8 +41,11 @@ export type DiffContextTarget =
   | { kind: 'working'; path: string; version: string }
   | { kind: 'saved'; path: string; id: string };
 export interface DiffContext { lines: number; text?: string }
+export type DiffBlame = Pick<ProjectBlame, 'commits' | 'ranges'>;
+export type DiffSide = 'left' | 'right';
 export type WorkspaceRequest =
   | { action: 'diffContext'; target: DiffContextTarget; preview: boolean }
+  | { action: 'diffBlame'; target: DiffContextTarget; side: DiffSide }
   | { action: 'saves' }
   | { action: 'save'; input: GitSaveInput; shelve: boolean }
   | { action: 'savedFiles'; id: string }
@@ -72,6 +76,7 @@ export type WorkspaceRequest =
 
 export type WorkspaceResponse =
   | ({ kind: 'diffContext' } & DiffContext)
+  | ({ kind: 'diffBlame' } & DiffBlame)
   | { kind: 'saves'; saves: GitSave[] }
   | { kind: 'files'; files: GitCommitFile[] }
   | { kind: 'diff'; text: string; truncated: boolean }

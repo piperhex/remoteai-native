@@ -7,9 +7,10 @@ import './gitContextMenu.css';
 const MOVE_TOLERANCE_PX = 10;
 
 /** Dispatch the same context-menu event on touch, preserving Ant Design's viewport-aware positioning. */
-export function GitContextMenu({ children, ...props }: Omit<DropdownProps,
+export function GitContextMenu({ children, acceptPress, ...props }: Omit<DropdownProps,
   'children' | 'trigger' | 'open' | 'onOpenChange'> & {
   children: ReactElement<HTMLAttributes<HTMLElement>>;
+  acceptPress?: (target: EventTarget) => boolean;
 }) {
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const [open, setOpen] = useState(false);
@@ -56,6 +57,8 @@ export function GitContextMenu({ children, ...props }: Omit<DropdownProps,
     className: `${children.props.className ?? ''} git-context-trigger`,
     onPointerDown: (event: PointerEvent<HTMLElement>) => {
       cancel(); releaseClick.current();
+      // A delegated menu may cover a larger element than its actual targets.
+      if (acceptPress && !acceptPress(event.target)) { setOpen(false); return; }
       if (props.disabled || event.pointerType === 'mouse' || event.button !== 0 || !event.isPrimary) return;
       const target = event.currentTarget;
       const point = { x: event.clientX, y: event.clientY };

@@ -8,6 +8,7 @@ import { DiffDialog } from '../diff/DiffDialog';
 import { DiffViewer } from '../diff/DiffViewer';
 import { originalText, type EditPosition } from '../diff/editPosition';
 import { contextReader } from '../diff/context';
+import { blameReader } from '../diff/useDiffBlame';
 import { filteredReader } from '../diff/filtered';
 import { useViewOptions } from '../diff/DiffToolbar';
 import { GitIcon } from '../views/GitIcon';
@@ -128,9 +129,9 @@ function SelectedDiff(props: DiffProps) {
   if (!patch) return connected ? <div className="git-diff-loading"><Spin /></div> : null;
   const { picked, toggle } = props.getDraft(props, patch);
   const create = !panel.busy && current.create;
-  const readSource = working ? current.context : contextReader(panel.client, root,
-    { kind: 'staging', ...snapshot, scope, digest: patch.digest, ignoreWhitespace: view.ignore },
-    patch.canEdit && !hasUnstaged(file));
+  const target = { kind: 'staging' as const, ...snapshot, scope, digest: patch.digest, ignoreWhitespace: view.ignore };
+  const readSource = working ? current.context
+    : contextReader(panel.client, root, target, patch.canEdit && !hasUnstaged(file));
   const interactive = patch.canSplit && !view.ignore && connected && !panel.busy;
   const base = !staged && hasStaged(file) ? t('client.git.staged')
     : snapshot.head?.slice(0, 8) ?? t('client.chat.before');
@@ -145,6 +146,7 @@ function SelectedDiff(props: DiffProps) {
   };
   return <>
     <DiffViewer key={patch.digest} {...props} path={file.path} value={patch} canIgnore labels={[base, right]}
+      readBlame={blameReader(panel.client.workspace, root, target)}
       selection={interactive ? { picked, toggle } : undefined}
       jump={create ? line => jump({ line, path: file.path, draft: create() }) : undefined}
       editCurrent={create && !current.source?.readOnly ? editCurrent : undefined}

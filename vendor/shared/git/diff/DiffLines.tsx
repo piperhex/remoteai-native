@@ -3,6 +3,8 @@ import { memo, useMemo, type CSSProperties } from 'react';
 import { fileLanguage, HighlightedCode } from '../../conversation/CodeHighlight';
 import { t } from '../../localization/browserClient';
 import { GitIcon } from '../views/GitIcon';
+import { Annotation, BlameMenu } from './DiffBlame';
+import { blameLine, type PaneBlame } from './useDiffBlame';
 import { foldRange } from './folding';
 import type { DiffLayout, Viewport } from './layout';
 import { blockRows, wordRanges, type Block, type CodeLine, type Side } from './model';
@@ -16,6 +18,7 @@ interface Props {
   path: string;
   side: Side;
   selection?: LineSelection;
+  blame?: PaneBlame;
   words: boolean;
   jump?: (line: number) => void;
 }
@@ -60,21 +63,25 @@ function LineCheck({ entry, selection, side }: { entry: CodeLine; selection: Lin
   </button>;
 }
 
-function Gutter({ entry, side, selection, jump, block }: Props & { entry: CodeLine; block: Block }) {
+function Gutter({ entry, side, selection, jump, block, blame }: Props & { entry: CodeLine; block: Block }) {
   const { line } = entry;
   const add = line.kind === 'add';
   const changed = add || line.kind === 'remove';
   const unified = side === 'unified';
-  return <span className="git-diff-gutter">
+  const target = blame && blameLine(side, line);
+  return <span className="git-diff-gutter" data-blame-side={target?.side} data-blame-line={target?.number}>
     {unified && selection && <span className="git-diff-select">
       {changed && entry === block.unified[0] && <ChangeCheck block={block} selection={selection} />}
     </span>}
     {selection && <span className="git-diff-select">
       {changed && <LineCheck entry={entry} side={side} selection={selection} />}
     </span>}
-    {side !== 'right' && <LineNumber value={line.oldLine} />}
+    {side !== 'right' && <span className="git-diff-number" data-blame-old={unified ? line.oldLine : undefined}>
+      {line.oldLine}
+    </span>}
     {side !== 'left' && <LineNumber value={line.newLine} jump={jump} />}
     {unified && <span aria-hidden="true">{changed ? add ? '+' : '−' : ' '}</span>}
+    {target && blame?.enabled && <Annotation blame={blame} line={target} />}
   </span>;
 }
 
@@ -100,7 +107,7 @@ export function DiffLines({ layout, viewport, active, expand, ...props }: Props 
   layout: DiffLayout; viewport: Viewport; active: number; expand?: (id: number, fully: boolean) => void;
 }) {
   const label = t('client.gitStaging.expandUnchanged');
-  return <div className="git-diff-source" style={{ '--gd-digits': layout.digits + 'ch' } as CSSProperties}>
+  return <BlameMenu blame={props.blame} style={{ '--gd-digits': layout.digits + 'ch' } as CSSProperties}>
     <span className="git-diff-probe" aria-hidden="true" />
     <div aria-hidden="true" style={{ height: viewport.above }} />
     {layout.intersecting(viewport.first, viewport.end).map(({ block, start, end }) => {
@@ -116,5 +123,5 @@ export function DiffLines({ layout, viewport, active, expand, ...props }: Props 
       </div>;
     })}
     <div aria-hidden="true" style={{ height: viewport.below }} />
-  </div>;
+  </BlameMenu>;
 }

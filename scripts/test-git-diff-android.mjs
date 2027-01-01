@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium, expect } from '@playwright/test';
-import { mobileDiffJourney } from '../vendor/shared/testing/gitMobileDiffJourney.mts';
+import { mobileBlameJourney, mobileDiffJourney } from '../vendor/shared/testing/gitMobileDiffJourney.mts';
 
 const serial = process.env.ANDROID_SERIAL;
 const requestedFont = process.env.GIT_DIFF_FONT_SCALE;
@@ -62,12 +62,15 @@ async function controls(page, prefix) {
   const scale = (right - left) / viewport[0];
   const diff = page.locator('.git-diff-modal');
   console.log('WebView', prefix, viewport, 'scale', scale);
-  const tap = async target => {
+  const touch = async (target, hold) => {
     await expect(target).toBeVisible();
     await target.scrollIntoViewIfNeeded();
     const box = await target.boundingBox();
     assert.ok(box);
-    await input('tap', left + (box.x + box.width / 2) * scale, top + (box.y + box.height / 2) * scale);
+    const x = left + (box.x + box.width / 2) * scale;
+    const y = top + (box.y + box.height / 2) * scale;
+    if (hold) await input('swipe', x, y, x, y, 720);
+    else await input('tap', x, y);
   };
   const shot = async state => {
     await foreground();
@@ -83,7 +86,19 @@ async function controls(page, prefix) {
     const y = ratio => top + (box.y + box.height * ratio) * scale;
     await input('swipe', x, y(.85), x, y(.12), 300);
   };
-  return { tap, shot, swipe, diff };
+  return { tap: target => touch(target, false), hold: target => touch(target, true), shot, swipe, diff };
+}
+
+async function verifyBlame(page, prefix) {
+  const { tap, hold, shot, diff } = await controls(page, prefix);
+  const back = () => input('keyevent', 'KEYCODE_BACK');
+  await tap(page.getByRole('button', { name: '查看 config/devServer.js', exact: true }));
+  await expect(diff.getByRole('button', { name: '折叠未修改的行', exact: true })).toBeVisible();
+  await mobileBlameJourney({ page, diff, tap, hold, shot: name => shot('blame-' + name), back });
+  await back();
+  await expect(diff).toBeHidden();
+  await back();
+  await find('Diff');
 }
 
 async function verifyFolds(page, { tap, shot, diff }) {
@@ -322,8 +337,10 @@ async function scenario(font, mode) {
   await expect(foreground).toPass({ timeout: 5_000 });
   await find('Git · ' + font);
   await press(mode);
+  if (process.env.GIT_DIFF_BLAME_ONLY) return exercise(font, mode, 'Diff', verifyBlame);
   await exercise(font, mode, '100k', verifyLargeDiff);
   if (process.env.GIT_DIFF_LARGE_ONLY) return;
+  await exercise(font, mode, 'Diff', verifyBlame);
   await exercise(font, mode, 'Diff', verify);
   await exercise(font, mode, 'Diff list', verifyOverflow);
   await exercise(font, mode, 'Setup', verifyResumedCheckout);
