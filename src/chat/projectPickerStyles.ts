@@ -1,10 +1,8 @@
 import { createThemedStyles } from '../theme/styles';
 import { textMetrics } from '../theme/text';
-import { SHEET_READABLE_WIDTH } from '../components/SheetScrollView';
 
 export const useProjectPickerStyles = createThemedStyles(color => ({
   root: { flex: 1, minHeight: 0 },
-  readable: { width: '100%', maxWidth: SHEET_READABLE_WIDTH, alignSelf: 'center' },
   navigation: { gap: 14, paddingBottom: 10 },
   toolbar: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },
   iconButton: { width: 36, minHeight: 38, alignItems: 'center', justifyContent: 'center',

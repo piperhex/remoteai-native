@@ -44,6 +44,7 @@ vi.mock('./git/GitProjectSheet', () => ({ GitProjectSheet: 'GitProjectSheet' }))
 
 interface Props {
   children?: ReactNode; accessibilityLabel?: string; disabled?: boolean; onPress?: () => void;
+  maxWidth?: number;
   data?: ChatProject[]; renderItem?: (input: { item: ChatProject }) => ReactElement<Props>;
   actions?: Array<{ label: string; onPress: () => void }>;
   ListHeaderComponent?: ReactNode;
@@ -90,7 +91,9 @@ afterEach(() => {
 
 it('offers saved projects once and applies the choice without starting a conversation', async () => {
   expect(request).not.toHaveBeenCalled();
-  const list = (await open()).find(node => node.type === SheetFlatList)!;
+  const nodes = await open();
+  expect(nodes.find(node => node.props.actions)?.props.maxWidth).toBe(440);
+  const list = nodes.find(node => node.type === SheetFlatList)!;
   expect(list.props.data).toEqual([saved]);
   list.props.renderItem!({ item: saved }).props.onPress!();
   await Promise.resolve(); await Promise.resolve();

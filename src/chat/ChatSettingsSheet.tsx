@@ -5,17 +5,16 @@ import { CHAT_SETTINGS_SHEET_LAYOUT } from '../../vendor/shared/remote-chat/sett
 import { createThemedStyles } from '../theme/styles';
 import { textMetrics } from '../theme/text';
 import { t } from '../i18n';
-import { palette, useStyles } from './styles';
+import { palette } from './styles';
 
 export function ChatSettingsSheet({ children, panels, nestedOpen, close }: {
   children: ReactNode; panels?: ReactNode; nestedOpen: boolean; close: () => void;
 }) {
-  const styles = useStyles();
   const menu = useChatSettingsStyles();
-  return <BottomSheet visible fullWidthContent hideHeader
+  return <BottomSheet visible fullWidthContent hideHeader maxWidth={SHEET_READABLE_WIDTH}
     maxHeight={`${CHAT_SETTINGS_SHEET_LAYOUT.maxHeightPercent}%`}
     title={t('client.chat.chatSettings.1e06eb')} onClose={close}>
-    <SheetScrollView contentContainerStyle={[styles.settings, menu.content]}
+    <SheetScrollView contentContainerStyle={menu.content}
       accessibilityElementsHidden={nestedOpen} importantForAccessibility={nestedOpen ? 'no-hide-descendants' : 'auto'}>
       {children}
     </SheetScrollView>
@@ -26,7 +25,7 @@ export function ChatSettingsSheet({ children, panels, nestedOpen, close }: {
 export const useChatSettingsStyles = createThemedStyles(color => ({
   content: { paddingHorizontal: CHAT_SETTINGS_SHEET_LAYOUT.horizontalPadding, paddingBottom: 14,
     gap: CHAT_SETTINGS_SHEET_LAYOUT.gap },
-  options: { maxWidth: SHEET_READABLE_WIDTH },
+  context: { gap: CHAT_SETTINGS_SHEET_LAYOUT.gap },
   notice: { ...textMetrics(13, 20), maxWidth: 400, color: color(palette.muted, 'muted') },
   error: { ...textMetrics(12, 18), maxWidth: 400, paddingHorizontal: 12, color: color(palette.danger, 'danger') },
   title: { flexShrink: 1, ...textMetrics(15, 22), color: color(palette.ink, 'ink'), fontWeight: '600' },

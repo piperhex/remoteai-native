@@ -80,7 +80,7 @@ export function Remember({ model: { form, change } }: Fields) {
 }
 
 export const useGitStyles = createThemedStyles(color => ({
-  form: { gap: 12, paddingHorizontal: 18, paddingBottom: 12, alignSelf: 'center', width: '100%', maxWidth: 540 },
+  form: { gap: 12, paddingHorizontal: 18, paddingBottom: 12 },
   column: { gap: 12, minWidth: 0 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, flexWrap: 'wrap', minHeight: 32 },
   tabs: { flexDirection: 'row', gap: 4, borderRadius: 10, padding: 3, backgroundColor: color('#f4f7f5', 'canvas') },

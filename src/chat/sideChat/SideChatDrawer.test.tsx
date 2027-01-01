@@ -32,8 +32,11 @@ vi.mock('react-native', () => ({
 vi.mock('@expo/vector-icons', () => ({ Ionicons: () => null, Feather: () => null }));
 vi.mock('@expo/vector-icons/Feather', () => ({ default: () => null }));
 vi.mock('../../components/BottomSheet', () => ({
-  BottomSheet: ({ children, hideHeader, onClose }: Children & { hideHeader?: boolean; onClose: () => void }) =>
-    <>{children}{hideHeader && <button onClick={onClose}>dismiss</button>}</>,
+  BottomSheet: ({ children, hideHeader, maxWidth, onClose }: Children & {
+    hideHeader?: boolean; maxWidth?: number; onClose: () => void;
+  }) => <div role="dialog" style={{ maxWidth }}>
+    {children}{hideHeader && <button onClick={onClose}>dismiss</button>}
+  </div>,
 }));
 vi.mock('../../components/SheetScrollView', () => ({
   SheetScrollView: ({ children }: Children) => children, SHEET_READABLE_WIDTH: 440,
@@ -90,6 +93,15 @@ async function drawer() {
   await render(true);
   return { host, requests, submit, render, button, press, options };
 }
+
+it('caps both model picker layers without narrowing the side conversation', async () => {
+  const { host, press } = await drawer();
+  const widths = () => Array.from(host.querySelectorAll<HTMLElement>('[role="dialog"]'), node => node.style.maxWidth);
+  await press(model);
+  expect(widths()).toEqual(['', '440px']);
+  await press(choose);
+  expect(widths()).toEqual(['', '440px', '440px']);
+});
 
 it('cancels and removes photos without creating a side chat, using the remaining picker capacity', async () => {
   const { host, button, press, requests } = await drawer();

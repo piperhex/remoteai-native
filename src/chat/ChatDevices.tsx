@@ -6,6 +6,7 @@ import { useDeviceMenu, useDeviceMenuItems, type ChooseDevice } from '../../vend
 import type { ChatComputer } from '../../vendor/shared/remote-chat/devices';
 import { computerDetails, onlineComputersFirst } from '../../vendor/shared/remote-chat/devices';
 import { BottomSheet } from '../components/BottomSheet';
+import { SHEET_READABLE_WIDTH } from '../components/SheetScrollView';
 import { ContextPressable, type MenuPoint } from '../components/ContextPressable';
 import { DeviceDisconnectMenu, DeviceLinkIcon } from './ChatDeviceLink';
 import { IndicatorScrollView } from '../components/IndicatorScrollView';
@@ -52,7 +53,7 @@ export function ChatDevices({ devices, choose, onClose, requireOnline = false, p
   const rowStyle = ({ pressed }: PressableStateCallbackType) => [styles.card, pressed && styles.pressed];
   const Root = agentHub ? GestureHandlerRootView : View;
   return <BottomSheet fullWidthContent hideHeader horizontalPadding={SHEET_INSET} visible title={title}
-    onClose={onClose} onBack={back} overlay={overlay}>
+    maxWidth={SHEET_READABLE_WIDTH} onClose={onClose} onBack={back} overlay={overlay}>
     <Root style={styles.scroll}>
     <IndicatorScrollView key={target?.deviceId ?? ''} label={title} thumbColor={styles.detail.color}>
       <View style={styles.list}>
@@ -116,7 +117,7 @@ export function ChatDevices({ devices, choose, onClose, requireOnline = false, p
 
 const useStyles = createThemedStyles(color => ({
   scroll: { flexShrink: 1 },
-  list: { width: '100%', maxWidth: 400 + 2 * SHEET_INSET, alignSelf: 'center', gap: 6, paddingHorizontal: SHEET_INSET },
+  list: { gap: 6, paddingHorizontal: SHEET_INSET },
   card: { minHeight: 48, paddingVertical: 6, paddingHorizontal: 12, borderWidth: 1, borderRadius: 12,
     borderColor: color(palette.border, 'border'), flexDirection: 'row', alignItems: 'center', gap: 10 },
   pressed: { backgroundColor: color(palette.pale, 'accentSoft') },

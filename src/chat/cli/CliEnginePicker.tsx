@@ -4,7 +4,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { useCliGui } from '../../../vendor/shared/cli-gui/context';
 import { switchBlocked } from '../../../vendor/shared/cli-gui/hubSession';
 import { BottomSheet } from '../../components/BottomSheet';
-import { SheetScrollView } from '../../components/SheetScrollView';
+import { SheetScrollView, SHEET_READABLE_WIDTH } from '../../components/SheetScrollView';
 import { t, useLanguage } from '../../i18n';
 import { useStyles } from '../styles';
 import { engineNames, engines } from './engine';
@@ -35,7 +35,7 @@ export function CliEnginePicker({ locked = false, active, ready, cwd }: {
       <Text style={row.value} numberOfLines={1}>{t(engineNames[engine])}{version ? ` · ${version}` : ''}</Text>
       <Feather name="chevron-right" size={20} color={row.value.color} />
     </Pressable>
-    <BottomSheet hideHeader fullWidthContent visible={open && active}
+    <BottomSheet hideHeader fullWidthContent maxWidth={SHEET_READABLE_WIDTH} visible={open && active}
       title={t('client.cliGui.choose')} onClose={() => setOpen(false)}>
       <SheetScrollView contentContainerStyle={styles.engineOptions}>
         {engines.map(value => <Pressable key={value} accessibilityRole="radio"

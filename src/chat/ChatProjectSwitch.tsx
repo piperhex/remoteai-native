@@ -47,12 +47,12 @@ export function ChatProjectSwitch(props: ProjectSwitchProps) {
     </Pressable>
     {picker.branchPicker && <ChatProjectBranch key={picker.cwd} {...picker.branchPicker} maxWidth={branchWidth} />}
     {picker.screen === 'projects' && !picker.disabled && <BottomSheet visible fullWidthContent
-      title={t("client.chat.chooseProject")} onClose={picker.close}
+      maxWidth={SHEET_READABLE_WIDTH} title={t("client.chat.chooseProject")} onClose={picker.close}
       stackActions actions={[
         { label: t("client.conversation.newProject"), tone: 'primary', onPress: picker.create },
         { label: t('client.gitProject.new'), onPress: picker.git },
       ]}>
-      <SheetInset style={styles.readable}>
+      <SheetInset>
         {picker.loading && <ActivityIndicator accessibilityLabel={t("client.projectBrowser.loading")} />}
         {!!picker.error && <View>
           <Text accessibilityRole="alert" style={styles.message}>{displayError(picker.error)}</Text>
@@ -61,7 +61,7 @@ export function ChatProjectSwitch(props: ProjectSwitchProps) {
           </Pressable></View>}
       </SheetInset>
       <SheetFlatList data={picker.projects} keyExtractor={project => project.cwd} style={styles.list}
-        contentContainerStyle={styles.readable} keyboardShouldPersistTaps="handled" nestedScrollEnabled
+        keyboardShouldPersistTaps="handled" nestedScrollEnabled
         ListHeaderComponent={<Pressable accessibilityRole="button"
           accessibilityLabel={t('client.projectPicker.workWithoutProject')}
           accessibilityState={{ selected: !picker.cwd }} onPress={() => picker.choose(null)}
@@ -100,7 +100,6 @@ const useStyles = createThemedStyles(color => ({
     maxWidth: '100%', minHeight: 36, paddingHorizontal: BUTTON_INSET, paddingVertical: 6, borderRadius: 10 },
   label: { flexShrink: 1, color: color('#6f8177', 'muted'), ...textMetrics(13, 20) },
   disabled: { opacity: 0.5 },
-  readable: { width: '100%', maxWidth: SHEET_READABLE_WIDTH, alignSelf: 'center' },
   list: { maxHeight: 340, flexGrow: 0 },
   option: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, padding: 10, borderRadius: 10 },
   selected: { backgroundColor: color('#e6f8f1', 'canvas') },

@@ -112,6 +112,10 @@
 .device { text-align: center; align-items: center; }
 .device code { font-weight: 700; font-size: 1.25em; letter-spacing: .1em; }
 .mobile {
+  inset-inline: 0;
+  margin-inline: auto;
+  max-width: 540px;
+  .compact-form();
   :global(.adaptive-sheet-content) {
     display: flex;
     flex-direction: column;
@@ -204,7 +208,7 @@
     :global(.ant-btn:disabled) { opacity: .55; }
   }
 }
-@media (max-width: 640px) {
+.compact-form() {
   .clone { display: flex; flex-direction: column; gap: 12px; }
   .credentials { grid-template-columns: minmax(0, 1fr); }
   .sources {
@@ -223,4 +227,7 @@
   .body :global(.ant-input:not(.ant-input-affix-wrapper > input)),
   .body :global(.ant-input-affix-wrapper) { min-height: 40px; }
   .repos > button { min-height: 42px; }
+}
+@media (max-width: 640px) {
+  .compact-form();
 }

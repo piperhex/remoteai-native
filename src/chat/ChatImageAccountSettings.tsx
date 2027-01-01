@@ -7,6 +7,7 @@ import {
 import { chooseModel, sameSelection } from '../../vendor/shared/remote-chat/imageChoices';
 import { BottomSheet } from '../components/BottomSheet';
 import { IndicatorScrollView } from '../components/IndicatorScrollView';
+import { SHEET_READABLE_WIDTH } from '../components/SheetScrollView';
 import { displayText, t, useLanguage } from '../i18n';
 import { createThemedStyles } from '../theme/styles';
 import { textMetrics } from '../theme/text';
@@ -119,7 +120,7 @@ export function ChatImageAccountSettings({ api, close, textOnly }: {
   const notice = imageNotice(state, textOnly);
   const styles = useAccountStyles();
   return <BottomSheet visible fullWidthContent title={t('client.imageGeneration.title')}
-    onBack={close} onClose={close}>
+    maxWidth={SHEET_READABLE_WIDTH} onBack={close} onClose={close}>
     <IndicatorScrollView label={t('client.imageGeneration.account')} thumbColor={styles.hint.color}>
       <View style={styles.panel}>
         <View style={styles.top}>

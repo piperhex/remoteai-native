@@ -3,7 +3,7 @@ import { Keyboard, Pressable, Text, View } from 'react-native';
 import { useProjectBranch, type ProjectBranchProps } from '../../vendor/shared/remote-chat/client/useProjectBranch';
 import { BottomSheet } from '../components/BottomSheet';
 import { IndicatorScrollView } from '../components/IndicatorScrollView';
-import { SheetInset } from '../components/SheetScrollView';
+import { SheetInset, SHEET_READABLE_WIDTH } from '../components/SheetScrollView';
 import { displayError, t } from '../i18n';
 import { createThemedStyles } from '../theme/styles';
 import { textMetrics } from '../theme/text';
@@ -44,7 +44,8 @@ export function ChatProjectBranch(props: ProjectBranchProps & { maxWidth: number
       <Text numberOfLines={1} ellipsizeMode="tail" style={styles.label}>{current}</Text>
       <Feather name="chevron-down" size={14} color={styles.label.color} />
     </Pressable>}
-    {picker.open && <BottomSheet visible fullWidthContent title={title} titleAction={fetch} onClose={picker.close}>
+    {picker.open && <BottomSheet visible fullWidthContent maxWidth={SHEET_READABLE_WIDTH}
+      title={title} titleAction={fetch} onClose={picker.close}>
       <IndicatorScrollView label={title} thumbColor={styles.label.color}>
         <SheetInset>
           {!!picker.error && <Text accessibilityRole="alert" style={styles.error}>{displayError(picker.error)}</Text>}

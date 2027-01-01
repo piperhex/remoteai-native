@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "cbb033b924f989341218b684c91cb373075d89f8",
+  "revision": "56387fa34678a3ef62bf853768ac259570debeec",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "7ef02c55834cb9fd5f67cdc85e759a9467ef1a32"
+    "revision": "2ece9799760969ef2551df415215948c7e82cecf"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.208/remoteai-i18n-0.1.208.tgz",
   "workbookEditor": {
@@ -1399,7 +1399,7 @@
     "shared/git/staging/useSourceEdit.ts": "9e62898984adc415c1c088d360d7e17c12174968c39fb980116dde5e6fa86560",
     "shared/clipboardFeedback.ts": "9f74439ec302241089ba43f543092b4b915bd4e1aa979e2705d5d232a7e26e9d",
     "shared/git/views/gitUpdate.css": "fd0e570bac08edfabf234b9fe741b18a1cf9e931f3fb57e5d7e3c772d6834657",
-    "shared/git/project/GitProject.module.less": "cff388b890e49a299e001c963199f7efd815785b8c43036b614a6290bb3dabf9",
+    "shared/git/project/GitProject.module.less": "1b0850803b4d4e3a1b00459b71be4e41b0b97f0f7198908460fcdf4b632265e8",
     "shared/git/sync/common.tsx": "e2b779a57081aaf62cd471acc7199cf07a3c58b3d389634622dc5200a1d78058",
     "shared/git/sync/RepositoryManager.tsx": "905ff64adc55655f9847b85e405ac33b3ac784b97a6f0d2a211f7eb16178c7d5",
     "shared/git/sync/Settings.tsx": "177bd8f2cddeac9220b46028f496acdf88fe7e3cd0a15bfabf23efe2b2153dce",

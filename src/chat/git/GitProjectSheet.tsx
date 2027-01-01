@@ -11,6 +11,8 @@ import { useGitProject, type GitProjectModel } from '../../../vendor/shared/remo
 import { Action, Destination, Remember, useGitStyles, type Fields } from './GitProjectFields';
 import { openPage, ProviderLogin, Repositories, UrlFields } from './GitProjectLogin';
 
+const GIT_PROJECT_SHEET_WIDTH = 540;
+
 function Modes({ model }: Fields) {
   const styles = useGitStyles();
   return <>
@@ -96,8 +98,8 @@ export function GitProjectSheet(props: GitProjectProps) {
     title={t('client.gitProject.browse')} close={() => model.browse(false)}
     choose={project => model.choose(project.cwd)} />;
   const title = t('client.gitProject.new');
-  return <BottomSheet visible fullWidthContent tall title={title} onClose={props.close}
-    dismissible={!job.busy} actions={actions(model, props.close)}>
+  return <BottomSheet visible fullWidthContent tall maxWidth={GIT_PROJECT_SHEET_WIDTH}
+    title={title} onClose={props.close} dismissible={!job.busy} actions={actions(model, props.close)}>
     <IndicatorScrollView nestedScrollEnabled label={title} thumbColor={styles.muted.color} scrollRef={scroll}>
       <View style={styles.form}>
         <View style={styles.column} pointerEvents={locked ? 'none' : 'auto'}

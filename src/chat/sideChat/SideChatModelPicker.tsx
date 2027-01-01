@@ -4,6 +4,7 @@ import type { SideChatControls } from '../../../vendor/shared/conversation/sideC
 import { useSideChatPicker, type SideChatPicker } from '../../../vendor/shared/conversation/sideChat/useSideChatPicker';
 import { BottomSheet } from '../../components/BottomSheet';
 import { IndicatorScrollView } from '../../components/IndicatorScrollView';
+import { SHEET_READABLE_WIDTH } from '../../components/SheetScrollView';
 import { displayText, t } from '../../i18n';
 import { ChatSettingsFields } from '../ChatSettingsFields';
 import { ChatSettingsSheet } from '../ChatSettingsSheet';
@@ -19,7 +20,7 @@ function ModelList({ chat, picker }: { chat: SideChatControls; picker: SideChatP
   const refresh = chat.refreshModels && <ModelRefreshButton ready={chat.canChooseModel}
     refreshModels={chat.refreshModels} />;
   return <BottomSheet visible fillHeight tall={height <= 340} fullWidthContent title={title}
-    titleAction={refresh} onBack={back} onClose={back}>
+    maxWidth={SHEET_READABLE_WIDTH} titleAction={refresh} onBack={back} onClose={back}>
     {picker.searchable && <TextInput accessibilityLabel={t('client.chat.searchModels')}
       placeholder={t('client.chat.searchModels')} placeholderTextColor={styles.muted.color}
       style={styles.search} value={picker.search} onChangeText={picker.setSearch} />}

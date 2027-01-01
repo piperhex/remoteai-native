@@ -3,7 +3,7 @@ import type { SettingsFieldState } from '../../vendor/shared/remote-chat/setting
 import { displayError, displayText, t } from '../i18n';
 import { textMetrics } from '../theme/text';
 import { BottomSheet } from '../components/BottomSheet';
-import { SheetScrollView } from '../components/SheetScrollView';
+import { SheetScrollView, SHEET_READABLE_WIDTH } from '../components/SheetScrollView';
 import { ChatSettingSegments } from './ChatSettingSegments';
 import { ModelRefreshButton } from './ModelRefreshButton';
 import { useChatSettingsStyles } from './ChatSettingsSheet';
@@ -36,12 +36,12 @@ export function ChatSettingsModelSheet({ field, ready, refresh, warning, choose,
 }) {
   const styles = useStyles();
   const menu = useChatSettingsStyles();
-  return <BottomSheet fullWidthContent visible title={t('client.shared.chooseModel')}
+  return <BottomSheet fullWidthContent visible maxWidth={SHEET_READABLE_WIDTH} title={t('client.shared.chooseModel')}
     titleAction={<ModelRefreshButton ready={ready} refreshModels={refresh} />} onBack={close} onClose={close}>
     {!!warning && <Text accessibilityRole="alert" style={[styles.error, textMetrics(12, 18)]}>
       {displayError(warning)}
     </Text>}
-    <SheetScrollView contentContainerStyle={[styles.settings, menu.content, menu.options]}>
+    <SheetScrollView contentContainerStyle={menu.content}>
       {field.options.map(option => <Pressable key={option.value} accessibilityRole="radio"
         accessibilityLabel={option.label} accessibilityState={{ checked: field.value === option.value,
           disabled: field.disabled }} disabled={field.disabled}

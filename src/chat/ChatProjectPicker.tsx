@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { displayError, getLocale, t, useLanguage } from '../i18n';
 import { useThemeColor } from '../theme/store';
 import { BottomSheet } from '../components/BottomSheet';
-import { SheetFlatList, SheetInset } from '../components/SheetScrollView';
+import { SheetFlatList, SheetInset, SHEET_READABLE_WIDTH } from '../components/SheetScrollView';
 import { directoryProject, type ProjectDirectory, type ProjectPickerProps }
   from '../../vendor/shared/remote-chat/projectDirectories';
 import { useMobileProjectPicker } from '../../vendor/shared/remote-chat/client/useMobileProjectPicker';
@@ -26,11 +26,11 @@ export function ChatProjectPicker(props: ProjectPickerProps) {
     <Feather name="chevron-right" size={19} color={color('#6f8177', 'muted')} />
   </Pressable>;
   return <BottomSheet fullWidthContent visible tall fillHeight title={props.title ?? t('client.chat.chooseProject')}
-    subtitle={t('client.projectPicker.chooseLocation')} onClose={props.close}>
+    maxWidth={SHEET_READABLE_WIDTH} subtitle={t('client.projectPicker.chooseLocation')} onClose={props.close}>
     <View style={styles.root}>
-      <SheetInset style={styles.readable}><ProjectPickerNavigation picker={picker} /></SheetInset>
+      <SheetInset><ProjectPickerNavigation picker={picker} /></SheetInset>
       <SheetFlatList data={picker.entries} keyExtractor={entry => entry.path} style={styles.list}
-        contentContainerStyle={styles.readable} keyboardShouldPersistTaps="handled" nestedScrollEnabled
+        keyboardShouldPersistTaps="handled" nestedScrollEnabled
         renderItem={renderEntry}
         ListHeaderComponent={<>
           {picker.loading && !picker.recent
@@ -46,7 +46,7 @@ export function ChatProjectPicker(props: ProjectPickerProps) {
             : picker.recent ? 'client.conversation.noProjectsYet' : 'client.chat.noSubfoldersHere')}</Text> : null}
         ListFooterComponent={!picker.recent && picker.result?.truncated
           ? <Text style={styles.message}>{t('client.chat.onlySomeFoldersAreShown')}</Text> : null} />
-      <SheetInset style={[styles.readable, styles.footer]}>
+      <SheetInset style={styles.footer}>
         <View style={styles.current}><Feather name="folder" size={21} color={color('#6f8177', 'muted')} />
           <View style={styles.details}><Text style={styles.caption}>{t('client.projectPicker.currentPath')}</Text>
             <Text numberOfLines={2} ellipsizeMode="middle" style={styles.currentPath}>

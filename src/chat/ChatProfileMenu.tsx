@@ -102,13 +102,14 @@ export function ChatProfileMenu(props: Props) {
     {panel === 'update' && active && props.variant !== 'settings' && <ChatGuiUpdateSheet
       client={props.guiTools} active={active} connected={ready} running={props.running} deviceName={deviceName}
       onClose={() => setPanel(null)} onBack={() => setPanel('profile')} />}
-    <BottomSheet fullWidthContent visible={panel !== null && panel !== 'update' && active}
+    <BottomSheet fullWidthContent maxWidth={SHEET_READABLE_WIDTH}
+      visible={panel !== null && panel !== 'update' && active}
       title={panel === 'accounts' ? t("client.chat.switchAccount") : t("client.chat.accountAndComputer")}
       hideHeader={panel === 'accounts'}
       onClose={() => setPanel(null)} dismissible={!accounts.saving}
       onBack={panel === 'accounts' && !accounts.saving ? () => setPanel(settings ? null : 'profile') : undefined}>
       {panel === 'profile' && props.variant !== 'settings'
-        ? <SheetInset style={[pickerStyles.panel, pickerStyles.readable]}>
+        ? <SheetInset style={pickerStyles.panel}>
         <Text style={pickerStyles.email}>{props.email}</Text>
         {connectionOptions}
         <Pressable accessibilityRole="button" accessibilityLabel={t("client.app.updateCodexGui")} style={pickerStyles.option}
@@ -119,7 +120,7 @@ export function ChatProfileMenu(props: Props) {
           <Feather name="chevron-right" size={18} color={color(palette.muted, 'muted')} />
         </Pressable>
       </SheetInset> : <View style={pickerStyles.panel}>
-        <SheetInset style={[pickerStyles.fields, pickerStyles.readable]}>
+        <SheetInset style={pickerStyles.fields}>
           <TextInput accessibilityLabel={t("client.chat.searchAccounts")} placeholder={t("client.chat.searchNamesOrNotes")} value={query} onChangeText={setQuery}
             placeholderTextColor={color(palette.muted, 'muted')} autoCapitalize="none" autoCorrect={false} style={styles.search} />
           {!ready && <Text style={styles.subtitle}>{t("client.chat.connectToYourComputerToSwitchAccounts")}</Text>}
@@ -134,8 +135,7 @@ export function ChatProfileMenu(props: Props) {
             </Pressable>
           </View>}
         </SheetInset>
-        <SheetScrollView style={pickerStyles.list} contentContainerStyle={pickerStyles.readable}
-          keyboardShouldPersistTaps="handled">
+        <SheetScrollView style={pickerStyles.list} keyboardShouldPersistTaps="handled">
           {choices.map((choice) => {
             const selected = isSelected(choice);
             return <Pressable key={`${choice.kind}:${choice.id}`} accessibilityRole="button"
@@ -170,7 +170,6 @@ const usePickerStyles = createThemedStyles((color) => ({
   email: { color: color(palette.muted, 'muted'), fontSize: 14, lineHeight: 21 },
   panel: { flexShrink: 1, gap: 12, paddingBottom: 16 },
   fields: { gap: 12 },
-  readable: { width: '100%', maxWidth: SHEET_READABLE_WIDTH, alignSelf: 'center' },
   list: { maxHeight: 360 },
   option: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 64, padding: 12, borderRadius: 12 },
   selected: { backgroundColor: color(palette.pale, 'accentSoft') },
