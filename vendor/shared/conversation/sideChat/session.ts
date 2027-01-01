@@ -1,4 +1,5 @@
 import { conversation, reduceConversation } from '../events';
+import { mergeMessageItems } from '../sentMessages';
 import { modelSelectionError, resolveModelSelection, type ModelSelection } from '../modelSelection';
 import { validateChatImages, type DraftImage } from '../../remote-chat/attachments';
 import type { ConnectionMode } from '../../remote-chat/protocol';
@@ -73,6 +74,17 @@ function messagesFor(id: string, turns: Turn[] = [], title?: string) {
 function prepend<T extends { id: string }>(before: T[], after: T[]) {
   const ids = new Set(after.map(row => row.id));
   return [...before.filter(row => !ids.has(row.id)), ...after];
+}
+
+/** The first event after reopening can be a single item near the end of a much longer turn. */
+function mergeLivePage(page: Turn[], current: Turn[]) {
+  const snapshots = new Map(page.map(turn => [turn.id, turn]));
+  return prepend(page, current.map(live => {
+    const snapshot = snapshots.get(live.id);
+    if (!snapshot) return live;
+    const latest = live.status === 'inProgress' && snapshot.status !== 'inProgress' ? snapshot : live;
+    return { ...latest, items: mergeMessageItems(snapshot.items, live.items) };
+  }));
 }
 
 /** A session is bound to one parent for its lifetime. It never invokes the main conversation controller. */
@@ -208,6 +220,7 @@ export class SideChatSession {
     const token = Symbol(sideId);
     this.reading = token;
     const revision = this.revision;
+    const firstPage = !this.state.messages?.turns.length;
     const approvals = this.state.approvals;
     if (!silent) this.update({ loading: true, issue: undefined });
     try {
@@ -217,10 +230,11 @@ export class SideChatSession {
       const current = this.state.messages?.turns ?? [];
       const incoming = page.thread.turns;
       // Do not replace a newer delta with an older snapshot or lose an earlier page on reconnect.
-      const turns = cursor || revision !== this.revision ? prepend(incoming, current) : prepend(current, incoming);
+      const turns = revision !== this.revision ? mergeLivePage(incoming, current)
+        : cursor ? prepend(incoming, current) : prepend(current, incoming);
       this.update({ messages: messagesFor(sideId, turns, this.state.messages?.thread.preview),
         ...(!cursor && approvals === this.state.approvals ? { approvals: page.approvals ?? [] } : {}),
-        older: cursor || !current.length ? page.nextCursor : this.state.older });
+        older: cursor || firstPage ? page.nextCursor : this.state.older });
     } catch {
       if (this.reading === token && !silent) this.update({ issue: 'client.sideChat.openFailed' });
     } finally {
@@ -265,9 +279,11 @@ export class SideChatSession {
       else this.drafts.delete(sideId);
       this.update(sent);
       const current = this.state.messages!;
-      if (!current.turns.some(row => row.id === turn.id)) {
-        this.update({ messages: reduceConversation(current, { method: 'turn/started',
-          params: { threadId: sideId, turn } }) });
+      const previous = current.turns.find(row => row.id === turn.id);
+      const finished = turn.status !== 'inProgress';
+      if (!previous || (finished && previous.status === 'inProgress')) {
+        const method = finished ? 'turn/completed' : 'turn/started';
+        this.update({ messages: reduceConversation(current, { method, params: { threadId: sideId, turn } }) });
       }
       // A reopened drawer skipped its initial read while sending. Recover missed events without resending.
       if (generation !== this.generation && this.state.messages?.activeTurn === turn.id) {

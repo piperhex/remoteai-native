@@ -99,7 +99,7 @@ if (process.env.EXPO_PUBLIC_SIDE_CHAT_FIXTURE === '1') {
   if (dark) models.push(...Array.from({ length: 30 }, (_, index) => ({
     ...models[1], id: 'extra-' + index, model: 'extra-' + index, displayName: 'Test model ' + (index + 1),
   })));
-  Object.assign(host, { sideChat: createSideChatFixture(), dictation: {
+  Object.assign(host, { ...createSideChatFixture(), dictation: {
     prepare: async () => ({ sessionId: 'side-chat-test' }), cancel: async () => {},
     subscribeAccountChange: () => () => {},
     transcribe: async (_id: string, audio: Blob) => {

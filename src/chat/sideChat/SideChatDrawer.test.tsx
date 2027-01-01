@@ -5,6 +5,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { SideChatOptions, SideChatRequest } from '../../../vendor/shared/conversation/sideChat/protocol';
 import { testModels } from '../../../vendor/shared/conversation/testing/models';
 import { persistentAstra } from '../../../vendor/shared/remote-chat/testing/settingsFixture';
+import { activityItems } from '../../../vendor/shared/testing/sideChatActivity.mjs';
+import type { Item } from '../../../vendor/shared/conversation/types';
 import { t } from '../../i18n';
 import { SideChatDrawer } from './SideChatDrawer';
 
@@ -44,8 +46,16 @@ vi.mock('../../components/SheetScrollView', () => ({
 vi.mock('../../components/IndicatorScrollView', () => ({ IndicatorScrollView: ({ children }: Children) => children }));
 vi.mock('../ChatImage', async () => ({ ChatImageContext: (await import('react')).createContext(null) }));
 vi.mock('../ChatImagePreview', () => ({ ChatImagePreviewProvider: ({ children }: Children) => children }));
-vi.mock('./SideChatMessages', () => ({ SideChatMessages: () => null }));
-vi.mock('./styles', () => ({ useSideStyles: () => ({ muted: {}, accent: {}, warning: {} }) }));
+vi.mock('../ChatApprovals', () => ({ ChatApproval: () => null }));
+vi.mock('../ChatActivityLabel', () => ({ ChatActivityLabel: ({ text }: { text: string }) => <span>{text}</span> }));
+vi.mock('../ChatToolContent', () => ({
+  ChatToolContent: ({ item }: { item: Item }) => <code>{JSON.stringify(item.detailsRef)}</code>,
+}));
+vi.mock('../Markdown', () => ({ ChatMarkdown: ({ text }: { text: string }) => <p>{text}</p> }));
+vi.mock('../CopyTextButton', () => ({
+  CopyTextButton: ({ label }: { label: string }) => <button aria-label={label} />,
+}));
+vi.mock('./styles', () => ({ useSideStyles: () => ({ muted: {}, accent: {}, warning: {}, error: {} }) }));
 
 const url = 'data:image/png;base64,iVBORw0KGgo=';
 const asset = { uri: 'content://photo/1' };
@@ -101,6 +111,28 @@ it('caps both model picker layers without narrowing the side conversation', asyn
   expect(widths()).toEqual(['', '440px']);
   await press(choose);
   expect(widths()).toEqual(['', '440px', '440px']);
+});
+
+it('keeps interim text out of replies and mounts only the selected child command on demand', async () => {
+  const { host, submit, press, button } = await drawer();
+  const items = activityItems('child', 'answer');
+  submit.mockResolvedValueOnce({ turn: { id: 'answer', status: 'completed', items } });
+  await press(attach);
+  await press(send);
+  const process = t('client.chat.viewActivityActions', { value1: 4 });
+  const command = t('client.mobile.runFailed') + ' · git status --short --branch';
+  expect(button(command)).toBeUndefined();
+  expect(host.querySelectorAll('p')).toHaveLength(1);
+  await press(process);
+  expect(host.querySelectorAll('p')).toHaveLength(2);
+  expect(host.querySelectorAll(`[aria-label="${t('client.chat.copyReply')}"]`)).toHaveLength(1);
+  expect(host.querySelector('code')).toBeNull();
+  await press(command);
+  expect(JSON.parse(host.querySelector('code')!.textContent!))
+    .toEqual({ threadId: 'child', turnId: 'answer', itemId: 'status' });
+  await press(process);
+  expect(host.querySelector('code')).toBeNull();
+  expect(host.querySelector('p')?.textContent).toBe('ok');
 });
 
 it('cancels and removes photos without creating a side chat, using the remaining picker capacity', async () => {

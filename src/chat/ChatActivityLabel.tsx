@@ -11,14 +11,14 @@ type LabelProps = { icon: React.ComponentProps<typeof Ionicons>['name']; text: s
 const SWEEP_WIDTH = 80;
 const SWEEP_BANDS = [80, 64, 48, 32, 16];
 
-function Label({ icon, text, color = palette.muted, iconColor = color }: LabelProps & {
+function Label({ icon, text, color, iconColor }: LabelProps & {
   color?: string; iconColor?: string;
 }) {
   const labelStyles = useLabelStyles();
   const styles = useStyles();
   return <View style={labelStyles.row}>
-    <Ionicons name={icon} size={15} color={iconColor} />
-    <Text numberOfLines={2} style={[labelStyles.text, styles.fill, { color }]}>{text}</Text>
+    <Ionicons name={icon} size={15} color={iconColor ?? color ?? labelStyles.text.color} />
+    <Text numberOfLines={2} style={[labelStyles.text, styles.fill, color && { color }]}>{text}</Text>
   </View>;
 }
 
@@ -28,7 +28,7 @@ export function ChatActivityLabel({ icon, text, active, failed = false }: LabelP
   const labelStyles = useLabelStyles();
   if (active) return <SweepingLabel icon={icon} text={text} />;
   return <View style={labelStyles.container}>
-    <Label icon={icon} text={text} iconColor={failed ? palette.danger : undefined} />
+    <Label icon={icon} text={text} iconColor={failed ? labelStyles.failed.color : undefined} />
   </View>;
 }
 
@@ -56,10 +56,11 @@ function SweepingLabel({ icon, text }: LabelProps) {
   </View>;
 }
 
-const useLabelStyles = createThemedStyles(() => ({
+const useLabelStyles = createThemedStyles(color => ({
   container: { flex: 1, minWidth: 0, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  text: { ...textMetrics(13, 20) },
+  text: { ...textMetrics(13, 20), color: color(palette.muted, 'muted') },
+  failed: { color: color(palette.danger, 'danger') },
   // Overlapping bands soften the sweep without fading the readable base text or painting its background.
   band: { position: 'absolute', top: 0, bottom: 0, overflow: 'hidden', opacity: 0.15 },
 }));

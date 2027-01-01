@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/piperhex/remoteai.git",
-  "revision": "56387fa34678a3ef62bf853768ac259570debeec",
+  "revision": "dfedd85cb57834a661100ecf1eb2ecee74fed7e9",
   "sharedSource": {
     "repository": "https://github.com/piperhex/remoteai-shared.git",
-    "revision": "2ece9799760969ef2551df415215948c7e82cecf"
+    "revision": "a482474357851a59695fa6dd40c97de8baf5da3e"
   },
   "i18n": "https://github.com/piperhex/remoteai-i18n/releases/download/i18n-v0.1.208/remoteai-i18n-0.1.208.tgz",
   "workbookEditor": {
@@ -228,6 +228,7 @@
     "shared/remote-chat/testing/denseHistory.ts": "ee83cab577a11c698f2bc6d9810ada1c9e7c17c481fe4d128915ed3b3a12eaf0",
     "shared/conversation/types.ts": "59da95cb58308b3755c1f5162dceb00f09caab1e7b939d926c5199af4cacaaf8",
     "shared/conversation/sideChat/protocol.ts": "3d33c029a2cc07f86e2ee59556745d5f1fbf01722026ca8d7e26cca31bfc7155",
+    "shared/testing/sideChatActivity.mjs": "d5c47544b69ff4f5ee94c7432b4c7461c701ced37c168d9d210e3437845b5ea0",
     "shared/chat/turnPresentation.ts": "50b0e4abf1f4862db069982c6ac0d93f4c2ad511e5e048368334e2e840d848f7",
     "shared/remote-chat/client/types.ts": "01fe033e9f9e1279f6059a0c141e6d7ed8d20a548cc9e4925c838e5620eabc06",
     "shared/remote-desktop/decoderRecovery.ts": "68d88d4290d8c259e317684304c263ff4b65fc3ba0dc4d3a95167256e6896d4b",
@@ -363,7 +364,7 @@
     "shared/remote-chat/client/useGuiAccounts.ts": "c502bbffc4a5e0e772549fb287a7941040bc3881a3075a30c02c6ea93bd8b41c",
     "shared/chat/messageReferences.ts": "f5cf43064e3835e92eb4edef6415eeacd6bc451ab8660ed0cbaaa36edceee563",
     "shared/chat/messageDetails.ts": "09bcc467c763db525e9a5024b96526f99764ac3fe4b9f3863cd30b9983a1d39d",
-    "shared/chat/commandPreview.ts": "bf69bfed6601ff7210b2b743fedfd6ebf0bddab8ec5c7ccd7aab5857b91f844b",
+    "shared/chat/commandPreview.ts": "0d142542f7ae8cd93ad01d50691b26f7156327b4f154deef5c5b54b396733502",
     "shared/conversation/collaborationActivity.ts": "d741e2d74057a02a06b7669ea0f6b91dbcb64db34fb5e5021e3fdfb3155723b2",
     "shared/chat/messageAttachments.ts": "cdf27179a383d3eb468a81adcb02d59577b8522866c658041614b83b42d75181",
     "shared/chat/useAttachmentDetails.ts": "bbc2f87b9d236fe6958775f3fc024f4b698669fde1149825254d3c5193f5454f",
@@ -540,7 +541,8 @@
     "shared/chat/scrollPosition.ts": "5cd4cfcd38e46390919c0deb62bbc45637a624d3af778873e3df59ff42042413",
     "shared/localization/language.ts": "2d1482f2f000035282644e1bbea21497abd3a54a5f549a094215194e6f5974e3",
     "shared/conversation/sideChat/useSideChat.ts": "659ea3cc86edb9660b7d81d2fd3b9c54ba830cb3c15aad2613656d06bb30ec01",
-    "shared/conversation/sideChat/session.ts": "3f12f6f12ed6b1976552641c0b3c7003ec0634653e7cea149bf85453d5d44171",
+    "shared/conversation/sideChat/session.ts": "c26df69a56e4f6d9366b028d3d69098942b83c3da1a52bb55bcb20ef8d1d2677",
+    "shared/conversation/sideChat/process.ts": "ec97ef2a612c7ebbfb2bc5f8f39fad47580794b7fc527e01d5d88f9d65ad0f07",
     "shared/conversation/sideChat/useSideChatPicker.ts": "9b860cd924ef416a849ac711a81e16229ce40d608c3545f6e0880e8635d9d970",
     "shared/chat/skillCatalog.ts": "1301a0de3cf2d6936ee0529266b60fa604d71f2410c0f1713465f4910fa95942",
     "shared/remote-chat/client/skillDraft.ts": "4fac2a28041d2dec9b87276c9129486bcd9f4e7e27ad3b01a5cc351a8ec25de2",
@@ -1032,6 +1034,7 @@
     "shared/project-browser/editorGroups.ts": "62104b56c296864a150770d158248d020271ec26c868a39aa0e32823f0bf8ccc",
     "shared/terminal/TerminalLaunchContext.ts": "57f4d7bb84efed0d43235c37e8ebf9f332b4abc20f235e65bea2d9835aed57e7",
     "shared/conversation/events.ts": "f7bb0afc271daea58331edcbb38b7e31a75630716ab7f8ea627d1e184c8da5d3",
+    "shared/conversation/sentMessages.ts": "fb3b52e459372bb1308d9f427672b6374ddfbb573f43b5f270dbc287814a0a1a",
     "shared/conversation/useModelSearch.ts": "1331cd84f9532a96de7d3dbf0b7329f767b074c32d804667e2b6ebce7afb0044",
     "shared/remote-chat/skills.ts": "dcaed94714a7e2e67e45c4effa3fc2e1712efd14977154da6a4a2318e8814139",
     "shared/terminal/sshHostTrust.ts": "eb6c95475f58fd50bba06c6c912ff47aab95158cb52fe697bb644bfc2075faf6",
@@ -1246,7 +1249,6 @@
     "shared/conversation/turnDetailsStorage.ts": "95a89ee2a65774a96299a3e456f66bb592df00a111d034865020f97d040a94be",
     "shared/conversation/modelChangeHistory.ts": "44e7e5254ad183e34c58da36c1ce073808249a9abf9b23d1e1b24254e0456056",
     "shared/conversation/processingApprovals.ts": "e553613214e43aec718cd31ed5cf86dc1791401dcfa1a26ab314f2ff33166f31",
-    "shared/conversation/sentMessages.ts": "fb3b52e459372bb1308d9f427672b6374ddfbb573f43b5f270dbc287814a0a1a",
     "shared/mind-map/sheetOptions.ts": "b8a4c6b7a26ab133caaad223368f87feda1b02a044f5716cff1cd52843476545",
     "shared/lounge/attachmentPair.ts": "677b8a67346f990303174f04b76748ed91b989ac9830f58de354fa5afa9c1ad3",
     "shared/lounge/imageStream.ts": "f217894f2a820fb79f358ea74ece5169575cac8b41949e82aaccb6d5814737fe",

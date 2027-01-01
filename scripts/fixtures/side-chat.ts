@@ -1,14 +1,19 @@
 import type { SideChatClient, SideChatRequest } from '../../vendor/shared/conversation/sideChat/protocol';
-import type { GuiEvent, Turn } from '../../vendor/shared/conversation/types';
+import type { GuiEvent, Item, Turn } from '../../vendor/shared/conversation/types';
+import { activityDetails, activityItems, activityQuestion, runningQuestion }
+  from '../../vendor/shared/testing/sideChatActivity.mjs';
 
 export const voiceNote = '帮我看看这个改动。';
 
 interface Chat { name: string; turns: Turn[]; approval?: GuiEvent }
 
 /** Keep fixture prompts on the device and exercise the actual side-chat session and event reducers. */
-export function createSideChatFixture(): SideChatClient {
+export function createSideChatFixture() {
   const listeners = new Set<(event: GuiEvent) => void>();
-  const history = new Map<string, Chat>();
+  const history = new Map<string, Chat>([['example', { name: activityQuestion, turns: [
+    { id: 'test', status: 'completed', items: [{ id: 'q', type: 'userMessage', text: activityQuestion },
+      ...activityItems('example', 'test')] },
+  ] }]]);
   const emit = (threadId: string, sideChat: GuiEvent) => {
     listeners.forEach(listener => listener({ method: 'thread/sideChat', params: { threadId, sideChat } }));
   };
@@ -55,6 +60,10 @@ export function createSideChatFixture(): SideChatClient {
       { id: id + '-q', type: 'userMessage', content: [{ type: 'text', text: request.text }, ...images] },
     ] };
     chat.turns.push(turn);
+    if (request.text === runningQuestion) {
+      turn.items.push(...activityItems(request.sideId, id, true));
+      return { turn };
+    }
     if (request.access === 'read-only' && request.text === voiceNote) {
       chat.approval = { id: 'approval-' + id, method: 'item/commandExecution/requestApproval',
         params: { threadId: request.sideId, turnId: id, reason: '查看项目说明', cwd: '/project' } };
@@ -71,8 +80,11 @@ export function createSideChatFixture(): SideChatClient {
     }, 450);
     return { turn };
   }
-  return {
+  const sideChat: SideChatClient = {
     request: async <T,>(body: SideChatRequest) => answer(body) as T,
     subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener); }; },
   };
+  const toolDetails = async (target: NonNullable<Item['detailsRef']>) =>
+    activityDetails(target.threadId, history.get(target.threadId)?.turns ?? [], target);
+  return { sideChat, toolDetails };
 }

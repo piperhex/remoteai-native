@@ -2,21 +2,19 @@ import { useRef, useState } from 'react';
 import { Pressable, Text, View, type ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { itemImageSources } from '../../../vendor/shared/chat/imageSources';
-import { messageContent, messageLabel } from '../../../vendor/shared/chat/messageDetails';
+import { messageContent } from '../../../vendor/shared/chat/messageDetails';
+import { sideChatGroups } from '../../../vendor/shared/conversation/sideChat/process';
 import type { Item, Turn } from '../../../vendor/shared/conversation/types';
 import type { SideChatControls } from '../../../vendor/shared/conversation/sideChat/useSideChat';
 import { requestErrorDetails } from '../../../vendor/shared/conversation/requestError';
 import { IndicatorScrollView } from '../../components/IndicatorScrollView';
-import { displayText, t } from '../../i18n';
+import { t } from '../../i18n';
 import { ChatImage } from '../ChatImage';
 import { ChatApproval } from '../ChatApprovals';
 import { ChatMarkdown } from '../Markdown';
 import { CopyTextButton } from '../CopyTextButton';
+import { SideChatProcess } from './SideChatProcess';
 import { useSideStyles } from './styles';
-
-const activityIcons = {
-  imageView: 'image-outline', commandExecution: 'terminal-outline', fileChange: 'create-outline',
-} as const;
 
 function Message({ item, active }: { item: Item; active: boolean }) {
   const styles = useSideStyles();
@@ -29,18 +27,6 @@ function Message({ item, active }: { item: Item; active: boolean }) {
       {!!text && <View style={styles.bubble}><Text selectable style={styles.body}>{text}</Text></View>}
     </>;
   }
-  if (item.type === 'commandExecution' || item.type === 'imageView' || item.type === 'fileChange') {
-    const failed = item.status === 'failed' || item.status === 'declined';
-    return <View style={styles.activity}>
-      <Ionicons name={activityIcons[item.type]}
-        color={styles.muted.color} size={16} />
-      <Text style={styles.meta}>{displayText(messageLabel(item))}</Text>
-      {failed && <Ionicons name="alert-circle-outline" accessibilityLabel={t('client.taskReview.failed')}
-        color={styles.error.color} size={15} />}
-      {item.status === 'completed' && <Ionicons name="checkmark" accessibilityLabel={t('client.chat.completed')}
-        color={styles.muted.color} size={15} />}
-    </View>;
-  }
   if (item.type !== 'agentMessage' || !item.text) return null;
   return <View>
     <ChatMarkdown text={item.text} />
@@ -50,10 +36,12 @@ function Message({ item, active }: { item: Item; active: boolean }) {
   </View>;
 }
 
-function Exchange({ turn, active }: { turn: Turn; active: boolean }) {
+function Exchange({ turn, active, onInspect }: { turn: Turn; active: boolean; onInspect: () => void }) {
   const styles = useSideStyles();
   return <View style={styles.exchange}>
-    {turn.items.map(item => <Message key={item.id} item={item} active={active} />)}
+    {sideChatGroups(turn).map(({ type, items }) => type === 'work'
+      ? <SideChatProcess key={items[0].id} items={items} turn={turn} onInspect={onInspect} />
+      : <Message key={items[0].id} item={items[0]} active={active} />)}
     {turn.status === 'interrupted' && <Text style={styles.status}>{t('client.chat.stopped')}</Text>}
     {turn.status === 'failed' && <Text style={styles.error} accessibilityRole="alert">
       {turn.error ? requestErrorDetails(turn.error) : t('client.sideChat.sendFailed')}
@@ -106,7 +94,8 @@ export function SideChatMessages({ chat }: { chat: SideChatControls }) {
     {older && <Pressable accessibilityRole="button" disabled={chat.busy || !chat.enabled} onPress={() => void load()}>
       <Text style={styles.status}>{t('client.chat.loadEarlierMessages')}</Text>
     </Pressable>}
-    {messages.turns.map(turn => <Exchange key={turn.id} turn={turn} active={messages.activeTurn === turn.id} />)}
+    {messages.turns.map(turn => <Exchange key={turn.id} turn={turn} active={messages.activeTurn === turn.id}
+      onInspect={() => { follow.current = false; }} />)}
     {chat.enabled && !!approvals.length && <View style={styles.approvals}>
       {approvals.map(event => <ChatApproval key={event.id} event={event} respond={chat.session.respond} />)}
     </View>}

@@ -3,6 +3,15 @@ const POWERSHELL_WRAPPER = new RegExp(
   + '(?:\\s+-(?:NoProfile|NoLogo|NonInteractive))*\\s+-(?:Command|c)\\s+([\\s\\S]+)$', 'i',
 );
 
+export function commandStatusKey(status?: string) {
+  if (status === 'inProgress') return 'client.mobile.running';
+  if (status === 'completed') return 'client.mobile.ran';
+  if (status === 'failed') return 'client.mobile.runFailed';
+  if (status === 'declined') return 'client.chat.declined';
+  if (status === 'interrupted') return 'client.chat.stopped';
+  return 'client.chat.runCommand';
+}
+
 /** Shorten the displayed shell wrapper only; command details and copying always keep the original command. */
 export function commandPreview(command: string) {
   const script = command.trim().match(POWERSHELL_WRAPPER)?.[1];

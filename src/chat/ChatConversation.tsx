@@ -91,7 +91,7 @@ export function ChatConversation({ agent, chat, hub, active, selected, error = '
         onPress={() => { void controller.archive().then(openDrawer); }}>
         <Text style={styles.buttonText}>{t("client.chat.restore")}</Text></Pressable>}
       <View style={styles.headerTools}>
-        {tools}
+        <NativeDetailContext.Provider value={hub.details}>{tools}</NativeDetailContext.Provider>
       </View>
     </View>}
     {!!cli.error && <Text accessibilityRole="alert" style={styles.conversationError}>{cliErrorText(cli.error)}</Text>}
